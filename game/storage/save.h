@@ -36,14 +36,14 @@ class SaveSystem {
   void begin(Storage* q, FileSystem* fs) { q_ = q, fs_ = fs; }
   bool scan();                                    // pide leer todas las ranuras
   bool write(int slot, const SaveData& d);        // false si ya hay una escritura en marcha
-  bool busy() const { return busy_.load(std::memory_order_acquire); }
-  bool scanned() const { return scanned_.load(std::memory_order_acquire); }
+  void poll();                                    // hilo del juego, cada frame: recoge lo que ya ha terminado
+  bool busy() const { return op_ != None; }
   bool lastOk() const { return ok_; }
   struct Slot {
     bool used = false, recovered = false, badVersion = false;  // recovered: se uso la copia
     uint32_t seq = 0;
     SaveData data;
-  } slot[kSlots];
+  } slot[kSlots];                                 // del hilo del juego: la otra tarea nunca escribe aqui
   int newest() const;                             // ranura mas reciente, o -1
 
   // Operaciones reales, en la tarea de almacenamiento (y en las pruebas).
@@ -56,7 +56,9 @@ class SaveSystem {
   static void doWrite(void* self);
   Storage* q_ = nullptr;
   FileSystem* fs_ = nullptr;
-  std::atomic<bool> busy_{false}, scanned_{false};
+  enum Op : uint8_t { None, Scan, Write } op_ = None;
+  std::atomic<bool> done_{false};
+  Slot fresh_[kSlots];                            // de la tarea de almacenamiento, hasta que done_ lo publica
   bool ok_ = true;
   int target_ = 0;
   uint32_t seq_ = 0;

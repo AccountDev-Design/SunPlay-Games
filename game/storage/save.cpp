@@ -92,37 +92,44 @@ void SaveSystem::doScan(void* s) {
   auto& S = *(SaveSystem*)s;
   uint32_t top = 0;
   for (int i = 0; i < kSlots; ++i) {
-    fetch(*S.fs_, i, S.slot[i]);
-    if (S.slot[i].seq > top) top = S.slot[i].seq;
+    fetch(*S.fs_, i, S.fresh_[i]);
+    if (S.fresh_[i].seq > top) top = S.fresh_[i].seq;
   }
   S.seq_ = top;
-  S.scanned_.store(true, std::memory_order_release);
-  S.busy_.store(false, std::memory_order_release);
+  S.done_.store(true, std::memory_order_release);
 }
 void SaveSystem::doWrite(void* s) {
   auto& S = *(SaveSystem*)s;
   S.ok_ = store(*S.fs_, S.target_, S.pending_, ++S.seq_);
   if (S.ok_) {
-    Slot& k = S.slot[S.target_];
+    Slot& k = S.fresh_[S.target_];
     k.used = true, k.recovered = k.badVersion = false;
     k.seq = S.seq_, k.data = S.pending_;
   }
-  S.busy_.store(false, std::memory_order_release);
+  S.done_.store(true, std::memory_order_release);
 }
 bool SaveSystem::scan() {
   if (busy()) return false;
-  busy_ = true, scanned_ = false;
+  op_ = Scan;
   if (q_->post(doScan, this)) return true;
-  busy_ = false;
+  op_ = None;
   return false;
 }
 bool SaveSystem::write(int k, const SaveData& d) {
   if (busy()) return false;
   target_ = k, pending_ = d;
-  busy_ = true;
+  op_ = Write;
   if (q_->post(doWrite, this)) return true;
-  busy_ = false;
+  op_ = None;
   return false;
+}
+void SaveSystem::poll() {
+  if (op_ == None || !done_.load(std::memory_order_acquire)) return;
+  if (op_ == Scan)
+    for (int i = 0; i < kSlots; ++i) slot[i] = fresh_[i];
+  else if (ok_) slot[target_] = fresh_[target_];
+  done_.store(false, std::memory_order_relaxed);
+  op_ = None;
 }
 int SaveSystem::newest() const {
   int b = -1;

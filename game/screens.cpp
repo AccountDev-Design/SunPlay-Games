@@ -54,7 +54,7 @@ void Game::scrLauncher() {
     else ui.wrap(176, 90, 130, "No hay ninguna unidad conectada.\nConecta la memoria USB con el juego.", Dim);
   } else {
     h_.text(176, 90, "Conectada", Green);
-    if (spTotal_ && !wait) {
+    if (!wait && spTotal_) {
       h_.printf(176, 101, Dim, "%s %s", fs.format(), sizeText(spTotal_, a, sizeof a));
       h_.printf(176, 111, Dim, "Libres: %s", sizeText(spFree_, b, sizeof b));
     }

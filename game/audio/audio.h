@@ -68,7 +68,8 @@ class Audio {
   AudioEntry ent_[(size_t)Sfx::Count + (size_t)Track::Count] = {};
   uint8_t* bank_ = nullptr;
   std::atomic<bool> ready_{false};
-  float vMusic_ = .7f, vSfx_ = .8f, duck_ = 1, duckNow_ = 1;
+  std::atomic<float> vMusic_{.7f}, vSfx_{.8f}, duckNow_{1}, fade_{1};  // los pone el juego, los lee la tarea de audio
+  float duck_ = 1;
   V3 ear_;
   // Musica: anillo de ADPCM que llena la tarea de almacenamiento.
   static constexpr uint32_t kRing = 65536, kChunk = 8192;
@@ -83,7 +84,6 @@ class Audio {
   Adpcm ma_;
   bool half_ = false;
   float gain_ = 0;
-  float fade_ = 1;
   FileSystem* fs_ = nullptr;
   char path_[64] = "";
   int file_ = -1;

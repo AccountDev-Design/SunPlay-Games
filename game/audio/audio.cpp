@@ -116,7 +116,8 @@ void Audio::frame(float dt) {
     if (c.owner >= 0 && !c.fresh && on == 1) c.vol = 0, c.on.store(2, std::memory_order_release);
     c.fresh = false;
   }
-  duckNow_ += (duck_ - duckNow_) * fminf(1, dt * 4);
+  const float d = duckNow_.load(std::memory_order_relaxed);
+  duckNow_.store(d + (duck_ - d) * fminf(1, dt * 4), std::memory_order_relaxed);
   duck_ = 1;
 }
 void Audio::stopAll() {
@@ -126,7 +127,7 @@ void Audio::stopAll() {
 void Audio::music(Track t, float fade) {
   if (want_ == t) return;
   want_ = t;
-  fade_ = fmaxf(fade, .05f);
+  fade_.store(fmaxf(fade, .05f), std::memory_order_relaxed);
   next_.store((uint8_t)t, std::memory_order_release);
 }
 int16_t Audio::sample(Channel& c) {
@@ -164,7 +165,7 @@ void Audio::mix(int16_t* out, int n) {
           if (!c.on.compare_exchange_strong(w, 1)) continue;
           on = 1;
         }
-        const float to = c.vol.load(std::memory_order_relaxed) * vSfx_;
+        const float to = c.vol.load(std::memory_order_relaxed) * vSfx_.load(std::memory_order_relaxed);
         const float dv = (to - c.cur) / (float)m;
         const uint32_t st = (uint32_t)(clampf(c.step.load(std::memory_order_relaxed), .1f, 4) * 65536);
         int32_t g = (int32_t)(c.cur * 4096), dg = (int32_t)(dv * 4096 * 256);
@@ -187,8 +188,8 @@ void Audio::mix(int16_t* out, int n) {
       }
       // Musica
       const uint8_t cur = cur_.load(std::memory_order_acquire), nx = next_.load(std::memory_order_acquire);
-      const float goal = cur && cur == nx ? vMusic_ * duckNow_ * .8f : 0;
-      const float stepG = (float)m / (kAudioRate * fade_);
+      const float goal = cur && cur == nx ? vMusic_.load(std::memory_order_relaxed) * duckNow_.load(std::memory_order_relaxed) * .8f : 0;
+      const float stepG = (float)m / (kAudioRate * fade_.load(std::memory_order_relaxed));
       const float g1 = gain_ < goal ? fminf(goal, gain_ + stepG) : fmaxf(goal, gain_ - stepG);
       if (cur && !flush_.load(std::memory_order_acquire)) {
         uint32_t o = out_.load(std::memory_order_relaxed);

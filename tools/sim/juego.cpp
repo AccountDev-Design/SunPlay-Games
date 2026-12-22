@@ -3,8 +3,10 @@
 //
 //   juego USB CONFIG ordenes...
 //   tap T | hold T s | +T | -T | mouse dx dy | click | wheel n | run s | shot NOMBRE | wait PANTALLA [s]
+//   (con HILOS=1 en el entorno, dibujo, archivos y sonido van en hilos aparte, como en la placa)
 //   unplug | plug | tp x z yaw | hour h | sky n | poi NOMBRE | money n | stat | drive x z vmax | mix ARCHIVO s
 #include <map>
+#include <thread>
 #include <vector>
 #include "tools/sim/bot.h"
 #include "tools/sim/host.h"
@@ -48,14 +50,36 @@ int main(int c, char** v) {
   int frames = 0, scenes = 0, maxOut = 0, dropped = 0;
   static int16_t snd[kAudioRate / 30];
   FILE* rec = nullptr;
+  // Mismo reparto que firmware/main: archivos y sonido por su cuenta, y el dibujo entre dos.
+  const bool par = getenv("HILOS");
+  std::atomic<bool> stop{false};
+  std::vector<std::thread> side;
+  auto end = [&] {
+    stop = true;
+    for (auto& t : side) t.join();
+    side.clear();
+  };
+  auto both = [&](auto f) {
+    std::thread t([&] { f(1); });
+    f(0), t.join();
+  };
+  P.fixed = !par;
+  if (par) {
+    side.emplace_back([&] { while (!stop) if (!G.io()) std::this_thread::sleep_for(std::chrono::milliseconds(1)); });
+    side.emplace_back([&] {
+      static int16_t b[128];
+      while (!stop) G.audio.mix(b, 128), std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    });
+  }
   auto now = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
   auto frame = [&](bool draw) {
     P.clock += 33333;
     const double a = now();
     G.update(dt, K.take(G.cfg));
     const double b = now();
-    if (G.scene() && draw) {
-      G.gfx()->renderSingle();
+    if (G.scene() && (draw || par)) {
+      if (par) G.gfx()->endScene(), both([&](int k) { G.gfx()->geometry(k); }), both([&](int k) { G.gfx()->raster(k); });
+      else G.gfx()->renderSingle();
       const GfxStats s = G.gfx()->stats();
       maxOut = std::max(maxOut, s.trisOut), dropped += s.trisDropped, ++scenes;
     }
@@ -65,11 +89,12 @@ int main(int c, char** v) {
     }
     updMs += b - a, drawMs += now() - b;
     G.perf.endFrame(33333);
+    ++frames;
+    if (par) return std::this_thread::sleep_for(std::chrono::milliseconds(1));
     P.drive().budget = perFrame;
     for (int i = 0; i < 64 && P.drive().budget > 0 && G.io(); ++i) {}
     G.audio.mix(snd, kAudioRate / 30);
     if (rec) fwrite(snd, 2, kAudioRate / 30, rec);
-    ++frames;
   };
   auto shot = [&](const char* nm) {
     frame(true);
@@ -335,8 +360,9 @@ int main(int c, char** v) {
              G.s->eco.money, G.s->eco.debt, G.s->player.health, (int)G.mis->job, G.mis->index, G.mis->objective ? G.mis->objective : "", G.mis->done, G.mis->spots, maxOut, dropped, G.audio.stats.underruns.load(), G.audio.stats.stolen, gBig / 1048576., gFast / 1024.,
              G.saves.busy() ? "en marcha" : G.saves.lastOk() ? "bien" : "FALLO");
     } else
-      return printf("orden desconocida: %s\n", a.c_str()), 2;
+      return end(), printf("orden desconocida: %s\n", a.c_str()), 2;
   }
+  end();
   printf("%d frames, logica %.2f ms, dibujo %.2f ms (PC)\n", frames, updMs / frames, drawMs / frames);
   if (rec) fclose(rec);
 }

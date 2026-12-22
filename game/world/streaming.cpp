@@ -201,7 +201,8 @@ bool Streamer::step() {
   int best = -1;
   float bp = 1e9f;
   for (int i = 0; i < kSlots; ++i)
-    if (state_[i].load(std::memory_order_acquire) == QUEUED && slot_[i].prio < bp) bp = slot_[i].prio, best = i;
+    if (state_[i].load(std::memory_order_acquire) == QUEUED)
+      if (const float p = slot_[i].prio.load(std::memory_order_relaxed); p < bp) bp = p, best = i;
   if (best < 0) return false;
   Slot& k = slot_[best];
   uint8_t expect = QUEUED;

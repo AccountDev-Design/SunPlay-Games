@@ -55,7 +55,7 @@ class Streamer {
     uint8_t* data = nullptr;
     uint16_t* lut = nullptr;
     int lit = 0;
-    float prio = 0;
+    std::atomic<float> prio{0};  // el juego la cambia mientras espera en la cola
     Assets pack;
   };
   const Assets* get(int chunk) const {

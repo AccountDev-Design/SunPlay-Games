@@ -583,6 +583,7 @@ void Game::update(float dt, const Input& in) {
   time_ += dt, t_ += dt;
   toastT_ = fmaxf(0, toastT_ - dt);
   scene_ = false;
+  saves.poll();
   // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.
   if (loaded_ && screen != Screen::Lost && screen != Screen::Fatal && screen != Screen::Launcher && screen != Screen::Install && (!plat->usb()->present() || s->stream.failed())) {
     lostIntro_ = screen == Screen::Intro, lostStep_ = 0, readErr_ = plat->usb()->present();
