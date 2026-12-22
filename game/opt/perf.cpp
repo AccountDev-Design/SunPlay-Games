@@ -24,10 +24,12 @@ float LodManager::update(uint32_t us, int q, uint32_t budget) {
   if (q == 3) return value = 1.1f;
   smooth_ += ((float)us - smooth_) * .12f;
   const float b = (float)budget;
-  if (smooth_ > b * .95f) value -= .03f, calm_ = 0;
-  else if (smooth_ > b * .88f) calm_ = 0;
+  // Conduciendo, una imagen puede costar un 30 % mas que la anterior: se deja ese margen en la media,
+  // y una sola imagen tardia ya baja el detalle.
+  if (smooth_ > b * .86f || (float)us > b) value -= .03f, calm_ = 0;
+  else if (smooth_ > b * .78f || (float)us > b * .92f) calm_ = 0;
   else if (++calm_ > 45) value += .01f, calm_ = 40;
-  if (value < .55f) value = .55f;
+  if (value < .5f) value = .5f;
   if (value > 1.12f) value = 1.12f;
   return value;
 }

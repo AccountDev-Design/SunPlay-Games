@@ -24,6 +24,7 @@
 #include "game/game.h"
 #include "game/remote.h"
 #include "gp4/hud.h"
+#include "memoria.h"
 #include "nvs_flash.h"
 #include "usb.h"
 using namespace gp4;
@@ -114,6 +115,7 @@ class BoardPlatform : public Platform {
     else snprintf(crash_, sizeof crash_, "El último arranque acabó en error %d", (int)r);
     ESP_LOGE(TAG, "%s", crash_);
   }
+  void inspect(char* out, size_t n) override { memoria::inspect(out, n); }
   bool touch = false;
   const char* sound = nullptr;  // paso que fallo
 
@@ -170,6 +172,10 @@ void touchTask(void*) {
     vTaskDelay(pdMS_TO_TICKS(16));
   }
 }
+// La pila va a la PSRAM: tareas que esperan casi siempre y no tocan pixeles. Ahorra memoria interna.
+bool spawn(TaskFunction_t f, const char* name, uint32_t stack, int prio, int core) {
+  return xTaskCreatePinnedToCoreWithCaps(f, name, stack, nullptr, (UBaseType_t)prio, nullptr, core, MALLOC_CAP_SPIRAM) == pdPASS;
+}
 // Solo si al encender hay un PC en el conector lento.
 void cableTask(void*) {
   char b[64];
@@ -187,7 +193,7 @@ void startCable() {
   const bool ok = cable.begin(&game, &controls, [](const char* s, int n) {
     for (int i = 0; i < 40 && usb_serial_jtag_write_bytes(s, (size_t)n, pdMS_TO_TICKS(50)) == 0; ++i) {}
   });
-  if (ok) xTaskCreatePinnedToCore(cableTask, "cable", 4096, nullptr, 2, nullptr, 1);
+  if (ok) spawn(cableTask, "cable", 4096, 2, 1);
 }
 [[noreturn]] void fail(const char* what, const char* why) {
   static uint16_t* px = nullptr;
@@ -211,14 +217,15 @@ void report() {  // una linea cada 5 s por el puerto serie
   const PerfMonitor& p = game.perf;
   const MemoryInfo m = game.plat->memory();
   auto ms = [&](Phase k) { return (double)p.avg[(int)k] / 1000; };
-  ESP_LOGI(TAG, "%.1f FPS | logica %.1f prep %.1f geo %.1f dibujo %.1f menus %.1f espera %.1f total %.1f pico %.1f ms | tri %d | perdidos %lu | interna %lu/%lu KB, PSRAM %lu/%lu KB | audio sin datos %lu",
+  ESP_LOGI(TAG, "%.1f FPS | logica %.1f prep %.1f geo %.1f dibujo %.1f menus %.1f espera %.1f total %.1f pico %.1f ms | detalle %.2f tri %d | perdidos %lu | interna %lu/%lu KB, PSRAM %lu/%lu KB | audio sin datos %lu",
            (double)p.fps, ms(Phase::Logic), ms(Phase::Prepare), ms(Phase::Geometry), ms(Phase::Raster), ms(Phase::Overlay), ms(Phase::Present), ms(Phase::Total),
-           (double)p.peak[(int)Phase::Total] / 1000, game.gfx()->stats().trisOut, (unsigned long)p.lost, (unsigned long)(m.fastFree >> 10), (unsigned long)(m.fastMin >> 10),
+           (double)p.peak[(int)Phase::Total] / 1000, (double)game.lod.value, game.gfx()->stats().trisOut, (unsigned long)p.lost, (unsigned long)(m.fastFree >> 10), (unsigned long)(m.fastMin >> 10),
            (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10), (unsigned long)game.audio.stats.underruns.load());
 }
 }  // namespace
 
 extern "C" void app_main() {
+  memoria::begin();
   esp_err_t e = nvs_flash_init();
   if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) nvs_flash_erase(), nvs_flash_init();  // solo ajustes: nunca partidas
   static UsbFs drive("/usb"), extra("/usb2");
@@ -234,9 +241,9 @@ extern "C" void app_main() {
   if (!helperDone || xTaskCreatePinnedToCore(helper, "dibujo1", 8192, nullptr, 5, &helperTask, 1) != pdPASS) fail("Memoria", "tarea del segundo nucleo");
   if ((plat.sound = board::initAudio(kAudioRate))) ESP_LOGE(TAG, "sonido: %s. El juego sigue sin sonido.", plat.sound);
   xTaskCreatePinnedToCore(audioTask, "sonido", 4096, nullptr, 12, nullptr, 1);
-  if ((plat.touch = board::initTouch())) xTaskCreatePinnedToCore(touchTask, "tactil", 3072, nullptr, 7, nullptr, 0);
+  if ((plat.touch = board::initTouch())) spawn(touchTask, "tactil", 3072, 7, 0);
   if (const char* s = ::usb.begin(game.cfg.usbMode, &controls, drives, 2)) fail("USB", s);
-  xTaskCreatePinnedToCore(storageTask, "archivos", 8192, nullptr, 3, nullptr, 1);
+  if (!spawn(storageTask, "archivos", 8192, 3, 1)) fail("Memoria", "tarea de archivos");
   if (::usb.status.console) startCable();
   vTaskPrioritySet(nullptr, 5);
   esp_task_wdt_add(nullptr);

@@ -37,6 +37,7 @@ class Remote {
   char* out_ = nullptr;          // respuesta: lineas ya terminadas
   int nout_ = 0;
   uint16_t* img_ = nullptr;
+  char* big_ = nullptr;          // textos largos
   bool wantImg_ = false, haveImg_ = false;
   enum Wait : uint8_t { None, Key, Touch, Image, Speed, Save, Place } wait_ = None;
   float t_ = 0;                  // lo que queda de la espera

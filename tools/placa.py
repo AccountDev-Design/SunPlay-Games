@@ -145,6 +145,17 @@ class Placa:
     def estado(self):
         return dict(x.split("=", 1) for x in self.pide("estado") if "=" in x)
 
+    def en_partida(self, texto, espera=15):
+        """Como pide(), pero espera a que la ciudad termine de cargarse alrededor del jugador."""
+        fin = time.time() + 90
+        while True:
+            bien, t, datos, _ = self.orden(texto, espera)
+            if bien:
+                return datos
+            if "no hay partida" not in t and "ahora" not in t or time.time() > fin:
+                raise Fallo(f"{texto}: {t}")
+            time.sleep(1)
+
     def foto(self, ruta):
         for _ in range(3):
             bien, t, _, img = self.orden("foto", 30)
@@ -257,8 +268,10 @@ def prueba(puerto, minutos, simulada=False):
         def usb():
             v = dict(x.split("=") for x in p.pide("usb", 70))
             t = f"{int(v['kb_por_s']) / 1024:.1f} MB/s; lectura de 32 KB: {v['ms_32k']} ms de media, {v['ms_32k_peor']} ms la peor"
-            if int(v["kb_por_s"]) < 1500:
-                raise Fallo(t + " (hacen falta 1,5 MB/s)")
+            hub = any("concentrador" in x for x in p.pide("placa"))
+            if int(v["kb_por_s"]) < (900 if hub else 1500):  # el concentrador va a 12 Mbit/s: 1 MB/s es su maximo
+                raise Fallo(t + (" (en modo hub deben ser 0,9 MB/s)" if hub else " (hacen falta 1,5 MB/s)"))
+            t += "; modo hub" if hub else "; modo directo"
             return t
 
         def medir():
@@ -288,9 +301,9 @@ def prueba(puerto, minutos, simulada=False):
         def sitios():
             r = []
             for i, (n, x, z, g, h, c) in enumerate(SITIOS):
-                p.pide(f"hora {h}")
-                p.pide(f"clima {c}")
-                p.pide(f"ir {x} {z} {g}", 30)
+                p.en_partida(f"hora {h}")
+                p.en_partida(f"clima {c}")
+                p.en_partida(f"ir {x} {z} {g}", 30)
                 time.sleep(4)
                 e = p.estado()
                 p.foto(d / f"1{i}_{n}.png")
@@ -298,28 +311,28 @@ def prueba(puerto, minutos, simulada=False):
             return "IPS: " + ", ".join(r)
 
         def guardado():
-            p.pide("clima 0")
-            p.pide("ir 1300 700 0", 30)
+            p.en_partida("clima 0")
+            p.en_partida("ir 1300 700 0", 30)
             time.sleep(1)
             a = p.estado()["posicion"].split()
-            p.pide("guardar 3", 20)
+            p.en_partida("guardar 3", 20)
             p.reiniciar()
             p.hasta("Launcher", 20)
             unidad()
             p.pide("cargar")
             p.hasta("Main/Intro", 60)
             p.pide("abrir 3")
-            time.sleep(4)
+            p.en_partida("clima 0")
             b = p.estado()["posicion"].split()
             if max(abs(float(x) - float(y)) for x, y in zip(a[::2], b[::2])) > 3:
                 raise Fallo(f"guardado en {a} y recuperado en {b}")
             return "guardada, placa reiniciada y recuperada en el mismo sitio"
 
         def aguante():
-            p.pide(f"conducir {minutos}")
+            p.en_partida(f"conducir {minutos}")
             t0, minimo, m0 = time.time(), None, len(p.mensajes)
             with open(d / "aguante.csv", "w", encoding="utf-8") as f:
-                claves = ["auto_hecho", "fps", "ms_total", "ms_pico", "detalle", "triangulos", "interna_libre", "psram_libre", "perdidas", "musica_cortes", "posicion", "hora"]
+                claves = ["auto_hecho", "fps", "ms_total", "ms_pico", "ms_logica", "ms_preparar", "ms_geometria", "ms_relleno", "ms_menus", "ms_espera", "detalle", "triangulos", "interna_libre", "psram_libre", "perdidas", "musica_cortes", "posicion", "hora"]
                 f.write(";".join(claves) + "\n")
                 while True:
                     e = p.estado()
@@ -334,6 +347,7 @@ def prueba(puerto, minutos, simulada=False):
                         raise Fallo(f"El recorrido se ha parado en la pantalla {e['pantalla']} tras {e['auto_hecho']} s")
                     time.sleep(min(5, max(1, minutos * 6)))
             p.foto(d / "30_final.png")
+            (d / "memoria.txt").write_text("\n".join(p.pide("memoria")), encoding="utf-8")
             malos = [x for x in p.mensajes[m0:] if re.match(r"(\x1b\[[\d;]*m)?E \(", x) or "Guru" in x or "abort()" in x]
             n = max(1, int(e["auto_imagenes"]))
             t = (f"{float(e['auto_hecho']) / 60:.1f} min, {e['auto_viajes']} viajes; {100 * int(e['auto_perdidas']) / n:.2f} % de imagenes tardias; IPS minimos {e['auto_fps_min']}; "

@@ -5,11 +5,12 @@
 #include <cstring>
 #include "gp4/pack.h"
 namespace gp4 {
-static constexpr int kOut = 40000, kPx = 320 * 180;
+static constexpr int kOut = 40000, kPx = 320 * 180, kBig = 12000;
 static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench"};
 bool Remote::begin(Game* g, Controls* c, Write w) {
   out_ = (char*)bigAlloc(kOut), img_ = (uint16_t*)bigAlloc(kPx * 2);
-  if (!out_ || !img_) return false;
+  big_ = (char*)bigAlloc(kBig);
+  if (!out_ || !img_ || !big_) return false;
   g_ = g, c_ = c, w_ = w;
   return true;
 }
@@ -134,15 +135,14 @@ void Remote::run(float) {
   if (n < 0) return reply(false, "formato: ID ORDEN argumentos");
   if (is("hola")) return reply(true, "GTA Retro P4 %s", g.plat->version());
   if (is("estado")) return stat(), reply(true, "%s", kScreen[(int)g.screen]);
-  if (is("placa")) {
-    static char d[640];
-    g.plat->diagnose(d, sizeof d);
-    for (char *p = d, *q; *p; p = q) {
+  if (is("placa") || is("memoria")) {
+    is("placa") ? g.plat->diagnose(big_, kBig) : g.plat->inspect(big_, kBig);
+    for (char *p = big_, *q; *p; p = q) {
       q = p + strcspn(p, "\n");
       if (*q) *q++ = 0;
       line("%s", p);
     }
-    return reply(true, "placa");
+    return reply(true, "%s", c);
   }
   if (is("tecla")) {  // tecla 1A+E1 [ms]   codigos USB HID en hexadecimal
     uint8_t k[7] = {};
