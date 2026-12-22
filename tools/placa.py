@@ -352,6 +352,8 @@ def prueba(puerto, minutos, simulada=False):
             n = max(1, int(e["auto_imagenes"]))
             t = (f"{float(e['auto_hecho']) / 60:.1f} min, {e['auto_viajes']} viajes; {100 * int(e['auto_perdidas']) / n:.2f} % de imagenes tardias; IPS minimos {e['auto_fps_min']}; "
                  f"peor imagen {e['auto_peor_ms']} ms; memoria interna minima {minimo // 1024} KB; cortes de musica {e['musica_cortes']}")
+            if "tarde_logica" in e:
+                t += "; las tardias: " + ", ".join(f"{k} {e['tarde_' + k]}" for k in ("logica", "preparar", "geometria", "relleno", "menus")) + " ms"
             if malos:
                 raise Fallo(t + f"; {len(malos)} mensajes de error, el primero: {malos[0]}")
             return t

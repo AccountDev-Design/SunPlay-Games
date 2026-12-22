@@ -14,6 +14,7 @@ class PerfMonitor {
   uint32_t frames = 0, lost = 0;       // perdidos: por encima del presupuesto
   uint32_t work = 0;                   // ultimo frame sin contar la espera de pantalla
   uint32_t worst = 0;                  // peor frame desde el arranque de la partida
+  uint64_t late[(int)Phase::Count] = {};  // suma de cada fase solo en los perdidos: dice que los retrasa
 
  private:
   uint32_t cur_[(int)Phase::Count] = {}, sum_[(int)Phase::Count] = {}, max_[(int)Phase::Count] = {}, n_ = 0, t_ = 0;

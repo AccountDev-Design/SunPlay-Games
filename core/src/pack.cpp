@@ -1,4 +1,5 @@
 #include "gp4/pack.h"
+#include <cstdlib>
 #include <cstring>
 namespace gp4 {
 uint32_t crc32(const void* data, size_t n, uint32_t seed) {
@@ -30,6 +31,8 @@ void Assets::close() {
   extra_ = nullptr;
   nextra_ = 0;
 }
+void* (*packAlloc)(size_t) = malloc;
+void (*packFree)(void*) = free;
 const char* Assets::open(const void* blob, size_t size, const Assets* common, bool checkCrc) {
   const uint8_t* b = (const uint8_t*)blob;
   const PackHeader& h = *(const PackHeader*)blob;
@@ -73,6 +76,7 @@ const char* Assets::open(const void* blob, size_t size, const Assets* common, bo
   auto palOk = [&](uint32_t p) {
     return !common ? p < h.npal : p >= kLocalPal ? p - kLocalPal < h.npal : p < common->bank_.npal;
   };
+  mesh_.reserve(h.nmesh), sets_.reserve(h.nset);
   const PackMesh* pm = (const PackMesh*)(b + h.oMesh);
   const PVtx* V = (const PVtx*)(b + h.oV);
   const uint8_t* I = b + h.oIdx;

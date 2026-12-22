@@ -11,7 +11,10 @@ void PerfMonitor::endFrame(uint32_t total, uint32_t budget) {
   }
   ++n_, ++frames;
   t_ += total;
-  if (work > budget) ++lost;
+  if (work > budget) {
+    ++lost;
+    for (int i = 0; i < (int)Phase::Count; ++i) late[i] += last[i];
+  }
   if (work > worst) worst = work;
   if (t_ < 1000000) return;
   fps = n_ * 1e6f / (float)t_;

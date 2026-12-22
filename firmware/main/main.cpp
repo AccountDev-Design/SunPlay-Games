@@ -24,6 +24,7 @@
 #include "game/game.h"
 #include "game/remote.h"
 #include "gp4/hud.h"
+#include "gp4/pack.h"
 #include "memoria.h"
 #include "nvs_flash.h"
 #include "usb.h"
@@ -226,6 +227,7 @@ void report() {  // una linea cada 5 s por el puerto serie
 
 extern "C" void app_main() {
   memoria::begin();
+  packAlloc = [](size_t n) { return heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT); };
   esp_err_t e = nvs_flash_init();
   if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) nvs_flash_erase(), nvs_flash_init();  // solo ajustes: nunca partidas
   static UsbFs drive("/usb"), extra("/usb2");

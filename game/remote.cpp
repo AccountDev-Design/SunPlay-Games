@@ -120,6 +120,9 @@ void Remote::stat() {
   if (ran_ > 0) {
     line("auto_queda=%.0f", (double)fmaxf(auto_, 0)), line("auto_hecho=%.0f", (double)ran_), line("auto_viajes=%d", trips_), line("auto_gruas=%d", calls_);
     line("auto_imagenes=%lu", (unsigned long)(p.frames - frames0_)), line("auto_perdidas=%lu", (unsigned long)(p.lost - lost0_));
+    static const char* const F[] = {"logica", "preparar", "geometria", "relleno", "menus"};
+    if (const uint32_t n = p.lost - lost0_)  // de que se componen las imagenes tardias, en ms
+      for (int i = 0; i < 5; ++i) line("tarde_%s=%.2f", F[i], (double)(p.late[i] - late0_[i]) / 1000 / n);
     line("auto_fps_min=%.2f", (double)minFps_), line("auto_peor_ms=%.2f", worst_ / 1000.0);
   }
 }
@@ -215,6 +218,7 @@ void Remote::run(float) {
   if (is("conducir")) {  // conducir MINUTOS   0 = parar
     auto_ = f(0) * 60, step_ = 0, ran_ = 0, trips_ = calls_ = turn_ = 0, minFps_ = 999, worst_ = 0, spin_ = 0;
     frames0_ = g.perf.frames, lost0_ = g.perf.lost;
+    memcpy(late0_, g.perf.late, sizeof late0_);
     g.s->gps.clear();
     if (auto_ <= 0) press(nullptr, 0);
     return reply(true, "conduccion automatica: %.0f minutos", (double)f(0));

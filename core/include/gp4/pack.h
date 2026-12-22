@@ -34,6 +34,20 @@ struct ObjSet {
 };
 uint32_t crc32(const void* data, size_t n, uint32_t seed = 0);
 uint32_t packCrc(const void* blob, size_t n);  // de todo el paquete, con el campo crc a cero
+// Memoria de las tablas de cada paquete abierto. Hay un paquete por sector cargado: en la placa
+// deben ir a la PSRAM, o los 40 sectores se comen la memoria interna. El firmware cambia estas dos.
+extern void* (*packAlloc)(size_t);
+extern void (*packFree)(void*);
+template <class T>
+struct PackMem {
+  using value_type = T;
+  PackMem() = default;
+  template <class U>
+  PackMem(const PackMem<U>&) {}
+  T* allocate(size_t n) { return (T*)packAlloc(n * sizeof(T)); }
+  void deallocate(T* p, size_t) { packFree(p); }
+  bool operator==(const PackMem&) const { return true; }
+};
 class Assets {
  public:
   // Devuelve nullptr si todo es correcto, o el motivo del fallo. No copia datos:
@@ -54,8 +68,8 @@ class Assets {
 
  private:
   TexBank bank_;
-  std::vector<Mesh> mesh_;
-  std::vector<ObjSet> sets_;
+  std::vector<Mesh, PackMem<Mesh>> mesh_;
+  std::vector<ObjSet, PackMem<ObjSet>> sets_;
   LocalBank local_;
   const uint8_t* extra_ = nullptr;
   uint32_t nextra_ = 0;
