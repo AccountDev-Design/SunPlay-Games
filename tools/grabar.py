@@ -60,7 +60,10 @@ def monitor(puerto, segundos=None):
         try:
             while time.time() < fin:  # al reiniciarse la placa el puerto desaparece un momento: se vuelve a abrir
                 try:
-                    with serial.Serial(puerto, 115200, timeout=1) as s:
+                    s = serial.Serial(None, 115200, timeout=1)
+                    s.port, s.dtr, s.rts = puerto, False, False  # abrir el puerto no debe reiniciar la placa
+                    s.open()
+                    with s:
                         while time.time() < fin:
                             d = s.read(256)
                             f.write(d)

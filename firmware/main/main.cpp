@@ -100,6 +100,9 @@ class BoardPlatform : public Platform {
              (unsigned long)(m.fastMin >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10));
   }
   void readCrash() {
+    // Lo que dejo ahi otro firmware no es un volcado nuestro: se limpia para que no avise en cada arranque.
+    const esp_err_t dump = esp_core_dump_image_check();
+    if (dump != ESP_OK && dump != ESP_ERR_NOT_FOUND) esp_core_dump_image_erase();
     const esp_reset_reason_t r = esp_reset_reason();
     if (r != ESP_RST_PANIC && r != ESP_RST_INT_WDT && r != ESP_RST_TASK_WDT && r != ESP_RST_WDT && r != ESP_RST_BROWNOUT) return;
     if (r == ESP_RST_BROWNOUT) {

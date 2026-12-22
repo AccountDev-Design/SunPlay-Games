@@ -192,8 +192,8 @@ void Remote::run(float) {
     }
     return reply(true, "archivo: %s", g.reportState_ == 2 ? "guardado" : g.reportState_ == 3 ? "fallo" : "guardando");
   }
-  if (is("reinicio")) return auto_ = 0, reply(true, "reiniciando"), (void)(t_ = -1);
-  if (is("modo_usb")) return g.cfg.usbMode = f(0) != 0, g.saveSettings(), reply(true, "reiniciando"), (void)(t_ = -1);
+  if (is("reinicio")) return auto_ = 0, restart_ = true, reply(true, "reiniciando");
+  if (is("modo_usb")) return g.cfg.usbMode = f(0) != 0, g.saveSettings(), restart_ = true, reply(true, "reiniciando");
   if (!g.loaded_) return reply(false, "el juego no esta cargado");
   if (is("nueva")) return auto_ = 0, g.newGame(), reply(true, "partida nueva");
   if (is("abrir")) return auto_ = 0, g.loadSlot((int)f(0)) ? reply(true, "partida %d", (int)f(0)) : reply(false, "ranura vacia");
@@ -275,7 +275,7 @@ void Remote::before(float dt) {
   if (!g_) return;
   Game& g = *g_;
   const int st = st_.load(std::memory_order_acquire);
-  if (st == Idle && t_ < 0) t_ = 0, g.plat->restart();  // la respuesta ya ha salido
+  if (st == Idle && restart_) restart_ = false, g.plat->restart();
   if (st == Ready) {
     st_.store(Running, std::memory_order_relaxed);
     run(dt);

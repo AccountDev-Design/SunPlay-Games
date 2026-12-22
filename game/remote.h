@@ -39,7 +39,8 @@ class Remote {
   uint16_t* img_ = nullptr;
   bool wantImg_ = false, haveImg_ = false;
   enum Wait : uint8_t { None, Key, Touch, Image, Speed, Save, Place } wait_ = None;
-  float t_ = 0;
+  float t_ = 0;                  // lo que queda de la espera
+  bool restart_ = false;         // reiniciar en cuanto haya salido la respuesta
   // Conduccion automatica
   Autopilot ap_;
   Input keys_;
