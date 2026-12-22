@@ -1,5 +1,6 @@
 #include "game/world/streaming.h"
 #include <cstring>
+#include <new>
 namespace gp4 {
 uint8_t* Arena::alloc(uint32_t n) {
   n = (n + 63) & ~63u;
@@ -38,7 +39,9 @@ bool Streamer::begin(FileSystem* fs, const WorldData* w, const Assets* common, c
   for (auto& o : of_) o = -1;
   if (w->nchunk > (int)(sizeof of_ / sizeof of_[0])) return false;
   auto* m = (uint8_t*)bigAlloc(arenaBytes + 64);
-  if (!m) return false;
+  void* a = fastAlloc(kSlots * sizeof(std::atomic<uint8_t>));
+  if (!m || !a) return false;
+  state_ = new (a) std::atomic<uint8_t>[kSlots]();
   arena_.begin((uint8_t*)(((uintptr_t)m + 63) & ~(uintptr_t)63), arenaBytes);
   return true;
 }
@@ -58,20 +61,23 @@ float Streamer::need(int c, float margin) const {
   const float cx = (s % kSectorsX + .5f) * kSectorSize - focus_.x, cz = (s / kSectorsX + .5f) * kSectorSize - focus_.z, l = sqrtf(cx * cx + cz * cz) + 1;
   return .2f + d * (1.25f - .45f * (cx * look_.x + cz * look_.z) / l) + (det ? 25 : 0);
 }
-void Streamer::drop(int s) {
+bool Streamer::drop(int s) {
   Slot& k = slot_[s];
+  uint8_t st = state_[s].load(std::memory_order_acquire);
+  if (st == LOADING || (st == QUEUED && !state_[s].compare_exchange_strong(st, BAD, std::memory_order_acq_rel))) return false;
   arena_.free(k.data);
   of_[k.chunk] = -1;
   k.chunk = -1;
   k.data = nullptr;
   k.lut = nullptr;
   k.pack.close();
-  k.state.store(FREE, std::memory_order_release);
+  state_[s].store(FREE, std::memory_order_release);
+  return true;
 }
 bool Streamer::queue(int c, float prio) {
   int s = -1;
   for (int i = 0; i < kSlots; ++i)
-    if (slot_[i].state.load(std::memory_order_acquire) == FREE) {
+    if (state_[i].load(std::memory_order_acquire) == FREE) {
       s = i;
       break;
     }
@@ -82,7 +88,7 @@ bool Streamer::queue(int c, float prio) {
     int worst = -1;
     float wd = prio;
     for (int i = 0; i < kSlots; ++i) {
-      const uint8_t st = slot_[i].state.load(std::memory_order_acquire);
+      const uint8_t st = state_[i].load(std::memory_order_acquire);
       if (st == FREE || st == LOADING) continue;
       const float q = need(slot_[i].chunk, 0), d = q < 0 ? 1e6f + rectDist(slot_[i].chunk % kFirstDetail % kSectors, focus_) : q;
       if (d > wd) wd = d, worst = i;
@@ -91,7 +97,7 @@ bool Streamer::queue(int c, float prio) {
       ++stats.denied;
       return false;
     }
-    drop(worst);
+    if (!drop(worst)) return false;
     if (s < 0) s = worst;
     m = arena_.alloc(n);
   }
@@ -102,7 +108,7 @@ bool Streamer::queue(int c, float prio) {
   k.lit = 0;
   k.prio = prio;
   of_[c] = (int16_t)s;
-  k.state.store(QUEUED, std::memory_order_release);
+  state_[s].store(QUEUED, std::memory_order_release);
   return true;
 }
 
@@ -114,7 +120,7 @@ void Streamer::update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool 
   stats.ready = stats.pending = 0;
   for (int i = 0; i < kSlots; ++i) {
     Slot& q = slot_[i];
-    const uint8_t st = q.state.load(std::memory_order_acquire);
+    const uint8_t st = state_[i].load(std::memory_order_acquire);
     if (st == FREE) continue;
     if (st == LOADING) {
       ++stats.pending;
@@ -136,7 +142,7 @@ void Streamer::update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool 
       if (q.lit >= n) {
         q.pack.setLut(q.lut);
         q.lit = 0;
-        q.state.store(READY, std::memory_order_release);
+        state_[i].store(READY, std::memory_order_release);
       } else
         ++stats.pending;
     }
@@ -146,7 +152,7 @@ void Streamer::update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool 
   for (int tries = 0; budget > 0 && tries < kSlots; ++tries) {
     Slot& q = slot_[spin_];
     const int n = q.chunk >= 0 ? w_->chunk[q.chunk].npal : 0;
-    if (q.state.load(std::memory_order_acquire) == READY && q.lit < n) {
+    if (state_[spin_].load(std::memory_order_acquire) == READY && q.lit < n) {
       const int m = n - q.lit < budget ? n - q.lit : budget;
       g.lightPalettes((const Palette*)q.pack.bank().pal + q.lit, m, q.lut + q.lit * kColors * kLevels);
       q.lit += m;
@@ -184,11 +190,11 @@ bool Streamer::step() {
   int best = -1;
   float bp = 1e9f;
   for (int i = 0; i < kSlots; ++i)
-    if (slot_[i].state.load(std::memory_order_acquire) == QUEUED && slot_[i].prio < bp) bp = slot_[i].prio, best = i;
+    if (state_[i].load(std::memory_order_acquire) == QUEUED && slot_[i].prio < bp) bp = slot_[i].prio, best = i;
   if (best < 0) return false;
   Slot& k = slot_[best];
   uint8_t expect = QUEUED;
-  if (!k.state.compare_exchange_strong(expect, LOADING, std::memory_order_acq_rel)) return true;
+  if (!state_[best].compare_exchange_strong(expect, LOADING, std::memory_order_acq_rel)) return true;
   const WChunk& w = w_->chunk[k.chunk];
   bool ok = false;
   if (file_ < 0) file_ = fs_->open(path_, false);
@@ -204,23 +210,22 @@ bool Streamer::step() {
     }
   }
   if (ok) {
-    ++loads_;
-    bytes_ += w.size;
+    loads_.store(loads_.load() + 1), bytes_.store(bytes_.load() + w.size);
     if (crc32(k.data, w.size) != w.crc || k.pack.open(k.data, w.size, common_, false)) {
-      ++crcErrors_;
+      crcErrors_.store(crcErrors_.load() + 1);
       ok = false;
     }
   }
   if (ok)
     errors_ = 0;
   else
-    ++errors_;
-  k.state.store(ok ? LOADED : BAD, std::memory_order_release);
+    errors_.store(errors_.load() + 1);
+  state_[best].store(ok ? LOADED : BAD, std::memory_order_release);
   return true;
 }
 void Streamer::relightAll(const Gfx& g) {
-  for (auto& q : slot_)
-    if (q.state.load(std::memory_order_acquire) == READY) g.lightPalettes((const Palette*)q.pack.bank().pal, w_->chunk[q.chunk].npal, q.lut);
+  for (int i = 0; i < kSlots; ++i)
+    if (const Slot& q = slot_[i]; state_[i].load(std::memory_order_acquire) == READY) g.lightPalettes((const Palette*)q.pack.bank().pal, w_->chunk[q.chunk].npal, q.lut);
 }
 bool Streamer::settled() const {
   if (!far()) return false;

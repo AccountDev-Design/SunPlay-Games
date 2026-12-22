@@ -49,6 +49,7 @@ class Traffic {
     const Gfx* gfx;                 // para no crear ni quitar coches a la vista
     float hour, wet, rain, night, density;
     int playerCar;
+    bool fill = false;              // pantalla en negro: se puede poblar a la vista
   };
   void update(float dt, const Context& c, const Obstacle* obs, int nobs);
   const uint8_t* signals() const { return color_; }  // [cruce*8 + brazo]

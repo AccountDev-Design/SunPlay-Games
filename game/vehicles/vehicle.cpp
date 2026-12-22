@@ -146,7 +146,7 @@ void Vehicles::physics(Vehicle& c, float dt, float gripK) {
     const bool dead = c.health <= 0 || c.fuel <= 0 || c.flooded;
     const float th = dead ? 0 : c.throttle;
     // Potencia: a baja velocidad manda el agarre, a alta la resistencia del aire.
-    if (th > 0) ax += vf < -.5f ? T.brake * .8f * th : T.accel * th * clampf(1.18f - av / T.vmax * 1.1f, 0, 1) * (c.health < 30 ? .6f : 1);
+    if (th > 0) ax += vf < -.5f ? T.brake * .8f * th : T.accel * th * clampf(1.18f - av / (T.vmax * (c.tuned ? 1.07f : 1)) * 1.1f, 0, 1) * (c.health < 30 ? .6f : c.tuned ? 1.2f : 1);
     if (th < 0) ax += vf > .5f ? T.brake * .85f * th : T.accel * .55f * th * clampf(1 - av / 9, 0, 1);
     ax = clampf(ax, -mu * 9.8f, mu * 9.8f);
     const float roll = (soft ? .9f : .18f) + (th == 0 ? .55f : 0) + vf * vf * .00045f * (T.accel / 4);
@@ -474,10 +474,10 @@ void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
   }
   drawParked(g, w);
 }
-const char* Vehicles::paintName(int i) const {
+int Vehicles::paints(CarKind k) const { return k == CarKind::Taxi || set_[(int)k]->info->npaint < 2 ? 1 : k == CarKind::Bus ? 4 : 8; }
+const char* Vehicles::paintName(CarKind k, int p) const {
   static const char* const N[8] = {"rojo", "blanco", "azul", "verde", "negro", "gris", "naranja", "azul noche"};
   static const char* const B[4] = {"turquesa", "naranja", "verde", "blanco"};
-  const Vehicle& c = v_[i];
-  return c.kind == CarKind::Taxi ? "amarillo" : c.kind == CarKind::Bus ? B[c.paint & 3] : set_[(int)c.kind]->info->npaint < 2 ? "blanco" : N[c.paint & 7];
+  return k == CarKind::Taxi ? "amarillo" : k == CarKind::Bus ? B[p & 3] : paints(k) < 2 ? "blanco" : N[p & 7];
 }
 }  // namespace gp4

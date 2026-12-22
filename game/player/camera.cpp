@@ -74,6 +74,7 @@ void CameraRig::cinema(float dt, const Target& t, const Collision& c) {
   eye_ = shot_;
 }
 Camera CameraRig::camera() const {
+  if (forced) return manual;
   Camera k;
   k.eye = eye_;
   k.at = focus_;

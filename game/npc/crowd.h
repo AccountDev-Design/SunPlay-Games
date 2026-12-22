@@ -4,7 +4,7 @@
 #include "game/player/people.h"
 #include "game/traffic/traffic.h"
 namespace gp4 {
-enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Dodge, Flee, Down, Scripted };
+enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Dodge, Flee, Down, Scripted, Aboard };
 struct Ped {
   bool on = false, talkable = true;
   PedDo st = PedDo::Walk;
@@ -28,6 +28,7 @@ class Crowd {
     float hour, rain, density;
     int playerCar;      // -1 a pie
     bool horn;
+    bool fill = false;  // pantalla en negro: se puede poblar a la vista
   };
   void update(float dt, const Context& c);
   void draw(Gfx& g, WorldView& w, People& p) const;

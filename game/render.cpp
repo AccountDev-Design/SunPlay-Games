@@ -13,6 +13,7 @@ bool Renderer::create(uint32_t maxPal, int maxTris) {
   buf.color = (uint16_t*)bigAlloc(kScreenW * kScreenH * 2);
   if (!g || !buf.work || !buf.scratch || !buf.lut || !buf.tris || !buf.tables || !buf.color) return false;
   gfx = new (g) Gfx;
+  gfx->setColorTarget(buf.color);  // el launcher dibuja antes de tener recursos
   return true;
 }
 bool Renderer::attach(const TexBank& bank) { return gfx->begin(kScreenW, kScreenH, bank, buf); }

@@ -61,6 +61,8 @@ class Session {
   float time = 0;
   float lod = 1;                           // lo ajusta el medidor de rendimiento
   bool intro = false;                      // la camara manda: sin protagonista
+  bool hero = false;                       // en la intro, mostrar tambien al protagonista
+  bool fill = false;                       // poblar la calle a la vista (pantalla en negro)
   int taxiCar = -1;
   struct Events {                          // lo ocurrido en este paso, para sonido y misiones
     bool horn = false, thunder = false, stepped = false, splash = false, rescued = false, door = false;
@@ -76,6 +78,8 @@ class Session {
     bool sit;
   } room[8];
   int nroom = 0;
+  Vehicle showcase[3];                     // coches expuestos en el concesionario o en el taller
+  int nshow = 0;
 
  private:
   void drivers(Gfx& g);

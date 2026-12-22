@@ -1,0 +1,119 @@
+#include "game/storage/save.h"
+#include <cstdio>
+#include <cstring>
+#include <type_traits>
+#include "gp4/pack.h"
+namespace gp4 {
+static_assert(std::is_trivially_copyable_v<SaveData>);
+static const char kDirS[] = "gp4/partidas";
+static void name(char* o, size_t n, int slot, const char* ext) { snprintf(o, n, "%s/ranura%d.%s", kDirS, slot, ext); }
+
+bool SaveSystem::readOne(FileSystem& fs, const char* p, SaveFile& f, bool& bad) {
+  const int h = fs.open(p, false);
+  if (h < 0) return false;
+  SaveFile t{};
+  constexpr uint32_t H = offsetof(SaveFile, data);
+  bool ok = fs.read(h, 0, &t, H) == (int32_t)H && t.magic == kSaveMagic && t.size <= sizeof(SaveData) && t.size > 64;
+  if (ok && t.version > kSaveVersion) bad = true, ok = false;  // de un juego mas nuevo: no se toca
+  if (ok) ok = fs.read(h, H, &t.data, t.size) == (int32_t)t.size && crc32((const uint8_t*)&t.data, t.size) == t.crc;
+  fs.close(h);
+  if (ok) f = t;
+  return ok;
+}
+bool SaveSystem::fetch(FileSystem& fs, int slot, Slot& o) {
+  o = Slot{};
+  char p[48];
+  static const char* const E[3] = {"sav", "bak", "tmp"};
+  // La valida de numero mas alto. Si solo sirve la copia, se avisa.
+  int from = -1;
+  for (int i = 0; i < 3; ++i) {
+    name(p, sizeof p, slot, E[i]);
+    SaveFile f;
+    if (!readOne(fs, p, f, o.badVersion)) continue;
+    if (from >= 0 && f.seq <= o.seq) continue;
+    from = i;
+    o.used = true, o.seq = f.seq, o.data = f.data;
+    o.data.place[sizeof o.data.place - 1] = 0;
+  }
+  o.recovered = from > 0;
+  return o.used;
+}
+bool SaveSystem::store(FileSystem& fs, int slot, const SaveData& d, uint32_t seq) {
+  if (!fs.present() || !fs.mkdir("gp4") || !fs.mkdir(kDirS)) return false;
+  char sav[48], bak[48], tmp[48];
+  name(sav, sizeof sav, slot, "sav"), name(bak, sizeof bak, slot, "bak"), name(tmp, sizeof tmp, slot, "tmp");
+  SaveFile f{};
+  f.magic = kSaveMagic, f.version = kSaveVersion, f.size = sizeof(SaveData), f.seq = seq;
+  f.data = d;
+  f.crc = crc32((const uint8_t*)&f.data, sizeof f.data);
+  if (fs.size(tmp) >= 0) {
+    // Un temporal valido puede ser la unica partida buena: antes de pisarlo se asciende.
+    SaveFile t, s;
+    bool bad = false;
+    if (!readOne(fs, sav, s, bad) && readOne(fs, tmp, t, bad)) {
+      if (fs.size(sav) >= 0) fs.remove(sav);
+      if (!fs.rename(tmp, sav)) return false;
+    } else
+      fs.remove(tmp);
+  }
+  const int h = fs.open(tmp, true);
+  if (h < 0) return false;
+  bool ok = fs.write(h, &f, sizeof f);
+  ok = fs.close(h) && ok;
+  bool bad = false;
+  SaveFile r;
+  if (!ok || !readOne(fs, tmp, r, bad) || r.crc != f.crc || r.seq != seq) {  // releer antes de confiar
+    fs.remove(tmp);
+    return false;
+  }
+  SaveFile old;
+  if (readOne(fs, sav, old, bad)) {  // la buena pasa a copia; una danada no debe pisar la copia
+    if (fs.size(bak) >= 0 && !fs.remove(bak)) return false;
+    if (!fs.rename(sav, bak)) return false;
+  } else if (fs.size(sav) >= 0 && !fs.remove(sav))
+    return false;
+  return fs.rename(tmp, sav);
+}
+void SaveSystem::doScan(void* s) {
+  auto& S = *(SaveSystem*)s;
+  uint32_t top = 0;
+  for (int i = 0; i < kSlots; ++i) {
+    fetch(*S.fs_, i, S.slot[i]);
+    if (S.slot[i].seq > top) top = S.slot[i].seq;
+  }
+  S.seq_ = top;
+  S.scanned_.store(true, std::memory_order_release);
+  S.busy_.store(false, std::memory_order_release);
+}
+void SaveSystem::doWrite(void* s) {
+  auto& S = *(SaveSystem*)s;
+  S.ok_ = store(*S.fs_, S.target_, S.pending_, ++S.seq_);
+  if (S.ok_) {
+    Slot& k = S.slot[S.target_];
+    k.used = true, k.recovered = k.badVersion = false;
+    k.seq = S.seq_, k.data = S.pending_;
+  }
+  S.busy_.store(false, std::memory_order_release);
+}
+bool SaveSystem::scan() {
+  if (busy()) return false;
+  busy_ = true, scanned_ = false;
+  if (q_->post(doScan, this)) return true;
+  busy_ = false;
+  return false;
+}
+bool SaveSystem::write(int k, const SaveData& d) {
+  if (busy()) return false;
+  target_ = k, pending_ = d;
+  busy_ = true;
+  if (q_->post(doWrite, this)) return true;
+  busy_ = false;
+  return false;
+}
+int SaveSystem::newest() const {
+  int b = -1;
+  for (int i = 0; i < kSlots; ++i)
+    if (slot[i].used && (b < 0 || slot[i].seq > slot[b].seq)) b = i;
+  return b;
+}
+}  // namespace gp4

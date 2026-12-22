@@ -28,7 +28,8 @@ struct Vehicle {
   float slip = 0, impact = 0;    // para sonido y dano: derrape y ultimo golpe (m/s)
   float still = 0;               // segundos detenido
   uint8_t driver = 0;            // 0 vacio; 1..: aspecto del conductor (persona visible)
-  bool owned = false, mission = false, flooded = false;
+  bool owned = false, mission = false, flooded = false, tuned = false;
+  int8_t garage = -1;            // plaza del garaje del jugador, si es suyo
   int16_t parkedId = -1;
   uint8_t mat = GM_ROAD2;
 
@@ -67,7 +68,10 @@ class Vehicles {
   static const CarDims& dims(CarKind k);
   Hit hits[8];  // choques del ultimo paso
   int nhits = 0;
-  const char* paintName(int i) const;
+  // Un vehiculo suelto que no esta en la calle: exposicion del concesionario.
+  void show(Gfx& g, WorldView& w, const Vehicle& c) { drawOne(g, w, c, len(c.p - w.eye()), 0, false); }
+  int paints(CarKind k) const;   // colores disponibles
+  const char* paintName(CarKind k, int paint) const;
 
  private:
   void physics(Vehicle& c, float dt, float grip);

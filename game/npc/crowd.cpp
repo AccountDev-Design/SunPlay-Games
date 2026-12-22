@@ -359,6 +359,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.body.update(dt, 0);
       return;
     }
+    case PedDo::Aboard: return;
     case PedDo::Scripted:
       if (p.t > 0) {
         go(p, p.goal, p.pace, dt, near);
@@ -375,7 +376,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   // Separacion entre personas
   if (near && p.st != PedDo::Sit && p.st != PedDo::Talk && p.st != PedDo::Scripted) {
     for (int k = 0; k < kMax; ++k) {
-      if (k == i || !ped[k].on || ped[k].st == PedDo::Down) continue;
+      if (k == i || !ped[k].on || ped[k].st == PedDo::Down || ped[k].st == PedDo::Aboard) continue;
       const V3 d{p.p.x - ped[k].p.x, 0, p.p.z - ped[k].p.z};
       const float r2 = d.x * d.x + d.z * d.z;
       if (r2 > .36f || r2 < 1e-5f) continue;
@@ -393,6 +394,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
 }
 
 bool Crowd::hidden(const Context& c, V3 p) const {
+  if (c.fill) return true;
   const float d = flat(c.camera, p);
   if (d < 22) return false;
   return d > 95 || !c.gfx->visible({p.x, p.y + 1, p.z}, 1.5f) || c_->ray(c.camera, {p.x, p.y + 1.2f, p.z}) < .97f;
@@ -402,7 +404,7 @@ void Crowd::populate(float dt, const Context& c) {
   const int want = std::min(limit, (int)(c.density * limit + .5f));
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
-    if (!p.on || p.st == PedDo::Scripted) continue;
+    if (!p.on || p.st == PedDo::Scripted || p.st == PedDo::Aboard) continue;
     const float d = flat(p.p, c.focus);
     if (d > 118 || (n >= want + 3 && d > 45 && hidden(c, p.p))) p.on = false;
     else ++n;
@@ -424,7 +426,7 @@ void Crowd::populate(float dt, const Context& c) {
     resume(ped[i]);
     return;
   }
-  const float a = rng_.r(0, 2 * PI), rd = rng_.r(24, 92);
+  const float a = rng_.r(0, 2 * PI), rd = rng_.r(c.fill ? 5 : 24, 92);
   const V3 q{c.focus.x + cosf(a) * rd, c.focus.y, c.focus.z + sinf(a) * rd};
   // Sentado en un banco
   if (r < .34f && c.rain < .3f) {
@@ -522,7 +524,7 @@ void Crowd::update(float dt, const Context& c) {
   ++frame_;
   stats.active = stats.near = 0;
   for (int i = 0; i < kMax; ++i) {
-    if (!ped[i].on) continue;
+    if (!ped[i].on || ped[i].st == PedDo::Aboard) continue;
     ++stats.active;
     const float d = flat(ped[i].p, c.focus);
     const bool near = d < 42;
@@ -547,11 +549,12 @@ void Crowd::update(float dt, const Context& c) {
       p.t = 5;
     }
   populate(dt, c);
+  for (int k = 0; c.fill && k < 10; ++k) spawnT_ = 0, populate(0, c);
 }
 void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
-    if (!p.on) continue;
+    if (!p.on || p.st == PedDo::Aboard) continue;
     q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit);
   }
 }
@@ -559,7 +562,7 @@ int Crowd::obstacles(Obstacle* o, int max) const {
   int n = 0;
   for (int i = 0; i < kMax && n < max; ++i) {
     const Ped& p = ped[i];
-    if (!p.on || p.st == PedDo::Sit) continue;
+    if (!p.on || p.st == PedDo::Sit || p.st == PedDo::Aboard) continue;
     const bool road = p.st == PedDo::Cross || p.st == PedDo::Down || p.st == PedDo::Dodge || p.st == PedDo::Flee || p.st == PedDo::ToBus || p.st == PedDo::Scripted;
     if (road) o[n++] = {p.p, p.v, .3f, -1, true};
   }
@@ -569,7 +572,7 @@ int Crowd::nearest(V3 q, float maxD) const {
   int b = -1;
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
-    if (!p.on || !p.talkable || p.st == PedDo::Down || p.st == PedDo::Dodge || p.st == PedDo::Cross || p.st == PedDo::ToBus) continue;
+    if (!p.on || !p.talkable || p.st == PedDo::Down || p.st == PedDo::Dodge || p.st == PedDo::Cross || p.st == PedDo::ToBus || p.st == PedDo::Aboard) continue;
     const float d = len(p.p - q);
     if (d < maxD) maxD = d, b = i;
   }
@@ -588,7 +591,7 @@ int Crowd::script(const Look& l, V3 q, float yaw) {
   if (i < 0) {  // sin hueco: cede el suyo el peaton mas lejano
     float far = 0;
     for (int k = 0; k < kMax; ++k)
-      if (ped[k].st != PedDo::Scripted && flat(ped[k].p, q) > far) far = flat(ped[k].p, q), i = k;
+      if (ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, q) > far) far = flat(ped[k].p, q), i = k;
     if (i < 0) return -1;
     ped[i].on = false;
     i = alloc(ids_);
@@ -608,6 +611,7 @@ void Crowd::walkTo(int i, V3 q, float pace) {
 }
 void Crowd::dismiss(int i) {
   if (i < 0 || !ped[i].on) return;
-  resume(ped[i]);
+  if (ped[i].st == PedDo::Aboard) ped[i].on = false;
+  else resume(ped[i]);
 }
 }  // namespace gp4

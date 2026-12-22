@@ -644,6 +644,7 @@ void Traffic::recover(int i, float dt) {
 }
 
 bool Traffic::hiddenFrom(const Context& c, V3 p, float r) const {
+  if (c.fill) return true;
   const float d = sqrtf(dist2(c.camera, p));
   if (d < 42) return false;
   if (!c.gfx->visible({p.x, p.y + 1, p.z}, r)) return true;
@@ -672,7 +673,7 @@ void Traffic::populate(float dt, const Context& c) {
   if (spawnT_ > 0 || active >= want) return;
   spawnT_ = .12f;
   const float sp = sqrtf(c.vel.x * c.vel.x + c.vel.z * c.vel.z), lead = sp > 8 ? 1.6f : 0;
-  const float a = rng_.r(0, 2 * PI), r = rng_.r(62, 150);  // conduciendo, aparecen mas adelante
+  const float a = rng_.r(0, 2 * PI), r = rng_.r(c.fill ? 10 : 62, 150);  // conduciendo, aparecen mas adelante
   const V3 p{c.focus.x + cosf(a) * r + c.vel.x * lead, c.focus.y, c.focus.z + sinf(a) * r + c.vel.z * lead};
   float s;
   Lane l = lanes.nearest(p, 45, &s);
@@ -683,7 +684,7 @@ void Traffic::populate(float dt, const Context& c) {
   if (s > lanes.stopAt(l) - 12 || s < 6 || E.cls == WC_RING) return;
   if (E.cls == WC_RURAL && rng_.f() < .4f) return;
   const V3 at = lanes.at(l, s, lanes.offset(l));
-  if (!hiddenFrom(c, at, 4) || sqrtf(dist2(at, c.focus)) < 58) return;
+  if (!hiddenFrom(c, at, 4) || sqrtf(dist2(at, c.focus)) < (c.fill ? 9 : 58)) return;
   const float x = rng_.f();
   const int z = E.zone;
   CarKind k = x < .24f ? CarKind::Sedan : x < .42f ? CarKind::Hatch : x < .56f ? CarKind::Suv : x < .66f ? CarKind::Pickup : x < .74f ? CarKind::Moto : x < .79f ? CarKind::Sport : x < .87f ? CarKind::Van : CarKind::Taxi;
@@ -735,7 +736,7 @@ void Traffic::buses(float dt, const Context& c) {
     if (at < 16 || at > lanes.stopAt(l) - 16) continue;
     const V3 p = lanes.at(l, at, lanes.offset(l));
     const float q = sqrtf(dist2(p, c.focus));
-    if (q > 215 || q < 60 || !hiddenFrom(c, p, 8) || !spotFree(l, at, 12)) continue;
+    if (q > 215 || q < (c.fill ? 14 : 60) || !hiddenFrom(c, p, 8) || !spotFree(l, at, 12)) continue;
     const int i = create(CarKind::Bus, b.line, l, at, Temper::Pro, Job::Wander);
     if (i < 0) continue;
     d_[i].job = Job::Bus, d_[i].busLine = (int8_t)b.line, d_[i].ipath = (int16_t)j;
@@ -814,6 +815,7 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
     move(i, h, near);
   }
   populate(dt, c);
+  for (int k = 0; c.fill && k < 12; ++k) spawnT_ = 0, populate(0, c);
   buses(dt, c);
 }
 }  // namespace gp4

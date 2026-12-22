@@ -1,0 +1,187 @@
+// Juega partidas con un guion, sin placa: mismas pantallas, mismas teclas (codigos USB HID),
+// misma carga por sectores. Guarda capturas y comprueba que nada se quede bloqueado.
+//
+//   juego USB CONFIG ordenes...
+//   tap T | hold T s | +T | -T | mouse dx dy | click | wheel n | run s | shot NOMBRE | wait PANTALLA [s]
+//   unplug | plug | tp x z yaw | hour h | sky n | poi NOMBRE | money n | stat | drive x z vmax | mix ARCHIVO s
+#include <map>
+#include <vector>
+#include "tools/sim/autopilot.h"
+#include "tools/sim/host.h"
+using namespace gp4;
+static size_t gBig, gFast;
+void* gp4::bigAlloc(size_t n) { return gBig += n, calloc(1, n); }
+void* gp4::fastAlloc(size_t n) { return gFast += n, calloc(1, n); }
+static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal"};
+static uint8_t hid(const std::string& k) {
+  static const std::map<std::string, int> M{{"ENTER", 0x28}, {"ESC", 0x29}, {"BACK", 0x2A}, {"TAB", 0x2B}, {"SPACE", 0x2C}, {"UP", 0x52}, {"DOWN", 0x51}, {"LEFT", 0x50}, {"RIGHT", 0x4F}, {"SHIFT", 0xE1}, {"CTRL", 0xE0}, {"PLUS", 0x2E}, {"MINUS", 0x2D}, {"F3", 0x3C}};
+  if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z') return (uint8_t)(4 + k[0] - 'A');
+  auto i = M.find(k);
+  if (i == M.end()) printf("tecla desconocida: %s\n", k.c_str()), exit(2);
+  return (uint8_t)i->second;
+}
+int main(int c, char** v) {
+  if (c < 3) return puts("juego USB CONFIG ordenes..."), 2;
+  HostPlatform P(v[1], getenv("SRC"), v[2]);
+  static Game G;
+  static Controls K;
+  if (!G.begin(&P)) return puts("sin memoria"), 1;
+  std::vector<uint8_t> down;
+  uint8_t mod = 0, btn = 0;
+  auto report = [&] {
+    uint8_t k[6] = {};
+    for (size_t i = 0; i < down.size() && i < 6; ++i) k[i] = down[i];
+    K.keyboardReport(mod, k);
+  };
+  auto press = [&](uint8_t k, bool on) {
+    if (k >= 0xE0) mod = (uint8_t)(on ? mod | 1 << (k - 0xE0) : mod & ~(1 << (k - 0xE0)));
+    else {
+      std::erase(down, k);
+      if (on) down.push_back(k);
+    }
+    report();
+  };
+  const float dt = 1 / 30.f;
+  const int64_t perFrame = getenv("IO") ? atoll(getenv("IO")) : 700000;  // ~20 MB/s: ritmo de una USB 2.0
+  double drawMs = 0, updMs = 0;
+  int frames = 0, scenes = 0, maxOut = 0, dropped = 0;
+  static int16_t snd[kAudioRate / 30];
+  FILE* rec = nullptr;
+  auto now = [] { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+  auto frame = [&](bool draw) {
+    P.clock += 33333;
+    const double a = now();
+    G.update(dt, K.take(G.cfg));
+    const double b = now();
+    if (G.scene() && draw) {
+      G.gfx()->renderSingle();
+      const GfxStats s = G.gfx()->stats();
+      maxOut = std::max(maxOut, s.trisOut), dropped += s.trisDropped, ++scenes;
+    }
+    if (draw) G.overlay(dt);
+    else {  // los menus viven en overlay(): hay que ejecutarlo tambien al avanzar deprisa
+      G.overlay(dt);
+    }
+    updMs += b - a, drawMs += now() - b;
+    G.perf.endFrame(33333);
+    P.drive().budget = perFrame;
+    for (int i = 0; i < 64 && P.drive().budget > 0 && G.io(); ++i) {}
+    G.audio.mix(snd, kAudioRate / 30);
+    if (rec) fwrite(snd, 2, kAudioRate / 30, rec);
+    ++frames;
+  };
+  auto shot = [&](const char* nm) {
+    frame(true);
+    char f[160];
+    snprintf(f, sizeof f, "%s.565", nm);
+    FILE* o = fopen(f, "wb");
+    fwrite(G.pixels(), 2, 320 * 180, o);
+    fclose(o);
+  };
+  Autopilot ap;
+  for (int i = 3; i < c; ++i) {
+    const std::string a = v[i];
+    auto f = [&] { return i + 1 < c ? (float)atof(v[++i]) : 0.f; };
+    auto w = [&] { return std::string(i + 1 < c ? v[++i] : ""); };
+    if (a[0] == '+') press(hid(a.substr(1)), true);
+    else if (a[0] == '-') press(hid(a.substr(1)), false);
+    else if (a == "tap") {
+      const uint8_t k = hid(w());
+      press(k, true), frame(false), press(k, false), frame(false);
+    } else if (a == "hold") {
+      const uint8_t k = hid(w());
+      press(k, true);
+      for (int n = (int)(f() / dt); n > 0; --n) frame(false);
+      press(k, false), frame(false);
+    } else if (a == "run")
+      for (int n = (int)(f() / dt); n > 0; --n) frame(false);
+    else if (a == "mouse") {
+      const int x = (int)f(), y = (int)f();
+      K.mouseReport(btn, x, y, 0), frame(false);
+    } else if (a == "click")
+      K.mouseReport(1, 0, 0, 0), frame(false), K.mouseReport(0, 0, 0, 0), frame(false);
+    else if (a == "wheel")
+      K.mouseReport(btn, 0, 0, (int)f()), frame(false);
+    else if (a == "shot")
+      shot(w().c_str());
+    else if (a == "wait") {
+      const std::string s = w();
+      float lim = 60;
+      if (i + 1 < c && isdigit(v[i + 1][0])) lim = f();
+      int n = 0;
+      while (s != kScreen[(int)G.screen] && n < lim / dt) frame(false), ++n;
+      printf("%s %s tras %.1f s\n", s == kScreen[(int)G.screen] ? "ok:" : "FALLO: sigue en otra pantalla, se esperaba", s.c_str(), n * dt);
+      if (s != kScreen[(int)G.screen]) printf("  pantalla actual %s %s\n", kScreen[(int)G.screen], G.error ? G.error : "");
+    } else if (a == "unplug") P.drive().plugged = false;
+    else if (a == "plug") P.drive().plugged = true;
+    else if (a == "tp") {
+      V3 p;
+      p.x = f(), p.z = f();
+      const float y = f() * PI / 180;
+      float q, l;
+      const int e = G.s->world->nearestEdge(p.x, p.z, 200, &q, &l);
+      if (e >= 0) p.y = G.s->world->along(e, q, 0).y + 1;
+      G.s->go(Session::Go::Place, -1, p, y);
+      do frame(false);
+      while (G.s->moving());
+    } else if (a == "poi") {
+      const int k = G.s->world->poiNamed(w().c_str());
+      if (k < 0) return puts("no existe ese sitio"), 2;
+      const WPoi& p = G.s->poi(k);
+      G.s->go(Session::Go::Place, -1, V3{p.x, p.y + .5f, p.z}, p.yaw);
+      do frame(false);
+      while (G.s->moving());
+    } else if (a == "cam") {  // plano suelto: ojo x y z, mira x y z, campo, hora, clima (alturas sobre el suelo)
+      static Shot q;
+      q.eye0.x = f(), q.eye0.y = f(), q.eye0.z = f(), q.at0.x = f(), q.at0.y = f(), q.at0.z = f();
+      q.eye1 = q.eye0, q.at1 = q.at0, q.time = 9, q.fov = f(), q.hour = f(), q.sky = (Sky)(int)f(), q.text = nullptr, q.flags = 0;
+      Director D;
+      D.bars = false;
+      D.play(&q, 1, false);
+      for (int n = 0; n < 400 && !(D.showing() && D.shotTime() > 1); ++n) {
+        D.update(dt, *G.s);
+        while (G.io()) {}
+      }
+      G.s->drawPlay();
+      G.gfx()->renderSingle();
+      const Hud h{G.pixels(), 320, 180};
+      D.overlay(h);
+      G.s->overlay(h, dt);
+      int near = 0;
+      for (int k = 0; k < Vehicles::kMax; ++k) near += G.s->cars[k].mode == CarMode::Rail && len(G.s->cars[k].p - G.s->cam.camera().eye) < 100;
+      h.printf(4, 4, 0xFFFF, "%s coches %d tri %d", v[i + 1], near, G.gfx()->stats().trisOut);
+      char nm[160];
+      snprintf(nm, sizeof nm, "%s.565", w().c_str());
+      FILE* o = fopen(nm, "wb");
+      fwrite(G.pixels(), 2, 320 * 180, o), fclose(o);
+      D.stop(*G.s);
+    } else if (a == "hour") G.s->weather.setHour(f());
+    else if (a == "sky") G.s->weather.setSky((Sky)(int)f()), G.s->weather.snap();
+    else if (a == "money") G.s->eco.money = (int)f();
+    else if (a == "rec") rec = fopen(w().c_str(), "wb");
+    else if (a == "drive") {
+      V3 t;
+      t.x = f(), t.z = f();
+      const float vm = f();
+      G.s->gps.set(t, "destino");
+      Input in;
+      bool there = false;
+      int n = 0;
+      for (; n < 30 * 400 && !there && G.s->player.driving(); ++n) {
+        there = ap.drive(*G.s, in, dt, 7, vm);
+        for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE}) press(G.cfg.key[q], in.on(q));
+        frame(false);
+      }
+      for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE}) press(G.cfg.key[q], false);
+      printf("%s conduccion %.0f s, %d atascos\n", there ? "ok:" : "FALLO:", n * dt, ap.unstuck);
+    } else if (a == "stat") {
+      const V3 p = G.s->where();
+      printf("pantalla %s t=%.0f pos %.0f %.1f %.0f %s | dinero %d deuda %d salud %.0f | mision %d/%d obj '%s' hechas %x sitios %x | tri max %d perdidos %d | cortes de musica %u robos %d | ram grande %.2f MB rapida %.1f KB | guardado %s\n", kScreen[(int)G.screen], G.played, p.x, p.y, p.z, G.playing ? G.s->street() : "-",
+             G.s->eco.money, G.s->eco.debt, G.s->player.health, (int)G.mis->job, G.mis->index, G.mis->objective ? G.mis->objective : "", G.mis->done, G.mis->spots, maxOut, dropped, G.audio.stats.underruns.load(), G.audio.stats.stolen, gBig / 1048576., gFast / 1024.,
+             G.saves.busy() ? "en marcha" : G.saves.lastOk() ? "bien" : "FALLO");
+    } else
+      return printf("orden desconocida: %s\n", a.c_str()), 2;
+  }
+  printf("%d frames, logica %.2f ms, dibujo %.2f ms (PC)\n", frames, updMs / frames, drawMs / frames);
+  if (rec) fclose(rec);
+}

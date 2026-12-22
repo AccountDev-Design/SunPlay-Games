@@ -34,11 +34,31 @@ enum Action : uint8_t {
 struct Input {
   uint32_t held = 0, pressed = 0;    // un bit por Action
   float lookX = 0, lookY = 0;        // giro de camara pedido en este frame, en radianes
+  float mouseX = 0, mouseY = 0;      // movimiento bruto del raton: puntero de los menus
+  bool click = false;                // boton izquierdo recien pulsado
   float wheel = 0;                   // rueda: zoom
   float touchX = -1, touchY = -1;    // toque nuevo, en pixeles de 320x180 (-1 = ninguno)
   uint8_t rawKey = 0;                // ultima tecla (codigo USB HID): para reasignar controles
   bool keyboard = false, mouse = false;
   bool on(Action a) const { return held >> a & 1; }
   bool hit(Action a) const { return pressed >> a & 1; }
+};
+
+// Lo que cambia entre la placa, el simulador y las pruebas.
+struct MemoryInfo {
+  uint32_t fastFree = 0, fastMin = 0, bigFree = 0, bigMin = 0;  // libres ahora y minimo historico
+};
+class Platform {
+ public:
+  virtual ~Platform() = default;
+  virtual FileSystem* usb() = 0;                      // unidad donde vive el juego
+  virtual FileSystem* source(int) { return nullptr; } // otras unidades de las que instalar
+  virtual bool loadConfig(void* p, size_t n) = 0;     // memoria interna
+  virtual bool saveConfig(const void* p, size_t n) = 0;
+  virtual const char* version() = 0;                  // version del firmware
+  virtual MemoryInfo memory() { return {}; }
+  virtual uint64_t micros() = 0;
+  virtual void brightness(int) {}                     // 0..10
+  virtual void restart() {}                           // volver al launcher
 };
 }  // namespace gp4

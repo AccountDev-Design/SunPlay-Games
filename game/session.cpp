@@ -26,7 +26,7 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   rng_ = Rng(seed + 17);
   col.setRoom(nullptr);
   stream.wantInterior(-1);
-  poi_ = -1, taxiCar = -1, nroom = 0;
+  poi_ = -1, taxiCar = -1, nroom = nshow = 0;
   player = Player{};
   player.begin(&col, &cars);
   go_ = Go::None;
@@ -46,14 +46,14 @@ const char* Session::street() const {
   return e >= 0 ? world->str(world->edge[e].name) : kZoneName[world->zoneAt(p.x, p.z)];
 }
 float Session::trafficDensity() const {
-  const V3 p = where();
+  const V3 p = intro ? cam.camera().eye : where();
   static const float Z[6] = {1.f, .62f, .34f, .85f, .68f, .4f};  // centro, residencial, montana, comercial, industrial, naturaleza
   const float h = weather.hour();
   const float day = h < 5 ? .28f : h < 7 ? .6f : h < 9.5f ? 1.f : h < 16 ? .8f : h < 20 ? 1.f : h < 23 ? .66f : .42f;
   return Z[world->zoneAt(p.x, p.z)] * day * (1 - .2f * weather.rain());
 }
 float Session::crowdDensity() const {
-  const V3 p = where();
+  const V3 p = intro ? cam.camera().eye : where();
   static const float Z[6] = {1.f, .6f, .12f, .95f, .4f, .4f};
   const float h = weather.hour(), day = h < 6 ? .12f : h < 8 ? .5f : h < 21 ? 1.f : h < 24 ? .6f : .3f;
   return Z[world->zoneAt(p.x, p.z)] * day * (1 - .62f * weather.rain());
@@ -113,7 +113,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       const WPoi& q = poi(poi_);
       col.setRoom(nullptr);
       stream.wantInterior(-1);
-      nroom = 0;
+      nroom = nshow = 0;
       poi_ = -1;
       player.place({q.x, q.y + .5f, q.z}, q.yaw + PI);
       cam.reset(player.target());
@@ -126,7 +126,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       if (poi_ >= 0) {
         col.setRoom(nullptr);
         stream.wantInterior(-1);
-        nroom = 0, poi_ = -1;
+        nroom = nshow = 0, poi_ = -1;
       }
       player.ejectAt(goP_, goYaw_);
       cam.reset(player.target());
@@ -295,9 +295,20 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         player.place({0, 0, col.room.d->d / 2 - 1.5f}, PI);
         cam.reset(player.target());
         // Clientes y dependiente
-        nroom = 0;
+        nroom = nshow = 0;
         for (uint32_t i = 0; i < col.room.d->nspot && nroom < 8; ++i) {
           const InteriorSpot& s = col.room.spot[i];
+          if (s.use == USE_NONE && s.arg == 1 && nshow < 3) {
+            static const CarKind K[3] = {CarKind::Sport, CarKind::Suv, CarKind::Hatch};
+            Vehicle& c = showcase[nshow];
+            c = Vehicle{};
+            c.mode = CarMode::Parked;
+            c.kind = !strcmp(poiType(poi_), "garage") ? CarKind::Sedan : K[nshow];
+            c.paint = (uint8_t)(nshow * 2);
+            c.p = {s.x, 0, s.z}, c.yaw = s.yaw;
+            ++nshow;
+            continue;
+          }
           if (s.use != USE_CLERK && s.use != USE_PATRON) continue;
           if (s.use == USE_PATRON && !strcmp(poiType(poi_), "home")) continue;
           RoomPed& q = room[nroom];
@@ -347,7 +358,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         const Vehicle& c = cars[i];
         if (c.mode == CarMode::Loose || c.mode == CarMode::Player || c.mode == CarMode::Parked) obs_[n++] = {c.p, c.v, Vehicles::dims(c.kind).width * .5f, (int16_t)i, false};
       }
-      Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc};
+      Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc, fill || black_ > .75f};
       traffic.update(dt, tc, obs_, n);
       cars.step(dt, focus, weather.grip());
       if (((int)(time * 2) & 7) == 0) cars.updateParked(focus);
@@ -356,7 +367,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       if (player.carImpact > ev.crash) ev.crash = player.carImpact, ev.crashAt = player.pos();
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
-      Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn};
+      Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f};
       crowd.update(dt, cc);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
@@ -430,9 +441,10 @@ void Session::draw(const Camera& c) {
     if (a)
       for (int i = 0; i < a->meshes(); ++i) g.draw(a->mesh(i), M4{});
     for (int i = 0; i < nroom; ++i) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw));
+    for (int i = 0; i < nshow; ++i) cars.show(g, view, showcase[i]);
     player.draw(g, view, people);
   } else {
-    if (!intro) player.draw(g, view, people);
+    if (!intro || hero) player.draw(g, view, people);
     cars.draw(g, view, time, player.car());
     drivers(g);
     crowd.draw(g, view, people);

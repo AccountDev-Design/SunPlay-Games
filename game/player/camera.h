@@ -20,6 +20,8 @@ class CameraRig {
   V3 forward() const { return {sinf(yaw), 0, cosf(yaw)}; }
   float idle() const { return idle_; }
   bool autoCenter = true;
+  bool forced = false;  // la intro y los menus colocan la camara a mano
+  Camera manual;
 
  private:
   void cinema(float dt, const Target& t, const Collision& c);

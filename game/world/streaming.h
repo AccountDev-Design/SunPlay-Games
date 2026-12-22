@@ -50,7 +50,6 @@ class Streamer {
  private:
   enum State : uint8_t { FREE, QUEUED, LOADING, LOADED, READY, BAD };
   struct Slot {
-    std::atomic<uint8_t> state{FREE};
     int16_t chunk = -1;
     uint8_t* data = nullptr;
     uint16_t* lut = nullptr;
@@ -60,12 +59,14 @@ class Streamer {
   };
   const Assets* get(int chunk) const {
     const int s = of_[chunk];
-    return s >= 0 && slot_[s].state.load(std::memory_order_relaxed) == READY ? &slot_[s].pack : nullptr;
+    return s >= 0 && state_[s].load(std::memory_order_relaxed) == READY ? &slot_[s].pack : nullptr;
   }
   float need(int chunk, float margin) const;  // distancia de uso; negativa si sobra
-  void drop(int s);
+  bool drop(int s);  // false si la tarea acaba de empezar a leerlo
   bool queue(int chunk, float prio);
   Slot slot_[kSlots];
+  // En memoria interna: las operaciones atomicas compuestas no valen en la PSRAM.
+  std::atomic<uint8_t>* state_ = nullptr;
   int16_t of_[kFirstInterior + 24];
   Arena arena_;
   FileSystem* fs_ = nullptr;
