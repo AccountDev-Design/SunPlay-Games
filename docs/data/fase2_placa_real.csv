@@ -1,0 +1,20 @@
+# HARDWARE: ESP32-P4 rev 1.0, 360 MHz, PSRAM a 200 MHz. Firmware 0d3f534. 22-12-2026.
+# Tampon de trabajo en PSRAM (el caso lento): la correccion que lo lleva a memoria interna es posterior.
+# PPA 5747 us por imagen. Escritura en PSRAM 151 MB/s. Pantalla: 2040 imagenes, 3085 refrescos, 0 errores.
+# igual = la imagen coincide bit a bit con la simulada; estable = 8 veces la misma con la camara quieta
+densidad,toma,media_us,peor_us,escena_us,geometria_us,relleno_us,un_nucleo_us,mostradas_fps,lentos_pct,objetos,triangulos,perdidos,igual,estable
+small,hero,18207,18776,1311,5748,11148,28538,51.7,0.0,42,2521,0,1,1
+small,orbit,17577,20573,1236,4957,11384,27992,52.6,0.0,33,2037,0,1,1
+small,whip,15504,19969,1238,3986,10280,22287,57.9,0.0,21,1637,0,1,1
+small,street,18728,22639,1297,5598,11834,28390,50.2,0.0,42,2589,0,1,1
+small,overview,21157,21468,1356,5444,14358,33200,44.8,0.0,53,2351,0,1,1
+medium,hero,23472,24596,1752,7256,14464,35324,40.7,0.0,82,3537,0,1,1
+medium,orbit,22638,26253,1721,6969,13947,33797,42.0,0.0,66,3036,0,1,1
+medium,whip,19153,25548,1566,5528,12059,28381,48.9,0.0,44,2189,0,1,1
+medium,street,22675,25080,1708,7247,13721,36111,41.9,0.0,86,3370,0,1,1
+medium,overview,27029,28927,1818,7844,17366,43666,35.5,0.0,102,3743,0,1,1
+dense,hero,28064,28872,2471,8686,16907,42418,34.3,0.0,143,4058,0,1,1
+dense,orbit,24522,29567,2287,7656,14579,36431,38.9,0.0,103,3419,0,1,1
+dense,whip,20939,28291,2124,6096,12720,33371,45.0,0.0,71,2467,0,1,1
+dense,street,26236,29080,2425,8528,15283,40775,36.5,0.0,146,3683,0,1,1
+dense,overview,30888,31261,2542,9837,18509,49322,31.2,0.0,169,4697,0,1,1
