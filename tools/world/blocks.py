@@ -411,5 +411,5 @@ class City:
             i = min(c)[1]
             used.add(i)
             self.pois.append([name, kind, i])
-        for j, p in enumerate(self.pois):
-            self.buildings[p[2]]["shop"] = j
+        for p in self.pois:  # numero de rotulo: el orden de SHOPS; 14 = gasolina (ver T_SIGN0)
+            self.buildings[p[2]]["shop"] = 14 if p[1] == "gas" else next(j for j, q in enumerate(SHOPS) if q[0] == p[0])

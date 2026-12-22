@@ -85,6 +85,7 @@ class Session {
   void drivers(Gfx& g);
   void findPrompt();
   void rescue(const char* why);
+  V3 outside(const WPoi& q) const;
   void arrive();
   Prompt prompt_;
   int poi_ = -1;

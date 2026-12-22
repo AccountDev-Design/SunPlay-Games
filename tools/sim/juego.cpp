@@ -6,7 +6,7 @@
 //   unplug | plug | tp x z yaw | hour h | sky n | poi NOMBRE | money n | stat | drive x z vmax | mix ARCHIVO s
 #include <map>
 #include <vector>
-#include "tools/sim/autopilot.h"
+#include "tools/sim/bot.h"
 #include "tools/sim/host.h"
 using namespace gp4;
 static size_t gBig, gFast;
@@ -21,6 +21,7 @@ static uint8_t hid(const std::string& k) {
   return (uint8_t)i->second;
 }
 int main(int c, char** v) {
+  setvbuf(stdout, nullptr, _IOLBF, 0);
   if (c < 3) return puts("juego USB CONFIG ordenes..."), 2;
   HostPlatform P(v[1], getenv("SRC"), v[2]);
   static Game G;
@@ -131,6 +132,76 @@ int main(int c, char** v) {
       G.s->go(Session::Go::Place, -1, V3{p.x, p.y + .5f, p.z}, p.yaw);
       do frame(false);
       while (G.s->moving());
+    } else if (a == "mission") {  // juega la siguiente mision (o el trabajo en curso) de principio a fin
+      Bot bot;
+      if (getenv("FAST")) bot.fast = (float)atof(getenv("FAST"));
+      Input in;
+      const bool had = G.mis->active();
+      const uint32_t was = G.mis->done;
+      const int which = had ? -1 : G.mis->offered();
+      const JobKind job = had ? G.mis->job : JobKind::Story;
+      const char* last = nullptr;
+      int n = 0;
+      bool started = had, shots = getenv("MSHOTS") != nullptr;
+      float hp = 100;
+      int unst = 0;
+      const int most = (int)(30 * (getenv("MAXT") ? atof(getenv("MAXT")) : 840));
+      for (; n < most; ++n) {
+        bot.update(dt, G, in);
+        for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE, A_RUN}) press(G.cfg.key[q], in.on(q));
+        if (bot.tapF) press(G.cfg.key[A_VEHICLE], true);
+        if (bot.tapE) press(G.cfg.key[A_USE], true);
+        if (in.lookX != 0 || in.lookY != 0) K.mouseReport(0, (int)(in.lookX / (.0011f * (.35f + G.cfg.sens * .13f))), (int)(in.lookY / (.0011f * (.35f + G.cfg.sens * .13f))), 0);
+        frame(false);
+        if (bot.tapF) press(G.cfg.key[A_VEHICLE], false);
+        if (bot.tapE) press(G.cfg.key[A_USE], false);
+        started |= G.mis->active();
+        if (G.mis->vehicle() >= 0) hp = fminf(hp, G.s->cars[G.mis->vehicle()].health);
+        if (G.mis->objective != last) {
+          last = G.mis->objective;
+          if (getenv("V")) printf("  t=%5.0f %s (%.0f, %.0f) prisa %.0f\n", n * dt, last ? last : "-", G.s->player.pos().x, G.s->player.pos().z, G.mis->timer);
+        }
+        if (getenv("V") && *getenv("V") == '2' && n % 300 == 299)
+          printf("    t=%.0f %.1f %.1f estado %d vel %.1f camino %d teclas %d gps %.0f mov %d pant %d\n", n * dt, G.s->player.pos().x, G.s->player.pos().z, (int)G.s->player.state, G.s->player.speed(), (int)bot.ap.way.size(), (int)in.on(A_FORWARD), G.s->gps.meters, (int)G.s->moving(), (int)G.screen);
+        if (getenv("V") && bot.ap.unstuck != unst) {
+          unst = bot.ap.unstuck;
+          const V3 q = G.s->player.pos();
+          if (unst % 3 == 1) printf("    atasco t=%.0f en %.1f %.1f %.1f estado %d gps %.0f m hacia %.0f %.0f\n", n * dt, q.x, q.y, q.z, (int)G.s->player.state, G.s->gps.meters, G.s->gps.to.x, G.s->gps.to.z);
+        }
+        if (shots && n % 240 == 239) {
+          char nm[40];
+          snprintf(nm, sizeof nm, "m%03d", n / 240);
+          shot(nm);
+        }
+        if (G.mis->failed() || (started && !G.mis->active() && G.mis->bannerT > 0)) break;
+      }
+      for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE, A_RUN}) press(G.cfg.key[q], false);
+      const bool ok = !G.mis->failed() && started && !G.mis->active() && (job != JobKind::Story || G.mis->done != was);
+      printf("%s %s en %.0f s: %s | vehiculo %.0f %% atascos %d (max %.0f s) dinero %d\n", ok ? "ok:" : "FALLO:", which >= 0 ? kMission[which].title : "trabajo", n * dt, G.mis->sub, hp, bot.ap.unstuck, bot.ap.maxStuck, G.s->eco.money);
+      if (!ok && G.mis->vehicle() >= 0) {
+        const V3 q = G.s->cars[G.mis->vehicle()].p, d = G.s->cars.door(G.mis->vehicle()), p = G.s->player.pos();
+        printf("  jugador %.1f %.1f %.1f estado %d | coche %.1f %.1f %.1f puerta %.1f %.1f\n", p.x, p.y, p.z, (int)G.s->player.state, q.x, q.y, q.z, d.x, d.z);
+      }
+      if (G.mis->failed()) G.mis->giveUp();
+    } else if (a == "rays") {  // que hay alrededor del jugador: distancia libre en 16 rumbos y a varias alturas
+      const V3 p = G.s->player.pos();
+      for (float y : {.2f, .7f, 1.2f}) {
+        printf("alto %.1f:", y);
+        for (int i = 0; i < 16; ++i) {
+          const V3 h = p + V3{0, y, 0};
+          printf(" %.1f", 8 * G.s->col.ray(h, h + V3{sinf(i * PI / 8), 0, cosf(i * PI / 8)} * 8.f, .3f));
+        }
+        puts("");
+      }
+      for (int i = 0; i < Vehicles::kMax; ++i) {
+        const Vehicle& c = G.s->cars[i];
+        if (c.mode != CarMode::None && len(c.p - p) < 9) printf("  coche %d modo %d en %.1f %.1f %.1f yaw %.2f\n", i, (int)c.mode, c.p.x, c.p.y, c.p.z, c.yaw);
+      }
+    } else if (a == "skip") {  // da por hechas las n primeras misiones
+      G.mis->done = (1u << (int)f()) - 1;
+    } else if (a == "job") {
+      const int k = (int)f();
+      printf("%s trabajo %d\n", (k == 0 ? G.mis->startDelivery() : k == 1 ? G.mis->startTaxi() : G.mis->startRace(k - 2)) ? "ok:" : "FALLO: no empieza el", k);
     } else if (a == "cam") {  // plano suelto: ojo x y z, mira x y z, campo, hora, clima (alturas sobre el suelo)
       static Shot q;
       q.eye0.x = f(), q.eye0.y = f(), q.eye0.z = f(), q.at0.x = f(), q.at0.y = f(), q.at0.z = f();
@@ -143,6 +214,7 @@ int main(int c, char** v) {
         while (G.io()) {}
       }
       G.s->drawPlay();
+      if (getenv("DUMP")) G.s->stream.dump(), fflush(stdout);
       G.gfx()->renderSingle();
       const Hud h{G.pixels(), 320, 180};
       D.overlay(h);

@@ -135,7 +135,7 @@ void Game::newGame() {
   s->weather.frozen = false;
   const int h = world_->poiNamed("Apartamento");
   const WPoi& p = world_->poi[h < 0 ? 0 : h];
-  s->start({p.x, p.y + .5f, p.z}, p.yaw + PI, 9, 1);
+  s->start({p.x - sinf(p.yaw) * 3.2f, p.y + .5f, p.z - cosf(p.yaw) * 3.2f}, p.yaw + PI, 9, 1);
   s->player.look = Look{};
   played = 0, playing = true;
   autoT_ = 0, lastZone_ = -1;
@@ -305,6 +305,7 @@ void Game::prompts(const Input& in) {
   prompt_ = s->prompt();
   Prompt m;
   if (mis->prompt(m)) prompt_ = m;
+  if (mis->line && prompt_.what != Do::Mission) prompt_ = Prompt{};  // E pasa la frase: no debe abrir puertas
   if (s->player.state == PState::Ride) {
     const int c = s->player.car();
     const bool taxi = s->cars[c].kind == CarKind::Taxi, still = fabsf(s->cars[c].speed()) < .4f;
@@ -680,8 +681,8 @@ void Game::overlay(float dt) {
   }
   if (toastT_ > 0 && screen != Screen::Launcher && screen != Screen::Intro) {
     const int w = textLen(toast_) * 6 + 12, x = (h_.w - w) / 2, a = (int)(fminf(1, toastT_ * 2) * 22);
-    h_.blend(x, 24, w, 13, Night, a);
-    if (toastT_ > .3f) h_.textC(h_.w / 2, 27, toast_, toastC_);
+    h_.blend(x, 27, w, 13, Night, a);
+    if (toastT_ > .3f) h_.textC(h_.w / 2, 30, toast_, toastC_);
   }
   ui.end();
   if (cfg.showFps && screen != Screen::Intro) perfPanel();

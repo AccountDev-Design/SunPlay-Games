@@ -773,16 +773,16 @@ void Game::scrPhone() {
       out = true;
     }
     const bool taxi = S.player.driving() && S.cars[S.player.car()].kind == CarKind::Taxi;
-    if (ui.item("Trabajo: taxista", taxi ? nullptr : "en un taxi", taxi && !busy)) {
+    if (ui.item("Ser taxista", taxi ? nullptr : "en un taxi", taxi && !busy)) {
       if (!mis->startTaxi()) toast("Ahora no hay clientes cerca");
       out = true;
     }
-    if (ui.item("Trabajo: repartos", nullptr, !busy && S.inside() < 0)) {
+    if (ui.item("Hacer repartos", nullptr, !busy && S.inside() < 0)) {
       if (!mis->startDelivery()) toast("Ahora no hay pedidos");
       out = true;
     }
     if (ui.item("Carreras", ">", !busy)) page_ = 3;
-    if (ui.item("Quitar destino del GPS", nullptr, S.gps.on && !busy)) S.gps.clear(), out = true;
+    if (ui.item("Quitar el destino", nullptr, S.gps.on && !busy)) S.gps.clear(), out = true;
     out |= ui.item("Guardar el teléfono") || ui.back();
   } else {
     if (page_ == 1) ui.label("Traerlo hasta aquí:", Sand), carsPage(25, false);

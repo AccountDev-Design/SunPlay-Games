@@ -19,6 +19,10 @@ void Gps::plan(V3 p, float heading, bool driving) {
   Lane a = L.nearest(p, 120, &s), b = L.nearest(to, 200, &ts);
   const float direct = sqrtf((p.x - to.x) * (p.x - to.x) + (p.z - to.z) * (p.z - to.z));
   meters = direct;
+  if (!driving && direct < 60) {  // a pie y cerca: en linea recta, sin rodear por la calzada
+    line[n++] = {p.x, p.z}, line[n++] = {to.x, to.z};
+    return;
+  }
   if (a < 0 || b < 0) return;
   if (driving && !L.E(a).oneway) {  // el sentido en el que va el coche, no el lado de la calle
     V3 d;
@@ -57,6 +61,7 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
     turn = 0, turnIn = 0, turnStreet = "";
     if (n < 2) return;
   }
+  if (!npath_) line[0] = {p.x, p.z}, first = 0;  // linea recta: sale siempre de quien camina
   // Avanza por la linea: el segmento mas cercano de los proximos
   float best = 1e9f, bt = 0;
   int bi = first;
@@ -68,7 +73,7 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
   }
   first = bi;
   off_ = best > 24 * 24 ? off_ + dt : 0;
-  if (off_ > 1.2f && wait_ <= 0) {  // se ha salido de la ruta
+  if ((off_ > 1.2f || (!npath_ && driving)) && wait_ <= 0) {  // se ha salido de la ruta
     off_ = 0;
     wait_ = 2;
     plan(p, heading, driving);
@@ -91,6 +96,8 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
     }
     if (fabsf(a) > .7f) found = true, turn = a > 0 ? 1 : -1, turnIn = meters;
   }
+  const float d = sqrtf((to.x - p.x) * (to.x - p.x) + (to.z - p.z) * (to.z - p.z));
+  if (meters < d) meters = d;  // a pocos pasos la ruta por la calzada puede ser nula
   if (!found) turnIn = meters;
   else {  // calle a la que se gira
     float acc = 0;

@@ -65,6 +65,12 @@ class Missions {
   bool prompt(Prompt& p) const;             // sustituye al aviso normal si procede
   void drawWorld(Gfx& g, WorldView& w) const;
   V3 anchor(const char* a, float* yaw = nullptr) const;
+  V3 kerb(V3 p) const;                      // la calle delante de un sitio: donde para un coche
+  V3 control(int circuit, int i) const;     // punto de control, siempre sobre la calzada
+
+  const Step* step() const { return st_; }  // para las pruebas automaticas
+  int vehicle() const { return car_; }
+  int cast(int k) const { return cast_[k]; }
 
   JobKind job = JobKind::None;
   int index = -1;                           // mision o circuito

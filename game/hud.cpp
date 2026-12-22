@@ -186,7 +186,7 @@ void Game::hud(float dt) {
   const char* st = S.street();
   if (strncmp(st, street_, sizeof street_ - 1)) snprintf(street_, sizeof street_, "%s", st), streetT_ = 3.5f;
   streetT_ = fmaxf(0, streetT_ - dt);
-  if (streetT_ > 0 && mis->bannerT <= 0 && !S.moving()) {
+  if (streetT_ > 0 && toastT_ <= 0 && mis->bannerT <= 0 && !S.moving()) {
     const int w = textLen(street_) * 6;
     h_.text(h_.w - 7 - w, 26, street_, Night), h_.text(h_.w - 8 - w, 25, street_, White);
   }

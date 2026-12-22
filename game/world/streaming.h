@@ -42,6 +42,7 @@ class Streamer {
   bool settled() const;                                // todo lo necesario cerca ya esta listo
   bool failed() const { return errors_ > 6; }          // la USB no responde
   void clearError() { errors_ = 0; }
+  void dump() const;  // diagnostico: que hay en cada hueco
   struct Stats {
     int ready = 0, pending = 0;
     uint32_t used = 0, loads = 0, bytes = 0, crcErrors = 0, denied = 0;

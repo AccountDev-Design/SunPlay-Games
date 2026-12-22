@@ -207,8 +207,8 @@ def main(out, report=None):
             yl = (min(yl[0] + 5.2, yh[0]), min(yl[1] + 5.2, yh[1]))
         p, q = xy[a], xy[b]
         side = (q[0] - p[0]) * (rp[lo][1] - p[1]) - (q[1] - p[1]) * (rp[lo][0] - p[0])  # el muro mira hacia la cara baja
-        P0, P1 = (p, q) if side > 0 else (q, p)
-        l0, l1, h0, h1 = (yl[0], yl[1], yh[0], yh[1]) if side > 0 else (yl[1], yl[0], yh[1], yh[0])
+        P0, P1 = (q, p) if side > 0 else (p, q)  # visto desde la cara baja, antihorario
+        l0, l1, h0, h1 = (yl[1], yl[0], yh[1], yh[0]) if side > 0 else (yl[0], yl[1], yh[0], yh[1])
         L = np.hypot(*(q - p))
         ramp = (kind[lo] == 0 and g.strips[data[lo]].kind == 3) or (kind[hi] == 0 and g.strips[data[hi]].kind == 3)
         m = M["curb"] if df < .3 else M["wall_concrete"] if ramp or over[hi] >= 0 else M["wall_rock"]
@@ -289,7 +289,7 @@ def main(out, report=None):
     w32(len(city.buildings))
     for b in city.buildings:
         w32(b["kind"], b["bays"], b["depth"], b["floors"], b["zone"], b["seed"], b["shop"])
-        wf(b["x"], b["y"], b["z"], b["u"][0], b["u"][1], b["plinth"])
+        wf(b["x"], b["y"], b["z"], -b["u"][0], -b["u"][1], b["plinth"])  # el frente (+Z del modelo) mira a la calle, no al patio
     w32(len(pr))
     for p, y in zip(pr, py):
         w32(p[0]), wf(p[1], y, p[2], p[3], p[4])
@@ -357,7 +357,7 @@ def structures(net, g, soup):
             for sd in (-1, 1):
                 p0, p1, p2, p3 = P(a, sd * W, -.2), P(b, sd * W, -.2), P(b, sd * W, Hh), P(a, sd * W, Hh)
                 uv = [(0, 1), (L / 5, 1), (L / 5, 0), (0, 0)]
-                soup.quad(M["tunnel_wall"], *((p1, p0, p3, p2) if sd < 0 else (p0, p1, p2, p3)), uv, 0, sec)
+                soup.quad(M["tunnel_wall"], *((p0, p1, p2, p3) if sd < 0 else (p1, p0, p3, p2)), uv, 0, sec)
                 c0, c1 = P(a, sd * e.hw, 0), P(b, sd * e.hw, 0)
                 w0, w1 = P(a, sd * W, 0), P(b, sd * W, 0)
                 soup.quad(M["curb"], *((w0, c0, c1, w1) if sd < 0 else (c0, w0, w1, c1)), None, 1, sec, np.array([0, 1, 0]))

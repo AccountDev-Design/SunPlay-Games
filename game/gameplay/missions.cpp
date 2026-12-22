@@ -33,6 +33,21 @@ V3 Missions::anchor(const char* a, float* yaw) const {
   if (yaw) *yaw = w.poi[i].yaw;
   return {w.poi[i].x, w.poi[i].y, w.poi[i].z};
 }
+V3 Missions::kerb(V3 p) const {
+  const WorldData& w = *s_->world;
+  float d, lat;
+  const int e = w.nearestEdge(p.x, p.z, 300, &d, &lat);
+  if (e < 0) return p;
+  const float hw = w.edge[e].hw - 1.2f;
+  return w.along(e, d, clampf(lat, -hw, hw));
+}
+V3 Missions::control(int c, int i) const {
+  const WorldData& w = *s_->world;
+  const float x = kCircuit[c].pt[i][0], z = kCircuit[c].pt[i][1];
+  float d;
+  const int e = w.nearestEdge(x, z, 300, &d);
+  return e < 0 ? V3{x, 0, z} : w.along(e, d, 0);
+}
 int Missions::offered() const {
   for (int i = 0; i < kMissions; ++i)
     if (available(i)) return i;
@@ -91,7 +106,7 @@ void Missions::retry() {
     startStory(lastIndex_);
   } else if (lastJob_ == JobKind::Race) {
     const Circuit& c = kCircuit[lastIndex_];
-    V3 p{c.pt[0][0], 0, c.pt[0][1]};
+    const V3 p = control(lastIndex_, 0);
     s_->gps.set(p, c.name);
     startRace(lastIndex_);
   } else if (lastJob_ == JobKind::Taxi)
@@ -194,7 +209,7 @@ bool Missions::startRace(int c) {
   cleanup();
   failed_ = false;
   const Circuit& R = kCircuit[c];
-  dynP_[0] = {R.pt[0][0], 0, R.pt[0][1]};
+  dynP_[0] = control(c, 0);
   int n = 0;
   dyn_[n++] = {Op::Go, "$0", "Ve a la salida con un vehículo", 15, 0, GF_CAR};
   dyn_[n++] = {Op::Checks, nullptr, R.name, R.seconds, 0, c};
@@ -266,7 +281,11 @@ void Missions::enter() {
       V3 p = at(q.a);
       if (q.a[0] == '#') p = p + V3{2.2f, 0, 1.4f};
       else if (q.a[0] != '$') p = p + V3{cosf(yaw), 0, -sinf(yaw)} * 1.5f - V3{sinf(yaw), 0, cosf(yaw)} * .5f;
-      if (cast_[q.k] < 0) {
+      if (cast_[q.k] >= 0) {  // otro personaje ocupa el papel: el anterior vuelve a sus cosas
+        s.crowd.dismiss(cast_[q.k]);
+        cast_[q.k] = -1, aboard_[q.k] = false;
+      }
+      {
         const Look l = !strcmp(q.b, "Cliente") ? randomLook((uint32_t)(rng_.f() * 1e6f)) : character(q.b).look;
         cast_[q.k] = s.crowd.script(l, p, yaw + PI);
       }
@@ -279,7 +298,8 @@ void Missions::enter() {
       break;
     case Op::Go: {
       objective = q.b;
-      setTarget(at(q.a), q.x, q.b);
+      // En coche, el destino es la calle de delante, no la puerta ni el centro de la plaza
+      setTarget(q.k & (GF_CAR | GF_OWN) ? kerb(at(q.a)) : at(q.a), q.x, q.b);
       break;
     }
     case Op::Car: {
@@ -298,11 +318,11 @@ void Missions::enter() {
           V3 dir;
           V3 g = w.along(e, x, side * (E.hw - 1.15f), &dir);
           if (!s.cars.clearSpot(g, half + .5f)) continue;
-          // Si estorba un aparcado del mapa, ese hueco queda para la mision
+          // Si estorba un aparcado del mapa, los huecos de alrededor quedan libres para poder salir
           const int sec = WorldData::sectorAt(g.x, g.z);
           if (sec >= 0)
             for (uint32_t i = w.parkedOf[sec]; i < w.parkedOf[sec + 1]; ++i)
-              if (flat({w.parked[i].x, 0, w.parked[i].z}, g) < half + 3.2f) s.cars.takeId((int)i, true);
+              if (flat({w.parked[i].x, 0, w.parked[i].z}, g) < half + 7.5f) s.cars.takeId((int)i, true);
           if (side < 0) dir = dir * -1.f;
           c = s.cars.spawn(k, q.k >> 8, g, atan2f(dir.x, dir.z), CarMode::Loose);
         }
@@ -358,7 +378,7 @@ void Missions::enter() {
       objective = q.b;
       timer = q.x, timeout_ = "Se acabó el tiempo.";
       total = kCircuit[q.k].n, count = 0;
-      setTarget({kCircuit[q.k].pt[0][0], 0, kCircuit[q.k].pt[0][1]}, 13, "control");
+      setTarget(control(q.k, 0), 13, "control");
       break;
     case Op::Photo:
       objective = q.b;
@@ -386,7 +406,7 @@ bool Missions::prompt(Prompt& p) const {
   }
   if (st_ && st_->op == Op::Photo) {
     const V3 e = s_->cam.camera().eye, t = target + V3{0, st_->y, 0}, f = norm(s_->cam.camera().at - e);
-    if (flat(e, t) < st_->x && dot(norm(t - e), f) > .965f) {
+    if (flat(e, t) < st_->x && dot(norm(t - e), f) > .955f) {
       p.what = Do::Mission, p.id = 1;
       snprintf(p.text, sizeof p.text, "Hacer la foto");
       return true;
@@ -541,7 +561,7 @@ void Missions::update(float dt, const Input& in) {
         count = total = 0;
         next();
       } else
-        setTarget({kCircuit[q.k].pt[check_][0], 0, kCircuit[q.k].pt[check_][1]}, 13, "control");
+        setTarget(control(q.k, check_), 13, "control");
       break;
     }
     case Op::Hour:

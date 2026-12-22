@@ -353,6 +353,31 @@ int Vehicles::nearest(V3 p, float maxD) const {
   }
   return best;
 }
+bool Vehicles::pushParked(V3& p, float half, V3* v) const {
+  bool hit = false;
+  const int x0 = (int)floorf((p.x - 4) / 100), x1 = (int)floorf((p.x + 4) / 100), z0 = (int)floorf((p.z - 4) / 100), z1 = (int)floorf((p.z + 4) / 100);
+  for (int z = z0; z <= z1; ++z)
+    for (int x = x0; x <= x1; ++x) {
+      if (x < 0 || z < 0 || x >= kSectorsX || z >= kSectorsZ) continue;
+      const int q = z * kSectorsX + x;
+      for (uint32_t k = w_->parkedOf[q]; k < w_->parkedOf[q + 1]; ++k) {
+        const WParked& P = w_->parked[k];
+        const float dx = P.x - p.x, dz = P.z - p.z;
+        if (dx * dx + dz * dz > 20 || fabsf(P.y - p.y) > 2.2f || parkedTaken((int)k)) continue;
+        const CarDims& D = dims(parkedKind(P.kind, k, w_->zoneAt(P.x, P.z)));
+        V3 n, at;
+        float dep;
+        if (!obbHit(p, P.yaw, half * 2, half * 2, {P.x, P.y, P.z}, P.yaw, D.length, D.width, n, dep, at)) continue;
+        p = p + n * dep;
+        hit = true;
+        if (v) {
+          const float r = v->x * n.x + v->z * n.z;
+          if (r < 0) *v = *v - n * r;
+        }
+      }
+    }
+  return hit;
+}
 int Vehicles::takeParked(V3 p, float maxD) {
   const int s = WorldData::sectorAt(p.x, p.z);
   if (s < 0) return -1;

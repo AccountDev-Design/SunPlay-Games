@@ -139,6 +139,7 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
     }
     p = p + n * dep;
   }
+  v_->pushParked(p, .25f, &v);
   GroundHit g;
   const bool has = c_->ground(p.x, p.z, p.y + .55f, g);
   if (!has || (ground && g.n.y < .62f && g.y > old.y + .02f) || (g.mat == GM_WATER && !c_->room.d) || c_->water(p.x, p.z, p.y - .4f)) {

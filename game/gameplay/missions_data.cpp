@@ -61,7 +61,7 @@ const Step S3[] = {
     {Op::Talk, "Habla con Clara en la Plaza del Reloj", nullptr},
     {Op::Say, "Clara", "Soy Clara, del Diario de la Bahía. El Grupo Salina compra medio puerto."},
     {Op::Say, "Clara", "Necesito fotos y a mí ya me conocen. Tú solo repartes paquetes."},
-    {Op::Photo, "@1780,650", "Fotografía las grúas del puerto (E)", 150, 22},
+    {Op::Photo, "@1780,650", "Fotografía las grúas del puerto (E)", 150, 14},
     {Op::Say, "Dani", "Grúas nuevas. Demasiadas para un puerto que dicen que cierra."},
     {Op::Photo, "@1912,527", "Fotografía los depósitos (E)", 110, 7},
     {Op::Say, "Clara", "¡Perfecto! Tráelas a la plaza y te invito a algo."},
@@ -83,8 +83,8 @@ const Step S5[] = {
     {Op::Talk, "Habla con Inés", nullptr},
     {Op::Say, "Inés", "Encontré la escritura de tus abuelos. ¡El almacén es vuestro!"},
     {Op::Say, "Inés", "Pero el registro está al otro lado del monte y cierra ya."},
-    {Op::Go, "@700,560", "Ve a la salida oeste con un vehículo", 16, 0, GF_CAR},
-    {Op::Checks, nullptr, "Cruza el monte antes de que cierren", 150, 0, 0},
+    {Op::Go, "@694,491", "Ve a la salida oeste con un vehículo", 16, 0, GF_CAR},
+    {Op::Checks, nullptr, "Cruza el monte antes de que cierren", 170, 0, 0},
     {Op::Say, "Dani", "¡Por los pelos! Registrada y sellada."},
     {Op::End}};
 const Step S6[] = {
@@ -128,10 +128,10 @@ const Step S7[] = {
     {Op::Say, "Dani", "Y Mensajería Marea también. Mañana hay reparto."},
     {Op::End}};
 
-const float C0[][2] = {{620, 560}, {520, 520}, {430, 470}, {360, 400}, {330, 330}};
+const float C0[][2] = {{628, 472}, {512, 514}, {385, 506}, {274, 424}, {427, 408}, {376, 303}, {205, 335}};
 const float C1[][2] = {{1110, 640}, {1110, 740}, {1200, 830}, {1330, 850}, {1330, 700}, {1330, 560}, {1220, 480}, {1110, 520}};
 const float C2[][2] = {{900, 900}, {1050, 900}, {1250, 890}, {1450, 890}, {1650, 860}, {1780, 780}};
-const float C3[][2] = {{620, 560}, {430, 470}, {330, 330}, {260, 240}, {180, 330}, {150, 560}, {200, 800}};
+const float C3[][2] = {{628, 472}, {448, 523}, {274, 424}, {425, 340}, {205, 335}, {149, 151}, {380, 112}, {592, 122}, {775, 105}};
 }  // namespace
 const Mission kMission[] = {
     {"De vuelta en la bahía", "Café Nube", "Dani regresa a Bahía Aurora.", S0, 200, 0},
@@ -143,7 +143,7 @@ const Mission kMission[] = {
     {"Noche de tormenta", "Hospital Santa Clara", "Hace falta alguien al volante.", S6, 900, 1 | 2 | 4},
     {"La bahía es de todos", "Café Nube", "El muelle no se vende.", S7, 2500, 127}};
 const int kMissions = (int)(sizeof kMission / sizeof kMission[0]);
-const Circuit kCircuit[] = {{"Subida del monte", C0, 5, 48, 150, 400}, {"Vuelta al centro", C1, 8, 85, 200, 500}, {"Paseo del Mar", C2, 6, 62, 160, 450}, {"Gran travesía", C3, 7, 110, 260, 900}};
+const Circuit kCircuit[] = {{"Subida del monte", C0, 7, 62, 150, 400}, {"Vuelta al centro", C1, 8, 85, 200, 500}, {"Paseo del Mar", C2, 6, 62, 160, 450}, {"Gran travesía", C3, 9, 118, 260, 900}};
 const int kCircuits = 4;
 const Spot kSpot[] = {{"El faro", "La luz más vieja de la bahía.", 1912, 905},
                       {"Mirador del monte", "Desde aquí se ve toda Bahía Aurora.", 260, 240},

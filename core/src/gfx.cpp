@@ -281,6 +281,18 @@ void clipAndEmit(CVert* in, Emitter& e, float zn, bool two) {
 }
 }  // namespace
 
+// Curva de revelado: recta hasta el 70 % y luego comprime, para que el pavimento claro
+// conserve su dibujo a pleno sol en vez de quemarse. Indice 256 = blanco (1,0).
+static uint16_t gTone[3][512];
+static void makeTone() {
+  if (gTone[0][511]) return;
+  for (int i = 0; i < 512; ++i) {
+    const float x = i * (1 / 256.f), y = x < .7f ? x : .7f + .3f * (1 - expf(-(x - .7f) / .27f));
+    gTone[0][i] = (uint16_t)((int)(y * 31 + .5f) << 11);
+    gTone[1][i] = (uint16_t)((int)(y * 63 + .5f) << 5);
+    gTone[2][i] = (uint16_t)(int)(y * 31 + .5f);
+  }
+}
 bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips) {
   if (w > kMaxW || h > kMaxH || !b.color || !b.work || !b.lut || !b.tris || !b.scratch || !b.tables || !bank.sky)
     return false;
@@ -298,6 +310,7 @@ bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int stri
     core_[i].tris = b.tris + i * half;
     core_[i].cap = half;
   }
+  makeTone();
   setEnvironment(Environment{});
   return true;
 }
@@ -321,10 +334,20 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
   }
 }
 
-// Una paleta: 32 niveles de luz x 64 colores. Coma fija: se llama en cada frame
+// Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
 static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
   static const float kGlowRgb[kGlowGroups][3] = {{255, 206, 128}, {255, 232, 190}, {250, 176, 92}, {176, 206, 255}};
+  constexpr float Q = 4096 * 256 / 255.f;
+  struct Mul {
+    int r, g, b, ar, ag, ab;
+    void set(const V3& k, const V3& a) { r = (int)(k.x * Q), g = (int)(k.y * Q), b = (int)(k.z * Q), ar = (int)(a.x * Q), ag = (int)(a.y * Q), ab = (int)(a.z * Q); }
+    uint16_t operator()(const uint8_t* c) const {
+      int x = (c[0] * r + ar) >> 12, y = (c[1] * g + ag) >> 12, z = (c[2] * b + ab) >> 12;
+      if ((x | y | z) > 511) x = x > 511 ? 511 : x, y = y > 511 ? 511 : y, z = z > 511 ? 511 : z;
+      return (uint16_t)(gTone[0][x] | gTone[1][y] | gTone[2][z]);
+    }
+  };
   const int first = p.glow ? p.glow : p.used;
   for (int lv = 0; lv < kLevels; ++lv, out += kColors) {
     // Hasta kAmbientLevel la luz es la del cielo; por encima se suma el sol.
@@ -338,15 +361,18 @@ static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) 
       k = k * (1 - .42f * e.wet);
       add = (e.fog * .5f + e.zenith * .5f) * (.16f * e.wet * 255.f);
     }
-    for (int c = 0; c < first; ++c)
-      out[c] = pack565((p.rgb[c][0] * k.x + add.x) * (1 / 255.f), (p.rgb[c][1] * k.y + add.y) * (1 / 255.f),
-                       (p.rgb[c][2] * k.z + add.z) * (1 / 255.f));
-    for (int c = first; c < p.used; ++c) {
-      const int g = (c - first) % kGlowGroups;
-      const float n = e.night * e.glow[g], d = 1 - n, v = n * (.72f + .28f * ((c - first) / kGlowGroups & 3) / 3.f);
-      out[c] = pack565((p.rgb[c][0] * k.x * d + kGlowRgb[g][0] * v) * (1 / 255.f),
-                       (p.rgb[c][1] * k.y * d + kGlowRgb[g][1] * v) * (1 / 255.f),
-                       (p.rgb[c][2] * k.z * d + kGlowRgb[g][2] * v) * (1 / 255.f));
+    Mul m;
+    m.set(k, add);
+    for (int c = 0; c < first; ++c) out[c] = m(p.rgb[c]);
+    if (first < p.used) {
+      Mul w[kGlowGroups * 4];  // grupo de ventanas x cuatro intensidades
+      const int ng = p.used - first < kGlowGroups * 4 ? p.used - first : kGlowGroups * 4;
+      for (int i = 0; i < ng; ++i) {
+        const int g = i % kGlowGroups;
+        const float n = e.night * e.glow[g], v = n * (.72f + .28f * (float)(i / kGlowGroups & 3) / 3.f);
+        w[i].set(k * (1 - n), {kGlowRgb[g][0] * v, kGlowRgb[g][1] * v, kGlowRgb[g][2] * v});
+      }
+      for (int c = first; c < p.used; ++c) out[c] = w[(c - first) % (kGlowGroups * 4)](p.rgb[c]);
     }
     for (int c = p.used; c < kColors; ++c) out[c] = 0xF81F;  // magenta: delata indices invalidos
   }
@@ -602,6 +628,7 @@ void Gfx::endScene() {
     o.firstRun = (uint16_t)n;
     n += o.spr ? 1 : o.m->ncl;
   }
+  nrun_ = n;  // sin los objetos tapados: sus lotes guardan triangulos de un frame anterior
   nextObj_ = 0;
   taken_ = 0;
   fromTop_ = 0;

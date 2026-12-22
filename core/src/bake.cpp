@@ -151,7 +151,7 @@ Mips makeMips(const Image& im) {
   for (uint8_t v : ho) any |= v != 0;
   std::vector<uint8_t> known(ho.size());
   for (size_t i = 0; i < ho.size(); ++i) known[i] = !ho[i];
-  for (int it = 0; it < 8 && any; ++it) {
+  for (int it = 0; it < 64 && any; ++it) {
     auto k2 = known;
     for (int y = 0; y < h; ++y)
       for (int x = 0; x < w; ++x)
@@ -251,6 +251,7 @@ std::vector<uint8_t> makeSky() {
         w *= .52f;
         p *= 2;
       }
+      a *= 1 - .75f * clampf((e - .36f) / .3f, 0, 1);  // despejado en lo alto: alli el panorama se estira
       s[y * 1024 + x] = (uint8_t)((int)(clampf((a - .28f) * 1.55f, 0, .999f) * kColors) * 2);
     }
   }
@@ -343,7 +344,10 @@ struct Group {
 
 int LocalTextures::add(const std::vector<Image>& img, int* palette) {
   std::vector<Mips> m;
-  for (auto& i : img) m.push_back(makeMips(i));
+  for (auto& i : img) {
+    m.push_back(makeMips(i));
+    for (auto& h : m.back().hole) std::fill(h.begin(), h.end(), (uint8_t)0);  // fachadas macizas: el hueco toma el color vecino
+  }
   std::vector<const Mips*> pm;
   for (auto& i : m) pm.push_back(&i);
   std::vector<std::vector<std::vector<uint8_t>>> lv(m.size());

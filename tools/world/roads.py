@@ -427,6 +427,7 @@ class Net:
                     e.bridge = (e.s[hi[0]], e.s[hi[-1]])
             elif "T" in e.flag:
                 lo = np.where(na - e.y > 7.6)[0]
+                lo = lo[(e.s[lo] > 28) & (e.s[lo] < e.len - 28)]  # las bocas, lejos de los cruces
                 e.tunnel = (e.s[lo[0]], e.s[lo[-1]])
 
     def at(self, e, s):

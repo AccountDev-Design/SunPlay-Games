@@ -209,7 +209,7 @@ void Audio::mix(int16_t* out, int n) {
           gf += dg;
         }
         out_.store(o, std::memory_order_release);
-        if (dry && goal > 0) stats.underruns.store(stats.underruns.load() + 1);
+        if (dry && goal > 0 && in) stats.underruns.store(stats.underruns.load() + 1);
       }
       gain_ = g1;
       if (cur != nx && gain_ <= .001f && !flush_.load(std::memory_order_acquire)) {

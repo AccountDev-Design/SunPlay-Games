@@ -55,6 +55,7 @@ class Vehicles {
   void step(float dt, V3 focus, float grip);  // fisica de Loose y Player, y choques
   void draw(Gfx& g, WorldView& w, float time, int playerCar);
   int nearest(V3 p, float maxD) const;        // vehiculo al que se puede subir
+  bool pushParked(V3& p, float half, V3* v = nullptr) const;  // saca a una persona de los aparcados que aun no son vehiculos
   int takeParked(V3 p, float maxD);           // convierte un aparcado del mapa en vehiculo
   void updateParked(V3 focus);                // recupera los aparcados lejanos
   bool parkedTaken(int id) const { return taken_[id >> 3] >> (id & 7) & 1; }

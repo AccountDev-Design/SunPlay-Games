@@ -1,11 +1,14 @@
 #pragma once
 // Conductor y caminante automaticos para las pruebas: pulsa las mismas teclas que una
 // persona y sigue la linea del GPS. Asi se prueban fisica, carga de sectores y misiones.
+#include <queue>
+#include <vector>
 #include "game/session.h"
 namespace gp4 {
 struct Autopilot {
   float stuck = 0, back = 0, maxStuck = 0;
   int unstuck = 0;
+  bool chase = false;  // sigue a otro coche: siempre por la calzada
   static float wrap(float a) { return remainderf(a, 2 * PI); }
   static void key(Input& in, Action a, bool on) { in.held = on ? in.held | 1u << a : in.held & ~(1u << a); }
   void release(Input& in) { in.held = 0; }
@@ -39,9 +42,21 @@ struct Autopilot {
     V3 d = norm(V3{b.x - a.x, 0, b.z - a.z} + V3{1e-5f, 0, 0});
     const float off = s.gps.meters > 14 ? 1.7f : .5f;
     const V3 t{a.x - d.z * off, 0, a.z + d.x * off};
-    const float e = wrap(atan2f(t.x - p.x, t.z - p.z) - c.yaw);
-    const float bend = fabsf(wrap(atan2f(f.x - b.x, f.z - b.z) - atan2f(b.x - p.x, b.z - p.z)));
-    float want = clampf(vmax * (1.15f - bend * 1.1f), 5, vmax);
+    // Ultimos metros fuera de la calzada (patios, aparcamientos): directo si no hay nada en medio
+    const float direct = sqrtf(dx * dx + dz * dz);
+    const V3 h{0, .8f, 0};
+    const bool yard = !chase && direct < 45 && s.gps.meters < direct * 1.6f + 12 && s.col.ray(p + h, V3{s.gps.to.x, p.y, s.gps.to.z} + h, 1.f) > 1 - r / fmaxf(direct, r);
+    const float e = wrap((yard ? atan2f(dx, dz) : atan2f(t.x - p.x, t.z - p.z)) - c.yaw);
+    const float bend = yard ? fabsf(e) * .8f : fabsf(wrap(atan2f(f.x - b.x, f.z - b.z) - atan2f(b.x - p.x, b.z - p.z)));
+    float want = clampf(vmax * (1.15f - bend * 1.1f), yard ? 3 : 5, vmax);
+    if (yard) want = fminf(want, 2.5f + direct * .3f);
+    // Frena con tiempo para las curvas que vienen, no solo para la inmediata
+    for (float k = 8; !yard && k < 60; k += 8) {
+      const V3 u = ahead(s.gps, p, k), w = ahead(s.gps, p, k + 5), z = ahead(s.gps, p, k + 14);
+      const float turn = fabsf(wrap(atan2f(z.x - w.x, z.z - w.z) - atan2f(w.x - u.x, w.z - u.z)));
+      const float slow = turn > .9f ? 6.5f : turn > .5f ? 9 : turn > .28f ? 14 : turn > .15f ? 20 : 99;
+      want = fminf(want, sqrtf(slow * slow + 2 * 4.5f * k));
+    }
     want = fminf(want, 3 + s.gps.meters * .45f);
     // Obstaculos delante
     for (int i = 0; i < Vehicles::kMax; ++i) {
@@ -59,18 +74,91 @@ struct Autopilot {
     }
     if (fabsf(v) < .4f) stuck += dt; else if (fabsf(v) > 2) stuck = 0;
     maxStuck = fmaxf(maxStuck, stuck);
-    if (stuck > 5 && back <= 0) back = 1.8f, stuck = 0, ++unstuck;
+    if (stuck > 5 && back <= 0) back = 1.6f + .7f * (unstuck % 4), stuck = 0, ++unstuck;
     if (back > 0) {
       back -= dt;
       key(in, A_FORWARD, false), key(in, A_BACK, true), key(in, A_BRAKE, false);
-      key(in, A_LEFT, e < 0), key(in, A_RIGHT, e >= 0);
+      {
+        const bool l = (e < 0) != (unstuck % 3 == 0);  // a veces al reves, para salir de detras de un arbol
+        key(in, A_LEFT, l), key(in, A_RIGHT, !l);
+      }
       return false;
     }
     key(in, A_LEFT, e > .05f + .5f * fmaxf(0, c.steer) * (e < .3f)), key(in, A_RIGHT, e < -.05f - .5f * fmaxf(0, -c.steer) * (e > -.3f));
     key(in, A_FORWARD, v < want), key(in, A_BACK, v > want + 2.5f && v > 1), key(in, A_BRAKE, want < .3f && v > .3f);
     return false;
   }
-  // Camina: gira la camara hacia el siguiente punto y avanza.
+  // ---- A pie: A* en una rejilla de medio metro alrededor de la persona ----
+  static constexpr int kN = 97;
+  std::vector<V3> way;
+  size_t at = 0;
+  float plan = 0;
+  static bool clear(Session& s, V3 q, float r = .3f) {
+    V3 t = q;
+    if (s.col.push(t, r, 1.7f)) return false;
+    t = q;
+    if (s.cars.pushParked(t, r)) return false;
+    for (int i = 0; i < Vehicles::kMax; ++i) {
+      const Vehicle& c = s.cars[i];
+      if (c.mode == CarMode::None) continue;
+      V3 n, w;
+      float dep;
+      const V3 o = c.p - q;
+      if (o.x * o.x + o.z * o.z < 60 && fabsf(o.y) < 2.2f && obbHit(q, c.yaw, r * 2, r * 2, c.p, c.yaw, Vehicles::dims(c.kind).length, Vehicles::dims(c.kind).width, n, dep, w)) return false;
+    }
+    return true;
+  }
+  void route(Session& s, V3 from, V3 to) {
+    struct Node {
+      float g = 1e9f, y = 0;
+      int from = -1;
+      int8_t open = -1;
+    };
+    static std::vector<Node> n;
+    n.assign(kN * kN, {});
+    const float c = .5f, ox = from.x - kN / 2 * c, oz = from.z - kN / 2 * c;
+    auto h = [&](int i) { return hypotf(ox + i % kN * c - to.x, oz + i / kN * c - to.z); };
+    using Q = std::pair<float, int>;
+    std::priority_queue<Q, std::vector<Q>, std::greater<Q>> q;
+    const int start = kN / 2 * kN + kN / 2;
+    n[start] = {0, from.y, -1, 1};
+    q.push({h(start), start});
+    int best = start;
+    for (int steps = 0; !q.empty() && steps < 9000; ++steps) {
+      const int i = q.top().second;
+      const float f = q.top().first;
+      q.pop();
+      if (f > n[i].g + h(i) + 1e-3f) continue;
+      if (h(i) < h(best)) best = i;
+      if (h(i) < .45f) break;
+      const int x = i % kN, z = i / kN;
+      for (int k = 0; k < 8; ++k) {
+        const int dx = (k < 3 ? 1 : k < 5 ? 0 : -1), dz = (k < 3 ? k - 1 : k < 5 ? (k - 3) * 2 - 1 : k - 6), u = x + dx, w = z + dz;
+        if (u < 1 || w < 1 || u >= kN - 1 || w >= kN - 1) continue;
+        const int j = w * kN + u;
+        if (n[j].open == 0) continue;
+        if (n[j].open < 0) {
+          const V3 p{ox + u * c, n[i].y, oz + w * c};
+          GroundHit g;
+          const bool ok = s.col.ground(p.x, p.z, p.y + .55f, g) && fabsf(g.y - p.y) < .5f && g.n.y > .65f && (g.mat != GM_WATER || s.col.room.d) && clear(s, {p.x, g.y, p.z});
+          n[j].open = ok, n[j].y = g.y;
+          if (!ok) continue;
+        }
+        const float g = n[i].g + c * (dx && dz ? 1.414f : 1);
+        if (g < n[j].g - 1e-4f) n[j].g = g, n[j].from = i, q.push({g + h(j), j});
+      }
+    }
+    way.clear(), at = 0;
+    for (int i = best; i >= 0; i = n[i].from) way.insert(way.begin(), V3{ox + i % kN * c, n[i].y, oz + i / kN * c});
+  }
+  bool straight(Session& s, V3 a, V3 b) {
+    const V3 d = b - a;
+    const float l = sqrtf(d.x * d.x + d.z * d.z);
+    for (float k = .3f; k < l; k += .4f)
+      if (!clear(s, a + d * (k / l))) return false;
+    return true;
+  }
+  // Camina: gira la camara hacia el siguiente punto del camino y avanza.
   bool walk(Session& s, Input& in, float dt, V3 to, float r = 1.2f, bool run = true) {
     const V3 p = s.player.p;
     const float dx = to.x - p.x, dz = to.z - p.z;
@@ -78,14 +166,19 @@ struct Autopilot {
       release(in);
       return true;
     }
-    const V3 a = s.gps.on && s.gps.n > 1 && s.gps.meters > 12 ? ahead(s.gps, p, 4) : to;
+    V3 goal = s.gps.on && s.gps.n > 2 ? ahead(s.gps, p, 18) : to;
+    const float far = hypotf(goal.x - p.x, goal.z - p.z);
+    if (far > 22) goal = p + (goal - p) * (22 / far);
+    if ((plan -= dt) <= 0) route(s, p, goal), plan = .7f;
+    while (at + 1 < way.size() && (hypotf(way[at].x - p.x, way[at].z - p.z) < .5f || (at + 2 < way.size() && straight(s, p, way[at + 2])))) ++at;
+    const V3 a = at < way.size() ? way[at] : goal;
     const float e = wrap(atan2f(a.x - p.x, a.z - p.z) - s.cam.yaw);
-    in.lookX = -clampf(e, -dt * 6, dt * 6);
+    in.lookX = -clampf(e, -dt * 7, dt * 7);
     if (len(V3{s.player.v.x, 0, s.player.v.z}) < .4f) stuck += dt; else stuck = 0;
-    if (stuck > 1.2f) back = 1.1f, stuck = 0, ++unstuck;
+    if (stuck > 1.5f) back = .7f, stuck = 0, plan = 0, ++unstuck;
     back -= dt;
     key(in, A_LEFT, back > 0 && (unstuck & 1)), key(in, A_RIGHT, back > 0 && !(unstuck & 1));
-    key(in, A_FORWARD, fabsf(e) < 1.2f), key(in, A_RUN, run && back <= 0);
+    key(in, A_FORWARD, fabsf(e) < .9f), key(in, A_RUN, run && back <= 0 && fabsf(e) < .4f);
     return false;
   }
 };

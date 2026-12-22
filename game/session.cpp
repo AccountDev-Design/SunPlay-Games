@@ -103,6 +103,15 @@ int Session::taxi() {
   return -1;
 }
 
+// Unos pasos por delante de la puerta: deja sitio a la camara. Si hay algo en medio, menos.
+V3 Session::outside(const WPoi& q) const {
+  const V3 at{q.x, q.y, q.z}, d{-sinf(q.yaw), 0, -cosf(q.yaw)};
+  const float k = col.ray(at + V3{0, 1, 0}, at + V3{0, 1, 0} + d * 3.4f, .3f);
+  V3 p = at + d * fmaxf(0, 3.4f * k - .6f);
+  GroundHit g;
+  p.y = (col.ground(p.x, p.z, q.y + 2, g) ? g.y : q.y) + .1f;
+  return p;
+}
 void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
   switch (go_) {
     case Go::Enter:
@@ -115,7 +124,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       stream.wantInterior(-1);
       nroom = nshow = 0;
       poi_ = -1;
-      player.place({q.x, q.y + .5f, q.z}, q.yaw + PI);
+      player.place(outside(q), q.yaw + PI);
       cam.reset(player.target());
       r->gfx->setEnvironment(weather.environment());
       stream.relightAll(*r->gfx);
@@ -415,8 +424,8 @@ void Session::drivers(Gfx& g) {
     if (c.mode == CarMode::None || !c.driver) continue;
     const float d = len(c.p - e);
     if (d > 26) continue;
+    if (n == 5 && best[4].d <= d) continue;
     int k = n < 5 ? n++ : 4;
-    if (k == 4 && n == 5 && best[4].d < d && best[4].i >= 0) continue;
     while (k > 0 && best[k - 1].d > d) best[k] = best[k - 1], --k;
     best[k] = {d, i};
   }

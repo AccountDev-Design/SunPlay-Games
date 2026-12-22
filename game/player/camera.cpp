@@ -50,6 +50,11 @@ void CameraRig::update(float dt, const Input& in, const Target& t, const Collisi
   const float k = c.ray(focus_, to, .22f), hit = k < 1 ? fmaxf(k * dist_ - .12f, .35f) / dist_ : 1;
   free_ = hit < free_ ? hit : free_ + (hit - free_) * fminf(1, dt * 3.5f);
   eye_ = focus_ - d * (dist_ * free_);
+  if (!t.vehicle) {  // pegada a una pared: se levanta y se aparta un poco para no taparse con la nuca
+    const float q = clampf((1.5f - dist_ * free_) / 1.2f, 0, 1);
+    const V3 up = eye_ + V3{-d.z * .35f, .42f, d.x * .35f} * q;
+    eye_ = eye_ + (up - eye_) * c.ray(eye_, up, .1f);
+  }
   GroundHit g;
   if (c.ground(eye_.x, eye_.z, eye_.y + 1.5f, g) && eye_.y < g.y + .3f) eye_.y = g.y + .3f;
 }

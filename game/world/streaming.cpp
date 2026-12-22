@@ -1,6 +1,15 @@
 #include "game/world/streaming.h"
+#include <cstdio>
 #include <cstring>
 #include <new>
+#if defined(__SANITIZE_ADDRESS__)  // en las pruebas: usar un sector ya soltado es un error
+#include <sanitizer/asan_interface.h>
+#define GP4_POISON(p, n) __asan_poison_memory_region(p, n)
+#define GP4_UNPOISON(p, n) __asan_unpoison_memory_region(p, n)
+#else
+#define GP4_POISON(p, n) (void)0
+#define GP4_UNPOISON(p, n) (void)0
+#endif
 namespace gp4 {
 uint8_t* Arena::alloc(uint32_t n) {
   n = (n + 63) & ~63u;
@@ -17,11 +26,13 @@ uint8_t* Arena::alloc(uint32_t n) {
   memmove(b_ + pos + 1, b_ + pos, (size_t)(n_ - pos) * sizeof(Block));
   b_[pos] = {at, n};
   ++n_;
+  GP4_UNPOISON(mem_ + at, n);
   return mem_ + at;
 }
 void Arena::free(const uint8_t* p) {
   for (int i = 0; i < n_; ++i)
     if (mem_ + b_[i].ofs == p) {
+      GP4_POISON(p, b_[i].n);
       memmove(b_ + i, b_ + i + 1, (size_t)(n_ - i - 1) * sizeof(Block));
       --n_;
       return;
@@ -226,6 +237,11 @@ bool Streamer::step() {
 void Streamer::relightAll(const Gfx& g) {
   for (int i = 0; i < kSlots; ++i)
     if (const Slot& q = slot_[i]; state_[i].load(std::memory_order_acquire) == READY) g.lightPalettes((const Palette*)q.pack.bank().pal, w_->chunk[q.chunk].npal, q.lut);
+}
+void Streamer::dump() const {
+  static const char* const kName[] = {"libre", "en cola", "leyendo", "leido", "listo", "malo"};
+  for (int i = 0; i < kSlots; ++i)
+    if (const int st = state_[i].load(); st != FREE) printf("hueco %2d trozo %3d %-8s %p +%u\n", i, slot_[i].chunk, kName[st], (void*)slot_[i].data, w_->chunk[slot_[i].chunk].size);
 }
 bool Streamer::settled() const {
   if (!far()) return false;
