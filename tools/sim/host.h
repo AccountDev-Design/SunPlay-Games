@@ -59,7 +59,7 @@ class HostPlatform : public Platform {
   const char* crash() override { return getenv("CRASH"); }
   void diagnose(char* o, size_t n) override {  // mismo formato que la placa, con datos inventados para ver la pantalla
     snprintf(o, n, "USB: directo\nConector lento: mandos\nTeclado: Logitech K400 Plus\nRatón: Logitech K400 Plus\nUnidad: simulada, 30000 MB\nTáctil: sí\nSonido: sí\n"
-                   "Imágenes: 1234, errores: 0\nPPA: 3200 us por imagen\nCPU: 360 MHz\nInterna libre: 60 KB (mín. 52)\nPSRAM libre: 9000 KB (mín. 8800)");
+                   "Imágenes: 1234, errores: 0\nPPA: 3200 us por imagen\nCPU: 360 MHz\nInterna: 60 KB (mín. 52)\nPSRAM: 27684 KB (mín. 27684)");
   }
   void restart() override { ++restarts; }
 

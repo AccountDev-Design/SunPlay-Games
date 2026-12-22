@@ -93,7 +93,7 @@ class BoardPlatform : public Platform {
     snprintf(out, n,
              "USB: %s\nConector lento: %s\nTeclado: %s\nRatón: %s\nUnidad: %s, %lu MB\nTáctil: %s\nSonido: %s\n"
              "Imágenes: %lu, errores: %lu\nPPA: %d us por imagen\nCPU: %d MHz\n"
-             "Interna libre: %lu KB (mín. %lu)\nPSRAM libre: %lu KB (mín. %lu)",
+             "Interna: %lu KB (mín. %lu)\nPSRAM: %lu KB (mín. %lu)",
              s.hub ? "concentrador a 12 Mbit/s" : "directo", s.console ? "consola del PC" : "mandos", s.keyboards ? s.keyboardName : "no",
              s.mice ? s.mouseName : "no", s.drives ? s.driveName : "no", (unsigned long)s.driveMB, touch ? "sí" : "no", sound ? sound : "sí", (unsigned long)d.shown,
              (unsigned long)d.errors, (int)d.ppaUs, esp_clk_cpu_freq() / 1000000, (unsigned long)(m.fastFree >> 10),
