@@ -333,6 +333,21 @@ bool put(uint8_t reg, uint8_t v) {
   return i2c_master_transmit(codec, b, 2, 50) == ESP_OK;
 }
 bool get(uint8_t reg, uint8_t& v) { return i2c_master_transmit_receive(codec, &reg, 1, &v, 1, 50) == ESP_OK; }
+// La secuencia completa; false si algun registro no contesta.
+bool setCodec() {
+  uint8_t v = 0;
+  bool ok = put(0x00, 0x1F);
+  vTaskDelay(pdMS_TO_TICKS(20));
+  ok = ok && put(0x00, 0x00) && put(0x00, 0x80) && put(0x01, 0x3F);
+  ok = ok && get(0x06, v) && put(0x06, (uint8_t)((v & 0xC0) | 3));  // BCLK sin invertir
+  ok = ok && get(0x02, v) && put(0x02, v & 7);                      // MCLK sin dividir
+  ok = ok && put(0x03, 0x10) && put(0x04, 0x10) && put(0x05, 0x00);
+  ok = ok && get(0x07, v) && put(0x07, v & 0xC0) && put(0x08, 0xFF);
+  ok = ok && put(0x09, 3 << 2) && put(0x0A, 3 << 2);                // I2S, 16 bits
+  ok = ok && put(0x0D, 0x01) && put(0x0E, 0x02) && put(0x12, 0x00) && put(0x13, 0x10) && put(0x1C, 0x6A) && put(0x37, 0x08);
+  ok = ok && put(0x32, 0xBF);                                       // 0 dB: el volumen lo pone el mezclador
+  return ok;
+}
 }  // namespace
 const char* initAudio(int rate) {
   outputPin(PIN_AMP, 0);  // callado hasta que el codec este listo: evita el chasquido
@@ -353,17 +368,16 @@ const char* initAudio(int rate) {
   dc.device_address = 0x18;
   dc.scl_speed_hz = 100000;
   STEP(i2c_master_bus_add_device(i2c, &dc, &codec), "codec ES8311");
-  uint8_t v = 0;
-  bool ok = put(0x00, 0x1F);
-  vTaskDelay(pdMS_TO_TICKS(20));
-  ok = ok && put(0x00, 0x00) && put(0x00, 0x80) && put(0x01, 0x3F);
-  ok = ok && get(0x06, v) && put(0x06, (uint8_t)((v & 0xC0) | 3));  // BCLK sin invertir
-  ok = ok && get(0x02, v) && put(0x02, v & 7);                      // MCLK sin dividir
-  ok = ok && put(0x03, 0x10) && put(0x04, 0x10) && put(0x05, 0x00);
-  ok = ok && get(0x07, v) && put(0x07, v & 0xC0) && put(0x08, 0xFF);
-  ok = ok && put(0x09, 3 << 2) && put(0x0A, 3 << 2);                // I2S, 16 bits
-  ok = ok && put(0x0D, 0x01) && put(0x0E, 0x02) && put(0x12, 0x00) && put(0x13, 0x10) && put(0x1C, 0x6A) && put(0x37, 0x08);
-  ok = ok && put(0x32, 0xBF);                                       // 0 dB: el volumen lo pone el mezclador
+  // Tras un reinicio por programa, el codec sigue encendido y puede no contestar a la primera (visto en la placa).
+  bool ok = false;
+  for (int i = 0; i < 4 && !ok; ++i) {
+    if (i) {
+      ESP_LOGW(TAG, "el codec no contesta: intento %d", i + 1);
+      i2c_master_bus_reset(i2c);
+      vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    ok = setCodec();
+  }
   if (!ok) return "registros del codec ES8311";
   gpio_set_level(PIN_AMP, 1);
   return nullptr;
