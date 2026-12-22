@@ -154,7 +154,8 @@ def main(out, report=None):
                     d0, d1 = abs((q - a[3]) @ np.array([a[4][1], -a[4][0]])), abs((q - b[3]) @ np.array([b[4][1], -b[4][0]]))
                     f = d0 / max(d0 + d1, 1e-6)
                     ce, nm = a[3] * (1 - f) + b[3] * f, a[4] * (1 - f) + b[4] * f
-                    uv.append((.5 + .5 * ((q - ce) @ nm) / st.edge.hw, st.v0 + (st.v1 - st.v0) * f))
+                    flip = -1 if m == M["crosswalk"] and st.v1 < st.v0 else 1  # la linea de detencion, en el carril de llegada
+                    uv.append((.5 + .5 * flip * ((q - ce) @ nm) / st.edge.hw, st.v0 + (st.v1 - st.v0) * f))
             elif pt and pt[2] is not None:
                 m = pt[1]
                 w = np.array([-pt[3][1], pt[3][0]])

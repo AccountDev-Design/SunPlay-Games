@@ -11,6 +11,7 @@
 #include "gp4/gfx.h"
 #include "gp4/models.h"
 #include "gp4/pack.h"
+#include "pack_writer.h"
 using namespace gp4;
 
 struct Packer {
@@ -129,49 +130,16 @@ FacadeCards Packer::photograph(const Model& m, const BuildingSpec& spec) {
 }
 
 bool Packer::write(const char* path) {
-  PackHeader h{};
-  h.magic = kPackMagic;
-  h.version = kPackVersion;
-  std::vector<uint8_t> o(sizeof h);
-  auto put = [&](const void* p, size_t n) {
-    while (o.size() % 16) o.push_back(0);
-    uint32_t at = (uint32_t)o.size();
-    o.insert(o.end(), (const uint8_t*)p, (const uint8_t*)p + n);
-    return at;
-  };
-  std::vector<PackMesh> pm;
-  std::vector<PVtx> v;
-  std::vector<uint8_t> idx;
-  std::vector<Cluster> cl;
-  for (auto& m : mesh) {
-    pm.push_back({m.mesh.scale, m.mesh.bound, (uint32_t)v.size(), (uint32_t)m.v.size(), (uint32_t)idx.size(),
-                  (uint32_t)m.idx.size(), (uint32_t)cl.size(), (uint32_t)m.cl.size()});
-    v.insert(v.end(), m.v.begin(), m.v.end());
-    idx.insert(idx.end(), m.idx.begin(), m.idx.end());
-    cl.insert(cl.end(), m.cl.begin(), m.cl.end());
-  }
-  h.ntex = (uint32_t)bk->tex.size();
-  h.npal = (uint32_t)bk->pal.size();
-  h.ntexels = (uint32_t)bk->texels.size();
-  h.nmesh = (uint32_t)pm.size();
-  h.nset = (uint32_t)sets.size();
-  h.nv = (uint32_t)v.size();
-  h.nidx = (uint32_t)idx.size();
-  h.ncl = (uint32_t)cl.size();
-  h.oTex = put(bk->tex.data(), bk->tex.size() * sizeof(Tex8));
-  h.oPal = put(bk->pal.data(), bk->pal.size() * sizeof(Palette));
-  h.oTexels = put(bk->texels.data(), bk->texels.size());
-  h.oSky = put(bk->sky.data(), bk->sky.size());
-  h.oMesh = put(pm.data(), pm.size() * sizeof(PackMesh));
-  h.oSet = put(sets.data(), sets.size() * sizeof(PackSet));
-  h.oV = put(v.data(), v.size() * sizeof(PVtx));
-  h.oIdx = put(idx.data(), idx.size());
-  h.oCl = put(cl.data(), cl.size() * sizeof(Cluster));
-  while (o.size() % 16) o.push_back(0);
-  h.size = (uint32_t)o.size();
-  memcpy(o.data(), &h, sizeof h);
-  h.crc = packCrc(o.data(), o.size());
-  memcpy(o.data(), &h, sizeof h);
+  PackSource src;
+  src.mesh = &mesh;
+  src.sets = &sets;
+  src.tex = &bk->tex;
+  src.texels = &bk->texels;
+  src.pal = &bk->pal;
+  src.sky = &bk->sky;
+  const std::vector<uint8_t> o = writePack(src);
+  PackHeader h;
+  memcpy(&h, o.data(), sizeof h);
   printf("texturas %u (%u KB)  paletas %u  mallas %u  vertices %u  triangulos %u  grupos %u  total %u KB\n", h.ntex,
          h.ntexels / 1024, h.npal, h.nmesh, h.nv, h.nidx / 3, h.ncl, h.size / 1024);
   Assets a;

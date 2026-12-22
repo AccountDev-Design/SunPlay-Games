@@ -20,11 +20,25 @@ struct BakedMesh {
   }
   size_t bytes() const { return v.size() * sizeof(PVtx) + idx.size() + cl.size() * sizeof(Cluster); }
 };
+struct Image {  // imagen de origen de una textura
+  int w = 0, h = 0;
+  std::vector<uint16_t> px;
+  std::vector<uint8_t> hole, glow;  // vacios = sin huecos / sin luces
+};
+// Texturas y paletas propias de un sector. Varias imagenes comparten una paleta.
+struct LocalTextures {
+  std::vector<Tex8> tex;
+  std::vector<uint8_t> texels;
+  std::vector<Palette> pal;
+  // Devuelve el indice de la primera textura; todas usan la paleta `*palette`.
+  int add(const std::vector<Image>& img, int* palette);
+};
 class Baker {
  public:
   explicit Baker(const Texture* t);  // T_COUNT texturas RGB565
   // ao: calcula luz ambiental por trazado de rayos contra la propia malla.
-  void bake(const Model& m, BakedMesh& out, bool ao = true);
+  // scale: 0 = la justa para la malla; fija (p. ej. 1/256 m) para que piezas vecinas encajen al bit.
+  void bake(const Model& m, BakedMesh& out, bool ao = true, float scale = 0);
   uint16_t palette(const Mat& m);  // material -> paleta (la crea si no existe)
   // Textura nueva a partir de una imagen; `hole` marca los pixeles transparentes.
   int16_t addTexture(int w, int h, const uint16_t* px, const uint8_t* hole);
@@ -37,5 +51,8 @@ class Baker {
  private:
   std::vector<Palette> base_;  // paleta original de cada textura
   std::map<uint32_t, uint16_t> palOf_;
+
+ public:
+  bool frozen = false;  // true: palette() ya no crea paletas (varios hilos a la vez)
 };
 }  // namespace gp4

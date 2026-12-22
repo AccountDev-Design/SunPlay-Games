@@ -6,7 +6,7 @@
 #   build_bench.sh test DIR_SALIDA   -> pruebas automaticas de estabilidad grafica
 #   build_bench.sh asan DIR_SALIDA   -> las mismas pruebas con detector de accesos invalidos
 set -e; cd "$(dirname "$0")/.."; MODE=${1:-host}; X=""; [ "$MODE" = prof ] && { MODE=qemu; X="-DPROFILE -DPROFILE_FIRST=1 -g"; }; OUT=${2:-/tmp/gp4}; O=$OUT/$MODE${X:+p}; mkdir -p "$O"
-CORE="model textures vehicles human buildings bake gfx gfx_raster pack hud"; W="-Wall -Wextra -Wno-misleading-indentation -Wno-sign-compare"
+CORE="model textures textures_world vehicles human pose buildings bake gfx gfx_raster pack hud"; W="-Wall -Wextra -Wno-misleading-indentation -Wno-sign-compare"
 {
 echo "O=$O"; echo "OUT=$OUT"; echo "INC=-Icore/include -Ibench"
 echo "HF=-std=c++20 -O2 -g $W"
@@ -16,7 +16,7 @@ echo "all: \$(OUT)/bench_$MODE"
 for f in $CORE; do printf '$(O)/%s.o: core/src/%s.cpp\n\t$(CXX) $(F) $(INC) -MMD -c $< -o $@\n$(O)/h_%s.o: core/src/%s.cpp\n\tg++ $(HF) -DGP4_PITCH=480 $(INC) -MMD -c $< -o $@\n' $f $f $f $f; done
 for f in test_gfx; do printf '$(O)/%s.o: tests/%s.cpp\n\t$(CXX) $(F) $(INC) -MMD -c $< -o $@\n' $f $f; done
 for f in bench_scene report p4_main; do printf '$(O)/%s.o: bench/%s.cpp\n\t$(CXX) $(F) $(INC) -DOUTDIR=\\"$(OUT)\\" -MMD -c $< -o $@\n' $f $f; done
-H=""; for f in $CORE; do H="$H \$(O)/h_$f.o"; done; R=""; for f in human vehicles buildings model gfx gfx_raster pack bench_scene p4_main; do R="$R \$(O)/$f.o"; done
+H=""; for f in $CORE; do H="$H \$(O)/h_$f.o"; done; R=""; for f in human pose vehicles buildings model gfx gfx_raster pack bench_scene p4_main; do R="$R \$(O)/$f.o"; done
 printf '$(O)/h_packtool.o: tools/pack.cpp\n\tg++ $(HF) -DGP4_PITCH=480 $(INC) -MMD -c $< -o $@\n$(O)/pack:%s $(O)/h_packtool.o\n\tg++ $(HF) $^ -o $@\n$(OUT)/assets.gp4: $(O)/pack\n\t$(O)/pack $@ > $(OUT)/pack.txt\n' "$H"
 if [ "$MODE" = qemu ]; then printf '$(OUT)/bench_qemu:%s $(OUT)/assets.gp4 tools/qemu/rt.cpp tools/qemu/start.S tools/qemu/virt.ld\n\tprintf ".section .rodata\\n.balign 16\\n.globl gp4_pack\\ngp4_pack: .incbin \\"$(OUT)/assets.gp4\\"\\n.balign 4\\n.globl gp4_pack_size\\ngp4_pack_size: .word gp4_pack_size - gp4_pack\\n" > $(O)/blob.S\n\t$(CXX) $(F) -nostartfiles -T tools/qemu/virt.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments tools/qemu/start.S tools/qemu/rt.cpp $(O)/blob.S %s -o $@\n' "$R" "$R"
 else printf '$(OUT)/bench_%s:%s $(OUT)/assets.gp4\n\t$(CXX) $(F) %s -o $@\n' "$MODE" "$R" "$R"; T="${R/p4_main/test_gfx}"; printf 'all: $(OUT)/test_%s\n$(OUT)/test_%s:%s\n\t$(CXX) $(F) $^ -pthread -o $@\n' "$MODE" "$MODE" "$T"; fi

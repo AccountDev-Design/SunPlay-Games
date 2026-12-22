@@ -28,12 +28,46 @@ enum Tex : int16_t {
   T_FACADE_A,
   T_FACADE_B,
   T_CONCRETE,
+  // Mundo abierto
+  T_ROAD2,     // calle de dos carriles
+  T_ROADR,     // carretera rural
+  T_RING,      // glorieta
+  T_CROSS,     // paso de peatones con linea de detencion
+  T_DIRT,
+  T_ROCK,
+  T_SAND,
+  T_PAVING,
+  T_PARKING,
+  T_WATER,
+  T_FIELD,
+  T_WOOD,
+  T_COURT,
+  T_PATH,
+  T_FOREST,
+  T_TUNNEL,
+  T_SIDING,    // casas de madera
+  T_TILES,     // teja
+  T_METAL,     // chapa ondulada
+  T_GARAGE,    // persiana enrollable
+  T_WINA,      // atlas 4x4 de ventanas que se encienden
+  T_WINB,      // cristalera de oficina, se enciende por paneles
+  T_WINC,      // franja corrida de ventanas
+  T_SHOPS,     // atlas 4x2 de escaparates con luz
+  T_SIGN0,     // rotulos (16 filas)
+  T_SIGN1,
+  T_FENCE,     // valla con huecos
+  T_HEDGE,
+  T_SHELF,     // estanterias de tienda
+  T_FLOOR,     // baldosa interior
+  T_POSTER,    // cuadros y carteles
   T_COUNT
 };
 struct Texture {
   int w = 0, h = 0;                // potencias de dos
   std::vector<uint16_t> level[6];  // RGB565, nivel 0 = completo
   int levels = 0;
+  std::vector<uint8_t> glow;  // por pixel: 0, o 1..4 = grupo de luces nocturnas
+  std::vector<uint8_t> hole;  // por pixel: 1 = transparente
 };
 void buildTextures(Texture out[T_COUNT]);
 
@@ -45,9 +79,13 @@ struct Mat {
   bool unlit = false;   // luces, neones
   bool matcap = false;  // UV a partir de la normal: pintura con "reflejo"
   bool shadow = false;  // sombra pegada al suelo; UV.u = oscuridad
+  uint8_t em = 0;       // Emissive (mesh.h); con unlit = EM_ALWAYS
+  bool wet = false;     // suelo que se moja
+  bool scroll = false;  // agua
+  int32_t pal = -1;     // paleta ya elegida (fachadas fotografiadas)
   bool operator==(const Mat& o) const {
     return shadow == o.shadow && tex == o.tex && color == o.color && alpha == o.alpha && twoSided == o.twoSided &&
-           unlit == o.unlit && matcap == o.matcap;
+           unlit == o.unlit && matcap == o.matcap && em == o.em && wet == o.wet && scroll == o.scroll && pal == o.pal;
   }
 };
 struct Vtx {

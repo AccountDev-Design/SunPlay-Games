@@ -22,12 +22,18 @@ uint32_t packCrc(const void* blob, size_t n) {
   h.crc = 0;  // la cabecera tambien se protege
   return crc32((const uint8_t*)blob + sizeof h, n - sizeof h, crc32(&h, sizeof h));
 }
-const char* Assets::open(const void* blob, size_t size) {
-  const uint8_t* b = (const uint8_t*)blob;
-  const PackHeader& h = *(const PackHeader*)blob;
+void Assets::close() {
   mesh_.clear();
   sets_.clear();
   bank_ = TexBank{};
+  local_ = LocalBank{};
+  extra_ = nullptr;
+  nextra_ = 0;
+}
+const char* Assets::open(const void* blob, size_t size, const Assets* common, bool checkCrc) {
+  const uint8_t* b = (const uint8_t*)blob;
+  const PackHeader& h = *(const PackHeader*)blob;
+  close();
   if (!blob || size < sizeof h || h.magic != kPackMagic) return "no es un paquete GP4";
   if (h.version != kPackVersion) return "version de paquete distinta";
   if (h.size > size || h.size < sizeof h) return "paquete incompleto";
@@ -35,18 +41,22 @@ const char* Assets::open(const void* blob, size_t size) {
     return ofs % 4 == 0 && ofs >= sizeof h && ofs + n * each <= h.size;
   };
   if (!fits(h.oTex, h.ntex, sizeof(Tex8)) || !fits(h.oPal, h.npal, sizeof(Palette)) ||
-      !fits(h.oTexels, h.ntexels, 1) || !fits(h.oSky, 1024 * 64, 1) || !fits(h.oMesh, h.nmesh, sizeof(PackMesh)) ||
+      !fits(h.oTexels, h.ntexels, 1) || (!common && !fits(h.oSky, 1024 * 64, 1)) || !fits(h.oMesh, h.nmesh, sizeof(PackMesh)) ||
       !fits(h.oSet, h.nset, sizeof(PackSet)) || !fits(h.oV, h.nv, sizeof(PVtx)) || !fits(h.oIdx, h.nidx, 1) ||
-      !fits(h.oCl, h.ncl, sizeof(Cluster)))
+      !fits(h.oCl, h.ncl, sizeof(Cluster)) || !fits(h.oExtra, h.nExtra, 1))
     return "tabla de contenidos corrupta";
-  if (packCrc(blob, h.size) != h.crc) return "suma de comprobacion incorrecta";
+  if (checkCrc && packCrc(blob, h.size) != h.crc) return "suma de comprobacion incorrecta";
   bank_.tex = (const Tex8*)(b + h.oTex);
   bank_.texels = b + h.oTexels;
   bank_.pal = (const Palette*)(b + h.oPal);
-  bank_.sky = b + h.oSky;
+  bank_.sky = common ? nullptr : b + h.oSky;
   bank_.ntex = h.ntex;
   bank_.npal = h.npal;
   bank_.nbytes = h.ntexels;
+  local_.tex = bank_.tex;
+  local_.texels = bank_.texels;
+  extra_ = b + h.oExtra;
+  nextra_ = h.nExtra;
   for (uint32_t i = 0; i < h.ntex; ++i) {
     const Tex8& t = bank_.tex[i];
     if (t.levels < 1 || t.levels > 7 || t.wlog > 8 || t.hlog > 8) return "textura invalida";
@@ -56,6 +66,13 @@ const char* Assets::open(const void* blob, size_t size) {
         return "textura fuera de rango";
     }
   }
+  // Un sector usa texturas del paquete comun y, con la marca kLocal*, las suyas.
+  auto texOk = [&](int t) {
+    return t < 0 || (!common ? t < (int)h.ntex : t >= kLocalTex ? t - kLocalTex < (int)h.ntex : t < (int)common->bank_.ntex);
+  };
+  auto palOk = [&](uint32_t p) {
+    return !common ? p < h.npal : p >= kLocalPal ? p - kLocalPal < h.npal : p < common->bank_.npal;
+  };
   const PackMesh* pm = (const PackMesh*)(b + h.oMesh);
   const PVtx* V = (const PVtx*)(b + h.oV);
   const uint8_t* I = b + h.oIdx;
@@ -67,7 +84,7 @@ const char* Assets::open(const void* blob, size_t size) {
     for (uint32_t c = p.cl; c < p.cl + p.ncl; ++c) {
       const Cluster& k = C[c];
       if (k.nv > 256 || (uint64_t)k.vofs + k.nv > p.nv || (uint64_t)k.iofs + k.nt * 3u > p.nidx ||
-          k.tex >= (int)h.ntex || k.pal >= h.npal)
+          !texOk(k.tex) || !palOk(k.pal))
         return "grupo fuera de rango";
       const uint8_t* id = I + p.idx + k.iofs;
       for (uint32_t t = 0; t < k.nt * 3u; ++t)
@@ -82,6 +99,7 @@ const char* Assets::open(const void* blob, size_t size) {
     m.nidx = p.nidx;
     m.cl = C + p.cl;
     m.ncl = p.ncl;
+    m.local = common ? &local_ : nullptr;
     mesh_.push_back(m);
   }
   const PackSet* ps = (const PackSet*)(b + h.oSet);

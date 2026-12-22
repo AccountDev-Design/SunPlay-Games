@@ -6,11 +6,12 @@
 #include "gp4/mesh.h"
 namespace gp4 {
 constexpr uint32_t kPackMagic = 0x34504750;  // "PGP4"
-constexpr uint32_t kPackVersion = 1;
+constexpr uint32_t kPackVersion = 2;
 struct PackHeader {
   uint32_t magic, version, size, crc;  // ver packCrc()
   uint32_t ntex, npal, ntexels, nmesh, nset, nv, nidx, ncl;
-  uint32_t oTex, oPal, oTexels, oSky, oMesh, oSet, oV, oIdx, oCl, reserved[3];
+  uint32_t oTex, oPal, oTexels, oSky, oMesh, oSet, oV, oIdx, oCl;
+  uint32_t oExtra, nExtra, reserved;  // datos propios del sector (colisiones...)
 };
 struct PackMesh {
   float scale;
@@ -38,14 +39,25 @@ class Assets {
   // Devuelve nullptr si todo es correcto, o el motivo del fallo. No copia datos:
   // `blob` debe seguir vivo. Comprueba tamanos, indices y crc: un paquete danado
   // se rechaza aqui y nunca llega al motor de dibujo.
-  const char* open(const void* blob, size_t size);
+  // `common`: paquete comun al que se refiere un paquete de sector.
+  const char* open(const void* blob, size_t size, const Assets* common = nullptr, bool checkCrc = true);
+  void close();
   const ObjSet* find(const char* name) const;  // nullptr si no existe
   const TexBank& bank() const { return bank_; }
   size_t sets() const { return sets_.size(); }
+  const ObjSet& set(size_t i) const { return sets_[i]; }
+  const Mesh& mesh(size_t i) const { return mesh_[i]; }
+  size_t meshes() const { return mesh_.size(); }
+  const uint8_t* extra() const { return extra_; }
+  uint32_t extraSize() const { return nextra_; }
+  void setLut(const uint16_t* lut) { local_.lut = lut; }  // tablas de luz de un sector
 
  private:
   TexBank bank_;
   std::vector<Mesh> mesh_;
   std::vector<ObjSet> sets_;
+  LocalBank local_;
+  const uint8_t* extra_ = nullptr;
+  uint32_t nextra_ = 0;
 };
 }  // namespace gp4

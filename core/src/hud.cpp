@@ -45,16 +45,95 @@ void Hud::dim(int x, int y, int ww, int hh) const {
   for (int j = y < 0 ? 0 : y; j < y + hh && j < h; ++j)
     for (int i = x < 0 ? 0 : x; i < x + ww && i < w; ++i) px[j * w + i] = (px[j * w + i] >> 2) & 0x39E7;
 }
+uint32_t utf8Next(const char*& s) {
+  const uint8_t c = (uint8_t)*s;
+  if (!c) return 0;
+  ++s;
+  if (c < 0x80) return c;
+  const int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+  uint32_t r = c & (0x3F >> n);
+  for (int i = 0; i < n; ++i) {
+    if ((*s & 0xC0) != 0x80) return '?';  // texto cortado: nunca se lee mas alla del final
+    r = r << 6 | (*s++ & 0x3F);
+  }
+  return r;
+}
+int textLen(const char* s) {
+  int n = 0;
+  while (utf8Next(s)) ++n;
+  return n;
+}
+void glyph(uint32_t cp, uint16_t out[5]) {
+  static const struct {
+    uint16_t cp;
+    char base, mark;
+  } K[] = {{0xE1, 'a', 'a'}, {0xE9, 'e', 'a'}, {0xED, 'i', 'a'}, {0xF3, 'o', 'a'}, {0xFA, 'u', 'a'}, {0xF1, 'n', 't'}, {0xFC, 'u', 'd'},
+           {0xC1, 'A', 'a'}, {0xC9, 'E', 'a'}, {0xCD, 'I', 'a'}, {0xD3, 'O', 'a'}, {0xDA, 'U', 'a'}, {0xD1, 'N', 't'}, {0xDC, 'U', 'd'},
+           {0xBF, '?', 'v'}, {0xA1, '!', 'v'}, {0xB7, '.', '^'}, {0xBA, 'o', 0}, {0xD7, 'x', 0}};
+  char base = cp >= 32 && cp < 127 ? (char)cp : '?', mark = 0;
+  for (auto& k : K)
+    if (k.cp == cp) base = k.base, mark = k.mark;
+  const uint8_t* f = kFont[base - 32];
+  const bool lower = base >= 'a';
+  for (int i = 0; i < 5; ++i) out[i] = (uint16_t)(f[i] << 2);
+  if (mark == 'v') {  // signo de apertura: girado media vuelta
+    for (int i = 0; i < 5; ++i) {
+      uint16_t r = 0;
+      for (int j = 0; j < 7; ++j)
+        if (f[4 - i] >> j & 1) r |= (uint16_t)(1 << (6 - j + 3));
+      out[i] = r;
+    }
+  } else if (mark == '^') {
+    for (int i = 0; i < 5; ++i) out[i] = i == 2 ? 3 << 5 : 0;
+  } else if (mark) {
+    const int y = lower ? 2 : 0;  // fila del acento
+    if (base == 'i')
+      for (int i = 0; i < 5; ++i) out[i] = (uint16_t)(out[i] & ~(3 << 2));  // sin punto
+    if (mark == 'a') out[2] |= (uint16_t)(2 << y), out[3] |= (uint16_t)(1 << y);
+    if (mark == 't') out[1] |= (uint16_t)(2 << y), out[2] |= (uint16_t)(1 << y), out[3] |= (uint16_t)(2 << y), out[4] |= (uint16_t)(1 << y);
+    if (mark == 'd') out[1] |= (uint16_t)(1 << y), out[3] |= (uint16_t)(1 << y);
+  }
+}
 void Hud::text(int x, int y, const char* s, uint16_t c, int k) const {
-  for (; *s; ++s, x += 6 * k) {
-    const int g = *s < 32 || *s > 126 ? '?' - 32 : *s - 32;
-    for (int i = 0; i < 5; ++i)
-      for (int j = 0; j < 8; ++j)
-        if (kFont[g][i] >> j & 1) fill(x + i * k, y + j * k, k, k, c);
+  uint16_t g[5];
+  while (const uint32_t cp = utf8Next(s)) {
+    if (cp != ' ') {
+      glyph(cp, g);
+      for (int i = 0; i < 5; ++i)
+        for (int j = 0; j < 10; ++j)
+          if (g[i] >> j & 1) fill(x + i * k, y + (j - 2) * k, k, k, c);
+    }
+    x += 6 * k;
+  }
+}
+void Hud::textC(int xc, int y, const char* s, uint16_t c, int k) const { text(xc - (textLen(s) * 6 - 1) * k / 2, y, s, c, k); }
+void Hud::frame(int x, int y, int ww, int hh, uint16_t c) const {
+  fill(x, y, ww, 1, c);
+  fill(x, y + hh - 1, ww, 1, c);
+  fill(x, y, 1, hh, c);
+  fill(x + ww - 1, y, 1, hh, c);
+}
+void Hud::blend(int x, int y, int ww, int hh, uint16_t c, int a) const {
+  const uint32_t s = (c | (uint32_t)c << 16) & 0x07E0F81Fu;
+  for (int j = y < 0 ? 0 : y; j < y + hh && j < h; ++j)
+    for (int i = x < 0 ? 0 : x; i < x + ww && i < w; ++i) {
+      uint32_t d = (px[j * w + i] | (uint32_t)px[j * w + i] << 16) & 0x07E0F81Fu;
+      d = (d + ((s - d) * a >> 5)) & 0x07E0F81Fu;
+      px[j * w + i] = (uint16_t)(d | d >> 16);
+    }
+}
+void Hud::line(int x0, int y0, int x1, int y1, uint16_t c) const {
+  const int dx = x1 > x0 ? x1 - x0 : x0 - x1, dy = y1 > y0 ? y1 - y0 : y0 - y1, sx = x1 > x0 ? 1 : -1, sy = y1 > y0 ? 1 : -1;
+  int e = dx - dy;
+  for (int n = dx > dy ? dx : dy; n >= 0; --n) {
+    if (x0 >= 0 && y0 >= 0 && x0 < w && y0 < h) px[y0 * w + x0] = c;
+    const int e2 = 2 * e;
+    if (e2 > -dy) e -= dy, x0 += sx;
+    if (e2 < dx) e += dx, y0 += sy;
   }
 }
 void Hud::printf(int x, int y, uint16_t c, const char* fmt, ...) const {
-  char b[96];
+  char b[128];
   va_list a;
   va_start(a, fmt);
   vsnprintf(b, sizeof b, fmt, a);

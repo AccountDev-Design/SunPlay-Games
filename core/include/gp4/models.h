@@ -1,8 +1,9 @@
 #pragma once
 #include "gp4/model.h"
+#include "gp4/pose.h"
 namespace gp4 {
 // ---- Vehiculos ----------------------------------------------------------
-enum class CarKind : uint8_t { Sedan, Hatch, Suv, Pickup, Taxi, Count };
+enum class CarKind : uint8_t { Sedan, Hatch, Suv, Pickup, Taxi, Sport, Police, Van, Ambulance, Bus, Truck, Moto, Count };
 struct CarSpec {
   CarKind kind;
   uint16_t paint;
@@ -14,25 +15,6 @@ CarDims carDims(CarKind k);
 Model buildCar(const CarSpec& s, int lod);  // lod 0 = interior y cristales; 2 = lejano
 Model buildWheel(int lod);                  // eje de giro en X, cara exterior hacia +X
 // ---- Personas ------------------------------------------------------------
-enum Bone : uint8_t {
-  B_PELVIS,
-  B_SPINE,
-  B_CHEST,
-  B_HEAD,
-  B_ARM_L,
-  B_FORE_L,
-  B_HAND_L,
-  B_ARM_R,
-  B_FORE_R,
-  B_HAND_R,
-  B_THIGH_L,
-  B_SHIN_L,
-  B_FOOT_L,
-  B_THIGH_R,
-  B_SHIN_R,
-  B_FOOT_R,
-  B_COUNT
-};
 struct HumanSpec {
   uint16_t skin, hair, top, bottom, shoes;
   float build;
@@ -42,11 +24,6 @@ struct HumanSpec {
 };
 HumanSpec randomHuman(uint32_t seed);
 Model buildHuman(const HumanSpec& s, int lod);
-struct Pose {
-  M4 bone[B_COUNT];
-};  // reposo -> pose, en espacio del modelo
-Pose poseIdle(float t);
-Pose poseWalk(float phase, float run);  // fase en radianes; run 0..1
 void skinPart(const Part& src, const Pose& p, Vtx* dst);
 // ---- Edificios y calle -----------------------------------------------------
 enum class BuildingKind : uint8_t { Deco, Brick, Tower, Count };

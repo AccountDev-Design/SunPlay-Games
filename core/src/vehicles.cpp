@@ -1,5 +1,6 @@
 // Vehiculos por lofting: secciones transversales a lo largo del eje Z (frente = +Z).
 #include "gp4/models.h"
+#include "gp4/mesh.h"
 #include <algorithm>
 namespace gp4 {
 namespace {
@@ -8,6 +9,9 @@ struct Prof {  // todo en metros
   float hoodF, hoodR, belt, deck, sill;              // alturas
   float wsBase, wsTop, roofR, rwBase, roofH, roofW;  // cabina: z de parabrisas/luneta, techo
   bool bed;                                          // pickup: caja abierta
+  float glassTop = 1;                                // fraccion acristalada del lateral
+  int windows = 0;                                   // 0: turismo; 1: solo puertas delanteras; >1: hilera de ventanas
+  bool opaque = false;                               // cristales tintados: sin interior
 };
 Prof prof(CarKind k) {
   switch (k) {
@@ -20,6 +24,19 @@ Prof prof(CarKind k) {
     case CarKind::Pickup:
       return {5.40f, 1.96f, .39f, 1.72f, -1.62f, .98f,  1.12f, 1.12f, 1.10f,
               .36f,  1.22f, .62f, -.62f, -.86f,  1.80f, .65f,  true};
+    case CarKind::Sport:
+      return {4.40f, 1.90f, .34f, 1.32f,  -1.30f, .62f,  .82f, .84f, .92f,
+              .16f,  .72f,  -.10f, -.95f, -1.75f, 1.20f, .56f, false};
+    case CarKind::Van:
+    case CarKind::Ambulance:
+      return {5.70f, 2.02f, .36f, 1.85f,  -1.75f, .98f,  1.18f, 1.22f, 1.24f,
+              .30f,  2.05f, 1.15f, -2.66f, -2.74f, 2.42f, .86f, false, .72f, 1, true};
+    case CarKind::Bus:
+      return {11.6f, 2.50f, .50f, 3.55f,  -3.20f, 1.12f, 1.16f, 1.18f, 1.18f,
+              .34f,  5.68f, 5.46f, -5.60f, -5.70f, 3.10f, 1.12f, false, .66f, 8, true};
+    case CarKind::Truck:
+      return {7.80f, 2.35f, .48f, 2.65f,  -2.25f, 1.20f, 1.34f, 1.36f, 1.02f,
+              .50f,  3.78f, 3.45f, 2.05f, 1.92f,  2.62f, .98f, true, .80f, 1, true};
     default:
       return {4.72f, 1.83f, .33f, 1.43f, -1.38f, .72f,  .93f, .95f, 1.02f,
               .21f,  1.00f, .24f, -.98f, -1.72f, 1.43f, .57f, false};
@@ -27,11 +44,134 @@ Prof prof(CarKind k) {
 }
 }  // namespace
 CarDims carDims(CarKind k) {
+  if (k == CarKind::Moto) return {.31f, 0, .72f, -.70f, 2.10f, .76f, 1.18f};
   Prof p = prof(k);
   return {p.wheelR, p.W * .5f - .125f, p.frontZ, p.rearZ, p.L, p.W, p.roofH};
 }
 
+// Motocicleta: horquilla, deposito, asiento, motor y escape.
+static Model buildMoto(const CarSpec& s, int lod) {
+  Builder b;
+  Mat paint, dark, chrome, lamp, tail, seat;
+  paint.tex = chrome.tex = T_PAINT;
+  paint.matcap = chrome.matcap = true;
+  paint.color = s.paint;
+  chrome.color = rgb(196, 200, 206);
+  dark.color = rgb(34, 35, 38);
+  lamp.color = rgb(236, 240, 244);
+  tail.color = rgb(196, 26, 28);
+  lamp.unlit = tail.unlit = true;
+  seat.tex = T_CLOTH;
+  seat.color = rgb(62, 54, 50);
+  const int g = lod == 0 ? 8 : lod == 1 ? 5 : 4;
+  auto tube = [&](V3 a, V3 c, float r0, float r1) { b.tube(a, c, r0, r1, lod ? 4 : 6, false, false); };
+  b.mat = chrome;
+  for (float x : {-.09f, .09f}) {
+    tube({x, .31f, .72f}, {x, .92f, .46f}, .025f, .03f);
+    if (lod < 2) tube({x, .31f, -.70f}, {x, .60f, -.30f}, .025f, .025f);
+  }
+  tube({.13f, .36f, .05f}, {.14f, .40f, -.80f}, .035f, .05f);
+  b.mat = dark;
+  tube({-.34f, .98f, .36f}, {.34f, .98f, .36f}, .018f, .018f);
+  if (lod < 2)
+    for (float x : {-.34f, .34f}) tube({x * .8f, .98f, .36f}, {x * 1.05f, .985f, .32f}, .024f, .024f);
+  b.box({0, .47f, .05f}, {.26f, .34f, .46f});
+  if (lod < 2) b.box({0, .28f, .02f}, {.18f, .10f, .5f});
+  // Carroceria: secciones elipticas a lo largo de Z.
+  const float z[6] = {.44f, .30f, .06f, -.14f, -.40f, -.84f}, y[6] = {.84f, .86f, .82f, .70f, .72f, .84f}, w[6] = {.10f, .17f, .18f, .14f, .14f, .06f},
+              h[6] = {.08f, .13f, .15f, .09f, .07f, .04f};
+  for (int i = 0; i < 5; ++i) {
+    b.mat = i < 2 || i == 4 ? paint : i == 2 ? paint : seat;
+    for (int k = 0; k < g; ++k) {
+      const float a = 2 * PI * k / g, c = 2 * PI * (k + 1) / g;
+      auto P = [&](int j, float t) { return V3{cosf(t) * w[j], y[j] + sinf(t) * h[j], z[j]}; };
+      b.quad(P(i, a), P(i, c), P(i + 1, c), P(i + 1, a));
+    }
+  }
+  b.mat = seat;
+  b.box({0, .80f, -.30f}, {.27f, .07f, .56f});
+  b.mat = paint;
+  for (int i = 0; i < (lod < 2 ? 4 : 1); ++i) {  // guardabarros delantero
+    const float a = .5f + i * .5f, c = a + .5f, r = .355f;
+    b.quad({-.07f, .31f + sinf(a) * r, .72f + cosf(a) * r}, {.07f, .31f + sinf(a) * r, .72f + cosf(a) * r}, {.07f, .31f + sinf(c) * r, .72f + cosf(c) * r},
+           {-.07f, .31f + sinf(c) * r, .72f + cosf(c) * r});
+  }
+  b.mat = lamp;
+  b.box({0, .86f, .56f}, {.16f, .15f, .08f});
+  b.mat = tail;
+  b.box({0, .82f, -.86f}, {.14f, .06f, .04f});
+  return b.finish(48);
+}
+// Piezas propias de furgonetas, autobuses, camiones y emergencias.
+static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, float W, float yTop) {
+  const float H = d.length / 2;
+  Mat m;
+  auto lit = [&](uint16_t c, uint8_t em) {
+    Mat q;
+    q.color = c;
+    q.unlit = true;
+    q.em = em;
+    return q;
+  };
+  auto stripe = [&](uint16_t c, float y0, float y1, float z0, float z1, float o) {
+    Mat q;
+    q.color = c;
+    b.mat = q;
+    for (float x : {1.f, -1.f}) {
+      const V3 a{x * (W + o), y0, x > 0 ? z0 : z1}, e{x * (W + o), y0, x > 0 ? z1 : z0}, u{0, y1 - y0, 0};
+      b.quad(e, a, a + u, e + u);
+    }
+  };
+  if (s.kind == CarKind::Police || s.kind == CarKind::Ambulance) {
+    const bool amb = s.kind == CarKind::Ambulance;
+    const float y = yTop + .07f, z = amb ? .95f : -.15f, w = amb ? .75f : .58f;
+    // Rojo y azul exactos: el juego los sustituye por apagado/encendido para destellar.
+    b.mat = lit(rgb(255, 32, 40), EM_ALWAYS);
+    b.box({-w * .55f, y, z}, {w * .9f, .13f, .24f}, 0, Builder::SKIP_NY);
+    b.mat = lit(rgb(40, 80, 255), EM_ALWAYS);
+    b.box({w * .55f, y, z}, {w * .9f, .13f, .24f}, 0, Builder::SKIP_NY);
+    if (amb) {
+      stripe(rgb(214, 44, 48), 1.02f, 1.20f, -H + .3f, H - .9f, .012f);
+      if (lod < 2) {
+        stripe(rgb(214, 44, 48), 1.62f, 1.78f, -1.55f, -.85f, -.075f);
+        stripe(rgb(214, 44, 48), 1.40f, 2.00f, -1.28f, -1.12f, -.070f);
+      }
+    } else
+      stripe(rgb(28, 62, 140), .58f, .76f, -1.0f, 1.0f, .012f);
+  }
+  if (s.kind == CarKind::Truck) {  // caja de carga
+    m.tex = T_METAL;
+    m.color = rgb(236, 238, 240);
+    b.mat = m;
+    const float z0 = 1.72f, z1 = -H + .02f;
+    b.box({0, 2.12f, (z0 + z1) / 2}, {W * 2.06f, 2.2f, z0 - z1}, 2.6f, lod == 2 ? (unsigned)Builder::SKIP_NY : 0u);
+    b.mat = Mat{};
+    b.mat.tex = T_GARAGE;
+    b.quad({W * .9f, 1.06f, z1 - .015f}, {-W * .9f, 1.06f, z1 - .015f}, {-W * .9f, 3.1f, z1 - .015f}, {W * .9f, 3.1f, z1 - .015f});
+    stripe(s.paint, 1.5f, 1.95f, z1 + .3f, z0 - .3f, W * .03f + .015f);
+  }
+  if (s.kind == CarKind::Bus) {
+    m = lit(rgb(255, 176, 60), EM_NIGHT);
+    b.mat = lit(rgb(30, 30, 34), EM_NONE);
+    b.quad({-.8f, 2.66f, H - .085f}, {.8f, 2.66f, H - .085f}, {.8f, 2.95f, H - .20f}, {-.8f, 2.95f, H - .20f});
+    b.mat = m;
+    if (lod < 2)
+      for (int i = 0; i < 5; ++i) b.quad({-.62f + i * .26f, 2.74f, H - .10f}, {-.45f + i * .26f, 2.74f, H - .10f}, {-.45f + i * .26f, 2.88f, H - .15f}, {-.62f + i * .26f, 2.88f, H - .15f});
+    stripe(rgb(250, 246, 236), .82f, .94f, -H + .3f, H - .3f, .012f);
+    if (lod < 2) {  // puertas (lado derecho = -X) y caja de aire
+      Mat g;
+      g.color = rgb(48, 58, 66);
+      b.mat = g;
+      for (float z : {H - 1.35f, -.4f}) b.quad({-W - .02f, .42f, z - .6f}, {-W - .02f, .42f, z + .6f}, {-W * .965f, 2.55f, z + .6f}, {-W * .965f, 2.55f, z - .6f});
+      g.color = rgb(214, 216, 216);
+      b.mat = g;
+      b.box({0, 3.18f, -1.4f}, {1.6f, .22f, 2.4f}, 0, Builder::SKIP_NY);
+    }
+  }
+}
+
 Model buildCar(const CarSpec& s, int lod) {
+  if (s.kind == CarKind::Moto) return buildMoto(s, lod);
   const Prof P = prof(s.kind);
   Builder b;
   const float H = P.L * .5f, W = P.W * .5f;
@@ -59,8 +199,9 @@ Model buildCar(const CarSpec& s, int lod) {
   Mat glass;
   glass.tex = T_PAINT;
   glass.matcap = true;
-  glass.color = lod == 0 ? rgb(108, 134, 148) : rgb(58, 74, 84);
-  glass.alpha = lod == 0 ? 120 : 255;
+  const bool see = lod == 0 && !P.opaque;
+  glass.color = see ? rgb(108, 134, 148) : rgb(58, 74, 84);
+  glass.alpha = see ? 120 : 255;
   Mat seat;
   seat.tex = T_CLOTH;
   seat.color = rgb(92, 78, 68);
@@ -214,17 +355,36 @@ Model buildCar(const CarSpec& s, int lod) {
   auto roof = [&](float q) { return V3{rw, yr - .02f * smooth(-.2f, P.roofR, -q + -.0f), q}; };
   {
     float zb0 = P.wsBase, zb1 = P.rwBase, zt0 = P.wsTop, zt1 = P.roofR;
-    bool two = s.kind == CarKind::Pickup;
-    float cut[8] = {0, .055f, two ? .60f : .43f, two ? .66f : .475f, two ? .94f : .83f, 1, 0, 0};
-    const bool isGlass[5] = {false, true, false, !two || true, false};
-    for (int k = 0; k < 5; ++k) {
-      if (lod == 2 && k != 1) continue;
-      float a = lod == 2 ? 0 : cut[k], c = lod == 2 ? 1 : cut[k + 1];
-      V3 b0 = belt(mix(zb0, zb1, a)), b1 = belt(mix(zb0, zb1, c)), t0 = roof(mix(zt0, zt1, a)),
-         t1 = roof(mix(zt0, zt1, c));
-      b.mat = isGlass[k] ? glass : paint;
-      b.quad(b0, b1, t1, t0);
-      b.quad(flip(b1), flip(b0), flip(t0), flip(t1));
+    const bool two = s.kind == CarKind::Pickup;
+    std::vector<float> cut;  // limites de paneles; los impares son cristal
+    if (P.windows > 1) {
+      cut = {0};
+      for (int i = 0; i < P.windows; ++i) {
+        cut.push_back((i + .06f) / P.windows);
+        cut.push_back((i + .94f) / P.windows);
+      }
+      cut.push_back(1);
+    } else if (P.windows == 1)
+      cut = {0, .04f, clampf(1.05f / (zb0 - zb1), 0, .85f), 1};
+    else
+      cut = {0, .055f, two ? .60f : .43f, two ? .66f : .475f, two ? .94f : .83f, 1};
+    if (lod == 2 && P.windows != 1) cut = {0, 0, 1};
+    for (size_t k = 0; k + 1 < cut.size(); ++k) {
+      const float a = cut[k], c = cut[k + 1];
+      if (c - a < .001f) continue;
+      const V3 b0 = belt(mix(zb0, zb1, a)), b1 = belt(mix(zb0, zb1, c)), t0 = roof(mix(zt0, zt1, a)),
+               t1 = roof(mix(zt0, zt1, c));
+      const bool gl = k & 1;
+      const float q = gl ? P.glassTop : 1;
+      const V3 m0 = lerp(b0, t0, q), m1 = lerp(b1, t1, q);
+      b.mat = gl ? glass : paint;
+      b.quad(b0, b1, m1, m0);
+      b.quad(flip(b1), flip(b0), flip(m0), flip(m1));
+      if (q < 1) {
+        b.mat = paint;
+        b.quad(m0, m1, t1, t0);
+        b.quad(flip(m1), flip(m0), flip(t0), flip(t1));
+      }
     }
     auto arch = [&](V3 l, V3 m, int n, float bow, float dz) {
       std::vector<V3> v;
@@ -242,6 +402,7 @@ Model buildCar(const CarSpec& s, int lod) {
     for (int i = 0; i < n; ++i) {
       b.mat = glass;
       b.quad(wb[i], wb[i + 1], wt[i + 1], wt[i]);
+      if (P.windows == 1) b.mat = paint;
       b.quad(rb[i + 1], rb[i], rt[i], rt[i + 1]);
       b.mat = paint;
       b.quad(wt[i], wt[i + 1], mt[i + 1], mt[i]);
@@ -270,7 +431,7 @@ Model buildCar(const CarSpec& s, int lod) {
       b.mat = paint;
       b.box({sx * (bw + .13f), P.belt + .07f, P.wsBase - .30f}, {.17f, .12f, .09f}, 0);
     }
-  if (lod == 0) {
+  if (see) {
     // Tiradores, interior: suelo, salpicadero, volante, asientos con reposacabezas.
     b.mat = chrome;
     for (float sx : {-1.f, 1.f})
@@ -313,6 +474,7 @@ Model buildCar(const CarSpec& s, int lod) {
     }
     if (!P.bed) seatAt(0, mix(P.wsTop, P.roofR, .82f), 1.25f);
   }
+  carExtras(b, s, carDims(s.kind), lod, W, P.roofH);
   if (s.kind == CarKind::Taxi) {
     Mat t;
     t.color = rgb(250, 236, 168);

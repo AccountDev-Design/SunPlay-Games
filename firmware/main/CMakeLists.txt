@@ -7,7 +7,7 @@ endif()
 idf_component_register(
   SRCS main.cpp board.cpp
        ${ROOT}/bench/bench_scene.cpp ${ROOT}/bench/report.cpp
-       ${ROOT}/core/src/model.cpp ${ROOT}/core/src/human.cpp ${ROOT}/core/src/vehicles.cpp ${ROOT}/core/src/buildings.cpp
+       ${ROOT}/core/src/model.cpp ${ROOT}/core/src/human.cpp ${ROOT}/core/src/pose.cpp ${ROOT}/core/src/vehicles.cpp ${ROOT}/core/src/buildings.cpp
        ${ROOT}/core/src/gfx.cpp ${ROOT}/core/src/gfx_raster.cpp ${ROOT}/core/src/pack.cpp ${ROOT}/core/src/hud.cpp
   INCLUDE_DIRS . ${ROOT}/core/include ${ROOT}/bench
   PRIV_REQUIRES esp_lcd esp_driver_ppa esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_psram esp_timer esp_mm
