@@ -106,7 +106,8 @@ void Report::drawDetails(const Hud& h) const {
   for (auto& d : row)
     for (auto& r : d) same += r.same, stable += r.stable;
   const int all = kNumDensity * kNumShot;
-  snprintf(b, sizeof b, "%d/%d iguales %d/%d estables -%d", same, all, stable, all, dropped());
+  int k = snprintf(b, sizeof b, "%d/%d iguales, %d/%d estables", same, all, stable, all);
+  if (dropped()) snprintf(b + k, sizeof b - k, " (!%d)", dropped());
   line(same == all && stable == all && !dropped() ? kGood : kWarn, "Imagenes", b);
   h.text(6, 158, "Haz una foto de esta pantalla (2 de 2)", kWhite);
   h.printf(6, 169, kGrey, "%s  tactil %s", sys.build,

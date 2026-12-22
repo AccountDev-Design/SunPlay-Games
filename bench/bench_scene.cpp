@@ -172,8 +172,8 @@ Camera BenchScene::camera(Shot s, float t) const {
   const V3 car{5.4f, .8f, 1.5f};
   switch (s) {
     case Shot::Hero:
-      c.eye = {1.1f, 1.55f, 6.9f};
-      c.at = {5.0f, 1.15f, .3f};
+      c.eye = {3.65f, 1.5f, 7.6f};  // entre el carril y los coches aparcados: nada la atraviesa
+      c.at = {4.75f, 1.2f, 1.0f};
       break;
     case Shot::Orbit: {
       const float a = t * .8f;
@@ -189,7 +189,7 @@ Camera BenchScene::camera(Shot s, float t) const {
     }  // ~300 grados/s
     case Shot::Street: {
       const float z = 26 - fmodf(t * 6, 52);
-      c.eye = {-.6f, 1.9f, z};
+      c.eye = {0, 1.9f, z};  // sobre la linea central
       c.at = c.eye + V3{.12f * sinf(t * .6f), -.03f, -1};
       break;
     }
