@@ -203,13 +203,13 @@ void Session::findPrompt() {
     float best = 1.9f;
     for (uint32_t i = 0; i < R.nspot; ++i) {
       const InteriorSpot& s = col.room.spot[i];
-      const float d = flat({s.x, 0, s.z}, p);
+      const float d = flat({s.x, 0, s.z}, p) * (s.use == USE_COUNTER ? .6f : 1);  // el mostrador manda sobre el taburete de al lado
       if (d > best) continue;
       Do w = s.use == USE_COUNTER ? Do::Counter : s.use == USE_SEAT ? Do::Seat : s.use == USE_BED ? Do::Bed : Do::None;
       if (w == Do::None || (w == Do::Seat && d > 1.2f)) continue;
       best = d;
       q.what = w, q.id = (int)i;
-      snprintf(q.text, sizeof q.text, "%s", w == Do::Counter ? "Hablar en el mostrador" : w == Do::Seat ? "Sentarse" : "Dormir y guardar");
+      snprintf(q.text, sizeof q.text, "%s", w == Do::Counter ? (!strcmp(poiType(poi_), "gym") ? "Entrenar" : "Hablar en el mostrador") : w == Do::Seat ? "Sentarse" : "Dormir y guardar");
     }
     return;
   }

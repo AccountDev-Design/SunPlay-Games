@@ -61,7 +61,9 @@ class Traffic {
   bool route(int car, V3 to);
   Driver& driver(int car) { return d_[car]; }
   const BusStop* stops() const { return stop_; }
+  void dumpLines() const;
   int nstops() const { return nstop_; }
+  int nextStop(int car, float* meters) const;  // proxima parada del autobus, -1 si no hay
   int busAt(int stop) const;        // autobus detenido en esa parada, o -1
   Lanes lanes;
   RoutePlanner planner;
@@ -110,7 +112,7 @@ class Traffic {
   uint32_t ticket_ = 1;
   int frame_ = 0;
   // Autobuses: cada linea es un recorrido cerrado; fuera de la vista solo avanza un numero.
-  static constexpr int kLines = 2, kBuses = 4;
+  static constexpr int kLines = 6, kBuses = 6, kStops = 40;
   struct Line {
     uint16_t path[RoutePlanner::kMaxPath * 2];
     int n = 0;
@@ -120,7 +122,9 @@ class Traffic {
     int line = 0, car = -1;
     float at = 0;
   } bus_[kBuses];
-  BusStop stop_[24];
+  BusStop stop_[kStops];
+  bool busWaits(int i) const;
+  float lineAt(int line, int k) const;  // metros desde el inicio de la linea hasta la parada k
   int nstop_ = 0;
 };
 }  // namespace gp4

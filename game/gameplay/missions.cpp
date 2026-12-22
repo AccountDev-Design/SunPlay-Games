@@ -179,7 +179,7 @@ bool Missions::startTaxi() {
   dyn_[n++] = {Op::Go, "$0", "Recoge al cliente", 11, 0, GF_OWN | GF_STOP};
   dyn_[n++] = {Op::Pick, nullptr, "El cliente está subiendo", 0, 0, 0};
   dyn_[n++] = {Op::Say, "Cliente", text_[1]};
-  dyn_[n++] = {Op::Timer, nullptr, "El cliente se cansó de esperar.", 45 + d * .19f};
+  dyn_[n++] = {Op::Timer, nullptr, "El cliente se cansó de esperar.", 60 + d * .26f};
   dyn_[n++] = {Op::Go, dest, text_[0], 15, 0, GF_OWN | GF_STOP};
   dyn_[n++] = {Op::Drop, dest, nullptr, 0, 0, 0};
   dyn_[n++] = {Op::End};

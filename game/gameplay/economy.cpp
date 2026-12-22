@@ -1,7 +1,7 @@
 #include "game/gameplay/economy.h"
 #include <algorithm>
 namespace gp4 {
-const ItemInfo kItem[(int)Item::Count] = {{"Agua", 3, 10}, {"Bocadillo", 8, 25}, {"Botiquín", 60, 100}, {"Bidón de gasolina", 40, 0}, {"Café", 4, 12}, {"Menú del día", 22, 60}};
+const ItemInfo kItem[(int)Item::Count] = {{"Agua", 3, 10}, {"Bocadillo", 8, 25}, {"Botiquín", 60, 100}, {"Lata de gasolina", 40, 0}, {"Café", 4, 12}, {"Menú del día", 22, 60}};
 const Outfit kOutfit[kOutfits] = {{"Camisa de siempre", 0, 0, 0},   {"Playa", 45, 4, 2},        {"Coral", 60, 1, 3},       {"Noche en el puerto", 120, 7, 1},
                                   {"Verano limón", 70, 5, 5},       {"Deportivo azul", 85, 3, 4}, {"Trabajo", 55, 9, 6},    {"Blanco y arena", 95, 2, 5},
                                   {"Verde manglar", 75, 6, 3},      {"Gala", 260, 11, 1}};

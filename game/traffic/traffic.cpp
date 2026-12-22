@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "game/traffic/traffic.h"
 #include <algorithm>
 #include <cstring>
@@ -52,7 +53,7 @@ bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_
   }
   // Paradas: cada marquesina pertenece al carril exterior de su lado.
   nstop_ = 0;
-  for (int i = 0; i < w->nprop && nstop_ < 24; ++i) {
+  for (int i = 0; i < w->nprop && nstop_ < kStops; ++i) {
     if (w->prop[i].kind != (int)PropKind::BusStop) continue;
     const V3 p{w->prop[i].x / 32.f, w->prop[i].y / 64.f, w->prop[i].z / 32.f};
     float s;
@@ -61,16 +62,33 @@ bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_
     if (lanes.E(l).lanes > 1) l = (Lane)(l | 1);
     stop_[nstop_++] = {p, l, clampf(s, 14, lanes.stopAt(l) - 2), 0, 0};
   }
-  // Dos lineas circulares: paradas del oeste y del este, ordenadas por angulo.
+  // Lineas circulares: paradas de oeste a este en grupos, cada grupo ordenado por angulo.
   std::sort(stop_, stop_ + nstop_, [](const BusStop& a, const BusStop& b) { return a.p.x < b.p.x; });
+  // En cada grupo, una linea da la vuelta en un sentido y otra en el contrario: asi las dos
+  // paradas de una misma avenida no son consecutivas.
+  constexpr int kGroups = kLines / 2;
+  int cut[kLines + 1] = {};
+  for (int g = 0; g < kGroups; ++g) {
+    const int a = g * nstop_ / kGroups, b = (g + 1) * nstop_ / kGroups;
+    V3 c0;
+    for (int i = a; i < b; ++i) c0 = c0 + stop_[i].p * (1.f / (b - a));
+    auto ahead = [&](const BusStop& q) {  // el carril avanza en el sentido en que crece el angulo
+      V3 u;
+      lanes.at(q.lane, q.s, 0, &u);
+      return u.z * (q.p.x - c0.x) - u.x * (q.p.z - c0.z) > 0;
+    };
+    auto angle = [&](const BusStop& q) { return atan2f(q.p.z - c0.z, q.p.x - c0.x); };
+    int m = (int)(std::partition(stop_ + a, stop_ + b, ahead) - stop_);
+    if (m - a < 2 || b - m < 2) m = b;  // demasiado pocas en un lado: una sola linea
+    std::sort(stop_ + a, stop_ + m, [&](const BusStop& p, const BusStop& q) { return angle(p) < angle(q); });
+    std::sort(stop_ + m, stop_ + b, [&](const BusStop& p, const BusStop& q) { return angle(p) > angle(q); });
+    cut[g * 2 + 1] = m, cut[g * 2 + 2] = b;
+  }
   for (int k = 0; k < kLines; ++k) {
-    const int a = k * nstop_ / kLines, b = (k + 1) * nstop_ / kLines, m = b - a;
+    const int a = cut[k], m = cut[k + 1] - a;
     Line& L = line_[k];
     L.n = 0, L.len = 0;
     if (m < 2) continue;
-    V3 c0;
-    for (int i = a; i < b; ++i) c0 = c0 + stop_[i].p * (1.f / m);
-    std::sort(stop_ + a, stop_ + b, [&](const BusStop& p, const BusStop& q) { return atan2f(p.p.z - c0.z, p.p.x - c0.x) < atan2f(q.p.z - c0.z, q.p.x - c0.x); });
     for (int i = 0; i < m; ++i) {
       BusStop &p = stop_[a + i], &q = stop_[a + (i + 1) % m];
       p.line = (uint8_t)k, p.order = (uint8_t)i;
@@ -95,6 +113,17 @@ void Traffic::clear() {
 }
 
 void Traffic::lights(float dt) {
+  // Prioridad al autobus: si espera en rojo, el semaforo adelanta el cambio.
+  for (const Bus& b : bus_) {
+    if (b.car < 0 || !d_[b.car].on || d_[b.car].inCurve || d_[b.car].granted) continue;
+    const Driver& d = d_[b.car];
+    const int n = lanes.endNode(d.lane);
+    Light& L = light_[n];
+    if (!L.nphase || lanes.stopAt(d.lane) - d.s > 45) continue;
+    const int g = L.group[lanes.armOf(n, Lanes::edge(d.lane), Lanes::dir(d.lane) ? 0 : 1)];
+    if (g != L.phase) L.t += dt * 2;
+    else if (L.t > 4 && L.t < 7 && d.v > 3) L.t -= dt;  // llega en verde: se lo guarda un poco
+  }
   for (int n = 0; n < w_->nnode; ++n) {
     Light& L = light_[n];
     if (!L.nphase) continue;
@@ -389,7 +418,7 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
   }
   if (d.pause > 0) {
     d.pause -= dt;
-    if (d.pause <= 0) d.dlatTo = 0;
+    if (d.pause <= 0) d.pause = 0, d.dlatTo = 0;
     limit(-6, STOP);
   } else if (d.arrived)
     limit(-6, STOP);
@@ -477,10 +506,20 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
     chooseNext(i);
     return true;
   };
-  if (two && d.laneT <= 0 && !d.pause) {
+  // Un autobus por el carril interior con parada por delante se arrima antes de llegar.
+  float halt = 1e9f;
+  if (two && d.job == Job::Bus && !Lanes::idx(d.lane))
+    for (int k = 0; k < nstop_; ++k)
+      if (stop_[k].line == d.busLine && k != d.stop && stop_[k].lane == (d.lane | 1) && stop_[k].s > d.s - 2) halt = stop_[k].s - d.s;
+  if (halt < 1e8f && !d.pause && (d.laneT <= 0 || halt < 30)) {
+    if (!swapLane()) {
+      d.laneT = .3f;
+      if (halt < 30) d.v = fminf(d.v, fmaxf(0, halt * .25f));  // espera el hueco sin pasarse
+    }
+  } else if (two && d.laneT <= 0 && d.pause <= 0) {
     const float left = lanes.stopAt(d.lane) - d.s;
     const bool slow = why == LEADER && lv < v0 * .62f && gap < 22 && left > 28;
-    const bool path = (d.npath || d.job == Job::Bus) && left > 10 && left < 90 && fabsf(d.turn) > .6f && (d.turn > 0) == (Lanes::idx(d.lane) == 1);
+    const bool path = (d.npath || (d.job == Job::Bus && !busWaits(i))) && left > 10 && left < 90 && fabsf(d.turn) > .6f && (d.turn > 0) == (Lanes::idx(d.lane) == 1);
     const bool goal = d.goalS >= 0 && d.ipath == d.npath - 1 && !Lanes::idx(d.lane);
     if ((slow && d.job != Job::Bus && (d.temper == Temper::Impatient || d.temper == Temper::Normal)) || path || goal || (why == OBST && d.blocked > 1.5f && left > 6)) {
       if (!swapLane()) d.laneT = .8f;
@@ -700,7 +739,73 @@ void Traffic::populate(float dt, const Context& c) {
   static const uint8_t P[12] = {1, 4, 5, 1, 2, 5, 4, 3, 1, 7, 0, 6};
   create(k, P[rng_.i(12)], l, s, t, Job::Wander);
 }
+bool Traffic::busWaits(int i) const {  // tiene parada mas adelante en este mismo carril
+  const Driver& d = d_[i];
+  for (int k = 0; k < nstop_; ++k)
+    if (stop_[k].line == d.busLine && k != d.stop && stop_[k].lane == d.lane && stop_[k].s > d.s - 2) return true;
+  return false;
+}
+float Traffic::lineAt(int line, int k) const {
+  const Line& L = line_[line];
+  float at = 0;
+  for (int j = 0; j < L.n; ++j) {
+    if (L.path[j] == Lanes::edge(stop_[k].lane) * 2 + Lanes::dir(stop_[k].lane)) return at + stop_[k].s;
+    at += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
+  }
+  return -1;
+}
+int Traffic::nextStop(int car, float* meters) const {
+  const Driver& d = d_[car];
+  if (d.job != Job::Bus || d.busLine < 0) return -1;
+  const Line& L = line_[d.busLine];
+  float here = d.s, best = 1e9f;
+  for (int j = 0; j < d.ipath; ++j) here += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
+  int k = -1;
+  for (int i = 0; i < nstop_; ++i) {
+    if (stop_[i].line != d.busLine || i == d.stop) continue;
+    float q = lineAt(d.busLine, i);
+    if (q < 0) continue;
+    q -= here;
+    if (q < 2) q += L.len;
+    if (q < best) best = q, k = i;
+  }
+  if (meters) *meters = best;
+  return k;
+}
+void Traffic::dumpLines() const {  // diagnostico: que hace cada autobus
+  for (int l = 0; l < kLines; ++l) printf("linea %d: %d tramos, %.0f m\n", l, line_[l].n, line_[l].len);
+  for (const Bus& b : bus_) {
+    printf("  autobus linea %d en %.0f coche %d", b.line, b.at, b.car);
+    if (b.car >= 0) printf(" (%.0f, %.0f) v %.1f carril %d proxima %d espera %.0f", (*v_)[b.car].p.x, (*v_)[b.car].p.z, d_[b.car].v, d_[b.car].lane, nextStop(b.car, nullptr), d_[b.car].wait);
+    puts("");
+  }
+  for (int k = 0; k < nstop_; ++k) printf("  parada %d linea %d carril %d s %.0f de %.0f a %.0f m\n", k, stop_[k].line, stop_[k].lane, stop_[k].s, lanes.length(stop_[k].lane), lineAt(stop_[k].line, k));
+}
 void Traffic::buses(float dt, const Context& c) {
+  // Quien espera en una marquesina no espera mucho: el autobus de esa linea que aun es solo
+  // un numero se acerca hasta quedar a la vuelta de la esquina.
+  int waited = -1;
+  for (int k = 0; k < nstop_; ++k) {
+    if (dist2(stop_[k].p, c.focus) > 81) continue;
+    const Line& L = line_[stop_[k].line];
+    const float at = lineAt(stop_[k].line, k);
+    if (at < 0) break;
+    waited = stop_[k].line;
+    Bus* pick = nullptr;
+    float near = 1e9f;
+    for (Bus& b : bus_) {
+      if (b.line != stop_[k].line) continue;
+      if (b.car >= 0) {
+        if (nextStop(b.car, nullptr) == k || d_[b.car].stop == k) pick = nullptr, near = -1;
+        continue;
+      }
+      const float q = fmodf(at - b.at + L.len, L.len);
+      if (q > 235 && q < near) near = q, pick = &b;
+      else if (q <= 235) near = -1, pick = nullptr;
+    }
+    if (pick && near > 0) pick->at = fmodf(at - 230 + L.len, L.len);
+    break;
+  }
   for (Bus& b : bus_) {
     const Line& L = line_[b.line];
     if (!L.n) continue;
@@ -711,7 +816,7 @@ void Traffic::buses(float dt, const Context& c) {
         continue;
       }
       const Vehicle& k = (*v_)[b.car];
-      if (sqrtf(dist2(k.p, c.focus)) > 260 && k.driver) {  // vuelve a ser solo un numero
+      if (sqrtf(dist2(k.p, c.focus)) > 285 && k.driver) {  // vuelve a ser solo un numero
         float at = d.s;
         for (int j = 0; j < d.ipath; ++j) at += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
         b.at = at;
@@ -736,8 +841,8 @@ void Traffic::buses(float dt, const Context& c) {
     if (at < 16 || at > lanes.stopAt(l) - 16) continue;
     const V3 p = lanes.at(l, at, lanes.offset(l));
     const float q = sqrtf(dist2(p, c.focus));
-    if (q > 215 || q < (c.fill ? 14 : 60) || !hiddenFrom(c, p, 8) || !spotFree(l, at, 12)) continue;
-    const int i = create(CarKind::Bus, b.line, l, at, Temper::Pro, Job::Wander);
+    if (q > (b.line == waited ? 245 : 215) || q < (c.fill ? 14 : 60) || !(hiddenFrom(c, p, 8) || (b.line == waited && q > 140)) || !spotFree(l, at, 12)) continue;
+    const int i = create(CarKind::Bus, b.line & 3, l, at, Temper::Pro, Job::Wander);
     if (i < 0) continue;
     d_[i].job = Job::Bus, d_[i].busLine = (int8_t)b.line, d_[i].ipath = (int16_t)j;
     chooseNext(i);

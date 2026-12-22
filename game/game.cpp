@@ -312,8 +312,8 @@ void Game::prompts(const Input& in) {
     prompt_ = Prompt{};
     prompt_.what = Do::Bus, prompt_.id = -1;
     const bool there = taxi && s->traffic.driver(c).arrived;
-    snprintf(prompt_.text, sizeof prompt_.text, there ? "Has llegado: bajar" : taxi ? "Saltar el viaje" : still ? "Bajar del autobús" : "Bajar: espera a la próxima parada");
-    if (!in.hit(A_USE) && !there) return;
+    snprintf(prompt_.text, sizeof prompt_.text, there ? "Has llegado: bajar" : taxi ? "Saltar el viaje" : still ? "Bajar del autobús" : "Saltar a la próxima parada");
+    if (!in.hit(A_USE) && !in.hit(A_VEHICLE) && !there) return;
     if (taxi && !there) {  // pasa el tiempo y aparece en el destino
       const V3 to = s->gps.to;
       const float d = flat(to, s->player.pos());
@@ -326,6 +326,17 @@ void Game::prompts(const Input& in) {
       const V3 at = e >= 0 ? world_->along(e, q, (l >= 0 ? 1 : -1) * (world_->edge[e].hw + 1.4f)) : to;
       s->weather.setHour(s->weather.hour() + d / 12 / 60);
       s->go(Session::Go::Place, -1, at + V3{0, .5f, 0}, 0);
+      return;
+    }
+    if (!taxi && !still) {
+      float m;
+      const int k = s->traffic.nextStop(c, &m);
+      if (k < 0) return;
+      const BusStop& b = s->traffic.stops()[k];
+      V3 u;
+      const V3 q = s->traffic.lanes.at(b.lane, b.s, s->traffic.lanes.E(b.lane).hw + 1.f, &u);
+      s->weather.setHour(s->weather.hour() + m / 7 / 60);
+      s->go(Session::Go::Place, -1, q + V3{0, .5f, 0}, atan2f(u.x, u.z) - PI / 2);
       return;
     }
     if (still || there) {
@@ -681,8 +692,9 @@ void Game::overlay(float dt) {
   }
   if (toastT_ > 0 && screen != Screen::Launcher && screen != Screen::Intro) {
     const int w = textLen(toast_) * 6 + 12, x = (h_.w - w) / 2, a = (int)(fminf(1, toastT_ * 2) * 22);
-    h_.blend(x, 27, w, 13, Night, a);
-    if (toastT_ > .3f) h_.textC(h_.w / 2, 30, toast_, toastC_);
+    const int y = screen == Screen::Shop ? 0 : 27;  // en las tiendas, por encima del panel
+    h_.blend(x, y, w, 13, Night, a);
+    if (toastT_ > .3f) h_.textC(h_.w / 2, y + 3, toast_, toastC_);
   }
   ui.end();
   if (cfg.showFps && screen != Screen::Intro) perfPanel();

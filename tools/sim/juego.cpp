@@ -206,6 +206,78 @@ int main(int c, char** v) {
       }
     } else if (a == "skip") {  // da por hechas las n primeras misiones
       G.mis->done = (1u << (int)f()) - 1;
+    } else if (a == "bus") {  // espera el autobus en la parada k, sube, viaja una parada y baja
+      const int k = (int)f();
+      Session& S = *G.s;
+      if (k >= S.traffic.nstops()) {
+        puts("fin de paradas");
+        continue;
+      }
+      const BusStop b = S.traffic.stops()[k];
+      S.go(Session::Go::Place, -1, b.p + V3{0, .6f, 0}, 0);
+      do frame(false);
+      while (S.moving());
+      auto until = [&](float secs, auto ok) {
+        int n = 0;
+        while (n < secs * 30 && !ok()) frame(false), ++n;
+        return n / 30.f;
+      };
+      const float t1 = until(150, [&] {
+        if (static int q = 0; getenv("V") && ++q % 300 == 0) S.traffic.dumpLines();
+        return S.prompt().what == Do::Bus;
+      });
+      if (S.prompt().what != Do::Bus) {
+        printf("FALLO: parada %d linea %d (%.0f, %.0f): no pasa ningun autobus en %.0f s\n", k, b.line, b.p.x, b.p.z, t1);
+        S.traffic.dumpLines();
+        continue;
+      }
+      press(G.cfg.key[A_USE], true), frame(false), press(G.cfg.key[A_USE], false);
+      for (int i = 0; i < 15; ++i) frame(false);
+      const bool on = S.player.state == PState::Ride;
+      const V3 from = S.player.pos();
+      until(12, [&] { return S.prompt().what != Do::Bus && S.cars[std::max(0, S.player.car())].speed() > 1; });
+      int tick = 0;
+      const float t2 = until(240, [&] {
+        if (getenv("V") && ++tick % 300 == 0) {
+          const Driver& d = S.traffic.driver(S.player.car());
+          const V3 p = S.player.pos();
+          printf("  %.0f %.0f v %.1f carril %d s %.0f/%.0f sig %d curva %d ipath %d espera %.0f bloq %.0f obst %d pausa %.1f parada %d dlat %.1f\n", p.x, p.z, d.v, d.lane, d.s, S.traffic.lanes.length(d.lane), d.next, d.inCurve, d.ipath, d.wait, d.blocked, d.obstacle, d.pause, d.stop, d.dlat);
+          for (int i = 0; i < Vehicles::kMax; ++i)
+            if (const Vehicle& q = S.cars[i]; d.wait > 8 && i != S.player.car() && q.mode != CarMode::None && len(q.p - p) < 18) {
+              const Driver& e = S.traffic.driver(i);
+              printf("     %d modo %d %s en %.0f %.0f v %.1f carril %d s %.0f sig %d curva %d espera %.0f\n", i, (int)q.mode, carTune(q.kind).name, q.p.x, q.p.z, q.speed(), e.lane, e.s, e.next, e.inCurve, e.wait);
+            }
+        }
+        return S.player.state != PState::Ride || (S.cars[S.player.car()].speed() < .1f && S.traffic.driver(S.player.car()).pause > 0);
+      });
+      const float d = len(S.player.pos() - from);
+      press(G.cfg.key[A_USE], true), frame(false), press(G.cfg.key[A_USE], false);
+      const float t3 = until(8, [&] { return S.player.state == PState::Foot; });
+      printf("%s: parada %d linea %d (%.0f, %.0f): espera %.0f s, sube %d, viaja %.0f m en %.0f s, baja en %.1f s\n", on && t3 < 8 && d > 50 ? "ok" : "FALLO", k, b.line, b.p.x, b.p.z, t1, on, d, t2, t3);
+    } else if (a == "walk") {  // dentro de un local: anda hasta mostrador|asiento|cama|salida
+      const std::string k = w();
+      const WInteriorData* R = G.s->inside() >= 0 ? G.s->col.room.d : nullptr;
+      if (!R) printf("FALLO: walk fuera de un local\n");
+      else {
+        V3 to{0, 0, R->d / 2 - .9f};
+        float best = 1e9f;
+        const int use = k == "mostrador" ? USE_COUNTER : k == "asiento" ? USE_SEAT : k == "cama" ? USE_BED : -1;
+        for (uint32_t i = 0; i < R->nspot && use >= 0; ++i) {
+          const InteriorSpot& q = G.s->col.room.spot[i];
+          if (q.use == use && len(V3{q.x, 0, q.z} - G.s->player.p) < best) to = {q.x, 0, q.z}, best = len(to - G.s->player.p);
+        }
+        Autopilot ap;
+        Input in;
+        int n = 0;
+        while (n < 450 && !ap.walk(*G.s, in, dt, to, use < 0 ? .4f : .9f, false)) {
+          for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_RUN}) press(G.cfg.key[q], in.on(q));
+          if (in.lookX != 0) K.mouseReport(0, (int)(in.lookX / (.0011f * (.35f + G.cfg.sens * .13f))), 0, 0);
+          frame(false), ++n;
+        }
+        for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_RUN}) press(G.cfg.key[q], false);
+        for (int i = 0; i < 12; ++i) frame(false);
+        printf("%s: %s en %.1f s: '%s'\n", n < 450 && (use < 0 || best < 1e8f) ? "ok" : "FALLO", k.c_str(), n * dt, G.s->prompt().text);
+      }
     } else if (a == "own") {  // coche de la clase k junto al jugador, que queda en su puerta
       const int c = G.s->deliver((CarKind)(int)f(), 0, 100, 1);
       if (c >= 0) G.s->player.place(G.s->cars.door(c), G.s->cars[c].yaw);

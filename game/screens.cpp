@@ -541,13 +541,19 @@ void Game::scrShop() {
     const float a = .6f + .5f * sinf(t_ * .25f);
     const V3 c = S.showcase[0].p + V3{0, .7f, 0};
     S.cam.forced = true;
-    S.cam.manual = Camera{c + V3{sinf(a) * 5.6f, 1.2f, cosf(a) * 5.6f}, c + V3{-cosf(a), 0, sinf(a)} * -1.2f, 50, .1f, 200};
+    S.cam.manual = Camera{c + V3{sinf(a) * 5.6f, 1.2f, cosf(a) * 5.6f}, c + V3{-cosf(a), 0, sinf(a)} * 1.35f, 50, .1f, 200};
+  } else if (shopCar_ && P.car() >= 0) {  // el coche propio, a la derecha del panel
+    const Vehicle& q = S.cars[P.car()];
+    const V3 c = q.p + V3{0, .8f, 0}, b = q.fwd() * -4.4f + q.side() * -2.6f + V3{0, 1.5f, 0}, eye = c + b;
+    const float k = fmaxf(S.col.ray(c, eye, .15f), .45f);
+    S.cam.forced = true;
+    S.cam.manual = Camera{c + b * k, c + norm(V3{b.z, 0, -b.x}) * -1.5f, 54, .1f, 300};
   } else if (is("clothes") || (is("home") && page_ == 1)) {
     const V3 c = P.p + V3{0, 1.f, 0};
     const V3 eye = c + f * 2.9f + V3{0, .35f, 0};
     const float k = fmaxf(S.col.ray(c, eye, .1f), .5f);
     S.cam.forced = true;
-    S.cam.manual = Camera{c + (eye - c) * k, c + side * -.62f * k, 46, .1f, 200};
+    S.cam.manual = Camera{c + (eye - c) * k, c + side * .62f * k, 46, .1f, 200};
   } else
     S.cam.forced = false;
 
@@ -596,7 +602,7 @@ void Game::scrShop() {
     snprintf(t, sizeof t, "Reparar (%d %%)", (int)c.health);
     if (ui.item(t, r ? cash(r, v) : "perfecto", r > 0) && buy(r)) c.health = 100, storeCar(ci), toast("Como nuevo", Green);
     if (ui.item("Pintar", ">", S.cars.paints(c.kind) > 1)) page_ = 1;
-    if (ui.item("Mejorar el motor", c.tuned ? "hecho" : c.garage < 0 ? "solo propios" : cash(900, v), !c.tuned && c.garage >= 0) && buy(900)) c.tuned = true, storeCar(ci), toast("Más potencia", Green);
+    if (ui.item("Mejorar motor", c.tuned ? "hecho" : c.garage < 0 ? "no es tuyo" : cash(900, v), !c.tuned && c.garage >= 0) && buy(900)) c.tuned = true, storeCar(ci), toast("Más potencia", Green);
     const int full = fuelCost(c);
     if (ui.item("Llenar el depósito", full ? cash(full, v) : "lleno", full > 0) && buy(full)) c.fuel = 1;
     if (ui.item("Tu garaje", c.garage >= 0 ? "es tuyo" : "prestado", false)) {}
@@ -650,8 +656,8 @@ void Game::scrShop() {
       return;
     }
   } else if (is("garage")) {
-    ui.label("Trae el coche hasta la puerta", Sand);
-    ui.label("para repararlo o pintarlo.", Sand);
+    ui.label("Trae el coche a la puerta", Sand);
+    ui.label("y te lo reparan o pintan.", Sand);
     stock(Item::Fuel);
     ui.label("Tus vehículos:");
     carsPage(0, false);
@@ -697,8 +703,9 @@ void Game::scrShop() {
       return;
     }
   } else if (is("hospital")) {
-    snprintf(m, sizeof m, "%d %%", (int)P.health);
-    ui.label("Tu salud:", Dim);
+    char t[24];
+    snprintf(t, sizeof t, "Tu salud: %d %%", (int)P.health);
+    ui.label(t, P.health < 50 ? Coral : Green);
     if (ui.item("Consulta médica", P.health > 99 ? "sano" : cash(35, v), P.health <= 99) && buy(35)) S.player.health = 100, toast("Como nuevo", Green);
     stock(Item::Kit);
   } else if (is("police")) {
@@ -733,8 +740,8 @@ void Game::scrShop() {
     stock(Item::Water);
   } else if (is("taxi")) {
     ui.label("Se buscan conductores.", Sand);
-    ui.label("Sube a un taxi y abre el", Dim), ui.label("teléfono (P) para empezar.", Dim);
-    if (ui.item("Pedir un taxi en la puerta")) {
+    ui.label("Sube a un taxi y abre el", Dim), ui.label("teléfono (P) y a trabajar.", Dim);
+    if (ui.item("Pedir un taxi")) {
       const int c = S.taxi();
       toast(c >= 0 ? "Un taxi viene de camino" : "Ahora no hay taxis libres", c >= 0 ? Teal : Red);
     }

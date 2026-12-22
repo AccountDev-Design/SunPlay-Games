@@ -239,8 +239,10 @@ void Game::hud(float dt) {
   }
   if (mis->hasTarget && mis->camCar >= 0) {  // barra de distancia al perseguido
     const float d = flat(S.cars[mis->camCar].p, P.pos());
-    ui.bar(110, 18, 100, 4, d / 110, d < 14 || d > 85 ? Red : Teal);
-    h_.textC(160, 25, d < 14 ? "¡Demasiado cerca!" : d > 85 ? "¡Se escapa!" : "Mantén la distancia", d < 14 || d > 85 ? Coral : Dim);
+    const Step* q = mis->step();
+    const float lo = q ? q->x : 11, hi = q ? q->y * .8f : 96;
+    ui.bar(110, 18, 100, 4, d / (hi * 1.25f), d < lo || d > hi ? Red : Teal);
+    if (d < lo || d > hi) h_.textC(160, 25, d < lo ? "¡Demasiado cerca!" : "¡Se escapa!", Coral);
   }
   // Rotulo grande
   if (mis->bannerT > 0 || mis->failed()) {

@@ -311,12 +311,12 @@ class City:
                         q = p + nn * sd * (e.hw + .8)
                         if not v.contains(Point(q)):
                             self.prop(kinds[(i // 3) % len(kinds)], *q, r.uniform(0, 6), r.uniform(.9, 1.15))
-            if e.cls == "avenue" and b - a > 62:  # marquesinas de autobus, una por sentido
+            if e.cls == "avenue" and b - a > 46:  # marquesinas de autobus, una por sentido
                 for sd, f in ((1, .60), (-1, .40)):
                     s = a + (b - a) * f
                     p, nn, _ = frame(self.net, e, s)
                     q = p + nn * sd * (e.hw + e.sw - 1.15)
-                    if all(np.hypot(q[0] - o[0], q[1] - o[1]) > 170 for o in self.stops[sd]) and not v.contains(Point(q)) and not cut[0] - 6 < s < cut[1] + 6:
+                    if all(np.hypot(q[0] - o[0], q[1] - o[1]) > 135 for o in self.stops[sd]) and not v.contains(Point(q)) and not cut[0] - 6 < s < cut[1] + 6:
                         self.stops[sd].append(q)
                         self.prop("busstop", *q, np.arctan2(*(-nn * sd)))
             for i in range(int((b - a) / 40)):  # papeleras, bocas de riego, bancos
