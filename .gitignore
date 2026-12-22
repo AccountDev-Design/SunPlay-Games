@@ -8,3 +8,4 @@ __pycache__/
 copias/
 resultado_placa.txt
 pruebas_placa/
+.venv/
