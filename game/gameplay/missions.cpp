@@ -205,7 +205,7 @@ bool Missions::startDelivery() {
     sum += flat(from, dynP_[i]);
     from = dynP_[i];
   }
-  dyn_[n++] = {Op::Timer, nullptr, "Los pedidos llegaron tarde.", 60 + sum * .2f};
+  dyn_[n++] = {Op::Timer, nullptr, "Los pedidos llegaron tarde.", 75 + sum * .23f};
   static const char* const A[4] = {"$0", "$1", "$2", "$3"};
   for (int i = 0; i < 4; ++i) {
     snprintf(text_[i], sizeof text_[i], "Entrega %d de 4", i + 1);

@@ -35,7 +35,7 @@ const Step S1[] = {
     {Op::Say, "Toño", "Tres paquetes, tres direcciones. La gente aún se acuerda de vosotros."},
     {Op::Car, "Taller Rueda Libre", "la furgoneta", 0, 0, car(CarKind::Van, 1)},
     {Op::Board, "Sube a la furgoneta", nullptr},
-    {Op::Timer, nullptr, "Los paquetes llegaron tarde.", 330},
+    {Op::Timer, nullptr, "Los paquetes llegaron tarde.", 390},
     {Op::Go, "Gimnasio Pulso", "Primer paquete: Gimnasio Pulso", 13, 0, GF_OWN | GF_STOP},
     {Op::Say, "Dani", "Uno. Quedan dos."},
     {Op::Go, "Súper Bahía", "Segundo paquete: Súper Bahía", 13, 0, GF_OWN | GF_STOP},
