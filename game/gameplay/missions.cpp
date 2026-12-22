@@ -458,6 +458,7 @@ bool Missions::act(const Prompt& p) {
 void Missions::update(float dt, const Input& in) {
   Session& s = *s_;
   bannerT = fmaxf(0, bannerT - dt);
+  s.traffic.ease = job == JobKind::Race ? .4f : 1;
   // Lugares por descubrir
   if (s.inside() < 0 && !s.moving())
     for (int i = 0; i < kSpots; ++i)

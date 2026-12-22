@@ -694,7 +694,7 @@ void Traffic::populate(float dt, const Context& c) {
   int active = 0;
   for (int i = 0; i < Vehicles::kMax; ++i)
     if (d_[i].on && d_[i].job == Job::Wander) ++active;
-  const int want = std::min(limit, (int)(c.density * limit + .5f));
+  const int want = std::min(limit, (int)(c.density * limit * ease + .5f));
   for (int i = 0; i < Vehicles::kMax; ++i) {
     Driver& d = d_[i];
     if (!d.on || d.job != Job::Wander) continue;

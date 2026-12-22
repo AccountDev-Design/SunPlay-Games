@@ -35,6 +35,9 @@ struct Bot {
   bool anyCar(Session& s, Input& in, float dt) {
     if (s.player.driving()) return true;
     if (helper < 0 || s.cars[helper].mode == CarMode::None || flat(s.cars[helper].p, s.player.pos()) > 80) helper = s.deliver(CarKind::Sedan, 2, 100, 1);
+    if (helper < 0)  // no cabe un coche nuevo aqui: vale el aparcado mas cercano
+      for (int i = 0; i < Vehicles::kMax; ++i)
+        if ((s.cars[i].mode == CarMode::Parked || s.cars[i].mode == CarMode::Loose) && flat(s.cars[i].p, s.player.pos()) < 60 && (helper < 0 || flat(s.cars[i].p, s.player.pos()) < flat(s.cars[helper].p, s.player.pos()))) helper = i;
     return helper >= 0 && getIn(s, in, dt, helper);
   }
   // Ir a un punto: en coche si esta lejos, y a pie el final.

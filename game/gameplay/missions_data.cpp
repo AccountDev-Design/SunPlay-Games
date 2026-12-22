@@ -143,7 +143,7 @@ const Mission kMission[] = {
     {"Noche de tormenta", "Hospital Santa Clara", "Hace falta alguien al volante.", S6, 900, 1 | 2 | 4},
     {"La bahía es de todos", "Café Nube", "El muelle no se vende.", S7, 2500, 127}};
 const int kMissions = (int)(sizeof kMission / sizeof kMission[0]);
-const Circuit kCircuit[] = {{"Subida del monte", C0, 7, 62, 150, 400}, {"Vuelta al centro", C1, 8, 85, 200, 500}, {"Paseo del Mar", C2, 6, 62, 160, 450}, {"Gran travesía", C3, 9, 118, 260, 900}};
+const Circuit kCircuit[] = {{"Subida del monte", C0, 7, 62, 150, 400}, {"Vuelta al centro", C1, 8, 85, 220, 500}, {"Paseo del Mar", C2, 6, 75, 205, 450}, {"Gran travesía", C3, 9, 118, 260, 900}};
 const int kCircuits = 4;
 const Spot kSpot[] = {{"El faro", "La luz más vieja de la bahía.", 1912, 905},
                       {"Mirador del monte", "Desde aquí se ve toda Bahía Aurora.", 260, 240},

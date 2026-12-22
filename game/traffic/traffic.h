@@ -68,6 +68,7 @@ class Traffic {
   Lanes lanes;
   RoutePlanner planner;
   int limit = 26;                   // lo ajusta el medidor de rendimiento
+  float ease = 1;                   // menos trafico durante los circuitos
   struct Stats {
     int near = 0, mid = 0, active = 0, maxWait = 0, recycled = 0, replans = 0, passes = 0, granted = 0;
   } stats;
