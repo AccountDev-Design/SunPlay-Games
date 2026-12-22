@@ -1,0 +1,367 @@
+// Etapa de relleno: franjas, triangulos, cielo y niebla. Aqui se va casi todo el
+// tiempo de un frame, asi que el bucle por pixel es entero y sin multiplicaciones.
+//
+// Memoria de trabajo: cada fila guarda primero el color y a continuacion la
+// profundidad (kPitch pixeles cada uno). Asi un solo puntero sirve para los dos y
+// la fila cabe junta en la cache.
+#include <algorithm>
+#include "gfx_internal.h"
+#include "gp4/gfx.h"
+namespace gp4 {
+namespace {
+enum { TX_FLAT = 0, TX_AFFINE = 1, TX_PERSP = 2 };
+enum { OP_SOLID = 0, OP_HOLES = 1, OP_BLEND = 2, OP_SHADOW = 3 };
+constexpr int P = Gfx::kPitch, ROW = 2 * P;
+
+struct Target {
+  uint16_t* work;
+  int w;
+  float zScale;
+  const uint16_t* lut;
+  const uint8_t* texels;
+  const Tex8* tex;
+  uint32_t alpha;
+  const uint16_t* skyFlat;
+  int skyStride;  // color del cielo por fila (cristal contra el cielo)
+};
+
+inline uint32_t spread(uint32_t c) { return (c | c << 16) & 0x07E0F81Fu; }
+inline uint16_t packed(uint32_t s) {
+  s &= 0x07E0F81Fu;
+  return (uint16_t)(s | s >> 16);
+}
+
+struct TexView {
+  const uint8_t* t;
+  uint32_t um, vm;
+  int sh;
+};
+inline uint32_t texel(const TexView& v, uint32_t uv) { return v.t[((uv >> v.sh) & v.vm) | ((uv >> 8) & v.um)]; }
+inline uint16_t shade(const uint8_t* lut, uint32_t row, uint32_t tx) { return *(const uint16_t*)(lut + (row | tx)); }
+
+// Un tramo horizontal de pixeles. uv = V(8.8) en los 16 bits altos, U(8.8) en los bajos.
+template <bool TEX, int OP>
+GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv,
+                     const TexView& tv, const uint8_t* lut, uint32_t alpha, uint32_t sky) {
+  uint16_t* const e = c + n;
+  if (OP == OP_SOLID || OP == OP_HOLES) {
+    // Dos bucles encadenados: uno salta pixeles tapados (6 instrucciones) y otro
+    // dibuja mientras siga visible. La oclusion viene a rachas, asi que casi no
+    // hay cambios de uno a otro.
+    const uint16_t* const c0 = c;
+    uint32_t zi = z >> 16;
+    const bool constant = !(((l + dl * (uint32_t)(n - 1)) ^ l) >> 19);  // el tramo cae en un solo nivel de luz
+    const uint8_t* const row = lut + ((l >> 12) & 0xF80);
+    const uint32_t flat = TEX ? 0 : *(const uint16_t*)row;
+    for (;;) {
+      while (zi <= c[P]) {
+        z += dz;
+        if (++c == e) return;
+        zi = z >> 16;
+      }
+      const int k = (int)(c - c0);
+      uint32_t t = TEX ? uv + duv * (uint32_t)k : 0;
+      if (constant) {
+        do {
+          if (TEX) {
+            const uint32_t x = texel(tv, t);
+            if (OP == OP_SOLID || x != kHole) {
+              c[P] = (uint16_t)zi;
+              c[0] = *(const uint16_t*)(row + x);
+            }
+            t += duv;
+          } else {
+            c[P] = (uint16_t)zi;
+            c[0] = (uint16_t)flat;
+          }
+          z += dz;
+          if (++c == e) return;
+          zi = z >> 16;
+        } while (zi > c[P]);
+      } else {
+        uint32_t li = l + dl * (uint32_t)k;
+        do {
+          const uint32_t x = TEX ? texel(tv, t) : 0;
+          if (OP == OP_SOLID || x != kHole) {
+            c[P] = (uint16_t)zi;
+            c[0] = shade(lut, (li >> 12) & 0xF80, x);
+          }
+          if (TEX) t += duv;
+          li += dl;
+          z += dz;
+          if (++c == e) return;
+          zi = z >> 16;
+        } while (zi > c[P]);
+      }
+    }
+  } else if (OP == OP_SHADOW) {
+    do {
+      const uint32_t zi = z >> 16, zd = c[P];
+      if (zd && zi + (zi >> 7) + 1 > zd) c[0] = packed((spread(c[0]) * (32 - (l >> 19))) >> 5);
+      ++c;
+      z += dz;
+      l += dl;
+    } while (c != e);
+  } else {
+    do {
+      const uint32_t zi = z >> 16, zd = c[P];
+      if (zi > zd) {
+        const uint32_t s = shade(lut, (l >> 12) & 0xF80, TEX ? texel(tv, uv) : 0);
+        uint32_t dst = c[0];
+        if (!zd) {
+          dst = sky;
+          c[P] = (uint16_t)zi;
+        }  // detras solo hay cielo: el cristal pasa a ser la superficie
+        c[0] = packed((spread(s) * alpha + spread(dst) * (32 - alpha)) >> 5);
+      }
+      ++c;
+      z += dz;
+      l += dl;
+      if (TEX) uv += duv;
+    } while (c != e);
+  }
+}
+
+inline int32_t fix16(float v) { return roundI(v * 65536.f); }
+
+template <int TX, int OP>
+GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
+  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
+  const int yFirst = (Y0 + 7) >> 4;
+  int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
+  if (yEnd > yBot) yEnd = yBot;
+  if (y >= yEnd) return;
+  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
+  const int area = dx1 * dy2 - dx2 * dy1;
+
+  // Gradientes por pixel. Los triangulos casi sin area, o tan finos que el gradiente
+  // se dispara, usan valores constantes: evita puntos sueltos parpadeando.
+  const float zs = T.zScale, z0 = t.iw[0] * zs, z1 = t.iw[1] * zs, z2 = t.iw[2] * zs;
+  float ia = 16.f / (float)area, zx, zy;
+  const float fdy1 = (float)dy1, fdy2 = (float)dy2, fdx1 = (float)dx1, fdx2 = (float)dx2;
+  const int xr = X0 >> 4;
+  float rx = (float)(xr * 16 + 8 - X0) * (1 / 16.f), ry = (float)(yFirst * 16 + 8 - Y0) * (1 / 16.f);
+  {
+    const float d1 = z1 - z0, d2 = z2 - z0;
+    zx = (d1 * fdy2 - d2 * fdy1) * ia;
+    zy = (d2 * fdx1 - d1 * fdx2) * ia;
+  }
+  if ((area < 256 && area > -256) || absF(zx) > 8000.f || absF(zy) > 8000.f) {
+    ia = zx = zy = 0;
+  }
+  const float k1 = fdy2 * ia, k2 = fdy1 * ia, k3 = fdx1 * ia, k4 = fdx2 * ia;
+  const uint32_t dzx = (uint32_t)fix16(zx), dzy = (uint32_t)fix16(zy);
+  const int skip = y - yFirst;
+  uint32_t z = ((uint32_t)roundI((z0 + zx * rx + zy * ry) * 16384.f) << 2) + dzy * (uint32_t)skip;
+  const float l0 = t.l[0], ld1 = (float)(t.l[1] - t.l[0]), ld2 = (float)(t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2,
+              ly = ld2 * k3 - ld1 * k4;
+  const uint32_t dlx = (uint32_t)fix16(lx), dly = (uint32_t)fix16(ly);
+  uint32_t l = (uint32_t)fix16(l0 + lx * rx + ly * ry) + dly * (uint32_t)skip;
+
+  TexView tv{nullptr, 0, 0, 0};
+  uint32_t uv = 0, duvx = 0, duvy = 0;
+  float ur = 0, vr = 0, ux = 0, uy = 0, vx = 0, vy = 0, zr = 0, zmin = 0, fr = (float)skip;
+  if (TX != TX_FLAT) {
+    const int lv = t.info & 7;
+    int wl = T.tex->wlog - lv, hl = T.tex->hlog - lv;
+    if (wl < 0) wl = 0;
+    if (hl < 0) hl = 0;
+    tv.t = T.texels + T.tex->ofs[lv];
+    tv.sh = 24 - wl;
+    tv.um = (1u << wl) - 1;
+    tv.vm = ((1u << hl) - 1) << wl;
+    const float ku = (float)(1 << wl) * .25f, kv = (float)(1 << hl) * .25f;  // UV/1024 -> texel 8.8
+    float u0 = t.uv[0][0] * ku, u1 = t.uv[1][0] * ku, u2 = t.uv[2][0] * ku, v0 = t.uv[0][1] * kv,
+          v1 = t.uv[1][1] * kv, v2 = t.uv[2][1] * kv;
+    if (TX == TX_PERSP) {
+      u0 *= z0;
+      u1 *= z1;
+      u2 *= z2;
+      v0 *= z0;
+      v1 *= z1;
+      v2 *= z2;
+    }
+    u1 -= u0;
+    u2 -= u0;
+    v1 -= v0;
+    v2 -= v0;
+    ux = u1 * k1 - u2 * k2;
+    uy = u2 * k3 - u1 * k4;
+    vx = v1 * k1 - v2 * k2;
+    vy = v2 * k3 - v1 * k4;
+    ur = u0 + ux * rx + uy * ry;
+    vr = v0 + vx * rx + vy * ry;
+    if (TX == TX_AFFINE) {
+      duvx = ((uint32_t)roundI(vx) << 16) + (uint32_t)roundI(ux);
+      duvy = ((uint32_t)roundI(vy) << 16) + (uint32_t)roundI(uy);
+      uv = ((uint32_t)roundI(vr) << 16) + (uint32_t)roundI(ur) + duvy * (uint32_t)skip;
+    } else {
+      zr = z0 + zx * rx + zy * ry;
+      zmin = minF(z0, minF(z1, z2));
+    }
+  }
+
+  // Bordes en 16.16, ya desplazados para que (x >> 16) sea el primer pixel cubierto.
+  // El lado largo (0-2) queda a la izquierda si el vertice 1 esta a la derecha.
+  // Cada borde se evalua en SU primera fila y avanza en enteros: el resultado no
+  // depende de en que franja empiece el dibujo, y los vecinos encajan sin huecos.
+  constexpr uint32_t BIAS = 65535 - 32768;
+  auto edge = [](int ex, int ey, int row0, float s) {
+    return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS;
+  };
+  const float sl = fdx2 / fdy2;
+  const uint32_t sxl = (uint32_t)fix16(sl);
+  uint32_t xl = edge(X0, Y0, yFirst, sl) + sxl * (uint32_t)skip;
+  uint32_t xs, sxs;
+  int ySplit = (Y1 + 7) >> 4;
+  if (y < ySplit) {
+    const float s = fdx1 / fdy1;
+    sxs = (uint32_t)fix16(s);
+    xs = edge(X0, Y0, yFirst, s) + sxs * (uint32_t)skip;
+  } else {
+    const float s = (fdx2 - fdx1) / (fdy2 - fdy1);
+    sxs = (uint32_t)fix16(s);
+    xs = edge(t.x[1], Y1, ySplit, s) + sxs * (uint32_t)(y - ySplit);
+  }
+  const bool longLeft = area > 0;
+  const int W1 = T.w;
+  const uint8_t* const lut = (const uint8_t*)T.lut;
+  const uint32_t alpha = T.alpha;
+  uint16_t* row = T.work + y * ROW;
+  for (;;) {
+    int x0 = (int32_t)(longLeft ? xl : xs) >> 16, x1 = (int32_t)(longLeft ? xs : xl) >> 16;
+    if (x0 < 0) x0 = 0;
+    if (x1 > W1) x1 = W1;
+    int n = x1 - x0;
+    if (n > 0) {
+      const int dx = x0 - xr;
+      const uint32_t zi = z + dzx * (uint32_t)dx;
+      const uint32_t li = l + dlx * (uint32_t)dx;
+      const uint32_t sky = OP == OP_BLEND ? T.skyFlat[y * T.skyStride] : 0;
+      if (TX == TX_FLAT)
+        span<false, OP>(row + x0, n, zi, dzx, li, dlx, 0, 0, tv, lut, alpha, sky);
+      else if (TX == TX_AFFINE)
+        span<true, OP>(row + x0, n, zi, dzx, li, dlx, uv + duvx * (uint32_t)dx, duvx, tv, lut, alpha, sky);
+      else {  // perspectiva exacta cada 16 pixeles
+        uint16_t* c = row + x0;
+        uint32_t zz = zi;
+        uint32_t ll = li;
+        const float fx = (float)dx;
+        float fz = maxF(zr + zx * fx + zy * fr, zmin), fu = ur + ux * fx + uy * fr, fv = vr + vx * fx + vy * fr,
+              iz = 1.f / fz, u = fu * iz, v = fv * iz;
+        do {
+          const int seg = n > 16 ? 16 : n;
+          const float fs = (float)seg;
+          fz = maxF(fz + zx * fs, zmin);
+          fu += ux * fs;
+          fv += vx * fs;
+          iz = 1.f / fz;
+          const float ue = fu * iz, ve = fv * iz, is = seg == 16 ? 1 / 16.f : 1.f / fs;
+          span<true, OP>(c, seg, zz, dzx, ll, dlx, ((uint32_t)roundI(v) << 16) + (uint32_t)roundI(u),
+                         ((uint32_t)roundI((ve - v) * is) << 16) + (uint32_t)roundI((ue - u) * is), tv, lut, alpha,
+                         sky);
+          u = ue;
+          v = ve;
+          c += seg;
+          n -= seg;
+          zz += dzx * (uint32_t)seg;
+          ll += dlx * (uint32_t)seg;
+        } while (n > 0);
+      }
+    }
+    if (++y >= yEnd) break;
+    row += ROW;
+    z += dzy;
+    l += dly;
+    xl += sxl;
+    if (TX == TX_AFFINE) uv += duvy;
+    if (TX == TX_PERSP) fr += 1.f;
+    if (y == ySplit) {
+      const float s = (fdx2 - fdx1) / (fdy2 - fdy1);
+      sxs = (uint32_t)fix16(s);
+      xs = edge(t.x[1], Y1, y, s);
+    } else
+      xs += sxs;
+  }
+}
+
+typedef void (*FillFn)(const STri&, const Target&, int, int);
+const FillFn kFill[4][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
+                            {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
+                            {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
+                            {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>}};
+}  // namespace
+
+GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
+  const Target T{
+      buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
+  const int op = r.flags & CF_SHADOW  ? OP_SHADOW
+                 : r.flags & CF_BLEND ? OP_BLEND
+                 : r.flags & CF_HOLES ? OP_HOLES
+                                      : OP_SOLID;
+  const FillFn flat = kFill[op][0], affine = kFill[op][1], persp = kFill[op][2];
+  const bool tex = r.tex != nullptr;
+  const int lo = y0 * 16 + 8, hi = y1 * 16 - 8;  // centros de la primera y la ultima fila
+  for (const STri *t = r.tri, *e = t + r.n; t != e; ++t) {
+    if (t->y[2] <= lo || t->y[0] > hi) continue;
+    (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, y0, y1);
+  }
+}
+
+GP4_HOT void Gfx::raster(int core) {
+  for (;;) {
+    if (taken_.fetch_add(1, std::memory_order_relaxed) >= strips_) return;
+    const int s = core == 0 ? fromTop_.fetch_add(1, std::memory_order_relaxed)
+                            : strips_ - 1 - fromBottom_.fetch_add(1, std::memory_order_relaxed);
+    const int y0 = H_ * s / strips_, y1 = H_ * (s + 1) / strips_;
+    auto pass = [&](const Run& r, int want) {
+      if (r.n && r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want) rasterRun(r, y0, y1);
+    };
+    for (int i = 0; i < nrun_; ++i) pass(run_[i], 0);
+    for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_SHADOW);      // sombras pegadas al suelo
+    for (int i = nrun_ - 1; i >= 0; --i) pass(run_[i], CF_BLEND);  // cristales, de lejos a cerca
+    resolve(y0, y1);
+  }
+}
+
+// Copia la franja a la imagen final: cielo donde no hay geometria, niebla donde
+// esta lejos. A la vez deja la profundidad a cero para el frame siguiente.
+GP4_HOT void Gfx::resolve(int y0, int y1) {
+  const uint32_t fogMax = (uint32_t)fogMaxZ_;
+  const int fs = fogShift_, w2 = W_ >> 1;
+  const uint8_t* const ft = fogTab_;
+  const uint32_t* const fm = fogMul_;
+  for (int y = y0; y < y1; ++y) {
+    const uint32_t* c = (const uint32_t*)(buf_.work + y * ROW);
+    uint32_t* z = (uint32_t*)(buf_.work + y * ROW + P);
+    uint32_t* o = (uint32_t*)(buf_.color + y * W_);
+    const uint32_t* col = (const uint32_t*)skyCol_;
+    const SkyRow& sr = skyRow_[y];
+    const uint8_t *la = (const uint8_t*)sr.lut[0], *lb = (const uint8_t*)sr.lut[1], *st = sr.tex;
+    auto fog = [&](uint32_t p, uint32_t zi) -> uint32_t {
+      const uint32_t f = ft[zi >> fs];
+      return packed((spread(p) * (32 - f) + fm[f]) >> 5);
+    };
+    for (uint32_t* const oe = o + w2; o != oe; ++o, ++c, ++z, ++col) {
+      const uint32_t zz = *z;
+      uint32_t p = *c;
+      *z = 0;
+      const uint32_t a = zz & 0xFFFF, b = zz >> 16;
+      if (a >= fogMax && b >= fogMax) {
+        *o = p;
+        continue;
+      }
+      uint32_t lo = p & 0xFFFF, hi = p >> 16;
+      if (!a)
+        lo = *(const uint16_t*)(la + st[*col & 0xFFFF]);
+      else if (a < fogMax)
+        lo = fog(lo, a);
+      if (!b)
+        hi = *(const uint16_t*)(lb + st[*col >> 16]);
+      else if (b < fogMax)
+        hi = fog(hi, b);
+      *o = lo | hi << 16;
+    }
+  }
+}
+}  // namespace gp4

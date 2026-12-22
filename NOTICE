@@ -1,0 +1,19 @@
+GTA Retro P4 — avisos de terceros
+
+Motor de dibujo (core/src/gfx*.cpp)
+  Codigo propio. El recorrido de tramos con bordes analiticos, la correccion de
+  perspectiva por segmentos y la eleccion de mip por cociente de areas se
+  inspiran en a3d 0.9.4 (https://github.com/0015/a3d), licencia Apache-2.0.
+
+Comparativa de motores (bench/compare/)
+  Los motores NO se incluyen: tools/get_engines.sh los descarga.
+    NICE_GFX_3D  Apache-2.0   https://github.com/ailyProject/nice_gfx_3d
+    a3d          Apache-2.0   https://github.com/0015/a3d
+    Jet          MIT          https://github.com/CubeCoders/Jet
+  bench/compare/jet/JetConfig.hpp deriva del fichero de configuracion de ejemplo de Jet (MIT).
+
+Arte
+  Modelos, texturas, rotulos y animaciones son originales y se generan con el
+  codigo de este repositorio. No se usa ningun recurso de Rockstar Games.
+  "Grand Theft Auto" y "GTA" son marcas de Take-Two Interactive; este proyecto
+  personal no esta afiliado ni respaldado por sus titulares.

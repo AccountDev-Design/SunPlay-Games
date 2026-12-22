@@ -1,0 +1,168 @@
+#pragma once
+// Motor de dibujo por software de GTA Retro P4.
+//
+// Un frame pasa por tres etapas, y las dos primeras se reparten entre nucleos:
+//
+//   1. geometry(): descarta grupos invisibles, transforma vertices, ilumina y
+//      deja triangulos de pantalla de 40 bytes en una lista por nucleo.
+//   2. raster():   la imagen se divide en franjas horizontales. Un nucleo empieza
+//      por arriba y el otro por abajo hasta encontrarse: el reparto se equilibra
+//      solo. Cada franja dibuja opacos (de cerca a lejos), luego translucidos, y
+//      termina con cielo + niebla.
+//   3. El resultado queda en color[] listo para la pantalla.
+//
+// Garantia de limpieza: la resolucion de cielo/niebla escribe TODOS los pixeles
+// sin geometria y deja la profundidad a cero para el frame siguiente. No existe
+// ningun pixel que pueda conservar restos de un frame anterior.
+//
+// El recorrido de tramos (bordes analiticos, perspectiva por segmentos y eleccion
+// de mip por cociente de areas) sigue las ideas de a3d (Apache-2.0); ver NOTICE.
+#include <atomic>
+#include "gp4/mesh.h"
+namespace gp4 {
+
+struct Environment {             // luz y atmosfera de un momento del dia
+  V3 sunDir{.45f, .8f, .42f};    // hacia el sol
+  V3 sun{1.02f, .97f, .86f};     // color de la luz directa
+  V3 ambient{.44f, .50f, .60f};  // color de la sombra
+  V3 fog{.72f, .80f, .88f};      // color del horizonte
+  V3 zenith{.24f, .47f, .80f};   // color del cielo en lo alto
+  V3 cloud{1.f, 1.f, 1.f};
+  float fogStart = 60, fogEnd = 420, fogMax = 1.f, cloudCover = .45f;
+};
+
+struct Camera {
+  V3 eye, at;
+  float fovY = 55, zNear = .4f, zFar = 420;
+  M4 view() const { return lookAt(eye, at); }
+};
+
+struct Recolor {
+  uint16_t from, to;
+};  // cambia una paleta por otra al dibujar (pintura, ropa)
+
+struct GfxStats {
+  int objects = 0, objectsCulled = 0;
+  int clusters = 0, clustersCulled = 0;
+  int trisIn = 0, trisOut = 0, trisDropped = 0, verts = 0;
+};
+
+// Triangulo listo para rellenar. Vertices ordenados de arriba a abajo.
+struct STri {
+  int16_t x[3], y[3];  // 1/16 de pixel
+  float iw[3];         // 1/w
+  int16_t uv[3][2];
+  uint8_t l[3];  // luz: nivel*8
+  uint8_t info;  // bits 0-2 nivel de mip, bit 3 perspectiva
+};
+static_assert(sizeof(STri) == 40, "STri debe ocupar 40 bytes");
+
+struct GfxBuffers {           // los aporta quien llama (SRAM interna en la placa)
+  uint16_t* color = nullptr;  // imagen final, W*H (puede cambiar en cada frame)
+  uint16_t* work = nullptr;   // workSize(H) elementos: color y profundidad de trabajo
+  uint16_t* lut = nullptr;    // npal * 64 * 32
+  STri* tris = nullptr;
+  int maxTris = 0;
+  uint8_t* scratch = nullptr;  // kScratch bytes por nucleo
+};
+
+class Gfx {
+ public:
+#ifndef GP4_PITCH
+#define GP4_PITCH 320  // ancho maximo de la imagen interna
+#endif
+  static constexpr int kPitch = GP4_PITCH;
+  static constexpr int workSize(int h) { return 2 * kPitch * h; }
+  static constexpr int kMaxW = kPitch, kMaxH = 320;
+  static constexpr int kMaxObjects = 1024, kMaxRuns = 4096, kCores = 2;
+  static constexpr int kScratch = 256 * 16;
+
+  bool begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips = 6);
+  // Recalcula tablas de luz. `budget` = paletas por llamada (0 = todas): permite
+  // repartir un cambio de luz entre varios frames sin tirones.
+  void setEnvironment(const Environment& e, int budget = 0);
+  bool relighting() const { return relit_ < (int)bank_.npal; }
+  void continueRelight(int budget);
+
+  void beginFrame(const Camera& c);
+  // `bones`: matrices reposo->pose si la malla tiene esqueleto. `last`: suelo y
+  // terreno, que se dibujan al final porque casi siempre estan tapados.
+  void draw(const Mesh& m, const M4& world, const M4* bones = nullptr, bool last = false, const Recolor* rc = nullptr,
+            int nrc = 0);
+  void endScene();  // ordena; despues, geometry() y raster() en cada nucleo
+  void geometry(int core);
+  void raster(int core);
+  void renderSingle() {
+    endScene();
+    geometry(0);
+    geometry(1);
+    raster(0);
+  }
+
+  bool visible(V3 worldCenter, float r) const;
+  GfxStats stats() const;
+  int width() const { return W_; }
+  int height() const { return H_; }
+  uint16_t* pixels() const { return buf_.color; }
+  void setColorTarget(uint16_t* c) { buf_.color = c; }
+
+ private:
+  struct Object {
+    const Mesh* m;
+    M4 world;
+    const M4* bones;
+    float dist;
+    const Recolor* rc;
+    uint16_t firstRun;
+    uint8_t nrc;
+  };
+  struct Run {  // triangulos de un grupo, con un unico material
+    const STri* tri;
+    const uint16_t* lut;
+    const uint8_t* texels;
+    const Tex8* tex;
+    int16_t y0, y1;
+    uint16_t n;
+    uint8_t flags, alpha;
+  };
+  struct Core {
+    int used = 0, cap = 0;
+    STri* tris = nullptr;
+    GfxStats st;
+  };
+  void processObject(const Object& o, Core& c, uint8_t* scratch);
+  void prepareSky();
+  void resolve(int y0, int y1);
+  void rasterRun(const Run& r, int y0, int y1);
+
+  int W_ = 0, H_ = 0, strips_ = 6;
+  TexBank bank_;
+  GfxBuffers buf_;
+  Environment env_;
+  int relit_ = 0;
+  Camera cam_;
+  M4 view_;
+  float vp_[12];
+  float planes_[5][4];  // 5 planos: cerca, izq, der, arriba, abajo
+
+  float halfW_ = 0, halfH_ = 0, focal_ = 0, zScale_ = 0;
+  Object obj_[kMaxObjects];
+  uint16_t order_[kMaxObjects];
+  int nobj_ = 0, nrun_ = 0;
+  Run run_[kMaxRuns];
+  Core core_[kCores];
+  std::atomic<int> nextObj_{0}, taken_{0}, fromTop_{0}, fromBottom_{0};
+  uint32_t fogMul_[33];
+  uint8_t fogTab_[1024];
+  int fogMaxZ_ = 0, fogShift_ = 0;
+  alignas(4) uint16_t skyCol_[kMaxW];
+  int skyYaw_ = 0;  // columna del panorama de nubes
+  struct SkyRow {
+    const uint16_t* lut[2];
+    const uint8_t* tex;
+    uint16_t flat;
+  } skyRow_[kMaxH];
+  uint16_t skyLut_[kLevels * kColors];
+  GfxStats total_;
+};
+}  // namespace gp4

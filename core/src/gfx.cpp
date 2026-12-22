@@ -1,0 +1,630 @@
+// Preparacion del frame, etapa de geometria, luz y atmosfera.
+#include "gp4/gfx.h"
+#include <algorithm>
+#include <cstring>
+#include "gfx_internal.h"
+namespace gp4 {
+namespace {
+
+// Vertice ya proyectado (16 bytes).
+struct TVert {
+  int16_t x, y;  // 1/16 de pixel
+  float iw;      // 1/w; <0 si esta detras del plano cercano
+  int16_t u, v;
+  uint8_t l, oc;  // luz y codigo de recorte
+  uint16_t pad;
+};
+static_assert(sizeof(TVert) == 16, "TVert debe ocupar 16 bytes");
+
+enum : uint8_t { OC_L = 1, OC_R = 2, OC_T = 4, OC_B = 8, OC_NEAR = 16, OC_GUARD = 32 };
+constexpr int kGuard = 16300;          // +-1018 px: el area cabe en 32 bits
+constexpr float kAmbientLevel = .42f;  // fraccion de la escala de luz reservada a la sombra
+
+struct Xf {                // transformacion de un objeto o de un hueso
+  float m[12];             // filas: x*16, y*16, w (posicion en unidades de PVtx)
+  int32_t lx, ly, lz, up;  // sol y vertical en espacio del modelo
+};
+
+inline uint16_t pack565(float r, float g, float b) {
+  int R = (int)(clampf(r, 0, 1) * 31 + .5f), G = (int)(clampf(g, 0, 1) * 63 + .5f),
+      B = (int)(clampf(b, 0, 1) * 31 + .5f);
+  return (uint16_t)(R << 11 | G << 5 | B);
+}
+
+void makeXf(Xf& x, const float* vp, const M4& w, float s, V3 sun) {
+  for (int r = 0; r < 3; ++r) {
+    const float a = vp[r * 4], b = vp[r * 4 + 1], c = vp[r * 4 + 2];
+    for (int k = 0; k < 3; ++k) x.m[r * 4 + k] = (a * w.m[k * 4] + b * w.m[k * 4 + 1] + c * w.m[k * 4 + 2]) * s;
+    x.m[r * 4 + 3] = a * w.m[12] + b * w.m[13] + c * w.m[14] + vp[r * 4 + 3];
+  }
+  int32_t* out = &x.lx;
+  const float k = (1 - kAmbientLevel) * 255.f / 127.f * 256.f;
+  for (int i = 0; i < 3; ++i) {
+    V3 c{w.m[i * 4], w.m[i * 4 + 1], w.m[i * 4 + 2]};
+    float inv = 1.f / sqrtf(dot(c, c) + 1e-12f);
+    out[i] = (int32_t)(dot(c, sun) * inv * k);
+    if (i == 1) x.up = (int32_t)(c.y * inv * kAmbientLevel * .22f * 255.f / 127.f * 256.f);
+  }
+}
+
+inline int lightOf(const PVtx& v, const Xf& x, bool twoSided) {
+  int d = (v.nx * x.lx + v.ny * x.ly + v.nz * x.lz) >> 8;
+  if (d < 0) d = twoSided ? -d : 0;
+  int a = (int)(kAmbientLevel * .78f * 255) + ((v.ny * x.up) >> 8);
+  int l = ((a + d) * (v.ao + 1)) >> 8;
+  return l < 2 ? 2 : l > 252 ? 252 : l;  // margen para el redondeo al interpolar
+}
+
+inline float asFloat(int v) { return (float)v; }
+
+// Transforma un grupo entero. INSIDE: el grupo cabe entero en pantalla, no hace
+// falta calcular codigos de recorte.
+template <bool INSIDE>
+GP4_HOT void transformRigid(const PVtx* v, int n, const Xf& x, TVert* o, float zn, int W16, int H16, bool two) {
+  const float a0 = x.m[0], a1 = x.m[1], a2 = x.m[2], a3 = x.m[3], b0 = x.m[4], b1 = x.m[5], b2 = x.m[6], b3 = x.m[7],
+              c0 = x.m[8], c1 = x.m[9], c2 = x.m[10], c3 = x.m[11];
+  for (const PVtx* e = v + n; v != e; ++v, ++o) {
+    const float px = asFloat(v->x), py = asFloat(v->y), pz = asFloat(v->z);
+    const float w = c0 * px + c1 * py + c2 * pz + c3;
+    if (!INSIDE && w < zn) {
+      o->iw = -1;
+      o->oc = OC_NEAR;
+      o->u = v->u;
+      o->v = v->v;
+      continue;
+    }
+    const float iw = 1.f / w;
+    const int sx = roundI((a0 * px + a1 * py + a2 * pz + a3) * iw),
+              sy = roundI((b0 * px + b1 * py + b2 * pz + b3) * iw);
+    if (!INSIDE) {
+      uint8_t oc = 0;
+      if (sx < 0)
+        oc = OC_L;
+      else if (sx >= W16)
+        oc = OC_R;
+      if (sy < 0)
+        oc |= OC_T;
+      else if (sy >= H16)
+        oc |= OC_B;
+      if (oc && ((unsigned)(sx + kGuard) > 2u * kGuard || (unsigned)(sy + kGuard) > 2u * kGuard)) oc |= OC_GUARD;
+      o->oc = oc;
+    }
+    o->x = (int16_t)sx;
+    o->y = (int16_t)sy;
+    o->iw = iw;
+    o->u = v->u;
+    o->v = v->v;
+    o->l = (uint8_t)lightOf(*v, x, two);
+  }
+}
+
+// Personajes: cada vertice mezcla como mucho dos huesos.
+GP4_HOT void transformSkinned(const PVtx* v, int n, const Xf* bx, TVert* o, float zn, int W16, int H16) {
+  for (const PVtx* e = v + n; v != e; ++v, ++o) {
+    const float px = asFloat(v->x), py = asFloat(v->y), pz = asFloat(v->z);
+    const Xf& A = bx[v->bones >> 4];
+    float X = A.m[0] * px + A.m[1] * py + A.m[2] * pz + A.m[3], Y = A.m[4] * px + A.m[5] * py + A.m[6] * pz + A.m[7],
+          w = A.m[8] * px + A.m[9] * py + A.m[10] * pz + A.m[11];
+    int l = lightOf(*v, A, false);
+    if (v->weight != 255) {
+      const Xf& B = bx[v->bones & 15];
+      const float k = asFloat(v->weight) * (1.f / 255.f), j = 1.f - k;
+      X = X * k + j * (B.m[0] * px + B.m[1] * py + B.m[2] * pz + B.m[3]);
+      Y = Y * k + j * (B.m[4] * px + B.m[5] * py + B.m[6] * pz + B.m[7]);
+      w = w * k + j * (B.m[8] * px + B.m[9] * py + B.m[10] * pz + B.m[11]);
+      l = (l * v->weight + lightOf(*v, B, false) * (255 - v->weight)) >> 8;
+    }
+    o->u = v->u;
+    o->v = v->v;
+    if (w < zn) {
+      o->iw = -1;
+      o->oc = OC_NEAR;
+      continue;
+    }
+    const float iw = 1.f / w;
+    const int sx = roundI(X * iw), sy = roundI(Y * iw);
+    uint8_t oc = 0;
+    if (sx < 0)
+      oc = OC_L;
+    else if (sx >= W16)
+      oc = OC_R;
+    if (sy < 0)
+      oc |= OC_T;
+    else if (sy >= H16)
+      oc |= OC_B;
+    if (oc && ((unsigned)(sx + kGuard) > 2u * kGuard || (unsigned)(sy + kGuard) > 2u * kGuard)) oc |= OC_GUARD;
+    o->x = (int16_t)sx;
+    o->y = (int16_t)sy;
+    o->iw = iw;
+    o->l = (uint8_t)l;
+    o->oc = oc;
+  }
+}
+
+struct Emitter {  // salida de triangulos de un grupo
+  STri* out;
+  STri* end;
+  float texArea;  // w*h/4096 de la textura (0 = sin textura)
+  int maxLevel;
+  int ymin = 32767, ymax = -32768;
+  int dropped = 0;
+
+  // Devuelve false si el triangulo no toca ningun centro de pixel.
+  inline void emit(const TVert* a, const TVert* b, const TVert* c, int area) {
+    if (a->y > b->y) std::swap(a, b);
+    if (b->y > c->y) {
+      std::swap(b, c);
+      if (a->y > b->y) std::swap(a, b);
+    }
+    if (((a->y + 7) >> 4) == ((c->y + 7) >> 4)) return;
+    int x0 = a->x, x1 = x0;
+    if (b->x < x0)
+      x0 = b->x;
+    else
+      x1 = b->x;
+    if (c->x < x0)
+      x0 = c->x;
+    else if (c->x > x1)
+      x1 = c->x;
+    if (((x0 + 7) >> 4) == ((x1 + 7) >> 4)) return;
+    if (out == end) {
+      ++dropped;
+      return;
+    }
+    STri* t = out++;
+    t->x[0] = a->x;
+    t->x[1] = b->x;
+    t->x[2] = c->x;
+    t->y[0] = a->y;
+    t->y[1] = b->y;
+    t->y[2] = c->y;
+    const float wa = a->iw, wb = b->iw, wc = c->iw;
+    t->iw[0] = wa;
+    t->iw[1] = wb;
+    t->iw[2] = wc;
+    t->uv[0][0] = a->u;
+    t->uv[0][1] = a->v;
+    t->uv[1][0] = b->u;
+    t->uv[1][1] = b->v;
+    t->uv[2][0] = c->u;
+    t->uv[2][1] = c->v;
+    t->l[0] = a->l;
+    t->l[1] = b->l;
+    t->l[2] = c->l;
+    if (a->y < ymin) ymin = a->y;
+    if (c->y > ymax) ymax = c->y;
+    int info = 0;
+    if (texArea > 0) {
+      // Nivel de mip = log2(texeles por pixel)/2, leido del exponente del float.
+      int uvc = (b->u - a->u) * (c->v - a->v) - (c->u - a->u) * (b->v - a->v);
+      if (uvc < 0) uvc = -uvc;
+      if (area < 0) area = -area;
+      int lv = (floatBits(asFloat(uvc) * texArea) - floatBits(asFloat(area)) + (1 << 23)) >> 24;
+      info = lv < 0 ? 0 : lv > maxLevel ? maxLevel : lv;
+      // Correccion de perspectiva solo si el error afin superaria ~3/4 de texel.
+      const float lo = minF(wa, minF(wb, wc)), hi = maxF(wa, maxF(wb, wc));
+      int ext = x1 - x0, ey = c->y - a->y;
+      if (ey > ext) ext = ey;
+      if ((hi - lo) * asFloat(ext) > lo * 48.f) info |= 8;
+    }
+    t->info = (uint8_t)info;
+  }
+};
+
+struct CVert {
+  float x, y, w, u, v, l;
+  const TVert* same;
+};  // antes de dividir, para recortar
+// `same`: vertice original sin tocar. Se reutiliza su proyeccion exacta para que el
+// triangulo recortado encaje al milimetro con sus vecinos sin recortar.
+CVert mixC(const CVert& a, const CVert& b, float t) {
+  return {mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.w, b.w, t), mix(a.u, b.u, t),
+          mix(a.v, b.v, t), mix(a.l, b.l, t), nullptr};
+}
+inline float side(const CVert& p, int plane, float zn) {
+  switch (plane) {
+    case 0:
+      return p.w - zn;
+    case 1:
+      return p.x + kGuard * p.w;
+    case 2:
+      return kGuard * p.w - p.x;
+    case 3:
+      return p.y + kGuard * p.w;
+    default:
+      return kGuard * p.w - p.y;
+  }
+}
+// Camino lento: triangulos que cruzan el plano cercano o se salen muchisimo.
+void clipAndEmit(CVert* in, Emitter& e, float zn, bool two) {
+  CVert buf[2][10];
+  int n = 3;
+  CVert* p = in;
+  int k = 0;
+  for (int plane = 0; plane < 5 && n >= 3; ++plane) {
+    CVert* q = buf[k ^= 1];
+    int m = 0;
+    float da = side(p[n - 1], plane, zn);
+    const CVert* A = &p[n - 1];
+    for (int i = 0; i < n; ++i) {
+      const float db = side(p[i], plane, zn);
+      // Siempre del lado visible al oculto: los dos triangulos que comparten la
+      // arista calculan asi exactamente el mismo punto y no queda grieta.
+      if ((da >= 0) != (db >= 0)) q[m++] = da >= 0 ? mixC(*A, p[i], da / (da - db)) : mixC(p[i], *A, db / (db - da));
+      if (db >= 0) q[m++] = p[i];
+      A = &p[i];
+      da = db;
+    }
+    p = q;
+    n = m;
+  }
+  if (n < 3) return;
+  TVert t[10];
+  for (int i = 0; i < n; ++i) {
+    if (p[i].same) {
+      t[i] = *p[i].same;
+      continue;
+    }
+    const float iw = 1.f / maxF(p[i].w, zn * .999f);
+    t[i].x = (int16_t)roundI(clampf(p[i].x * iw, -16380, 16380));
+    t[i].y = (int16_t)roundI(clampf(p[i].y * iw, -16380, 16380));
+    t[i].iw = iw;
+    t[i].u = (int16_t)p[i].u;
+    t[i].v = (int16_t)p[i].v;
+    t[i].l = (uint8_t)p[i].l;
+  }
+  for (int i = 2; i < n; ++i) {
+    const TVert &a = t[0], &b = t[i - 1], &c = t[i];
+    const int area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
+    if (area < 0 || (two && area > 0)) e.emit(&a, &b, &c, area);
+  }
+}
+}  // namespace
+
+bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips) {
+  if (w > kMaxW || h > kMaxH || !b.color || !b.work || !b.lut || !b.tris || !b.scratch || !bank.sky) return false;
+  W_ = w;
+  H_ = h;
+  bank_ = bank;
+  buf_ = b;
+  strips_ = strips < 1 ? 1 : strips > 16 ? 16 : strips;
+  memset(buf_.work, 0, (size_t)workSize(h) * 2);
+  const int half = b.maxTris / kCores;
+  for (int i = 0; i < kCores; ++i) {
+    core_[i].tris = b.tris + i * half;
+    core_[i].cap = half;
+  }
+  setEnvironment(Environment{});
+  return true;
+}
+
+void Gfx::setEnvironment(const Environment& e, int budget) {
+  env_ = e;
+  env_.sunDir = norm(e.sunDir);
+  relit_ = 0;
+  continueRelight(budget ? budget : (int)bank_.npal);
+  const uint32_t f = pack565(e.fog.x, e.fog.y, e.fog.z), f32 = (f | f << 16) & 0x07E0F81Fu;
+  for (int i = 0; i <= 32; ++i) fogMul_[i] = f32 * i;
+  for (int lv = 0; lv < kLevels; ++lv) {
+    const float t = (float)lv / (kLevels - 1);
+    V3 sky = lerp(e.fog, e.zenith, t);
+    for (int c = 0; c < kColors; ++c) {
+      float d = smooth(1 - e.cloudCover, 1.25f - e.cloudCover, (float)c / (kColors - 1)) * .92f;
+      d *= smooth(0.f, .16f, t);  // las nubes se funden con la bruma del horizonte
+      V3 k = lerp(sky, e.cloud, d);
+      skyLut_[lv * kColors + c] = pack565(k.x, k.y, k.z);
+    }
+  }
+}
+
+void Gfx::continueRelight(int budget) {
+  for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_) {
+    const Palette& p = bank_.pal[relit_];
+    uint16_t* out = buf_.lut + relit_ * kLevels * kColors;
+    for (int lv = 0; lv < kLevels; ++lv) {
+      // Hasta kAmbientLevel la luz es la del cielo; por encima se suma el sol.
+      const float t = (lv + .5f) / kLevels, a = minF(t / kAmbientLevel, 1.f),
+                  s = maxF(0.f, (t - kAmbientLevel) / (1 - kAmbientLevel));
+      V3 k = p.emissive ? V3{1, 1, 1} : env_.ambient * a + env_.sun * s;
+      for (int c = 0; c < p.used; ++c)
+        out[lv * kColors + c] = pack565(p.rgb[c][0] * k.x * (1 / 255.f), p.rgb[c][1] * k.y * (1 / 255.f),
+                                        p.rgb[c][2] * k.z * (1 / 255.f));
+      for (int c = p.used; c < kColors; ++c) out[lv * kColors + c] = 0xF81F;  // magenta: delata indices invalidos
+    }
+  }
+}
+
+void Gfx::beginFrame(const Camera& c) {
+  cam_ = c;
+  view_ = c.view();
+  nobj_ = nrun_ = 0;
+  total_ = GfxStats{};
+  const float ty = tanf(c.fovY * PI / 360);
+  halfW_ = W_ * .5f;
+  halfH_ = H_ * .5f;
+  focal_ = halfH_ / ty;
+  zScale_ = 65535.f * .98f * c.zNear;
+  const float* v = view_.m;  // fila i de la vista: v[i], v[4+i], v[8+i], v[12+i]
+  for (int k = 0; k < 4; ++k) {
+    const float x = v[k * 4], y = v[k * 4 + 1], w = -v[k * 4 + 2];
+    vp_[k] = 16 * (focal_ * x + halfW_ * w);
+    vp_[4 + k] = 16 * (-focal_ * y + halfH_ * w);
+    vp_[8 + k] = w;
+    const float tx = halfW_ / focal_, tyy = ty, nx = 1 / sqrtf(1 + tx * tx), ny = 1 / sqrtf(1 + tyy * tyy);
+    planes_[0][k] = w - (k == 3 ? c.zNear : 0);
+    planes_[1][k] = (x + tx * w) * nx;
+    planes_[2][k] = (-x + tx * w) * nx;
+    planes_[3][k] = (y + tyy * w) * ny;
+    planes_[4][k] = (-y + tyy * w) * ny;
+  }
+  // Niebla: tabla indexada por profundidad (z = zScale/w).
+  fogShift_ = 0;
+  float z0 = zScale_ / maxF(env_.fogStart, 1.f);
+  while (z0 >= 1023) {
+    z0 *= .5f;
+    ++fogShift_;
+  }
+  fogMaxZ_ = ((int)z0) << fogShift_;
+  for (int i = 0; i < 1024; ++i) {
+    const float w = zScale_ / maxF((i + .5f) * (1 << fogShift_), .5f);
+    fogTab_[i] =
+        (uint8_t)(32 * env_.fogMax * smooth(0, 1, clampf((w - env_.fogStart) / (env_.fogEnd - env_.fogStart), 0, 1)) +
+                  .5f);
+  }
+  prepareSky();
+}
+
+void Gfx::prepareSky() {
+  const float* v = view_.m;
+  const V3 right{v[0], v[4], v[8]}, up{v[1], v[5], v[9]}, fwd{-v[2], -v[6], -v[10]};
+  const float yaw = atan2f(fwd.x, -fwd.z);
+  for (int x = 0; x < W_; ++x)
+    skyCol_[x] = (uint16_t)((int)((yaw + atanf((x + .5f - halfW_) / focal_)) * (1024 / (2 * PI)) + 4096) & 1023);
+  (void)right;
+  for (int y = 0; y < H_; ++y) {
+    V3 d = norm(fwd + up * ((halfH_ - y - .5f) / focal_));
+    const float e = clampf(d.y, 0, 1);
+    const float lv = 31.f * sqrtf(clampf(e * 1.15f, 0, 1));
+    const int a = (int)(lv + ((y & 1) ? .25f : .75f)), b = (int)(lv + ((y & 1) ? .99f : .5f));
+    skyRow_[y].lut[0] = skyLut_ + (a > 31 ? 31 : a) * kColors;
+    skyRow_[y].lut[1] = skyLut_ + (b > 31 ? 31 : b) * kColors;
+    skyRow_[y].tex = bank_.sky + (int)(63 * (1 - sqrtf(clampf(e * 1.3f, 0, 1)))) * 1024;
+    skyRow_[y].flat = skyRow_[y].lut[0][0];
+  }
+}
+
+bool Gfx::visible(V3 c, float r) const {
+  for (auto& p : planes_)
+    if (p[0] * c.x + p[1] * c.y + p[2] * c.z + p[3] < -r) return false;
+  return true;
+}
+
+void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const Recolor* rc, int nrc) {
+  const float s = sqrtf(maxF(maxF(dot({world.m[0], world.m[1], world.m[2]}, {world.m[0], world.m[1], world.m[2]}),
+                                  dot({world.m[4], world.m[5], world.m[6]}, {world.m[4], world.m[5], world.m[6]})),
+                             dot({world.m[8], world.m[9], world.m[10]}, {world.m[8], world.m[9], world.m[10]})));
+  const V3 c = world.point(m.bound.c);
+  const float r = m.bound.r * s;
+  ++total_.objects;
+  if (!visible(c, r)) {
+    ++total_.objectsCulled;
+    return;
+  }
+  if (nobj_ == kMaxObjects || nrun_ + (int)m.ncl > kMaxRuns) {
+    total_.trisDropped += m.nidx / 3;
+    return;
+  }
+  Object& o = obj_[nobj_];
+  o.m = &m;
+  o.world = world;
+  o.bones = bones;
+  o.rc = rc;
+  o.nrc = (uint8_t)nrc;
+  o.dist = last ? 1e9f : maxF(0.f, len(c - cam_.eye) - r * .6f);
+  order_[nobj_] = (uint16_t)nobj_;
+  ++nobj_;
+  nrun_ += m.ncl;
+}
+
+void Gfx::endScene() {
+  std::sort(order_, order_ + nobj_, [this](uint16_t a, uint16_t b) {
+    return obj_[a].dist != obj_[b].dist ? obj_[a].dist < obj_[b].dist : a < b;
+  });
+  int n = 0;
+  for (int i = 0; i < nobj_; ++i) {
+    Object& o = obj_[order_[i]];
+    o.firstRun = (uint16_t)n;
+    n += o.m->ncl;
+  }
+  nextObj_ = 0;
+  taken_ = 0;
+  fromTop_ = 0;
+  fromBottom_ = 0;
+  for (auto& c : core_) {
+    c.used = 0;
+    c.st = GfxStats{};
+  }
+}
+
+void Gfx::geometry(int core) {
+  Core& c = core_[core];
+  uint8_t* scratch = buf_.scratch + core * kScratch;
+  int i;
+  while ((i = nextObj_.fetch_add(1, std::memory_order_relaxed)) < nobj_) processObject(obj_[order_[i]], c, scratch);
+}
+
+GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
+  const Mesh& m = *o.m;
+  const M4& w = o.world;
+  TVert* tv = (TVert*)scratch;
+  const int W16 = W_ * 16, H16 = H_ * 16;
+  const float zn = cam_.zNear;
+  Xf x;
+  makeXf(x, vp_, w, m.scale, env_.sunDir);
+  const float s0 = dot({w.m[0], w.m[1], w.m[2]}, {w.m[0], w.m[1], w.m[2]}),
+              s1 = dot({w.m[4], w.m[5], w.m[6]}, {w.m[4], w.m[5], w.m[6]}),
+              s2 = dot({w.m[8], w.m[9], w.m[10]}, {w.m[8], w.m[9], w.m[10]});
+  const float smax = sqrtf(maxF(s0, maxF(s1, s2)));
+  // Planos y camara en espacio del modelo, para probar grupos sin transformarlos.
+  float pl[5][4];
+  bool objIn = true;
+  for (int i = 0; i < 5; ++i) {
+    const float* p = planes_[i];
+    for (int k = 0; k < 3; ++k) pl[i][k] = p[0] * w.m[k * 4] + p[1] * w.m[k * 4 + 1] + p[2] * w.m[k * 4 + 2];
+    pl[i][3] = p[0] * w.m[12] + p[1] * w.m[13] + p[2] * w.m[14] + p[3];
+    if (pl[i][0] * m.bound.c.x + pl[i][1] * m.bound.c.y + pl[i][2] * m.bound.c.z + pl[i][3] < m.bound.r * smax)
+      objIn = false;
+  }
+  const V3 rel = cam_.eye - w.pos();
+  const V3 eye{dot(rel, {w.m[0], w.m[1], w.m[2]}) / s0, dot(rel, {w.m[4], w.m[5], w.m[6]}) / s1,
+               dot(rel, {w.m[8], w.m[9], w.m[10]}) / s2};
+  const bool uniform = fabsf(s0 - s1) < .02f * s0 && fabsf(s0 - s2) < .02f * s0;
+  Xf bx[16];
+  if (o.bones)
+    for (int i = 0; i < 16; ++i) makeXf(bx[i], vp_, w * o.bones[i], m.scale, env_.sunDir);
+
+  for (uint32_t ci = 0; ci < m.ncl; ++ci) {
+    const Cluster& c = m.cl[ci];
+    Run& run = run_[o.firstRun + ci];
+    run.n = 0;
+    ++core.st.clusters;
+    bool in = objIn;
+    if (!in) {
+      in = true;
+      bool out = false;
+      const float r = (o.bones ? m.bound.r : c.r) * smax;
+      const V3 cc = o.bones ? m.bound.c : V3{c.cx, c.cy, c.cz};
+      for (int i = 0; i < 5; ++i) {
+        const float d = pl[i][0] * cc.x + pl[i][1] * cc.y + pl[i][2] * cc.z + pl[i][3];
+        if (d < -r) {
+          out = true;
+          break;
+        }
+        if (d < r) in = false;
+      }
+      if (out) {
+        ++core.st.clustersCulled;
+        continue;
+      }
+    }
+    if (c.coneSin != 255 && uniform) {
+      const V3 d{c.cx - eye.x, c.cy - eye.y, c.cz - eye.z};
+      if ((d.x * c.ax + d.y * c.ay + d.z * c.az) * (1 / 127.f) >= len(d) * (c.coneSin * (1 / 254.f)) + c.r) {
+        ++core.st.clustersCulled;
+        continue;
+      }
+    }
+    const PVtx* v = m.v + c.vofs;
+    const uint8_t* id = m.idx + c.iofs;
+    const bool two = c.flags & CF_TWOSIDED;
+    core.st.verts += c.nv;
+    core.st.trisIn += c.nt;
+    if (o.bones) {
+      transformSkinned(v, c.nv, bx, tv, zn, W16, H16);
+      in = false;
+    } else if (in)
+      transformRigid<true>(v, c.nv, x, tv, zn, W16, H16, two);
+    else
+      transformRigid<false>(v, c.nv, x, tv, zn, W16, H16, two);
+
+    if (c.flags & CF_UNLIT)
+      for (int i = 0; i < c.nv; ++i) tv[i].l = 252;
+    if (c.flags & CF_SHADOW)
+      for (int i = 0; i < c.nv; ++i) tv[i].l = v[i].ao < 2 ? 2 : v[i].ao;
+    if (c.flags & CF_MATCAP) {
+      // Reflejo del entorno: vector reflejado -> textura (arriba cielo, abajo suelo).
+      V3 d = norm(V3{c.cx, c.cy, c.cz} - eye);
+      const V3 sd = norm(cross(d, {0, 1, 0}));
+      const int dx = (int)(d.x * 256), dy = (int)(d.y * 256), dz = (int)(d.z * 256), sx = (int)(sd.x * 256),
+                sz = (int)(sd.z * 256);
+      for (int i = 0; i < c.nv; ++i) {
+        const int nx = v[i].nx, ny = v[i].ny, nz = v[i].nz, dn = (dx * nx + dy * ny + dz * nz) >> 6;  // 2*dn en 1/256
+        const int ry = dy - ((dn * ny) >> 7), rs = -((dn * (nx * sx + nz * sz)) >> 15);
+        tv[i].v = (int16_t)(512 - ry * 2 + (ry >> 4));
+        tv[i].u = (int16_t)(512 + rs + (rs >> 1));
+      }
+    }
+
+    Emitter e;
+    e.out = core.tris + core.used;
+    e.end = core.tris + core.cap;
+    const STri* first = e.out;
+    const Tex8* tx = c.tex >= 0 ? bank_.tex + c.tex : nullptr;
+    e.texArea = tx ? (float)(1 << (tx->wlog + tx->hlog)) * (256.f / (kUvOne * kUvOne)) : 0.f;
+    e.maxLevel = tx ? tx->levels - 1 : 0;
+    for (const uint8_t* end = id + c.nt * 3; id != end; id += 3) {
+      const TVert *A = tv + id[0], *B = tv + id[1], *C = tv + id[2];
+      if (!in) {
+        if (A->oc & B->oc & C->oc) continue;
+        if ((A->oc | B->oc | C->oc) & (OC_NEAR | OC_GUARD)) {
+          CVert cv[3];
+          for (int k = 0; k < 3; ++k) {
+            const PVtx& p = v[id[k]];
+            const float px = p.x, py = p.y, pz = p.z;
+            auto eval = [&](const Xf& t, CVert& q) {
+              q.x = t.m[0] * px + t.m[1] * py + t.m[2] * pz + t.m[3];
+              q.y = t.m[4] * px + t.m[5] * py + t.m[6] * pz + t.m[7];
+              q.w = t.m[8] * px + t.m[9] * py + t.m[10] * pz + t.m[11];
+            };
+            if (o.bones) {
+              CVert a, b;
+              eval(bx[p.bones >> 4], a);
+              eval(bx[p.bones & 15], b);
+              const float f = p.weight / 255.f;
+              cv[k].x = mix(b.x, a.x, f);
+              cv[k].y = mix(b.y, a.y, f);
+              cv[k].w = mix(b.w, a.w, f);
+            } else
+              eval(x, cv[k]);
+            const TVert& t = tv[id[k]];
+            cv[k].u = t.u;
+            cv[k].v = t.v;
+            cv[k].same = t.oc & (OC_NEAR | OC_GUARD) ? nullptr : &t;
+            cv[k].l = c.flags & CF_UNLIT    ? 252
+                      : c.flags & CF_SHADOW ? p.ao
+                                            : lightOf(p, o.bones ? bx[p.bones >> 4] : x, two);
+          }
+          clipAndEmit(cv, e, zn, two);
+          continue;
+        }
+      }
+      const int area = (B->x - A->x) * (C->y - A->y) - (C->x - A->x) * (B->y - A->y);
+      if (area >= 0 && (!two || area == 0)) continue;
+      e.emit(A, B, C, area);
+    }
+    const int n = (int)(e.out - first);
+    core.st.trisDropped += e.dropped;
+    core.st.trisOut += n;
+    core.used += n;
+    if (!n) continue;
+    run.tri = first;
+    run.n = (uint16_t)n;
+    run.flags = c.flags;
+    run.alpha = c.alpha;
+    run.tex = tx;
+    run.texels = bank_.texels;
+    uint32_t pal = c.pal;
+    for (int i = 0; i < o.nrc; ++i)
+      if (o.rc[i].from == pal) {
+        pal = o.rc[i].to;
+        break;
+      }
+    run.lut = buf_.lut + (size_t)pal * kLevels * kColors;
+    run.y0 = (int16_t)((e.ymin + 7) >> 4);
+    run.y1 = (int16_t)((e.ymax + 7) >> 4);
+  }
+}
+
+GfxStats Gfx::stats() const {
+  GfxStats s = total_;
+  for (auto& c : core_) {
+    s.clusters += c.st.clusters;
+    s.clustersCulled += c.st.clustersCulled;
+    s.trisIn += c.st.trisIn;
+    s.trisOut += c.st.trisOut;
+    s.trisDropped += c.st.trisDropped;
+    s.verts += c.st.verts;
+  }
+  return s;
+}
+}  // namespace gp4
