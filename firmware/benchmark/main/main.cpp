@@ -95,10 +95,16 @@ void message(const char* title, const char* detail) {
 // ---- Velocidad de la PSRAM --------------------------------------------------
 void measureMemory() {
   constexpr size_t N = 4 << 20;
-  uint32_t* p = (uint32_t*)heap_caps_aligned_alloc(128, N, MALLOC_CAP_SPIRAM);
+  // volatile: si no, el compilador ve que nadie usa lo leido y quita los bucles.
+  volatile uint32_t* p = (volatile uint32_t*)heap_caps_aligned_alloc(128, N, MALLOC_CAP_SPIRAM);
   if (!p) return;
   int64_t t = now();
-  for (size_t i = 0; i < N / 4; i += 4) p[i] = p[i + 1] = p[i + 2] = p[i + 3] = (uint32_t)i;
+  for (size_t i = 0; i < N / 4; i += 4) {
+    p[i] = (uint32_t)i;
+    p[i + 1] = (uint32_t)i;
+    p[i + 2] = (uint32_t)i;
+    p[i + 3] = (uint32_t)i;
+  }
   report.sys.psWrite = (float)N / (float)(now() - t);
   t = now();
   uint32_t sum = 0;
@@ -108,8 +114,9 @@ void measureMemory() {
   uint32_t at = sum & 1023;
   t = now();
   for (int i = 0; i < 100000; ++i) at = (at * 1664525u + 1013904223u + (p[(at >> 8) & (N / 4 - 1)] & 1));
-  report.sys.psRandom = (float)(now() - t) / 100.f + (float)(at & 0);
-  heap_caps_free(p);
+  report.sys.psRandom = (float)(now() - t) / 100.f;
+  if (at == 1) ESP_LOGI(TAG, "-");  // usa el resultado: que no se elimine el calculo
+  heap_caps_free((void*)p);
 }
 
 // ---- Un frame ---------------------------------------------------------------
@@ -282,7 +289,8 @@ extern "C" void app_main() {
   // audio. Solo va ahi lo que se lee y escribe en cada pixel. La imagen final se
   // escribe una vez por frame y en orden: en PSRAM cuesta poco.
   GfxBuffers b;
-  b.work = (uint16_t*)grab((size_t)Gfx::workSize(H) * 2, true, &report.sys.workInternal);
+  alignas(128) static uint16_t work[Gfx::workSize(H)];  // el enlazador lo pone en el bloque interno grande
+  b.work = work, report.sys.workInternal = true;
   b.scratch = (uint8_t*)grab(Gfx::kScratch * Gfx::kCores, true);
   b.color = image = (uint16_t*)grab(W * H * 2, false);
   if (!b.work || !b.color || !b.scratch) fail("Memoria", "no hay PSRAM: revisar la configuracion");

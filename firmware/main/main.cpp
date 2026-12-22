@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <utility>
 #include "board.h"
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
@@ -30,10 +29,11 @@
 using namespace gp4;
 static const char* TAG = "gp4";
 
-// El tampon de color y profundidad (225 KB) necesita el unico bloque interno grande. Se aparta lo
-// primero de todo, antes de que pantalla y USB troceen la memoria.
+// El tampon de color y profundidad (225 KB) ocupa casi todo el unico bloque interno grande (256 KB
+// en 0x4FF40000). Estatico, el enlazador lo pone alli. Pedirlo al arrancar fallaba en la placa:
+// antes de app_main, ESP-IDF ya ha apartado 32 KB de ese bloque.
 static constexpr size_t kWork = (size_t)Gfx::workSize(kScreenH) * 2;
-static void* workBlock = nullptr;
+alignas(128) static uint8_t workBlock[kWork];
 namespace gp4 {
 void* bigAlloc(size_t n) {
   void* p = heap_caps_aligned_calloc(128, 1, (n + 127) & ~(size_t)127, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -41,7 +41,7 @@ void* bigAlloc(size_t n) {
   return p;
 }
 void* fastAlloc(size_t n) {  // sin alternativa en PSRAM: alli no funcionan las operaciones atomicas
-  if (n == kWork && workBlock) return std::exchange(workBlock, nullptr);
+  if (n == kWork) return memset(workBlock, 0, kWork);
   void* p = heap_caps_aligned_calloc(128, 1, (n + 127) & ~(size_t)127, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   if (!p) ESP_LOGE(TAG, "sin memoria interna para %u bytes (bloque mayor %u)", (unsigned)n, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
   return p;
@@ -216,7 +216,6 @@ void report() {  // una linea cada 5 s por el puerto serie
 }  // namespace
 
 extern "C" void app_main() {
-  workBlock = heap_caps_aligned_calloc(128, 1, kWork, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
   esp_err_t e = nvs_flash_init();
   if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) nvs_flash_erase(), nvs_flash_init();  // solo ajustes: nunca partidas
   static UsbFs drive("/usb"), extra("/usb2");
