@@ -4,13 +4,13 @@ execute_process(COMMAND git -C ${ROOT} describe --always --dirty --tags
 if(NOT GP4_BUILD)
   set(GP4_BUILD "sin-git")
 endif()
+file(GLOB_RECURSE JUEGO ${ROOT}/game/*.cpp)
+set(CORE props pose gfx gfx_raster pack hud human vehicles buildings model)
+list(TRANSFORM CORE PREPEND ${ROOT}/core/src/)
+list(TRANSFORM CORE APPEND .cpp)
 idf_component_register(
-  SRCS main.cpp board.cpp
-       ${ROOT}/bench/bench_scene.cpp ${ROOT}/bench/report.cpp
-       ${ROOT}/core/src/model.cpp ${ROOT}/core/src/human.cpp ${ROOT}/core/src/pose.cpp ${ROOT}/core/src/vehicles.cpp ${ROOT}/core/src/buildings.cpp
-       ${ROOT}/core/src/gfx.cpp ${ROOT}/core/src/gfx_raster.cpp ${ROOT}/core/src/pack.cpp ${ROOT}/core/src/hud.cpp
-  INCLUDE_DIRS . ${ROOT}/core/include ${ROOT}/bench
-  PRIV_REQUIRES esp_lcd esp_driver_ppa esp_driver_gpio esp_driver_i2c esp_driver_ledc esp_psram esp_timer esp_mm
-  EMBED_FILES ${ROOT}/firmware/assets/assets.gp4)
+  SRCS main.cpp usb.cpp ${JUEGO} ${CORE}
+  INCLUDE_DIRS . ${ROOT}/core/include ${ROOT}
+  PRIV_REQUIRES placa usb usb_host_hid usb_host_msc fatfs vfs nvs_flash esp_psram esp_timer esp_system espcoredump esp_driver_gpio hal)
 target_compile_definitions(${COMPONENT_LIB} PRIVATE GP4_BUILD="${GP4_BUILD}")
-target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare)
+target_compile_options(${COMPONENT_LIB} PRIVATE -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation)

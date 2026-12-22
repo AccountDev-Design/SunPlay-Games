@@ -1,41 +1,125 @@
-// Fase 2: benchmark grafico en la placa real.
-//   1. Carga los recursos y prepara los dos nucleos.
-//   2. Comprueba que cada toma sale identica a la simulada y no parpadea.
-//   3. Mide 3 densidades x 5 recorridos de camara.
-//   4. Ensena los resultados en pantalla (y por serie) y deja mover la camara.
+// GTA Retro P4 en la placa GUITION JC4880P443C.
+//
+//   Nucleo 0  bucle del juego (logica, menus, mitad del dibujo), pantalla, USB
+//   Nucleo 1  otra mitad del dibujo, sonido y lectura de la unidad en los huecos
+//
+// El juego (carpetas core/ y game/) no sabe nada de esta placa: aqui se le da memoria, archivos,
+// mandos, pantalla y altavoz.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <new>
+#include <utility>
 #include "board.h"
-#include "esp_chip_info.h"
+#include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_private/esp_clk.h"
+#include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
-#include "expected_crc.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "report.h"
+#include "game/game.h"
+#include "gp4/hud.h"
+#include "nvs_flash.h"
+#include "usb.h"
 using namespace gp4;
-extern const uint8_t packStart[] asm("_binary_assets_gp4_start");
-extern const uint8_t packEnd[] asm("_binary_assets_gp4_end");
+static const char* TAG = "gp4";
+
+// El tampon de color y profundidad (225 KB) necesita el unico bloque interno grande. Se aparta lo
+// primero de todo, antes de que pantalla y USB troceen la memoria.
+static constexpr size_t kWork = (size_t)Gfx::workSize(kScreenH) * 2;
+static void* workBlock = nullptr;
+namespace gp4 {
+void* bigAlloc(size_t n) {
+  void* p = heap_caps_aligned_calloc(128, 1, (n + 127) & ~(size_t)127, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!p) ESP_LOGE(TAG, "sin PSRAM para %u bytes (libres %u)", (unsigned)n, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  return p;
+}
+void* fastAlloc(size_t n) {  // sin alternativa en PSRAM: alli no funcionan las operaciones atomicas
+  if (n == kWork && workBlock) return std::exchange(workBlock, nullptr);
+  void* p = heap_caps_aligned_calloc(128, 1, (n + 127) & ~(size_t)127, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  if (!p) ESP_LOGE(TAG, "sin memoria interna para %u bytes (bloque mayor %u)", (unsigned)n, (unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+  return p;
+}
+}  // namespace gp4
 
 namespace {
-const char* TAG = "gp4";
-constexpr int W = board::kImageW, H = board::kImageH;
-Gfx* gfx = nullptr;
-Assets assets;
-BenchScene scene;
-Report report;
-uint16_t* image = nullptr;
-bool displayOk = false;
+UsbSystem usb;
 
-float ms(int64_t us) { return (float)us / 1000.f; }
-int64_t now() { return esp_timer_get_time(); }
+class BoardPlatform : public Platform {
+ public:
+  BoardPlatform(UsbFs* a, UsbFs* b) : main_(a), extra_(b) {}
+  FileSystem* usb() override { return main_; }
+  FileSystem* source(int i) override { return i == 0 && extra_->present() ? extra_ : nullptr; }
+  bool loadConfig(void* p, size_t n) override {
+    nvs_handle_t h;
+    if (nvs_open("gp4", NVS_READONLY, &h) != ESP_OK) return false;
+    size_t k = n;
+    const bool ok = nvs_get_blob(h, "ajustes", p, &k) == ESP_OK && k == n;
+    nvs_close(h);
+    return ok;
+  }
+  bool saveConfig(const void* p, size_t n) override {
+    nvs_handle_t h;
+    if (nvs_open("gp4", NVS_READWRITE, &h) != ESP_OK) return false;
+    const bool ok = nvs_set_blob(h, "ajustes", p, n) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+  }
+  const char* version() override { return GP4_BUILD; }
+  MemoryInfo memory() override {
+    MemoryInfo m;
+    m.fastFree = heap_caps_get_free_size(MALLOC_CAP_INTERNAL), m.fastMin = heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL);
+    m.bigFree = heap_caps_get_free_size(MALLOC_CAP_SPIRAM), m.bigMin = heap_caps_get_minimum_free_size(MALLOC_CAP_SPIRAM);
+    return m;
+  }
+  uint64_t micros() override { return (uint64_t)esp_timer_get_time(); }
+  void brightness(int v) override { board::backlight(v < 1 ? 5 : v * 10); }
+  void restart() override {
+    ::usb.stop();
+    esp_restart();
+  }
+  const char* driveNote() override { return ::usb.status.note; }
+  const char* crash() override { return crash_[0] ? crash_ : nullptr; }
+  void diagnose(char* out, size_t n) override {
+    const UsbStatus& s = ::usb.status;
+    const board::DisplayStats d = board::displayStats();
+    const MemoryInfo m = memory();
+    snprintf(out, n,
+             "USB: %s\nConector lento: %s\nTeclado: %s\nRatón: %s\nUnidad: %s, %lu MB\nTáctil: %s\nSonido: %s\n"
+             "Pantalla: %lu imágenes, %lu refrescos, %lu errores\nPPA: %d us por imagen\nCPU: %d MHz\n"
+             "Interna libre: %lu KB (mín. %lu)\nPSRAM libre: %lu KB (mín. %lu)",
+             s.hub ? "concentrador a 12 Mbit/s" : "directo", s.console ? "consola del PC" : "mandos", s.keyboards ? s.keyboardName : "no",
+             s.mice ? s.mouseName : "no", s.drives ? s.driveName : "no", (unsigned long)s.driveMB, touch ? "sí" : "no", sound ? sound : "sí", (unsigned long)d.shown,
+             (unsigned long)d.refreshes, (unsigned long)d.errors, (int)d.ppaUs, esp_clk_cpu_freq() / 1000000, (unsigned long)(m.fastFree >> 10),
+             (unsigned long)(m.fastMin >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10));
+  }
+  void readCrash() {
+    const esp_reset_reason_t r = esp_reset_reason();
+    if (r != ESP_RST_PANIC && r != ESP_RST_INT_WDT && r != ESP_RST_TASK_WDT && r != ESP_RST_WDT && r != ESP_RST_BROWNOUT) return;
+    if (r == ESP_RST_BROWNOUT) {
+      snprintf(crash_, sizeof crash_, "La placa se apagó por falta de corriente. Usa un cargador de 5 V y 2 A o más.");
+      return;
+    }
+    static esp_core_dump_summary_t c;
+    if (esp_core_dump_get_summary(&c) == ESP_OK) snprintf(crash_, sizeof crash_, "El último arranque acabó en error (%d, %s, %08lX).", (int)r, c.exc_task, (unsigned long)c.exc_pc);
+    else snprintf(crash_, sizeof crash_, "El último arranque acabó en error (%d).", (int)r);
+    ESP_LOGE(TAG, "%s", crash_);
+  }
+  bool touch = false;
+  const char* sound = nullptr;  // paso que fallo
 
-// ---- Segundo nucleo ---------------------------------------------------------
+ private:
+  UsbFs *main_, *extra_;
+  char crash_[112] = "";
+};
+
+Game game;          // en memoria interna: contienen operaciones atomicas
+Controls controls;
+
+// ---- Segundo nucleo ----------------------------------------------------------------------
 enum Job : uint32_t { JOB_GEOMETRY = 1, JOB_RASTER = 2 };
 TaskHandle_t helperTask = nullptr;
 SemaphoreHandle_t helperDone = nullptr;
@@ -43,303 +127,133 @@ void helper(void*) {
   for (;;) {
     uint32_t job = 0;
     xTaskNotifyWait(0, UINT32_MAX, &job, portMAX_DELAY);
-    if (job == JOB_GEOMETRY) gfx->geometry(1);
-    if (job == JOB_RASTER) gfx->raster(1);
+    if (job == JOB_GEOMETRY) game.gfx()->geometry(1);
+    if (job == JOB_RASTER) game.gfx()->raster(1);
     xSemaphoreGive(helperDone);
   }
 }
 void both(Job j) {
   xTaskNotify(helperTask, j, eSetValueWithOverwrite);
-  if (j == JOB_GEOMETRY)
-    gfx->geometry(0);
-  else
-    gfx->raster(0);
+  if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
+  else game.gfx()->raster(0);
   xSemaphoreTake(helperDone, portMAX_DELAY);
 }
-
-// ---- Memoria ----------------------------------------------------------------
-// Intenta la memoria interna y, si no cabe, usa PSRAM: mas lento, pero funciona.
-void* grab(size_t bytes, bool wantInternal, bool* gotInternal = nullptr) {
-  bytes = (bytes + 127) & ~(size_t)127;
-  void* p = wantInternal ? heap_caps_aligned_alloc(128, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT) : nullptr;
-  if (gotInternal) *gotInternal = p != nullptr;
-  if (!p) p = heap_caps_aligned_alloc(128, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
-  if (p) memset(p, 0, bytes);
-  return p;
+// Lee sectores, musica y partidas cuando el dibujo deja libre el nucleo 1.
+void storageTask(void*) {
+  for (;;)
+    if (!game.io()) vTaskDelay(pdMS_TO_TICKS(2));
 }
-
-// ---- Avisos en pantalla -----------------------------------------------------
-Hud hud() { return {image, W, H}; }
-void showPage() {
-  if (displayOk) board::present(image);
-}
-void message(const char* title, const char* detail) {
-  ESP_LOGI(TAG, "%s %s", title, detail);
-  if (!displayOk || !image) return;
-  board::waitImage();
-  hud().fill(0, 0, W, H, 0x0862);
-  hud().text(12, 60, "GTA RETRO P4", 0x5E9F, 2);
-  hud().text(12, 88, title);
-  hud().text(12, 102, detail, 0xAD55);
-  showPage();
-}
-[[noreturn]] void fail(const char* step, const char* why) {
-  ESP_LOGE(TAG, "ERROR en %s: %s", step, why);
-  message(step, why);
+void audioTask(void*) {
+  static int16_t mono[128], out[256];
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(5000));
-    ESP_LOGE(TAG, "ERROR en %s: %s", step, why);
+    game.audio.mix(mono, 128);
+    for (int i = 0; i < 128; ++i) out[2 * i] = out[2 * i + 1] = mono[i];
+    if (!board::playAudio(out, 128)) vTaskDelay(pdMS_TO_TICKS(6));
   }
 }
-
-// ---- Velocidad de la PSRAM --------------------------------------------------
-void measureMemory() {
-  constexpr size_t N = 4 << 20;
-  uint32_t* p = (uint32_t*)heap_caps_aligned_alloc(128, N, MALLOC_CAP_SPIRAM);
-  if (!p) return;
-  int64_t t = now();
-  for (size_t i = 0; i < N / 4; i += 4) p[i] = p[i + 1] = p[i + 2] = p[i + 3] = (uint32_t)i;
-  report.sys.psWrite = (float)N / (float)(now() - t);
-  t = now();
-  uint32_t sum = 0;
-  for (size_t i = 0; i < N / 4; i += 4) sum += p[i] + p[i + 1] + p[i + 2] + p[i + 3];
-  report.sys.psRead = (float)N / (float)(now() - t);
-  // Cada lectura depende de la anterior y cae en otra linea de cache.
-  uint32_t at = sum & 1023;
-  t = now();
-  for (int i = 0; i < 100000; ++i) at = (at * 1664525u + 1013904223u + (p[(at >> 8) & (N / 4 - 1)] & 1));
-  report.sys.psRandom = (float)(now() - t) / 100.f + (float)(at & 0);
-  heap_caps_free(p);
-}
-
-// ---- Un frame ---------------------------------------------------------------
-struct Times {
-  int64_t scene, geom, raster;
-  int64_t total() const { return scene + geom + raster; }
-};
-Times render(const Camera& c, float t, bool dual) {
-  Times r;
-  const int64_t t0 = now();
-  scene.update(t);
-  gfx->beginFrame(c);
-  scene.submit(*gfx, c);
-  gfx->endScene();
-  const int64_t t1 = now();
-  if (dual) {
-    both(JOB_GEOMETRY);
-  } else {
-    gfx->geometry(0);
-    gfx->geometry(1);
-  }
-  const int64_t t2 = now();
-  if (displayOk) board::waitImage();  // no cuenta: es espera, no trabajo
-  const int64_t t3 = now();
-  if (dual)
-    both(JOB_RASTER);
-  else
-    gfx->raster(0);
-  r.scene = t1 - t0;
-  r.geom = t2 - t1;
-  r.raster = now() - t3;
-  return r;
-}
-
-void overlay(int d, int s, const Times& t, float fps) {
-  const Hud h = hud();
-  h.dim(0, 0, W, 10);
-  h.printf(4, 1, 0xFFFF, "%s/%s", kDensityName[d], kShotName[s]);
-  h.printf(100, 1, t.total() <= 33333 ? 0x47E8 : 0xFE60, "%4.1f ms", (double)ms(t.total()));
-  if (fps > 0) h.printf(166, 1, 0xFFFF, "%4.1f FPS", (double)fps);
-  h.printf(238, 1, 0xAD55, "%d tri", gfx->stats().trisOut);
-}
-
-void runShot(int d, int s) {
-  Row& r = report.row[d][s];
-  const Shot shot = (Shot)s;
-
-  // Comprobaciones: imagen igual a la simulada, igual con uno o dos nucleos, y
-  // siempre la misma con la camara quieta.
-  const Camera still = scene.camera(shot, .7f);
-  uint32_t first = 0;
-  r.stable = true;
-  for (int i = 0; i < 8; ++i) {
-    render(still, .7f, i != 1);
-    const uint32_t crc = crc32(image, W * H * 2);
-    if (i == 0) first = crc;
-    if (crc != first) r.stable = false;
-    showPage();
-  }
-  r.same = first == kExpectedCrc[d][s];
-  if (!r.same)
-    ESP_LOGW(TAG, "%s/%s: imagen %08lX, simulada %08lX", kDensityName[d], kShotName[s], (unsigned long)first,
-             (unsigned long)kExpectedCrc[d][s]);
-
-  constexpr int kSingle = 8, kFrames = 120;
-  int64_t one = 0;
-  for (int i = 0; i < kSingle; ++i) {
-    const float t = .7f + i * .4f;
-    one += render(scene.camera(shot, t), t, false).total();
-    showPage();
-  }
-  r.one = (float)one / kSingle;
-
-  Times sum{};
-  int64_t mx = 0;
-  int slow = 0;
-  const uint32_t shown0 = board::displayStats().shown;
-  const int64_t start = now();
-  for (int i = 0; i < kFrames; ++i) {
-    const float t = .7f + i / 30.f;  // mismos frames siempre, vaya rapido o lento
-    const Times f = render(scene.camera(shot, t), t, true);
-    sum.scene += f.scene;
-    sum.geom += f.geom;
-    sum.raster += f.raster;
-    if (f.total() > mx) mx = f.total();
-    slow += f.total() > 33333;
-    const GfxStats st = gfx->stats();
-    r.objects += st.objects - st.objectsCulled;
-    r.tris += st.trisOut;
-    r.dropped += st.trisDropped;
-    overlay(d, s, f, i > 5 ? (float)i * 1e6f / (float)(now() - start) : 0);
-    showPage();
-  }
-  r.shown = (float)(board::displayStats().shown - shown0) * 1e6f / (float)(now() - start);
-  r.objects /= kFrames;
-  r.tris /= kFrames;
-  r.avg = (float)sum.total() / kFrames;
-  r.scene = (float)sum.scene / kFrames;
-  r.geom = (float)sum.geom / kFrames;
-  r.raster = (float)sum.raster / kFrames;
-  r.max = (float)mx;
-  r.slow = 100.f * slow / kFrames;
-  r.done = true;
-  ESP_LOGI(TAG, "%-6s %-8s media %5.1f ms  peor %5.1f ms  (un nucleo %5.1f)  %4.1f FPS en pantalla", kDensityName[d],
-           kShotName[s], (double)(r.avg / 1000), (double)(r.max / 1000), (double)(r.one / 1000), (double)r.shown);
-}
-
-// ---- Camara libre con el dedo ----------------------------------------------
-void explore() {
-  board::setPace(2);  // 30 imagenes por segundo, siempre al compas de la pantalla
-  int d = (int)Density::Medium;
-  if (!scene.build(assets, (Density)d)) return;
-  float yaw = .6f, pitch = .16f, dist = 6.f, avg = 0, worst = 0;
-  board::Touch prev{};
-  int64_t lastTouch = now(), tick = now(), worstAt = now();
-  const int64_t start = now();
+void touchTask(void*) {
   for (;;) {
     const board::Touch t = board::readTouch();
-    if (t.down && !prev.down && t.y < 24) {
-      if (t.x < 80) return;  // esquina superior izquierda: volver a los resultados
-      if (t.x > 240) {
-        d = (d + 1) % kNumDensity;
-        scene.build(assets, (Density)d);
-      }
-    } else if (t.down && prev.down) {
-      yaw -= (t.x - prev.x) * .012f;
-      pitch = clampf(pitch + (t.y - prev.y) * .008f, -.05f, 1.3f);
-    }
-    if (t.down) lastTouch = now();
-    prev = t;
-    if (now() - lastTouch > 8000000) yaw += .01f;  // si nadie toca, gira sola
-    Camera c;
-    c.at = {4.2f, 1.2f, 2.2f};
-    c.eye = c.at + V3{sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)} * dist;
-    const float time = (float)(now() - start) * 1e-6f;
-    const Times f = render(c, time, true);
-    const float cost = (float)f.total();
-    avg = avg > 0 ? avg * .9f + cost * .1f : cost;
-    if (cost > worst || now() - worstAt > 3000000) worst = cost, worstAt = now();
-    const int64_t n = now();
-    const float fps = 1e6f / (float)(n - tick);
-    tick = n;
-    const Hud h = hud();
-    h.dim(0, 0, W, 10);
-    h.text(4, 1, "< datos", 0x5E9F);
-    h.printf(64, 1, avg <= 33333 ? 0x47E8 : 0xFE60, "%4.1f ms  peor %4.1f", (double)(avg / 1000),
-             (double)(worst / 1000));
-    h.printf(188, 1, 0xFFFF, "%2.0f FPS", (double)fps);
-    h.printf(254, 1, 0x5E9F, "%s >", kDensityName[d]);
-    showPage();
+    controls.touch((float)t.x, (float)t.y, t.down);
+    vTaskDelay(pdMS_TO_TICKS(16));
   }
+}
+[[noreturn]] void fail(const char* what, const char* why) {
+  static uint16_t* px = nullptr;
+  if (!px) px = (uint16_t*)bigAlloc(board::kImageW * board::kImageH * 2);
+  if (px) {
+    const Hud h{px, board::kImageW, board::kImageH};
+    h.fill(0, 0, h.w, h.h, 0x0862);
+    h.text(12, 40, "GTA RETRO P4", 0xFD8C, 2);
+    h.text(12, 74, what);
+    h.text(12, 88, why, 0xAD55);
+    board::waitImage();
+    board::present(px);
+    board::backlight(80);
+  }
+  for (;;) {
+    ESP_LOGE(TAG, "%s: %s", what, why);
+    vTaskDelay(pdMS_TO_TICKS(5000));
+  }
+}
+void report() {  // una linea cada 5 s por el puerto serie
+  const PerfMonitor& p = game.perf;
+  const MemoryInfo m = game.plat->memory();
+  auto ms = [&](Phase k) { return (double)p.avg[(int)k] / 1000; };
+  ESP_LOGI(TAG, "%.1f FPS | logica %.1f prep %.1f geo %.1f dibujo %.1f menus %.1f espera %.1f total %.1f pico %.1f ms | tri %d | perdidos %lu | interna %lu/%lu KB, PSRAM %lu/%lu KB | audio sin datos %lu",
+           (double)p.fps, ms(Phase::Logic), ms(Phase::Prepare), ms(Phase::Geometry), ms(Phase::Raster), ms(Phase::Overlay), ms(Phase::Present), ms(Phase::Total),
+           (double)p.peak[(int)Phase::Total] / 1000, game.gfx()->stats().trisOut, (unsigned long)p.lost, (unsigned long)(m.fastFree >> 10), (unsigned long)(m.fastMin >> 10),
+           (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10), (unsigned long)game.audio.stats.underruns.load());
 }
 }  // namespace
 
 extern "C" void app_main() {
-  esp_chip_info_t chip;
-  esp_chip_info(&chip);
-  report.sys.build = GP4_BUILD;
-  report.sys.rev = chip.revision;
-  report.sys.mhz = esp_clk_cpu_freq() / 1000000;
-  ESP_LOGI(TAG, "GTA Retro P4, benchmark fase 2, version %s, chip rev %d, %d MHz", GP4_BUILD, chip.revision,
-           report.sys.mhz);
-
-  // La pantalla primero: asi cualquier fallo posterior se puede leer en ella.
-  const char* err = board::initDisplay();
-  displayOk = !err;
-  if (err) ESP_LOGE(TAG, "pantalla: fallo en %s. El benchmark sigue por el puerto serie.", err);
-
-  // La memoria interna (512 KB) es la mas rapida, y tambien la necesitaran USB y
-  // audio. Solo va ahi lo que se lee y escribe en cada pixel. La imagen final se
-  // escribe una vez por frame y en orden: en PSRAM cuesta poco.
-  GfxBuffers b;
-  b.work = (uint16_t*)grab((size_t)Gfx::workSize(H) * 2, true, &report.sys.workInternal);
-  b.scratch = (uint8_t*)grab(Gfx::kScratch * Gfx::kCores, true);
-  b.color = image = (uint16_t*)grab(W * H * 2, false);
-  if (!b.work || !b.color || !b.scratch) fail("Memoria", "no hay PSRAM: revisar la configuracion");
-  if (displayOk) board::backlight(80);
-  message("Preparando...", "cargando recursos");
-
-  measureMemory();
-  const size_t size = (size_t)(packEnd - packStart);
-  void* pack = grab(size, false);
-  if (!pack) fail("Memoria", "los recursos no caben en la PSRAM");
-  memcpy(pack, packStart, size);
-  if (const char* e = assets.open(pack, size)) fail("Recursos", e);
-
-  b.maxTris = 12000;
-  b.tris = (STri*)grab(b.maxTris * sizeof(STri), false);
-  b.lut = (uint16_t*)grab(assets.bank().npal * kColors * kLevels * 2, false);
-  b.tables = grab(Gfx::tablesSize(), false);
-  void* g = heap_caps_malloc(sizeof(Gfx), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);  // contiene contadores atomicos
-  if (!b.tris || !b.lut || !b.tables || !g) fail("Memoria", "tablas del motor");
-  gfx = new (g) Gfx;
-  if (!gfx->begin(W, H, assets.bank(), b)) fail("Motor", "configuracion invalida");
+  workBlock = heap_caps_aligned_calloc(128, 1, kWork, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+  esp_err_t e = nvs_flash_init();
+  if (e == ESP_ERR_NVS_NO_FREE_PAGES || e == ESP_ERR_NVS_NEW_VERSION_FOUND) nvs_flash_erase(), nvs_flash_init();  // solo ajustes: nunca partidas
+  static UsbFs drive("/usb"), extra("/usb2");
+  static UsbFs* const drives[] = {&drive, &extra};
+  static BoardPlatform plat(&drive, &extra);
+  ESP_LOGI(TAG, "GTA Retro P4, version %s", GP4_BUILD);
+  plat.readCrash();
+  if (const char* s = board::initDisplay()) fail("Pantalla", s);  // al menos queda el aviso por serie
+  if (!game.begin(&plat)) fail("Memoria", "No hay sitio para el motor. Mira el puerto serie.");
+  board::setPace(2);  // 60 Hz / 2 = 30 imagenes por segundo, siempre al compas de la pantalla
 
   helperDone = xSemaphoreCreateBinary();
-  if (!helperDone || xTaskCreatePinnedToCore(helper, "dibujo1", 8192, nullptr, 5, &helperTask, 1) != pdPASS)
-    fail("Memoria", "tarea del segundo nucleo");
+  if (!helperDone || xTaskCreatePinnedToCore(helper, "dibujo1", 8192, nullptr, 5, &helperTask, 1) != pdPASS) fail("Memoria", "tarea del segundo nucleo");
+  if ((plat.sound = board::initAudio(kAudioRate))) ESP_LOGE(TAG, "sonido: %s. El juego sigue sin sonido.", plat.sound);
+  xTaskCreatePinnedToCore(audioTask, "sonido", 4096, nullptr, 12, nullptr, 1);
+  if ((plat.touch = board::initTouch())) xTaskCreatePinnedToCore(touchTask, "tactil", 3072, nullptr, 7, nullptr, 0);
+  if (const char* s = ::usb.begin(game.cfg.usbMode, &controls, drives, 2)) fail("USB", s);
+  xTaskCreatePinnedToCore(storageTask, "archivos", 8192, nullptr, 3, nullptr, 1);
   vTaskPrioritySet(nullptr, 5);
-  report.sys.touch = board::initTouch();
-  report.sys.freeInternal = (int)(heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024);
-  report.sys.freePsram = (int)(heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024);
-  ESP_LOGI(TAG, "libre: interna %d KB, PSRAM %d KB", report.sys.freeInternal, report.sys.freePsram);
+  esp_task_wdt_add(nullptr);
+  ESP_LOGI(TAG, "libre: interna %lu KB, PSRAM %lu KB", (unsigned long)(plat.memory().fastFree >> 10), (unsigned long)(plat.memory().bigFree >> 10));
 
-  board::setPace(1);
-  for (int d = 0; d < kNumDensity; ++d) {
-    if (!scene.build(assets, (Density)d)) fail("Escena", "falta un recurso en el paquete");
-    for (int s = 0; s < kNumShot; ++s) runShot(d, s);
-    report.sys.ppaUs = board::displayStats().ppaUs;
-  }
-  const board::DisplayStats ds = board::displayStats();
-  ESP_LOGI(TAG, "pantalla: %lu imagenes, %lu refrescos, %lu errores", (unsigned long)ds.shown,
-           (unsigned long)ds.refreshes, (unsigned long)ds.errors);
+  int64_t last = esp_timer_get_time(), said = last;
+  float owed = 0;
+  for (;;) {
+    // El tiempo avanza en pasos exactos de 1/60 s, como la pantalla: el movimiento no tiembla.
+    const int64_t t0 = esp_timer_get_time();
+    owed += (float)(t0 - last) * 1e-6f;
+    const int64_t frameStart = last;
+    last = t0;
+    int steps = (int)lroundf(owed * 60);
+    steps = steps < 1 ? 1 : steps > 6 ? 6 : steps;
+    const float dt = (float)steps / 60;
+    owed = fminf(fmaxf(owed - dt, -.02f), .02f);
+    PerfMonitor& perf = game.perf;
+    if (frameStart != t0) perf.endFrame((uint32_t)(t0 - frameStart));
 
-  for (int page = 0;; page ^= 1) {
-    if (!page) report.print([](const char* s) { printf("%s\n", s); });  // se repite: el monitor puede abrirse tarde
-    if (displayOk) board::waitImage();
-    if (page)
-      report.drawDetails(hud());
-    else
-      report.drawResults(hud());
-    showPage();
-    for (int i = 0; i < 600; ++i) {  // 12 s por pagina
-      vTaskDelay(pdMS_TO_TICKS(20));
-      if (displayOk && report.sys.touch && board::readTouch().down) {
-        explore();
-        while (board::readTouch().down) vTaskDelay(pdMS_TO_TICKS(20));
-        page = 1;
-        break;
-      }
+    game.update(dt, controls.take(game.cfg));
+    const int64_t t1 = esp_timer_get_time();
+    perf.add(Phase::Logic, (uint32_t)(t1 - t0));
+    int64_t t4 = t1, wait = 0;
+    if (game.scene()) {
+      game.gfx()->endScene();
+      const int64_t t2 = esp_timer_get_time();
+      both(JOB_GEOMETRY);
+      const int64_t t3 = esp_timer_get_time();
+      board::waitImage();  // la imagen anterior ya esta copiada a la pantalla
+      wait = esp_timer_get_time() - t3;
+      both(JOB_RASTER);
+      t4 = esp_timer_get_time();
+      perf.add(Phase::Prepare, (uint32_t)(t2 - t1)), perf.add(Phase::Geometry, (uint32_t)(t3 - t2)), perf.add(Phase::Raster, (uint32_t)(t4 - t3 - wait));
+    } else {
+      board::waitImage();
+      t4 = esp_timer_get_time();
+      wait = t4 - t1;
     }
+    game.overlay(dt);
+    const int64_t t5 = esp_timer_get_time();
+    board::present(game.pixels());
+    const int64_t t6 = esp_timer_get_time();
+    perf.add(Phase::Overlay, (uint32_t)(t5 - t4)), perf.add(Phase::Present, (uint32_t)(t6 - t5 + wait));
+    if (t6 - t0 < 1000) vTaskDelay(1);
+    static bool lit = false;
+    if (!lit) lit = true, plat.brightness(game.cfg.bright);  // la luz se enciende con la primera imagen
+    esp_task_wdt_reset();
+    if (t6 - said > 5000000) said = t6, report();
   }
 }

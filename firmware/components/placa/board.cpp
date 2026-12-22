@@ -3,6 +3,7 @@
 #include <cstring>
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
+#include "driver/i2s_std.h"
 #include "driver/ledc.h"
 #include "driver/ppa.h"
 #include "esp_cache.h"
@@ -150,7 +151,19 @@ void outputPin(gpio_num_t p, int level) {
   gpio_set_level(p, level);
 }
 
+i2c_master_bus_handle_t i2c = nullptr;  // tactil y codec de audio comparten bus
 i2c_master_dev_handle_t touchDev = nullptr;
+bool openBus() {
+  if (i2c) return true;
+  i2c_master_bus_config_t bc = {};
+  bc.i2c_port = -1;
+  bc.sda_io_num = PIN_TP_SDA;
+  bc.scl_io_num = PIN_TP_SCL;
+  bc.clk_source = I2C_CLK_SRC_DEFAULT;
+  bc.glitch_ignore_cnt = 7;
+  bc.flags.enable_internal_pullup = true;
+  return i2c_new_master_bus(&bc, &i2c) == ESP_OK;
+}
 bool readReg(uint16_t reg, uint8_t* out, size_t n) {
   const uint8_t a[2] = {(uint8_t)(reg >> 8), (uint8_t)reg};
   return i2c_master_transmit_receive(touchDev, a, 2, out, n, 20) == ESP_OK;
@@ -271,22 +284,14 @@ bool initTouch() {
   vTaskDelay(pdMS_TO_TICKS(10));
   gpio_set_level(PIN_TP_RST, 1);
   vTaskDelay(pdMS_TO_TICKS(100));
-  i2c_master_bus_config_t bc = {};
-  bc.i2c_port = -1;
-  bc.sda_io_num = PIN_TP_SDA;
-  bc.scl_io_num = PIN_TP_SCL;
-  bc.clk_source = I2C_CLK_SRC_DEFAULT;
-  bc.glitch_ignore_cnt = 7;
-  bc.flags.enable_internal_pullup = true;
-  i2c_master_bus_handle_t bus = nullptr;
-  if (i2c_new_master_bus(&bc, &bus) != ESP_OK) return false;
+  if (!openBus()) return false;
   for (const uint8_t addr : {0x5D, 0x14}) {
-    if (i2c_master_probe(bus, addr, 50) != ESP_OK) continue;
+    if (i2c_master_probe(i2c, addr, 50) != ESP_OK) continue;
     i2c_device_config_t dc = {};
     dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
     dc.device_address = addr;
     dc.scl_speed_hz = 400000;
-    if (i2c_master_bus_add_device(bus, &dc, &touchDev) != ESP_OK) return false;
+    if (i2c_master_bus_add_device(i2c, &dc, &touchDev) != ESP_OK) return false;
     ESP_LOGI(TAG, "tactil GT911 en 0x%02X", addr);
     return true;
   }
@@ -314,5 +319,57 @@ Touch readTouch() {
   const uint8_t clear[3] = {0x81, 0x4E, 0};
   i2c_master_transmit(touchDev, clear, 3, 20);
   return last;
+}
+
+// ---- Sonido: codec ES8311 (I2C 0x18) y amplificador NS4150 ------------------------------
+// Pines del esquema de la placa. La secuencia de registros es la del controlador es8311 de
+// Espressif (esp-bsp, Apache-2.0) para MCLK = 256 x frecuencia y 16 bits.
+namespace {
+constexpr gpio_num_t PIN_MCLK = GPIO_NUM_13, PIN_BCLK = GPIO_NUM_12, PIN_LRCK = GPIO_NUM_10, PIN_DOUT = GPIO_NUM_9, PIN_AMP = GPIO_NUM_11;
+i2s_chan_handle_t tx = nullptr;
+i2c_master_dev_handle_t codec = nullptr;
+bool put(uint8_t reg, uint8_t v) {
+  const uint8_t b[2] = {reg, v};
+  return i2c_master_transmit(codec, b, 2, 50) == ESP_OK;
+}
+bool get(uint8_t reg, uint8_t& v) { return i2c_master_transmit_receive(codec, &reg, 1, &v, 1, 50) == ESP_OK; }
+}  // namespace
+const char* initAudio(int rate) {
+  outputPin(PIN_AMP, 0);  // callado hasta que el codec este listo: evita el chasquido
+  i2s_chan_config_t cc = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_0, I2S_ROLE_MASTER);
+  cc.dma_desc_num = 4, cc.dma_frame_num = 256;  // 46 ms a 22 050 Hz
+  cc.auto_clear = true;                         // si falta sonido, silencio en vez de zumbido
+  STEP(i2s_new_channel(&cc, &tx, nullptr), "canal I2S");
+  i2s_std_config_t sc = {};
+  sc.clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG((uint32_t)rate);
+  sc.slot_cfg = I2S_STD_PHILIPS_SLOT_DEFAULT_CONFIG(I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO);
+  sc.gpio_cfg.mclk = PIN_MCLK, sc.gpio_cfg.bclk = PIN_BCLK, sc.gpio_cfg.ws = PIN_LRCK;
+  sc.gpio_cfg.dout = PIN_DOUT, sc.gpio_cfg.din = I2S_GPIO_UNUSED;
+  STEP(i2s_channel_init_std_mode(tx, &sc), "modo I2S");
+  STEP(i2s_channel_enable(tx), "reloj I2S");
+  if (!openBus()) return "bus I2C del codec";
+  i2c_device_config_t dc = {};
+  dc.dev_addr_length = I2C_ADDR_BIT_LEN_7;
+  dc.device_address = 0x18;
+  dc.scl_speed_hz = 100000;
+  STEP(i2c_master_bus_add_device(i2c, &dc, &codec), "codec ES8311");
+  uint8_t v = 0;
+  bool ok = put(0x00, 0x1F);
+  vTaskDelay(pdMS_TO_TICKS(20));
+  ok = ok && put(0x00, 0x00) && put(0x00, 0x80) && put(0x01, 0x3F);
+  ok = ok && get(0x06, v) && put(0x06, (uint8_t)((v & 0xC0) | 3));  // BCLK sin invertir
+  ok = ok && get(0x02, v) && put(0x02, v & 7);                      // MCLK sin dividir
+  ok = ok && put(0x03, 0x10) && put(0x04, 0x10) && put(0x05, 0x00);
+  ok = ok && get(0x07, v) && put(0x07, v & 0xC0) && put(0x08, 0xFF);
+  ok = ok && put(0x09, 3 << 2) && put(0x0A, 3 << 2);                // I2S, 16 bits
+  ok = ok && put(0x0D, 0x01) && put(0x0E, 0x02) && put(0x12, 0x00) && put(0x13, 0x10) && put(0x1C, 0x6A) && put(0x37, 0x08);
+  ok = ok && put(0x32, 0xBF);                                       // 0 dB: el volumen lo pone el mezclador
+  if (!ok) return "registros del codec ES8311";
+  gpio_set_level(PIN_AMP, 1);
+  return nullptr;
+}
+bool playAudio(const int16_t* stereo, int frames) {
+  size_t done = 0;
+  return tx && i2s_channel_write(tx, stereo, (size_t)frames * 4, &done, 200) == ESP_OK;
 }
 }  // namespace board

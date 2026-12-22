@@ -241,7 +241,7 @@ void Streamer::relightAll(const Gfx& g) {
 void Streamer::dump() const {
   static const char* const kName[] = {"libre", "en cola", "leyendo", "leido", "listo", "malo"};
   for (int i = 0; i < kSlots; ++i)
-    if (const int st = state_[i].load(); st != FREE) printf("hueco %2d trozo %3d %-8s %p +%u\n", i, slot_[i].chunk, kName[st], (void*)slot_[i].data, w_->chunk[slot_[i].chunk].size);
+    if (const int st = state_[i].load(); st != FREE) printf("hueco %2d trozo %3d %-8s %p +%u\n", i, slot_[i].chunk, kName[st], (void*)slot_[i].data, (unsigned)w_->chunk[slot_[i].chunk].size);
 }
 bool Streamer::settled() const {
   if (!far()) return false;

@@ -23,6 +23,10 @@ struct Touch {
 };
 Touch readTouch();
 
+// Sonido por el altavoz: estereo de 16 bits. playAudio espera a que haya sitio.
+const char* initAudio(int rate);
+bool playAudio(const int16_t* stereo, int frames);
+
 struct DisplayStats {
   uint32_t shown, refreshes, errors;
   float ppaUs;  // media movil
