@@ -310,7 +310,7 @@ void Game::prompts(const Input& in) {
   prompt_ = s->prompt();
   Prompt m;
   if (mis->prompt(m)) prompt_ = m;
-  if (s->player.driving() && s->player.stuck > 4) prompt_.what = Do::Rescue, prompt_.id = -1, snprintf(prompt_.text, sizeof prompt_.text, "Volver a la calzada");
+  if (s->player.driving() && s->player.stuck > 5) prompt_.what = Do::Rescue, prompt_.id = -1, snprintf(prompt_.text, sizeof prompt_.text, "Volver a la calzada");
   if (mis->line && prompt_.what != Do::Mission) prompt_ = Prompt{};  // E pasa la frase: no debe abrir puertas
   if (s->player.state == PState::Ride) {
     const int c = s->player.car();

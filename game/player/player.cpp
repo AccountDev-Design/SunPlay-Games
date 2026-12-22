@@ -195,7 +195,8 @@ void Player::drive(float dt, const Input& in, bool control) {
   c.lights = (uint8_t)((c.lights & ~(CL_BRAKE | CL_REVERSE)) | (c.brake > .1f || c.handbrake ? CL_BRAKE : 0) | (sp < -.5f ? CL_REVERSE : 0));
   if (control && in.hit(A_LIGHTS)) c.lights ^= CL_HEAD;
   if (control && in.on(A_LIGHTS) && (c.kind == CarKind::Police || c.kind == CarKind::Ambulance) && in.hit(A_HORN)) c.lights ^= CL_SIREN;
-  if (fabsf(sp) > 1.5f) stuck = 0;
+  // Atascado: acelera y no consigue alejarse unos metros, aunque vaya y venga
+  if (const V3 m = c.p - stuckAt_; m.x * m.x + m.z * m.z > 16) stuck = 0, stuckAt_ = c.p;
   else if (th != 0 && c.health >= 1 && c.fuel > 0) stuck += dt;
   if (c.fuel > 0 && c.health > 0) c.fuel = fmaxf(0, c.fuel - dt * (.00016f + fabsf(sp) * .000032f * (1 + fabsf(c.throttle))));
   if (c.impact > 3) {

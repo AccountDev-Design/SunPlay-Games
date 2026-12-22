@@ -344,11 +344,13 @@ int main(int c, char** v) {
       t.x = f(), t.z = f();
       const float vm = f();
       G.s->gps.set(t, "destino");
+      if (G.s->player.driving()) G.s->cars[G.s->player.car()].fuel = 1, G.s->cars[G.s->player.car()].health = 100;  // lleno y reparado: aqui se prueba el mundo
       Input in;
       bool there = false;
       int n = 0;
       for (; n < 30 * 400 && !there && G.s->player.driving(); ++n) {
-        there = ap.drive(*G.s, in, dt, 7, vm);
+        there = ap.drive(*G.s, in, dt, 14, vm);
+        if (G.s->player.stuck > 14) press(G.cfg.key[A_USE], n & 1), G.s->player.stuck = n & 1 ? 20 : 5;
         for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE}) press(G.cfg.key[q], in.on(q));
         frame(false);
       }

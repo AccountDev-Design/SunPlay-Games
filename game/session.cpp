@@ -62,60 +62,62 @@ void Session::light(int budget) {
   Gfx& g = *r->gfx;
   if (g.relighting()) g.continueRelight(budget);
 }
-int Session::deliver(CarKind k, int paint, float health, float fuel) {
-  // Junto a la acera, donde quepa: en la calle mas cercana o, si es un cruce o esta llena, en las de alrededor.
-  const V3 p = where();
-  const float half = Vehicles::dims(k).length * .5f;
-  Lane seen[9];
-  int nseen = 0;
-  for (int turn = 0; turn < 9; ++turn) {
-    const float a = turn * .785f, r = turn ? 38.f : 0;
-    float s;
-    const Lane l = traffic.lanes.nearest({p.x + cosF(a) * r, p.y, p.z + sinF(a) * r}, turn ? 30 : 90, &s);
-    bool again = l < 0;
-    for (int i = 0; i < nseen; ++i) again |= seen[i] == l;
-    if (again) continue;
-    seen[nseen++] = l;
-    const float L = traffic.lanes.length(l);
-    for (int t = 0; t < 14; ++t) {
-      const float q = s + (t & 1 ? 1 : -1) * (6 + t / 2 * 5.f);
-      if (q < half + 2 || q > L - half - 7) continue;
-      V3 d;
-      const V3 at = traffic.lanes.at(l, q, traffic.lanes.E(l).hw - 1.15f, &d);
-      if (!cars.clearSpot(at, half)) continue;
-      bool taken = false;
-      const int sec = WorldData::sectorAt(at.x, at.z);
-      if (sec < 0) continue;
-      for (uint32_t i = world->parkedOf[sec]; i < world->parkedOf[sec + 1]; ++i) taken |= !cars.parkedTaken((int)i) && flat({world->parked[i].x, 0, world->parked[i].z}, at) < half + 3;
-      if (taken) continue;
-      const int c = cars.spawn(k, paint, at, atan2f(d.x, d.z), CarMode::Loose);
-      if (c >= 0) cars[c].owned = true, cars[c].brake = 1, cars[c].health = health, cars[c].fuel = fuel;
-      return c;
+// Sitio libre para un coche: en la calle mas cercana o, si es un cruce o esta llena, en las de alrededor.
+// `onLane`: si junto a la acera no cabe, vale el propio carril (para la grua).
+bool Session::curb(V3 p, float half, bool onLane, V3* out, float* yaw) const {
+  for (int pass = 0; pass < (onLane ? 2 : 1); ++pass) {
+    Lane seen[9];
+    int nseen = 0;
+    for (int turn = 0; turn < 9; ++turn) {
+      const float a = turn * .785f, r = turn ? 38.f : 0;
+      float s;
+      const Lane l = traffic.lanes.nearest({p.x + cosF(a) * r, p.y, p.z + sinF(a) * r}, turn ? 30 : onLane ? 400 : 90, &s);
+      bool again = l < 0;
+      for (int i = 0; i < nseen; ++i) again |= seen[i] == l;
+      if (again) continue;
+      seen[nseen++] = l;
+      const float L = traffic.lanes.length(l);
+      for (int t = 0; t < 16; ++t) {
+        const float q = s + (t & 1 ? 1 : -1) * (6 + t / 2 * 5.f);
+        if (q < half + 2 || q > L - half - 7) continue;
+        V3 d;
+        const V3 at = pass ? traffic.lanes.at(l, q, traffic.lanes.offset(l), &d) : traffic.lanes.at(l, q, traffic.lanes.E(l).hw - 1.15f, &d);
+        bool taken = !pass && !cars.clearSpot(at, half);
+        for (int i = 0; pass && i < Vehicles::kMax; ++i) {  // en el carril: basta con no pisar a nadie, aunque haya aparcados al lado
+          const Vehicle& o = cars[i];
+          const V3 e = o.p - at;
+          if (o.mode != CarMode::None && fabsf(e.y) < 4 && fabsf(e.x * d.x + e.z * d.z) < half + Vehicles::dims(o.kind).length * .5f + 1 && fabsf(e.x * d.z - e.z * d.x) < 1.95f) taken = true;
+        }
+        const int sec = WorldData::sectorAt(at.x, at.z);
+        if (sec < 0) continue;
+        for (uint32_t i = world->parkedOf[sec]; i < world->parkedOf[sec + 1]; ++i) taken |= !cars.parkedTaken((int)i) && flat({world->parked[i].x, 0, world->parked[i].z}, at) < (pass ? 2.2f : half + 3);
+        if (taken) continue;
+        *out = at, *yaw = atan2f(d.x, d.z);
+        return true;
+      }
     }
   }
-  return -1;
+  return false;
+}
+int Session::deliver(CarKind k, int paint, float health, float fuel) {
+  V3 at;
+  float yaw;
+  if (!curb(where(), Vehicles::dims(k).length * .5f, false, &at, &yaw)) return -1;
+  const int c = cars.spawn(k, paint, at, yaw, CarMode::Loose);
+  if (c >= 0) cars[c].owned = true, cars[c].brake = 1, cars[c].health = health, cars[c].fuel = fuel;
+  return c;
 }
 bool Session::rescue() {
   if (!player.driving()) return false;
   Vehicle& c = cars[player.car()];
-  const float half = Vehicles::dims(c.kind).length * .5f;
-  float s;
-  const Lane l = traffic.lanes.nearest(c.p, 400, &s);
-  if (l < 0) return false;
-  const float L = traffic.lanes.length(l);
-  for (int t = 0; t < 30; ++t) {
-    const float q = s + (t & 1 ? 1 : -1) * (float)((t + 1) / 2) * 5;
-    if (q < half + 2 || q > L - half - 4) continue;
-    V3 d;
-    const V3 at = traffic.lanes.at(l, q, traffic.lanes.E(l).hw - 1.3f, &d);
-    if (!cars.clearSpot(at, half)) continue;
-    c.p = at, c.yaw = atan2f(d.x, d.z);
-    c.v = {}, c.n = {0, 1, 0}, c.vy = c.yawRate = c.steer = c.throttle = c.impact = 0, c.air = c.flooded = false;
-    player.stuck = 0;
-    black_ = 1;  // un parpadeo a negro
-    return true;
-  }
-  return false;
+  V3 at;
+  float yaw;
+  if (!curb(c.p, Vehicles::dims(c.kind).length * .5f, true, &at, &yaw)) return false;
+  c.p = at, c.yaw = yaw;
+  c.v = {}, c.n = {0, 1, 0}, c.vy = c.yawRate = c.steer = c.throttle = c.impact = 0, c.air = c.flooded = false;
+  player.stuck = 0;
+  black_ = 1;  // un parpadeo a negro
+  return true;
 }
 int Session::taxi() {
   if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;

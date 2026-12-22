@@ -36,7 +36,7 @@ class Player {
   Body body;
   bool stepped = false;     // un pie acaba de tocar el suelo (sonido)
   float carImpact = 0;      // ultimo golpe del coche propio
-  float stuck = 0;          // segundos acelerando sin que el coche se mueva
+  float stuck = 0;          // segundos acelerando sin salir del sitio
   const char* hint = nullptr;
 
  private:
@@ -47,7 +47,7 @@ class Player {
   int car_ = -1;
   float t_ = 0, vy_ = 0, gestT_ = 0, air_ = 0;
   Anim gest_ = Anim::Idle;
-  V3 a_, b_;
+  V3 a_, b_, stuckAt_;
   float ya_ = 0, yb_ = 0;
 };
 }  // namespace gp4

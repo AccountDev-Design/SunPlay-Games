@@ -34,8 +34,9 @@ struct Bot {
     return false;
   }
   bool anyCar(Session& s, Input& in, float dt) {
+    if (s.player.driving() && s.cars[s.player.car()].health < 1) return helper = -1, getOut(s, in), false;  // averiado: pide otro
     if (s.player.driving()) return true;
-    if (helper < 0 || s.cars[helper].mode == CarMode::None || flat(s.cars[helper].p, s.player.pos()) > 80) helper = s.deliver(CarKind::Sedan, 2, 100, 1);
+    if (helper < 0 || s.cars[helper].health < 1 || s.cars[helper].mode == CarMode::None || flat(s.cars[helper].p, s.player.pos()) > 80) helper = s.deliver(CarKind::Sedan, 2, 100, 1);
     if (helper < 0)  // no cabe un coche nuevo aqui: vale el aparcado mas cercano
       for (int i = 0; i < Vehicles::kMax; ++i)
         if ((s.cars[i].mode == CarMode::Parked || s.cars[i].mode == CarMode::Loose) && flat(s.cars[i].p, s.player.pos()) < 60 && (helper < 0 || flat(s.cars[i].p, s.player.pos()) < flat(s.cars[helper].p, s.player.pos()))) helper = i;
@@ -44,6 +45,7 @@ struct Bot {
   // Ir a un punto: en coche si esta lejos, y a pie el final.
   bool reach(Session& s, Input& in, float dt, V3 to, float r, bool needCar, bool needFoot) {
     const float d = flat(to, s.player.pos());
+    if (s.player.driving() && s.cars[s.player.car()].health < 1) return anyCar(s, in, dt), false;
     if (s.player.driving()) {
       if (needFoot && d < 48) return getOut(s, in), false;
       if (!s.gps.on || flat(s.gps.to, to) > 4) s.gps.set(to, "bot");
@@ -59,7 +61,7 @@ struct Bot {
     Session& s = *G.s;
     Missions& m = *G.mis;
     tapF = tapE = false;
-    if (s.player.stuck > 14 && s.player.driving() && wait <= 0) tapE = true, wait = 1, ++rescues, s.player.stuck = 4;  // como una persona: acepta la grua
+    if (s.player.stuck > 14 && s.player.driving() && wait <= 0) tapE = true, wait = 1, ++rescues;  // como una persona: acepta la grua
     wait -= dt, t += dt;
     in.lookX = in.lookY = 0;
     if (s.moving() || G.screen != Screen::Play) return release(in);
