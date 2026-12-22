@@ -1,7 +1,7 @@
 #pragma once
 // Juega las misiones solo, con las mismas teclas que una persona: camina, sube, conduce,
 // habla, sigue coches y hace fotos. Si algo es imposible o se bloquea, la prueba falla.
-#include "tools/sim/autopilot.h"
+#include "game/opt/autopilot.h"
 #include "game/game.h"
 namespace gp4 {
 struct Bot {

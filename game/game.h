@@ -61,6 +61,7 @@ class Game {
 
  private:
   friend struct GameTest;
+  friend class Remote;
   // Navegacion: go() cambia de pantalla; open() ademas recuerda la actual y close() vuelve a ella.
   void go(Screen n) {
     screen = n, t_ = 0, page_ = 0;

@@ -10,6 +10,8 @@
 #include <cstring>
 #include <utility>
 #include "board.h"
+#include "driver/usb_serial_jtag.h"
+#include "driver/usb_serial_jtag_vfs.h"
 #include "esp_core_dump.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -21,6 +23,7 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "game/game.h"
+#include "game/remote.h"
 #include "gp4/hud.h"
 #include "nvs_flash.h"
 #include "usb.h"
@@ -118,6 +121,7 @@ class BoardPlatform : public Platform {
 
 Game game;          // en memoria interna: contienen operaciones atomicas
 Controls controls;
+Remote cable;       // ordenes desde el PC (tools/placa.py)
 
 // ---- Segundo nucleo ----------------------------------------------------------------------
 enum Job : uint32_t { JOB_GEOMETRY = 1, JOB_RASTER = 2 };
@@ -138,10 +142,15 @@ void both(Job j) {
   else game.gfx()->raster(0);
   xSemaphoreTake(helperDone, portMAX_DELAY);
 }
-// Lee sectores, musica y partidas cuando el dibujo deja libre el nucleo 1.
+void report();
+std::atomic<bool> reportDue{false};
+// Lee sectores, musica y partidas cuando el dibujo deja libre el nucleo 1. Tambien escribe el
+// informe del puerto serie, que tarda unos 20 ms y no debe frenar una imagen.
 void storageTask(void*) {
-  for (;;)
+  for (;;) {
+    if (reportDue.exchange(false)) report();
     if (!game.io()) vTaskDelay(pdMS_TO_TICKS(2));
+  }
 }
 void audioTask(void*) {
   static int16_t mono[128], out[256];
@@ -157,6 +166,25 @@ void touchTask(void*) {
     controls.touch((float)t.x, (float)t.y, t.down);
     vTaskDelay(pdMS_TO_TICKS(16));
   }
+}
+// Solo si al encender hay un PC en el conector lento.
+void cableTask(void*) {
+  char b[64];
+  for (;;) {
+    const int n = usb_serial_jtag_read_bytes(b, sizeof b, pdMS_TO_TICKS(10));
+    if (n > 0) cable.feed(b, n);
+    cable.send();
+  }
+}
+void startCable() {
+  usb_serial_jtag_driver_config_t c = {};
+  c.tx_buffer_size = 4096, c.rx_buffer_size = 512;
+  if (usb_serial_jtag_driver_install(&c) != ESP_OK) return;
+  usb_serial_jtag_vfs_use_driver();  // los mensajes pasan por la misma cola: no parten las lineas de las respuestas
+  const bool ok = cable.begin(&game, &controls, [](const char* s, int n) {
+    for (int i = 0; i < 40 && usb_serial_jtag_write_bytes(s, (size_t)n, pdMS_TO_TICKS(50)) == 0; ++i) {}
+  });
+  if (ok) xTaskCreatePinnedToCore(cableTask, "cable", 4096, nullptr, 2, nullptr, 1);
 }
 [[noreturn]] void fail(const char* what, const char* why) {
   static uint16_t* px = nullptr;
@@ -207,6 +235,7 @@ extern "C" void app_main() {
   if ((plat.touch = board::initTouch())) xTaskCreatePinnedToCore(touchTask, "tactil", 3072, nullptr, 7, nullptr, 0);
   if (const char* s = ::usb.begin(game.cfg.usbMode, &controls, drives, 2)) fail("USB", s);
   xTaskCreatePinnedToCore(storageTask, "archivos", 8192, nullptr, 3, nullptr, 1);
+  if (::usb.status.console) startCable();
   vTaskPrioritySet(nullptr, 5);
   esp_task_wdt_add(nullptr);
   ESP_LOGI(TAG, "libre: interna %lu KB, PSRAM %lu KB", (unsigned long)(plat.memory().fastFree >> 10), (unsigned long)(plat.memory().bigFree >> 10));
@@ -226,6 +255,7 @@ extern "C" void app_main() {
     PerfMonitor& perf = game.perf;
     if (frameStart != t0) perf.endFrame((uint32_t)(t0 - frameStart));
 
+    cable.before(dt);
     game.update(dt, controls.take(game.cfg));
     const int64_t t1 = esp_timer_get_time();
     perf.add(Phase::Logic, (uint32_t)(t1 - t0));
@@ -247,6 +277,7 @@ extern "C" void app_main() {
     }
     game.overlay(dt);
     const int64_t t5 = esp_timer_get_time();
+    cable.after();
     board::present(game.pixels());
     const int64_t t6 = esp_timer_get_time();
     perf.add(Phase::Overlay, (uint32_t)(t5 - t4)), perf.add(Phase::Present, (uint32_t)(t6 - t5 + wait));
@@ -254,6 +285,6 @@ extern "C" void app_main() {
     static bool lit = false;
     if (!lit) lit = true, plat.brightness(game.cfg.bright);  // la luz se enciende con la primera imagen
     esp_task_wdt_reset();
-    if (t6 - said > 5000000) said = t6, report();
+    if (t6 - said > 5000000) said = t6, reportDue = true;
   }
 }

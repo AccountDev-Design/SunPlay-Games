@@ -37,28 +37,31 @@ def buscar_puerto():
 
 def esptool(puerto, *args):
     orden = [sys.executable, "-m", "esptool", "--chip", "esp32p4", "--port", puerto, "--baud", "921600", *args]
-    print(">", " ".join(orden[1:]))
+    print(">", " ".join(orden[1:]), flush=True)
     if subprocess.call(orden):
         sys.exit("esptool ha fallado: no se ha seguido adelante.\n"
                  "Prueba a mantener BOOT, pulsar RESET y soltar BOOT, y repite la orden.")
 
 
 def confirmar(texto):
+    if o.si:
+        return print(f"{texto} Confirmado con --si.")
     if input(f"{texto} Escribe 'si' para continuar: ").strip().lower() not in ("si", "sí"):
         sys.exit("Cancelado. No se ha escrito nada.")
 
 
-def monitor(puerto):
+def monitor(puerto, segundos=None):
     import serial
     import time
+    fin = time.time() + segundos if segundos else float("inf")
     print("--- Mensajes de la placa (Ctrl+C para salir) ---")
     with open(RAIZ / "resultado_placa.txt", "ab") as f:
         f.write(f"\n=== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} ===\n".encode())
         try:
-            while True:  # al reiniciarse la placa el puerto desaparece un momento: se vuelve a abrir
+            while time.time() < fin:  # al reiniciarse la placa el puerto desaparece un momento: se vuelve a abrir
                 try:
                     with serial.Serial(puerto, 115200, timeout=1) as s:
-                        while True:
+                        while time.time() < fin:
                             d = s.read(256)
                             f.write(d)
                             f.flush()
@@ -74,12 +77,14 @@ a.add_argument("--puerto")
 a.add_argument("--ver", action="store_true")
 a.add_argument("--benchmark", action="store_true")
 a.add_argument("--sin-copia", action="store_true")
+a.add_argument("--si", action="store_true", help="no pregunta: solo si el dueno de la placa ya ha dicho que si")
+a.add_argument("--segundos", type=float, help="deja de escuchar pasado este tiempo")
 a.add_argument("--restaurar", type=pathlib.Path, metavar="COPIA")
 o = a.parse_args()
 puerto = o.puerto or buscar_puerto()
 
 if o.ver:
-    monitor(puerto)
+    monitor(puerto, o.segundos)
 elif o.restaurar:
     if not o.restaurar.is_file() or o.restaurar.stat().st_size != FLASH:
         sys.exit("Esa copia no existe o no ocupa 16 MB exactos: no se usa.")
@@ -103,4 +108,5 @@ else:
         print(f"Copia guardada en {copia}")
     confirmar(f"Se va a SUSTITUIR el firmware actual de la placa por {binario.name}.")
     esptool(puerto, "write_flash", "0x0", str(binario))
-    monitor(puerto)
+    if o.segundos != 0:
+        monitor(puerto, o.segundos)
