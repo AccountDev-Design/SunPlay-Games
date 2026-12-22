@@ -1337,8 +1337,8 @@ static esp_err_t _port_cmd_power_on(port_t *port)
         port->state = HCD_PORT_STATE_DISCONNECTED;
         usb_dwc_hal_port_init(port->hal);
         if (port->fsls_only) {
-            // GP4: the HAL of ESP-IDF 5.5 has no FSLS_ONLY option, but its LL layer does. It must be set before
-            // powering the port, and again after a core soft reset: both paths go through here.
+            // GP4: the HAL of ESP-IDF 5.5 has no FSLS_ONLY option, but its LL layer does.
+            // Set again in _port_cmd_reset(), as host mode may not be in effect yet after a soft reset.
             usb_dwc_ll_hcfg_set_fsls_supp_only(port->hal->dev);
         }
         usb_dwc_hal_port_toggle_power(port->hal, true);
@@ -1410,6 +1410,11 @@ static esp_err_t _port_cmd_reset(port_t *port)
     */
     port->state = HCD_PORT_STATE_RESETTING;
 
+    if (port->fsls_only) {
+        // GP4: the speed is negotiated during this reset. hcd_port_recover() soft resets the core and powers the
+        // port without waiting for host mode (25 ms), so the bit written at power on can be lost.
+        usb_dwc_ll_hcfg_set_fsls_supp_only(port->hal->dev);
+    }
     // Place the bus into the reset state. If the port was previously enabled, a disabled event will occur after this
     usb_dwc_hal_port_toggle_reset(port->hal, true);
     HCD_EXIT_CRITICAL();

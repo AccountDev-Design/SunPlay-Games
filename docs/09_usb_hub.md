@@ -17,8 +17,10 @@ adaptador de 3 puertos con interruptores en el conector rápido.
 
 ## Correcciones
 
-- `hcd_dwc.c`: activa el bit *FS/LS only* del controlador antes de dar corriente al
-  puerto. Se repite tras cada reinicio interno.
+- `hcd_dwc.c`: activa el bit *FS/LS only* del controlador al dar corriente al puerto y
+  otra vez justo antes de reiniciar el bus, que es cuando se decide la velocidad. Con
+  solo lo primero, al desenchufar el adaptador entero y volver a ponerlo el
+  concentrador volvía a 480 Mbit/s y se perdían teclado y ratón (visto en la placa).
 - `usb.cpp`: si el modo hub fallara, se sigue en modo directo en vez de pararse.
 
 ## Resultados (hardware)
@@ -26,7 +28,10 @@ adaptador de 3 puertos con interruptores en el conector rápido.
 | Prueba | Resultado |
 |---|---|
 | Memoria, receptor Logitech 046D:C52B y ratón 1BCF:08B8 a la vez, modo hub | Detectados los tres |
-| Seis reinicios seguidos con los tres | 6 de 6, en 1,8 s tras contestar la placa |
+| Seis reinicios seguidos con los tres | 6 de 6 con cada corrección, en 1,8 s tras contestar la placa |
+| Desenchufar el adaptador entero y volver a ponerlo, en partida | Vuelven los tres sin reiniciar la placa (una vez, con la segunda corrección) |
+| Quitar y poner solo el receptor Logitech | Vuelve bien (una vez, con la primera corrección) |
+| Quitar y poner la memoria en partida | Pantalla de aviso y, al volver, pausa (con la primera corrección) |
 | Memoria en modo directo, después del cambio | Funciona |
 | Velocidad de la memoria en modo hub | 1069 KB/s; 32 KB en 30,6 ms (peor 30,9) |
 | Medidor del juego en 10 sitios, modo hub | 30,2 IPS o más en todos |
@@ -34,13 +39,18 @@ adaptador de 3 puertos con interruptores en el conector rápido.
 | Conducir 2 minutos, modo hub | Sin reinicios; 859 imágenes tardías de 3613; mínimo de memoria interna 1208 bytes |
 | Conducir 2 minutos, modo directo | Sin reinicios; 898 de 3598; mínimo 772 bytes |
 
+Las dos conducciones son de la versión 41239d9, antes de reducir la memoria en cd5da93.
+Con cd5da93, una partida real de unos 9 minutos en modo hub bajó hasta 2648 bytes de memoria
+interna, con 1415 imágenes tardías.
+
 Las imágenes tardías y la falta de memoria interna aparecen en los dos modos: no las
 causa el concentrador, y están **sin resolver**.
 
 ## Sin probar todavía
 
 - Que las teclas y el movimiento lleguen al juego a través del concentrador.
-- Desconectar y volver a conectar cada aparato, y los interruptores del adaptador.
+- Repetir muchas veces la reconexión, y los interruptores del adaptador. Con la primera
+  corrección, una secuencia rápida de quitar y poner dio `Root port reset failed`.
 - Consumo eléctrico. No ha habido avisos de corriente ni reinicios, pero no se ha medido.
 
 ## Límites
