@@ -79,8 +79,8 @@ el cálculo y su margen están en [03](03_viabilidad.md).
 
 ## Limitaciones conocidas
 
-- Las referencias visuales ([04](04_referencias_visuales.md)) no tienen imágenes: la red
-  del entorno bloquea los sitios.
+- La escena es un 20 % más oscura que las referencias de día y la calle resulta
+  encajonada. La lista de cambios está en [04](04_referencias_visuales.md).
 - El capó de los coches queda algo en cuña y las personas tienen poco detalle en
   la cara. Se corrige al ampliar el arte.
 - No hay descarte por oclusión: se dibuja lo que tapa un edificio.
