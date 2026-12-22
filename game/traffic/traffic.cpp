@@ -1,0 +1,819 @@
+#include "game/traffic/traffic.h"
+#include <algorithm>
+#include <cstring>
+namespace gp4 {
+namespace {
+struct Nature {
+  float speed, gap, near, accel, patience, honk;  // factor de velocidad, segundos, metros, factor, s, s
+};
+constexpr Nature N[(int)Temper::Count] = {{1.f, 1.35f, 1.8f, 1.f, 9, 9}, {.84f, 2.0f, 2.6f, .8f, 14, 20}, {1.16f, .9f, 1.3f, 1.25f, 4, 2.6f}, {.98f, 1.5f, 2.f, .9f, 11, 14}, {.94f, 1.6f, 2.2f, .9f, 10, 12}};
+float wrap(float a) {
+  while (a > PI) a -= 2 * PI;
+  while (a < -PI) a += 2 * PI;
+  return a;
+}
+float dist2(V3 a, V3 b) { return (a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z); }
+}  // namespace
+
+bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_t seed) {
+  w_ = w, c_ = c, v_ = v;
+  rng_ = Rng(seed);
+  if (!lanes.begin(w) || !planner.begin(&lanes)) return false;
+  if (!light_) light_ = (Light*)bigAlloc((size_t)w->nnode * sizeof(Light)), color_ = (uint8_t*)bigAlloc((size_t)w->nnode * 8);
+  if (!light_ || !color_) return false;
+  for (int n = 0; n < w->nnode; ++n) {
+    const WNode& k = w->node[n];
+    Light& L = light_[n];
+    L = Light{};
+    if (k.type != WN_SIGNAL) continue;
+    // Cada fase da paso a dos brazos enfrentados; los sueltos tienen fase propia.
+    float a[8];
+    for (int i = 0; i < k.narms && i < 8; ++i) {
+      const int ar = w->arm[k.firstArm + i];
+      const WEdge& E = w->edge[ar >> 1];
+      const V3 p = w->along(ar >> 1, ar & 1 ? E.len - fminf(E.len, 15) : fminf(E.len, 15), 0);
+      a[i] = atan2f(p.z - k.z, p.x - k.x);
+      L.group[i] = 255;
+    }
+    for (int i = 0; i < k.narms && i < 8; ++i) {
+      if (L.group[i] != 255) continue;
+      int best = -1;
+      float bd = .75f;
+      for (int j = i + 1; j < k.narms && j < 8; ++j) {
+        const float d = fabsf(fabsf(wrap(a[i] - a[j])) - PI);
+        if (L.group[j] == 255 && d < bd) bd = d, best = j;
+      }
+      L.group[i] = L.nphase;
+      if (best >= 0) L.group[best] = L.nphase;
+      ++L.nphase;
+    }
+    L.phase = (uint8_t)(n % L.nphase);
+    L.t = (float)(n * 7 % 11);
+  }
+  // Paradas: cada marquesina pertenece al carril exterior de su lado.
+  nstop_ = 0;
+  for (int i = 0; i < w->nprop && nstop_ < 24; ++i) {
+    if (w->prop[i].kind != (int)PropKind::BusStop) continue;
+    const V3 p{w->prop[i].x / 32.f, w->prop[i].y / 64.f, w->prop[i].z / 32.f};
+    float s;
+    Lane l = lanes.nearest(p, 20, &s);
+    if (l < 0) continue;
+    if (lanes.E(l).lanes > 1) l = (Lane)(l | 1);
+    stop_[nstop_++] = {p, l, clampf(s, 14, lanes.stopAt(l) - 2), 0, 0};
+  }
+  // Dos lineas circulares: paradas del oeste y del este, ordenadas por angulo.
+  std::sort(stop_, stop_ + nstop_, [](const BusStop& a, const BusStop& b) { return a.p.x < b.p.x; });
+  for (int k = 0; k < kLines; ++k) {
+    const int a = k * nstop_ / kLines, b = (k + 1) * nstop_ / kLines, m = b - a;
+    Line& L = line_[k];
+    L.n = 0, L.len = 0;
+    if (m < 2) continue;
+    V3 c0;
+    for (int i = a; i < b; ++i) c0 = c0 + stop_[i].p * (1.f / m);
+    std::sort(stop_ + a, stop_ + b, [&](const BusStop& p, const BusStop& q) { return atan2f(p.p.z - c0.z, p.p.x - c0.x) < atan2f(q.p.z - c0.z, q.p.x - c0.x); });
+    for (int i = 0; i < m; ++i) {
+      BusStop &p = stop_[a + i], &q = stop_[a + (i + 1) % m];
+      p.line = (uint8_t)k, p.order = (uint8_t)i;
+      uint16_t path[RoutePlanner::kMaxPath];
+      const int n = planner.find(p.lane, p.s, Lanes::edge(q.lane), lanes.E(q.lane).trimA + (Lanes::dir(q.lane) ? lanes.length(q.lane) - q.s : q.s), false, path, RoutePlanner::kMaxPath, nullptr, Lanes::dir(q.lane));
+      if (!n || L.n + n > (int)(sizeof L.path / 2)) {
+        L.n = 0;
+        break;
+      }
+      for (int j = 0; j < n - 1 || (n == 1 && j < 0); ++j) L.path[L.n++] = path[j];
+    }
+    for (int j = 0; j < L.n; ++j) L.len += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
+  }
+  clear();
+  return true;
+}
+void Traffic::clear() {
+  for (auto& d : d_) d = Driver{};
+  for (auto& p : pass_) p = Pass{};
+  for (int i = 0; i < kBuses; ++i) bus_[i] = {i % kLines, -1, line_[i % kLines].len * (i / kLines + .5f) / (kBuses / kLines)};
+  stats = Stats{};
+}
+
+void Traffic::lights(float dt) {
+  for (int n = 0; n < w_->nnode; ++n) {
+    Light& L = light_[n];
+    if (!L.nphase) continue;
+    const float G = L.nphase > 2 ? 8.f : 10.f, Y = 2.4f, R = 1.6f;
+    L.t += dt;
+    if (L.t > G + Y + R) L.t = 0, L.phase = (uint8_t)((L.phase + 1) % L.nphase);
+    const uint8_t c = L.t < G ? 2 : L.t < G + Y ? 1 : 0;
+    for (int i = 0; i < 8; ++i) color_[n * 8 + i] = L.group[i] == L.phase ? c : 0;
+  }
+}
+bool Traffic::walk(int n, int arm) const {
+  const Light& L = light_[n];
+  if (!L.nphase) return true;
+  return L.group[arm] != L.phase && L.t < 5.5f;  // recien abierto para los otros: da tiempo a cruzar
+}
+bool Traffic::crossingClear(int n, int arm, V3 a, V3 b) const {
+  const int e = w_->arm[w_->node[n].firstArm + arm] >> 1;
+  const V3 m = (a + b) * .5f;
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    const Vehicle& c = (*v_)[i];
+    if (c.mode == CarMode::None || c.mode == CarMode::Parked) continue;
+    const V3 d = m - c.p;
+    const float r = sqrtf(d.x * d.x + d.z * d.z), sp = sqrtf(c.v.x * c.v.x + c.v.z * c.v.z);
+    if (r > 40) continue;
+    const float to = r > .1f ? (c.v.x * d.x + c.v.z * d.z) / r : sp;
+    if (r < 7 && (sp > .3f || r < 4)) return false;
+    if (d_[i].on && Lanes::edge(d_[i].lane) != e && !d_[i].inCurve && !(d_[i].next >= 0 && Lanes::edge(d_[i].next) == e)) continue;
+    if (to > 1.5f && r / to < 4.5f) return false;
+  }
+  return true;
+}
+
+bool Traffic::spotFree(Lane l, float s, float len) const {
+  const V3 p = lanes.at(l, s, lanes.offset(l));
+  if (!v_->clearSpot(p, len * .5f + 5)) return false;
+  for (int j = 0; j < Vehicles::kMax; ++j) {
+    const Driver& d = d_[j];
+    if (!d.on || d.inCurve || d.lane != l) continue;
+    if (fabsf(d.s - s) < len + 9 + d.v) return false;
+  }
+  return true;
+}
+int Traffic::create(CarKind k, int paint, Lane l, float s, Temper t, Job job) {
+  V3 dir;
+  const V3 f = lanes.at(l, s, lanes.offset(l), &dir);
+  const int i = v_->spawn(k, paint, f, atan2f(dir.x, dir.z), CarMode::Rail);
+  if (i < 0) return -1;
+  const CarDims& D = Vehicles::dims(k);
+  Driver& d = d_[i];
+  d = Driver{};
+  d.on = true;
+  d.temper = t;
+  d.job = job;
+  d.rear = f - dir * (D.frontZ - D.rearZ);
+  d.v = lanes.E(l).speed * .6f;
+  (*v_)[i].driver = (uint8_t)(1 + rng_.i(200));
+  (*v_)[i].p = f - dir * D.frontZ;
+  enterLane(i, l, s);
+  return i;
+}
+void Traffic::enterLane(int i, Lane l, float s) {
+  Driver& d = d_[i];
+  d.lane = l;
+  d.s = s;
+  d.inCurve = d.granted = false;
+  d.ticket = 0;
+  chooseNext(i);
+}
+void Traffic::chooseNext(int i) {
+  Driver& d = d_[i];
+  Lane o[8];
+  const int n = lanes.outgoing(d.lane, o, 8);
+  int pick = -1;
+  const int cur = Lanes::edge(d.lane) * 2 + Lanes::dir(d.lane);
+  int want = -1;
+  if (d.job == Job::Bus) {
+    const Line& L = line_[d.busLine];
+    if (L.path[d.ipath] == cur) want = L.path[(d.ipath + 1) % L.n];
+  } else if (d.npath && d.ipath < d.npath && d.path[d.ipath] == cur)
+    want = d.ipath + 1 < d.npath ? d.path[d.ipath + 1] : -1;
+  if (want >= 0)
+    for (int k = 0; k < n; ++k)
+      if (Lanes::edge(o[k]) * 2 + Lanes::dir(o[k]) == want) pick = k;
+  if (pick < 0) {
+    float w[8], sum = 0;
+    for (int k = 0; k < n; ++k) {
+      const float t = lanes.turn(d.lane, o[k]);
+      w[k] = fabsf(t) < .6f ? 1.f : .42f;
+      if (lanes.E(d.lane).lanes > 1 && (Lanes::idx(d.lane) ? t > .6f : t < -.6f)) w[k] *= .02f;  // giro desde el carril equivocado
+      if (lanes.E(o[k]).cls == WC_RURAL && lanes.E(d.lane).cls != WC_RURAL) w[k] *= .35f;
+      if (lanes.E(d.lane).cls == WC_RING && lanes.E(o[k]).cls == WC_RING) w[k] = .8f;
+      if (o[k] == d.next && d.blocked > 5) w[k] *= .05f;  // busca otra salida
+      if (d.temper == Temper::Pro && lanes.E(o[k]).cls == WC_AVENUE) w[k] *= 2;
+      sum += w[k];
+    }
+    float r = rng_.f() * sum;
+    for (pick = 0; pick < n - 1 && (r -= w[pick]) > 0; ++pick) {}
+  }
+  if (n <= 0) {  // no deberia ocurrir: la red no tiene salidas muertas
+    d.next = -1;
+    return;
+  }
+  d.next = o[pick];
+  lanes.curve(d.lane, d.next, d.curve);
+  d.turn = lanes.turn(d.lane, d.next);
+}
+
+// ---- Cruces ------------------------------------------------------------------------------
+bool Traffic::exitRoom(int i) const {
+  const Driver& d = d_[i];
+  const float L = Vehicles::dims((*v_)[i].kind).length, room = lanes.length(d.next);
+  float need = L + 1.5f, first = 1e9f;
+  bool any = false;
+  for (int j = 0; j < Vehicles::kMax; ++j) {
+    const Driver& q = d_[j];
+    if (j == i || !q.on) continue;
+    const CarDims& D = Vehicles::dims((*v_)[j].kind);
+    if (!q.inCurve && q.lane == d.next) {
+      any = true;
+      first = fminf(first, q.s - D.frontZ - D.length * .5f + (q.v > 3 ? q.v * 1.5f : 0));
+    } else if (q.granted && q.next == d.next)
+      any = true, need += D.length + 2;
+  }
+  if (room < L + 4) return !any;
+  return first > need;
+}
+bool Traffic::request(int i, float dist) {
+  Driver& d = d_[i];
+  const int n = lanes.endNode(d.lane);
+  const WNode& k = w_->node[n];
+  if (k.narms <= 2) return true;
+  if (!d.ticket) d.ticket = ticket_++;
+  const int arm = lanes.armOf(n, Lanes::edge(d.lane), Lanes::dir(d.lane) ? 0 : 1);
+  const bool police = d.job == Job::Emergency;
+  if (k.type == WN_SIGNAL && !police) {
+    const int c = color_[n * 8 + arm];
+    if (c == 0 || (c == 1 && dist > d.v * d.v / 5.5f)) return false;
+  }
+  if (!exitRoom(i)) {
+    d.ticket = ticket_++;  // cede el turno: su salida esta llena
+    return false;
+  }
+  Pass p;
+  p.car = (int16_t)i, p.node = (int16_t)n, p.from = d.lane, p.to = d.next;
+  const CarDims& D = Vehicles::dims((*v_)[i].kind);
+  p.r = D.length > 7 ? 1.75f : 1.2f;
+  for (int j = 0; j < 7; ++j) p.pt[j] = d.curve.at(d.curve.len * j / 6);
+  auto cross = [&](const V3* a, float ra, const V3* b, float rb) {
+    // Distancia minima entre los dos recorridos, por muestras y puntos medios
+    const float R = (ra + rb) * (ra + rb);
+    for (int x = 0; x < 7; ++x)
+      for (int y = 0; y < 7; ++y) {
+        if (dist2(a[x], b[y]) < R) return true;
+        if (x < 6 && y < 6 && dist2((a[x] + a[x + 1]) * .5f, (b[y] + b[y + 1]) * .5f) < R) return true;
+      }
+    return false;
+  };
+  for (const Pass& q : pass_)
+    if (q.car >= 0 && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r)) return false;
+  const bool ring = k.type == WN_RING, fromRing = lanes.E(d.lane).cls == WC_RING;
+  for (int j = 0; j < Vehicles::kMax; ++j) {
+    const Driver& q = d_[j];
+    if (j == i || !q.on || q.inCurve || q.granted || q.lane == d.lane || q.next < 0 || lanes.endNode(q.lane) != n) continue;
+    const float left = lanes.stopAt(q.lane) - q.s;
+    if (left > 34) continue;
+    bool yield = false;
+    if (ring)
+      yield = !fromRing && lanes.E(q.lane).cls == WC_RING && left < 13;
+    else if (k.type == WN_SIGNAL) {
+      const int a2 = lanes.armOf(n, Lanes::edge(q.lane), Lanes::dir(q.lane) ? 0 : 1);
+      yield = d.turn > .6f && color_[n * 8 + a2] == 2 && q.turn < .6f && q.v > 2 && left < 26 && d.wait < 9;
+    } else {
+      const bool me = lanes.E(d.lane).cls == WC_AVENUE, him = lanes.E(q.lane).cls == WC_AVENUE;
+      if (me != him)
+        yield = him && q.v > 2 && left < 30;
+      else
+        yield = q.ticket && q.ticket < d.ticket && q.v < 3 && left < 5;
+    }
+    if (!yield) continue;
+    V3 pt[7];
+    for (int s = 0; s < 7; ++s) pt[s] = q.curve.at(q.curve.len * s / 6);
+    if (cross(p.pt, p.r, pt, 1.2f)) return false;
+  }
+  for (Pass& q : pass_)
+    if (q.car < 0) {
+      q = p;
+      ++stats.passes;
+      return true;
+    }
+  return false;
+}
+void Traffic::release(int i) {
+  for (Pass& q : pass_)
+    if (q.car == i) q = Pass{};
+}
+
+// ---- Conduccion ----------------------------------------------------------------------------
+float Traffic::leaderGap(int i, float& lv, int& who) const {
+  const Driver& d = d_[i];
+  const CarDims& D = Vehicles::dims((*v_)[i].kind);
+  const float front = d.s + D.length * .5f - D.frontZ, len = lanes.length(d.lane);
+  float best = 1e9f;
+  for (int j = 0; j < Vehicles::kMax; ++j) {
+    const Driver& q = d_[j];
+    if (j == i || !q.on || (*v_)[j].mode != CarMode::Rail) continue;
+    const CarDims& E = Vehicles::dims((*v_)[j].kind);
+    const float tail = q.s - E.frontZ - E.length * .5f;
+    float g;
+    if (!d.inCurve) {
+      if (!q.inCurve && q.lane == d.lane && q.s > d.s) {
+        if (fabsf(q.dlat - d.dlat) > 2.4f && fabsf(q.dlat - d.dlatTo) > 2.4f) continue;
+        g = tail - front;
+      } else if (q.inCurve && q.lane == d.lane && (q.next == d.next || q.s < 7)) g = len + tail - front;
+      else if (!q.inCurve && q.lane == d.next && d.next >= 0) g = len + d.curve.len + tail - front;
+      else if (q.inCurve && q.next == d.next && q.lane != d.lane && q.s > q.curve.len * .6f) g = len + d.curve.len - (q.curve.len - tail) - front;
+      else if (!q.inCurve && q.lane != d.lane && Lanes::edge(q.lane) == Lanes::edge(d.lane) && Lanes::dir(q.lane) == Lanes::dir(d.lane) && q.s > d.s && fabsf(q.dlat) > 1.2f) g = tail - front;  // alguien se incorpora
+      else continue;
+    } else {
+      if (q.inCurve && q.lane == d.lane && q.next == d.next && q.s > d.s) g = tail - front;
+      else if (!q.inCurve && q.lane == d.next) g = d.curve.len + tail - front;
+      else if (q.inCurve && q.lane == d.lane && q.s > d.s && q.s < 6) g = tail - front;
+      else continue;
+    }
+    if (g < best) best = g, lv = q.v, who = j;
+  }
+  return best;
+}
+
+void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, int nobs) {
+  Driver& d = d_[i];
+  Vehicle& c = (*v_)[i];
+  const CarTune& T = carTune(c.kind);
+  const CarDims& D = Vehicles::dims(c.kind);
+  const Nature& K = N[(int)d.temper];
+  const float over = D.length * .5f - D.frontZ;
+  const float careful = 1 - .20f * ctx.wet - .10f * ctx.rain;
+  const WEdge& E = d.inCurve ? lanes.E(d.next) : lanes.E(d.lane);
+  float v0 = fminf(E.speed * K.speed * careful, T.vmax * .8f);
+  if (d.job == Job::Emergency) v0 *= 1.35f;
+  const float amax = fminf(T.accel * .5f, 2.4f) * K.accel * (ctx.wet > .5f ? .85f : 1), comf = 2.3f;
+  // Velocidad en la curva que viene, segun el giro
+  const float vt = fabsf(d.turn) > 1.1f ? (D.length > 7 ? 4.2f : 5.6f) : fabsf(d.turn) > .45f ? 8.f : 13.f;
+  float a = 0, gap = 1e9f, lv = 0;
+  int who = -1;
+  enum { FREE, RED, CROSS, LEADER, OBST, STOP } why = FREE;
+  const auto brakeFor = [&](float g, float vl, float s0) {
+    const float dv = d.v - vl, want = s0 + fmaxf(0, d.v * K.gap * (careful < .9f ? 1.25f : 1) + d.v * dv / (2 * sqrtf(amax * comf)));
+    return amax * (1 - (want / fmaxf(g, .2f)) * (want / fmaxf(g, .2f)));
+  };
+  a = amax * (1 - powf(d.v / fmaxf(v0, 1), 4));
+  auto limit = [&](float x, int w) {
+    if (x < a) a = x, why = (decltype(why))w;
+  };
+  if (d.inCurve) {
+    if (d.v > vt) limit(-comf * clampf((d.v - vt) * .8f, 0, 2), FREE);
+  } else {
+    const float left = lanes.length(d.lane) - d.s;
+    const float vmaxHere = sqrtf(vt * vt + 2 * 1.9f * fmaxf(left, 0));
+    if (d.v > vmaxHere) limit(-comf * clampf((d.v - vmaxHere) * 1.2f, 0, 2.2f), FREE);
+    if (!d.granted) {
+      const float ds = lanes.stopAt(d.lane) - d.s - over;
+      if (ds < d.v * d.v / 4 + 9) {
+        if (request(i, ds)) {
+          if (d.temper == Temper::Distracted && d.v < .3f && d.react <= 0) d.react = rng_.r(.5f, 1.3f);
+          d.granted = true;
+        } else {
+          const int n = lanes.endNode(d.lane);
+          const bool red = w_->node[n].type == WN_SIGNAL && color_[n * 8 + lanes.armOf(n, Lanes::edge(d.lane), Lanes::dir(d.lane) ? 0 : 1)] != 2;
+          limit(ds < .3f ? -6.f : brakeFor(ds, 0, .4f), red ? RED : CROSS);
+        }
+      }
+    }
+  }
+  gap = leaderGap(i, lv, who);
+  if (gap < 60) limit(gap < .5f ? -7.f : brakeFor(gap, lv, K.near), LEADER);
+  // Parada de autobus, destino o recogida
+  float stopS = -1;
+  if (d.job == Job::Bus && !d.inCurve) {
+    for (int k = 0; k < nstop_; ++k)
+      if (stop_[k].lane == d.lane && d.stop != k && stop_[k].line == d.busLine && d.s < stop_[k].s + 2) {
+        stopS = stop_[k].s;
+        d.dlatTo = stopS - d.s < 22 ? .85f : 0;
+        if (stopS - d.s < .8f && d.v < .4f) {
+          d.stop = (int8_t)k;
+          d.pause = 7;
+        }
+      }
+  } else if (d.goalS >= 0 && !d.inCurve && d.npath && d.ipath == d.npath - 1) {
+    stopS = fmaxf(d.goalS, 1);
+    if (lanes.E(d.lane).lanes < 2 || Lanes::idx(d.lane)) d.dlatTo = stopS - d.s < 24 ? .7f : 0;
+    if (stopS - d.s < 1.f && d.v < .4f) d.arrived = true;
+  }
+  if (d.pause > 0) {
+    d.pause -= dt;
+    if (d.pause <= 0) d.dlatTo = 0;
+    limit(-6, STOP);
+  } else if (d.arrived)
+    limit(-6, STOP);
+  else if (stopS >= 0)
+    limit(stopS - d.s < .3f ? -5.f : brakeFor(stopS - d.s, 0, .1f), STOP);
+  // Lo que no va por carril: se busca a lo largo del recorrido previsto
+  int hit = -1;
+  if (nobs) {
+    const float look = 5 + d.v * 1.7f + over, half = D.width * .5f + .25f;
+    float s = d.s;
+    bool cur = d.inCurve;
+    Lane l = d.lane;
+    float bestG = 1e9f, bv = 0;
+    for (float t = over + .6f; t < look && hit < 0; t += 1.7f) {
+      float q = s + t;
+      V3 p, u;
+      if (!cur && q > lanes.length(l)) {
+        if (!d.granted) break;
+        q -= lanes.length(l);
+        if (q > d.curve.len) p = lanes.at(d.next, q - d.curve.len, lanes.offset(d.next), &u);
+        else p = d.curve.at(q, &u);
+      } else if (cur && q > d.curve.len)
+        p = lanes.at(d.next, q - d.curve.len, lanes.offset(d.next), &u);
+      else if (cur)
+        p = d.curve.at(q, &u);
+      else
+        p = lanes.at(l, q, lanes.offset(l) + (t < 4 ? d.dlat : d.dlatTo), &u);
+      for (int k = 0; k < nobs; ++k) {
+        const Obstacle& o = obs[k];
+        if (o.car == i || fabsf(o.p.y - p.y) > 3) continue;
+        float r = half + o.r;
+        V3 op = o.p;
+        if (o.person) op = op + o.v * fminf(1.2f, t / fmaxf(d.v, 2));  // donde estara el peaton
+        float dd = dist2(op, p);
+        if (o.car >= 0) {  // un coche es largo: tres circulos
+          const Vehicle& oc = (*v_)[o.car];
+          const V3 f = oc.fwd() * (Vehicles::dims(oc.kind).length * .34f);
+          dd = fminf(dd, fminf(dist2(op + f, p), dist2(op - f, p)));
+        }
+        if (dd < r * r) {
+          const float g = fmaxf(0, t - over - (o.person ? .9f : .6f)), along = o.v.x * u.x + o.v.z * u.z;
+          if (g < bestG) bestG = g, bv = o.person ? 0 : fmaxf(0, along), hit = k;
+        }
+      }
+    }
+    if (hit >= 0) limit(bestG < .6f ? -8.f : brakeFor(bestG, bv, obs[hit].person ? 1.4f : 1.8f), OBST);
+  }
+  if (d.react > 0) d.react -= dt, a = fminf(a, 0);
+  a = clampf(a, -8, amax);
+  const float v1 = clampf(d.v + a * dt, 0, 40);
+  c.brake = a < -.7f || (v1 < .15f && why != FREE) ? 1.f : 0.f;
+  c.throttle = a > 0 ? a / fmaxf(T.accel, 1) : 0;
+  d.v = v1;
+
+  // ---- Paciencia, bocina y salida de atascos ----
+  if (d.v < .35f) d.wait += dt; else if (d.v > 1.5f) d.wait = d.blocked = 0;
+  if (d.v < .35f && why != RED && why != STOP && why != FREE) {
+    bool chain = false;
+    if (why == LEADER && who >= 0) chain = d_[who].blocked < d.blocked + .01f && d_[who].wait > .5f;  // el de delante espera un semaforo
+    if (!chain || d.blocked > 0) d.blocked += dt;
+  }
+  stats.maxWait = std::max(stats.maxWait, (int)d.blocked);
+  d.honk -= dt;
+  if (d.blocked > K.honk && d.honk < -rng_.r(2.5f, 7)) d.honk = d.temper == Temper::Impatient ? .7f : .35f;
+  c.horn = d.honk > 0;
+  d.laneT -= dt;
+  const bool two = !d.inCurve && lanes.E(d.lane).lanes > 1;
+  auto swapLane = [&]() {
+    const Lane l = (Lane)(d.lane ^ 1);
+    for (int j = 0; j < Vehicles::kMax; ++j) {
+      const Driver& q = d_[j];
+      if (j == i || !q.on || q.inCurve || q.lane != l) continue;
+      const float r = q.s - d.s, L = (D.length + Vehicles::dims((*v_)[j].kind).length) * .5f;
+      if (r > 0 ? r < L + 3 + fmaxf(0, d.v - q.v) * 2 : -r < L + 4 + fmaxf(0, q.v - d.v) * 2.5f + q.v * .5f) return false;
+    }
+    const float side = lanes.offset(l) - lanes.offset(d.lane);
+    const V3 at = lanes.at(d.lane, d.s, lanes.offset(l));
+    for (int k = 0; k < nobs; ++k)
+      if (obs[k].car != i && dist2(obs[k].p, at) < 60) return false;
+    d.lane = l;
+    d.dlat -= side;
+    d.dlatTo = 0;
+    d.laneT = 5;
+    if (d.granted) d.granted = false, release(i);
+    chooseNext(i);
+    return true;
+  };
+  if (two && d.laneT <= 0 && !d.pause) {
+    const float left = lanes.stopAt(d.lane) - d.s;
+    const bool slow = why == LEADER && lv < v0 * .62f && gap < 22 && left > 28;
+    const bool path = (d.npath || d.job == Job::Bus) && left > 10 && left < 90 && fabsf(d.turn) > .6f && (d.turn > 0) == (Lanes::idx(d.lane) == 1);
+    const bool goal = d.goalS >= 0 && d.ipath == d.npath - 1 && !Lanes::idx(d.lane);
+    if ((slow && d.job != Job::Bus && (d.temper == Temper::Impatient || d.temper == Temper::Normal)) || path || goal || (why == OBST && d.blocked > 1.5f && left > 6)) {
+      if (!swapLane()) d.laneT = .8f;
+    }
+  }
+  // Rodeo de un obstaculo parado cuando no hay otro carril
+  if (hit >= 0 && obs[hit].car >= 0 && d.blocked > fminf(K.patience, 7) * .6f && !d.inCurve && d.dlatTo > -1 && len(obs[hit].v) < .5f && !lanes.E(d.lane).oneway && !two) {
+    bool clear = lanes.stopAt(d.lane) - d.s > 11;
+    const Lane opp = (Lane)(d.lane ^ 2);
+    const float my = lanes.length(d.lane) - d.s;  // mi posicion vista desde el sentido contrario
+    for (int j = 0; j < Vehicles::kMax && clear; ++j) {
+      const Driver& q = d_[j];
+      if (!q.on || j == i || q.inCurve || q.lane != opp) continue;
+      if (q.s < my + 4 && q.s > my - 34 - q.v * 3) clear = false;
+    }
+    if (clear) d.dlatTo = -3.35f, d.obstacle = obs[hit].car;
+  }
+  if (d.dlatTo < -1) {
+    const bool gone = d.obstacle < 0 || (*v_)[d.obstacle].mode == CarMode::None || [&] {
+      const V3 r = (*v_)[d.obstacle].p - c.p;
+      return r.x * sinf(c.yaw) + r.z * cosf(c.yaw) < -(D.length * .5f + 3.2f);
+    }();
+    if (gone || lanes.stopAt(d.lane) - d.s < 7) d.dlatTo = 0, d.obstacle = -1;
+  }
+  // Atascado de verdad: suelta su reserva y busca otro camino
+  if (d.blocked > 13 && fmodf(d.blocked, 9) < dt && !d.inCurve) {
+    if (d.granted) d.granted = false, release(i);
+    planner.penalize(Lanes::edge(d.next), 40);
+    if (d.job == Job::Wander) chooseNext(i);
+    d.ticket = 0;
+    ++stats.replans;
+  }
+}
+
+void Traffic::move(int i, float dt, bool near) {
+  Driver& d = d_[i];
+  Vehicle& c = (*v_)[i];
+  const CarDims& D = Vehicles::dims(c.kind);
+  d.s += d.v * dt;
+  d.dlat += clampf(d.dlatTo - d.dlat, -dt * fminf(1.7f, .15f + d.v * .38f), dt * fminf(1.7f, .15f + d.v * .38f));
+  if (!d.inCurve && d.s >= lanes.length(d.lane)) {
+    if (d.granted) {
+      d.s -= lanes.length(d.lane);
+      d.inCurve = true;
+    } else
+      d.s = lanes.length(d.lane) - .01f, d.v = 0;
+  }
+  if (d.inCurve && d.s >= d.curve.len) {
+    const Lane l = d.next;
+    const float s = d.s - d.curve.len;
+    if (d.job == Job::Bus) d.ipath = (int16_t)((d.ipath + 1) % line_[d.busLine].n), d.stop = d.stop >= 0 && stop_[d.stop].lane == l ? d.stop : (int8_t)-1;
+    else if (d.npath && d.ipath + 1 < d.npath) ++d.ipath;
+    enterLane(i, l, s);
+  }
+  V3 dir, f;
+  if (d.inCurve) {
+    f = d.curve.at(d.s, &dir);
+    if (fabsf(d.dlat) > .01f) f = f + V3{-dir.z, 0, dir.x} * d.dlat * (1 - d.s / d.curve.len);
+    if (d.s > d.curve.len * .98f) d.dlat = 0;
+  } else
+    f = lanes.at(d.lane, d.s, lanes.offset(d.lane) + d.dlat, &dir);
+  const float base = D.frontZ - D.rearZ;
+  V3 q{f.x - d.rear.x, 0, f.z - d.rear.z};
+  const float l = sqrtf(q.x * q.x + q.z * q.z);
+  q = l > .01f ? q * (1 / l) : V3{dir.x, 0, dir.z};
+  const float yaw = atan2f(q.x, q.z), old = c.yaw;
+  const V3 r = f - q * base;
+  float yf = f.y, yr = d.rear.y + (f.y - d.rear.y) * fminf(1, d.v * dt / base + .02f);
+  if (near) {
+    GroundHit g;
+    if (c_->ground(f.x, f.z, f.y + 1.3f, g)) yf = g.y, c.mat = g.mat;
+    if (c_->ground(r.x, r.z, f.y + 1.8f, g) && fabsf(g.y - f.y) < 2) yr = g.y;
+  }
+  d.rear = {r.x, yr, r.z};
+  c.yaw = yaw;
+  const V3 up = norm({q.x * base, yf - yr, q.z * base});
+  const float k = -D.rearZ / base;
+  const V3 prev = c.p;
+  c.p = {r.x + q.x * -D.rearZ, yr + (yf - yr) * k, r.z + q.z * -D.rearZ};
+  c.p.y = prev.y + (c.p.y - prev.y) * (fabsf(c.p.y - prev.y) > .6f ? 1 : fminf(1, dt * 16));
+  const V3 n = norm(cross(up, {q.z, 0, -q.x}));
+  c.n = norm(lerp(c.n, n, fminf(1, dt * 10)));
+  c.v = q * d.v;
+  c.yawRate = dt > 0 ? wrap(yaw - old) / dt : 0;
+  c.steer = clampf(wrap(atan2f(dir.x, dir.z) - yaw) / carTune(c.kind).steer, -1, 1);
+  c.spin = fmodf(c.spin + d.v * dt / D.wheelR, 2 * PI);
+  c.bodyPitch += ((c.brake > 0 ? fminf(d.v, 4) * .007f : -c.throttle * .02f) - c.bodyPitch) * fminf(1, dt * 5);
+  c.bodyRoll += (clampf(c.yawRate * d.v * .006f, -.05f, .05f) - c.bodyRoll) * fminf(1, dt * 5);
+  c.lean = c.kind == CarKind::Moto ? clampf(-c.yawRate * d.v / 9.8f, -.6f, .6f) : 0;
+  uint8_t li = c.lights & (CL_HEAD | CL_SIREN);
+  if (c.brake > 0) li |= CL_BRAKE;
+  if (d.granted || d.inCurve || lanes.stopAt(d.lane) - d.s < 32) li |= d.turn > .5f ? CL_LEFT : d.turn < -.5f ? CL_RIGHT : 0;
+  if (d.dlatTo < -1 || (d.laneT > 3 && d.dlat > .5f)) li |= CL_LEFT;
+  if (d.pause > 0 || d.arrived || (d.laneT > 3 && d.dlat < -.5f)) li |= CL_RIGHT;
+  c.lights = li;
+  // La reserva del cruce termina cuando sale la cola
+  if (!d.inCurve && !d.granted && d.s > D.length * .5f + D.frontZ + .5f) release(i);
+}
+
+void Traffic::recover(int i, float dt) {
+  Driver& d = d_[i];
+  Vehicle& c = (*v_)[i];
+  release(i);
+  d.v = 0;
+  c.lights = (uint8_t)((c.lights & CL_HEAD) | CL_LEFT | CL_RIGHT);
+  if (c.health <= 0 || c.flooded) {
+    c.throttle = 0, c.brake = 1;
+    return;
+  }
+  d.recover += dt;
+  if (c.still < 1.2f && d.recover < 2) {
+    c.throttle = 0, c.brake = 1, c.steer *= .9f;
+    return;
+  }
+  const CarDims& D = Vehicles::dims(c.kind);
+  const V3 f = c.p + c.fwd() * D.frontZ;
+  float s;
+  Lane l = lanes.nearest(f, 40, &s);
+  if (l < 0) return;
+  V3 dir;
+  lanes.at(l, s, 0, &dir);
+  float e = wrap(atan2f(dir.x, dir.z) - c.yaw);
+  if (fabsf(e) > PI / 2 && !lanes.E(l).oneway) {  // mirando al otro lado: el carril contrario le sirve
+    l = (Lane)(l ^ 2);
+    s = lanes.length(l) - s;
+    lanes.at(l, s, 0, &dir);
+    e = wrap(atan2f(dir.x, dir.z) - c.yaw);
+  }
+  const V3 on = lanes.at(l, s, lanes.offset(l));
+  const float lat = (f.x - on.x) * -dir.z + (f.z - on.z) * dir.x;
+  if (fabsf(e) < .75f && fabsf(lat) < 4.6f && s < lanes.stopAt(l) - .5f && c.still > .4f) {
+    // Vuelve al carril desde donde esta: el desvio lateral se corrige andando
+    d.rear = c.p + c.fwd() * D.rearZ;
+    d.dlat = lat, d.dlatTo = 0;
+    d.recover = d.blocked = d.wait = 0;
+    c.mode = CarMode::Rail;
+    c.slip = 0;
+    const bool ok = d.job == Job::Wander;
+    enterLane(i, l, s);
+    if (!ok) {  // recalcula su ruta desde aqui
+      if (d.job == Job::Bus) d.job = Job::Wander, d.busLine = -1;
+      else if (d.npath) {
+        const uint16_t last = d.path[d.npath - 1];
+        const WEdge& E = w_->edge[last >> 1];
+        const float ts = d.goalS;
+        const int n = planner.find(l, s, last >> 1, last & 1 ? E.len - E.trimB - ts : E.trimA + ts, false, d.path, RoutePlanner::kMaxPath);
+        d.npath = (int16_t)n, d.ipath = 0;
+        chooseNext(i);
+      }
+    }
+    return;
+  }
+  // Maniobra: alterna marcha atras y adelante hasta encararse
+  const bool back = fmodf(d.recover, 5) > 3.1f;
+  c.brake = 0;
+  c.throttle = back ? -.55f : .45f;
+  const V3 aim = lanes.at(l, fminf(s + 7, lanes.length(l)), lanes.offset(l)) - c.p;
+  const float to = wrap(atan2f(aim.x, aim.z) - c.yaw);
+  c.steer = clampf(back ? -to * 1.4f : to * 1.4f, -1, 1);
+  if (fabsf(c.speed()) > 4.5f) c.throttle = 0, c.brake = .5f;
+}
+
+bool Traffic::hiddenFrom(const Context& c, V3 p, float r) const {
+  const float d = sqrtf(dist2(c.camera, p));
+  if (d < 42) return false;
+  if (!c.gfx->visible({p.x, p.y + 1, p.z}, r)) return true;
+  return d > 152 || (c_->ray(c.camera, {p.x, p.y + 1.6f, p.z}) < .98f && d > 60);
+}
+void Traffic::populate(float dt, const Context& c) {
+  spawnT_ -= dt;
+  int active = 0;
+  for (int i = 0; i < Vehicles::kMax; ++i)
+    if (d_[i].on && d_[i].job == Job::Wander) ++active;
+  const int want = std::min(limit, (int)(c.density * limit + .5f));
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    Driver& d = d_[i];
+    if (!d.on || d.job != Job::Wander) continue;
+    Vehicle& k = (*v_)[i];
+    const float q = sqrtf(dist2(k.p, c.focus));
+    const bool stuck = d.blocked > 38 || (k.mode == CarMode::Loose && d.recover > 25);
+    if (q > 205 || (((stuck && q > 45) || (active > want && q > 100) || q > 165) && hiddenFrom(c, k.p, 6))) {
+      if (stuck) ++stats.recycled;
+      release(i);
+      d = Driver{};
+      v_->remove(i);
+      --active;
+    }
+  }
+  if (spawnT_ > 0 || active >= want) return;
+  spawnT_ = .12f;
+  const float sp = sqrtf(c.vel.x * c.vel.x + c.vel.z * c.vel.z), lead = sp > 8 ? 1.6f : 0;
+  const float a = rng_.r(0, 2 * PI), r = rng_.r(62, 150);  // conduciendo, aparecen mas adelante
+  const V3 p{c.focus.x + cosf(a) * r + c.vel.x * lead, c.focus.y, c.focus.z + sinf(a) * r + c.vel.z * lead};
+  float s;
+  Lane l = lanes.nearest(p, 45, &s);
+  if (l < 0) return;
+  const WEdge& E = lanes.E(l);
+  if (!E.oneway && rng_.f() < .5f) l = (Lane)(l ^ 2), s = lanes.length(l) - s;
+  if (E.lanes > 1) l = (Lane)((l & ~1) | rng_.i(2));
+  if (s > lanes.stopAt(l) - 12 || s < 6 || E.cls == WC_RING) return;
+  if (E.cls == WC_RURAL && rng_.f() < .4f) return;
+  const V3 at = lanes.at(l, s, lanes.offset(l));
+  if (!hiddenFrom(c, at, 4) || sqrtf(dist2(at, c.focus)) < 58) return;
+  const float x = rng_.f();
+  const int z = E.zone;
+  CarKind k = x < .24f ? CarKind::Sedan : x < .42f ? CarKind::Hatch : x < .56f ? CarKind::Suv : x < .66f ? CarKind::Pickup : x < .74f ? CarKind::Moto : x < .79f ? CarKind::Sport : x < .87f ? CarKind::Van : CarKind::Taxi;
+  if (z == 0 && x > .55f && x < .72f) k = CarKind::Taxi;
+  if (z == 4 && x > .35f) k = x < .62f ? CarKind::Truck : x < .85f ? CarKind::Van : CarKind::Pickup;
+  if (z == 2 && k == CarKind::Taxi) k = CarKind::Suv;
+  if (x > .975f) k = CarKind::Police;
+  if (x > .99f) k = CarKind::Ambulance;
+  if (!spotFree(l, s, Vehicles::dims(k).length)) return;
+  const float y = rng_.f();
+  Temper t = y < .5f ? Temper::Normal : y < .68f ? Temper::Cautious : y < .84f ? Temper::Impatient : y < .92f ? Temper::Distracted : Temper::Pro;
+  if (k == CarKind::Truck || k == CarKind::Van || k == CarKind::Taxi || k == CarKind::Police || k == CarKind::Ambulance) t = Temper::Pro;
+  static const uint8_t P[12] = {1, 4, 5, 1, 2, 5, 4, 3, 1, 7, 0, 6};
+  create(k, P[rng_.i(12)], l, s, t, Job::Wander);
+}
+void Traffic::buses(float dt, const Context& c) {
+  for (Bus& b : bus_) {
+    const Line& L = line_[b.line];
+    if (!L.n) continue;
+    if (b.car >= 0) {
+      Driver& d = d_[b.car];
+      if (!d.on || d.job != Job::Bus) {
+        b.car = -1;
+        continue;
+      }
+      const Vehicle& k = (*v_)[b.car];
+      if (sqrtf(dist2(k.p, c.focus)) > 260 && k.driver) {  // vuelve a ser solo un numero
+        float at = d.s;
+        for (int j = 0; j < d.ipath; ++j) at += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
+        b.at = at;
+        release(b.car);
+        d = Driver{};
+        v_->remove(b.car);
+        b.car = -1;
+      }
+      continue;
+    }
+    b.at += dt * 7;
+    if (b.at > L.len) b.at -= L.len;
+    float at = b.at;
+    int j = 0;
+    for (; j < L.n - 1; ++j) {
+      const float q = lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
+      if (at < q) break;
+      at -= q;
+    }
+    Lane l = Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0);
+    if (lanes.E(l).lanes > 1) l = (Lane)(l | 1);
+    if (at < 16 || at > lanes.stopAt(l) - 16) continue;
+    const V3 p = lanes.at(l, at, lanes.offset(l));
+    const float q = sqrtf(dist2(p, c.focus));
+    if (q > 215 || q < 60 || !hiddenFrom(c, p, 8) || !spotFree(l, at, 12)) continue;
+    const int i = create(CarKind::Bus, b.line, l, at, Temper::Pro, Job::Wander);
+    if (i < 0) continue;
+    d_[i].job = Job::Bus, d_[i].busLine = (int8_t)b.line, d_[i].ipath = (int16_t)j;
+    chooseNext(i);
+    b.car = i;
+  }
+}
+int Traffic::busAt(int k) const {
+  for (int i = 0; i < Vehicles::kMax; ++i)
+    if (d_[i].on && d_[i].job == Job::Bus && d_[i].stop == k && d_[i].pause > 0) return i;
+  return -1;
+}
+bool Traffic::route(int i, V3 to) {
+  Driver& d = d_[i];
+  float ts;
+  const Lane t = lanes.nearest(to, 80, &ts);
+  if (t < 0) return false;
+  const WEdge& E = lanes.E(t);
+  const float along = Lanes::dir(t) ? E.len - E.trimB - ts : E.trimA + ts;
+  float m;
+  int n = planner.find(d.lane, d.s + 4, Lanes::edge(t), along, false, d.path, RoutePlanner::kMaxPath, &m, E.oneway ? -1 : Lanes::dir(t));
+  if (!n) n = planner.find(d.lane, d.s + 4, Lanes::edge(t), along, false, d.path, RoutePlanner::kMaxPath, &m);
+  if (!n) return false;
+  d.npath = (int16_t)n, d.ipath = 0;
+  d.goalS = clampf(d.path[n - 1] & 1 ? E.len - E.trimB - along : along - E.trimA, 6, lanes.stopAt(t) - 1);
+  d.arrived = false;
+  if (!d.inCurve && !d.granted) chooseNext(i);
+  return true;
+}
+int Traffic::spawnGoto(CarKind k, int paint, V3 from, V3 to, Job job, Temper t) {
+  float s;
+  Lane l = lanes.nearest(from, 80, &s);
+  if (l < 0) return -1;
+  if (lanes.E(l).lanes > 1) l = (Lane)(l | 1);
+  s = clampf(s, 6, fmaxf(6, lanes.stopAt(l) - 9));
+  for (int tries = 0; tries < 6 && !v_->clearSpot(lanes.at(l, s, lanes.offset(l)), 4); ++tries) s = clampf(s + (tries & 1 ? -9.f : 9.f) * (tries / 2 + 1), 6, fmaxf(6, lanes.stopAt(l) - 9));
+  const int i = create(k, paint, l, s, t, job);
+  if (i < 0) return -1;
+  d_[i].v = 0;
+  if (!route(i, to)) {
+    d_[i] = Driver{};
+    v_->remove(i);
+    return -1;
+  }
+  return i;
+}
+
+void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) {
+  ++frame_;
+  lights(dt);
+  if (frame_ % 30 == 0) planner.decay(dt * 30);
+  stats.near = stats.mid = stats.active = stats.maxWait = 0;
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    Driver& d = d_[i];
+    if (!d.on) continue;
+    Vehicle& v = (*v_)[i];
+    if (v.mode == CarMode::Player || v.mode == CarMode::None) {
+      release(i);
+      d = Driver{};
+      continue;
+    }
+    ++stats.active;
+    if (c.night > .25f || c.rain > .4f) v.lights |= CL_HEAD; else v.lights &= (uint8_t)~CL_HEAD;
+    if (v.mode == CarMode::Loose) {
+      recover(i, dt);
+      continue;
+    }
+    const float q = sqrtf(dist2(v.p, c.focus));
+    // Tres niveles: cerca se simula todo; a media distancia, sin obstaculos sueltos ni
+    // apoyo exacto; lejos, un frame de cada dos.
+    const bool near = q < 72, mid = q < 140;
+    near ? ++stats.near : mid ? ++stats.mid : 0;
+    if (!mid && ((frame_ + i) & 1)) continue;
+    const float h = mid ? dt : dt * 2;
+    think(i, h, c, obs, q < 95 ? nobs : 0);
+    move(i, h, near);
+  }
+  populate(dt, c);
+  buses(dt, c);
+}
+}  // namespace gp4

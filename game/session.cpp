@@ -1,0 +1,476 @@
+#include "game/session.h"
+#include <cstdio>
+#include <cstring>
+namespace gp4 {
+static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+
+const char* Session::begin(FileSystem* fs, const char* path, const Assets* c, const WorldData* w, Renderer* rr, uint32_t arena) {
+  common = c, world = w, r = rr;
+  if (!stream.begin(fs, w, c, path, arena)) return "No hay memoria para los sectores";
+  col.begin(w, &stream);
+  if (!view.begin(w, &stream, c)) return "Faltan objetos en comun.gp4";
+  if (!cars.begin(w, &col, c)) return "Faltan vehículos en comun.gp4";
+  if (!people.begin(c)) return "Faltan personas en comun.gp4";
+  if (!traffic.begin(w, &col, &cars, 5)) return "No hay memoria para el tráfico";
+  crowd.begin(w, &col, &cars, &traffic, 9);
+  if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
+  player.begin(&col, &cars);
+  view.setSignals(traffic.signals());
+  return nullptr;
+}
+void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
+  cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden();
+  weather.begin(seed, hour);
+  r->gfx->setEnvironment(weather.environment());
+  stream.relightAll(*r->gfx);
+  rng_ = Rng(seed + 17);
+  col.setRoom(nullptr);
+  stream.wantInterior(-1);
+  poi_ = -1, taxiCar = -1, nroom = 0;
+  player = Player{};
+  player.begin(&col, &cars);
+  go_ = Go::None;
+  black_ = 1, wantBlack_ = true, atBlack_ = false;
+  go(Go::Place, -1, p, yaw);
+}
+void Session::go(Go g, int id, V3 p, float yaw, float hours) {
+  go_ = g, goId_ = id, goP_ = p, goYaw_ = yaw, goHours_ = hours;
+  wantBlack_ = true, atBlack_ = false, wait_ = 0;
+}
+const char* Session::street() const {
+  if (poi_ >= 0) return poiName(poi_);
+  const V3 p = player.pos();
+  for (int i = 0; i < world->nplace; ++i)
+    if (flat({world->place[i].x, 0, world->place[i].z}, p) < 32) return world->str(world->place[i].name);
+  const int e = world->nearestEdge(p.x, p.z, 45);
+  return e >= 0 ? world->str(world->edge[e].name) : kZoneName[world->zoneAt(p.x, p.z)];
+}
+float Session::trafficDensity() const {
+  const V3 p = where();
+  static const float Z[6] = {1.f, .62f, .34f, .85f, .68f, .4f};  // centro, residencial, montana, comercial, industrial, naturaleza
+  const float h = weather.hour();
+  const float day = h < 5 ? .28f : h < 7 ? .6f : h < 9.5f ? 1.f : h < 16 ? .8f : h < 20 ? 1.f : h < 23 ? .66f : .42f;
+  return Z[world->zoneAt(p.x, p.z)] * day * (1 - .2f * weather.rain());
+}
+float Session::crowdDensity() const {
+  const V3 p = where();
+  static const float Z[6] = {1.f, .6f, .12f, .95f, .4f, .4f};
+  const float h = weather.hour(), day = h < 6 ? .12f : h < 8 ? .5f : h < 21 ? 1.f : h < 24 ? .6f : .3f;
+  return Z[world->zoneAt(p.x, p.z)] * day * (1 - .62f * weather.rain());
+}
+void Session::light(int budget) {
+  Gfx& g = *r->gfx;
+  if (g.relighting()) g.continueRelight(budget);
+}
+int Session::deliver(CarKind k, int paint, float health, float fuel) {
+  // En la calle mas cercana, junto a la acera, donde quepa.
+  const V3 p = where();
+  float s;
+  Lane l = traffic.lanes.nearest(p, 90, &s);
+  if (l < 0) return -1;
+  const float L = traffic.lanes.length(l), half = Vehicles::dims(k).length * .5f;
+  for (int t = 0; t < 14; ++t) {
+    const float q = s + (t & 1 ? 1 : -1) * (6 + t / 2 * 5.f);
+    if (q < half + 2 || q > L - half - 7) continue;
+    V3 d;
+    const V3 at = traffic.lanes.at(l, q, traffic.lanes.E(l).hw - 1.15f, &d);
+    if (!cars.clearSpot(at, half)) continue;
+    bool taken = false;
+    const int sec = WorldData::sectorAt(at.x, at.z);
+    if (sec < 0) continue;
+    for (uint32_t i = world->parkedOf[sec]; i < world->parkedOf[sec + 1]; ++i) taken |= !cars.parkedTaken((int)i) && flat({world->parked[i].x, 0, world->parked[i].z}, at) < half + 3;
+    if (taken) continue;
+    const int c = cars.spawn(k, paint, at, atan2f(d.x, d.z), CarMode::Loose);
+    if (c >= 0) cars[c].owned = true, cars[c].brake = 1, cars[c].health = health, cars[c].fuel = fuel;
+    return c;
+  }
+  return -1;
+}
+int Session::taxi() {
+  if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;
+  const V3 p = where();
+  // Sale de una calle a unos 90 m y llega conduciendo
+  for (int t = 0; t < 24; ++t) {
+    const float a = t * 2.4f, d = 75 + t * 2.f;
+    const V3 q{p.x + cosf(a) * d, p.y, p.z + sinf(a) * d};
+    float s;
+    const Lane l = traffic.lanes.nearest(q, 30, &s);
+    if (l < 0 || traffic.lanes.E(l).cls == WC_RING) continue;
+    if (r->gfx->visible({q.x, q.y + 1, q.z}, 3)) continue;
+    taxiCar = traffic.spawnGoto(CarKind::Taxi, 0, q, p, Job::Taxi, Temper::Pro);
+    if (taxiCar >= 0) return taxiCar;
+  }
+  return -1;
+}
+
+void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
+  switch (go_) {
+    case Go::Enter:
+      poi_ = goId_;
+      stream.wantInterior(poi(poi_).interior);
+      break;
+    case Go::Leave: {
+      const WPoi& q = poi(poi_);
+      col.setRoom(nullptr);
+      stream.wantInterior(-1);
+      nroom = 0;
+      poi_ = -1;
+      player.place({q.x, q.y + .5f, q.z}, q.yaw + PI);
+      cam.reset(player.target());
+      r->gfx->setEnvironment(weather.environment());
+      stream.relightAll(*r->gfx);
+      ev.door = true;
+      break;
+    }
+    case Go::Place:
+      if (poi_ >= 0) {
+        col.setRoom(nullptr);
+        stream.wantInterior(-1);
+        nroom = 0, poi_ = -1;
+      }
+      player.ejectAt(goP_, goYaw_);
+      cam.reset(player.target());
+      r->gfx->setEnvironment(weather.environment());
+      stream.relightAll(*r->gfx);
+      break;
+    case Go::Hours: {
+      const float h = weather.hour() + goHours_;
+      if (h >= 24) weather.setDay(weather.day() + 1);
+      weather.setHour(h);
+      player.health = 100;
+      if (poi_ < 0) r->gfx->setEnvironment(weather.environment()), stream.relightAll(*r->gfx);
+      break;
+    }
+    default: break;
+  }
+}
+void Session::rescue(const char*) {
+  ev.rescued = true;
+  // Al asfalto mas cercano al que se pueda llegar
+  const V3 p = player.pos();
+  float s;
+  const Lane l = traffic.lanes.nearest(p, 400, &s);
+  V3 d{0, 0, 1};
+  const V3 q = l >= 0 ? traffic.lanes.at(l, s, traffic.lanes.E(l).hw + (traffic.lanes.E(l).sw > 0 ? 1.5f : -.6f), &d) : V3{1000, 12, 700};
+  go(Go::Place, -1, q + V3{0, .5f, 0}, atan2f(d.x, d.z));
+}
+
+void Session::findPrompt() {
+  prompt_ = Prompt{};
+  Prompt& q = prompt_;
+  if (moving() || intro) return;
+  const V3 p = player.pos();
+  if (player.driving()) {
+    const Vehicle& c = cars[player.car()];
+    if (fabsf(c.speed()) > 2.5f) return;
+    for (int i = 0; i < world->npoi; ++i) {
+      const V3 at{poi(i).x, poi(i).y, poi(i).z};
+      const float d = flat(at, p);
+      if (d < 21 && !strcmp(poiType(i), "gas")) {
+        if (c.fuel > .97f) snprintf(q.text, sizeof q.text, "%s", poiName(i));
+        else snprintf(q.text, sizeof q.text, "Repostar en %s", poiName(i)), q.what = Do::Fuel, q.id = i;
+        return;
+      }
+      if (d < 13 && !strcmp(poiType(i), "garage")) {
+        q.what = Do::Garage, q.id = i;
+        snprintf(q.text, sizeof q.text, "Entrar al taller con el vehículo");
+        return;
+      }
+    }
+    return;
+  }
+  if (player.state == PState::Seat) {
+    snprintf(q.text, sizeof q.text, "Muévete para levantarte");
+    return;
+  }
+  if (player.state != PState::Foot) return;
+  if (poi_ >= 0) {
+    const WInteriorData& R = *col.room.d;
+    if (p.z > R.d / 2 - 1.3f && fabsf(p.x) < 1.6f) {
+      q.what = Do::Leave;
+      snprintf(q.text, sizeof q.text, "Salir");
+      return;
+    }
+    float best = 1.9f;
+    for (uint32_t i = 0; i < R.nspot; ++i) {
+      const InteriorSpot& s = col.room.spot[i];
+      const float d = flat({s.x, 0, s.z}, p);
+      if (d > best) continue;
+      Do w = s.use == USE_COUNTER ? Do::Counter : s.use == USE_SEAT ? Do::Seat : s.use == USE_BED ? Do::Bed : Do::None;
+      if (w == Do::None || (w == Do::Seat && d > 1.2f)) continue;
+      best = d;
+      q.what = w, q.id = (int)i;
+      snprintf(q.text, sizeof q.text, "%s", w == Do::Counter ? "Hablar en el mostrador" : w == Do::Seat ? "Sentarse" : "Dormir y guardar");
+    }
+    return;
+  }
+  for (int i = 0; i < world->npoi; ++i) {
+    const V3 at{poi(i).x, poi(i).y, poi(i).z};
+    if (flat(at, p) < 1.9f && fabsf(at.y - p.y) < 2 && poi(i).interior >= 0) {
+      q.what = Do::Door, q.id = i;
+      snprintf(q.text, sizeof q.text, "Entrar en %s", poiName(i));
+      return;
+    }
+  }
+  for (int i = 0; i < traffic.nstops(); ++i) {
+    const int b = traffic.busAt(i);
+    if (b >= 0 && flat(cars[b].p, p) < 8.5f) {
+      q.what = Do::Bus, q.id = b;
+      snprintf(q.text, sizeof q.text, "Subir al autobús (2 $)");
+      return;
+    }
+  }
+  if (taxiCar >= 0 && traffic.driver(taxiCar).on && flat(cars[taxiCar].p, p) < 5 && cars[taxiCar].speed() < .5f) {
+    q.what = Do::Bus, q.id = taxiCar;
+    snprintf(q.text, sizeof q.text, "Subir al taxi");
+    return;
+  }
+  const int n = crowd.nearest(p, 2.f);
+  if (n >= 0) {
+    q.what = Do::Talk, q.id = n;
+    snprintf(q.text, sizeof q.text, "Hablar");
+    return;
+  }
+  const int c = cars.nearest(p, 2.4f);
+  if (c >= 0 && cars[c].mode != CarMode::Rail && !cars[c].driver) {
+    q.what = Do::EnterCar, q.id = c;
+    snprintf(q.text, sizeof q.text, "[F] Conducir: %s", carTune(cars[c].kind).name);
+    return;
+  }
+  const int s = WorldData::sectorAt(p.x, p.z);
+  if (s < 0) return;
+  for (uint32_t i = world->parkedOf[s]; i < world->parkedOf[s + 1]; ++i) {
+    const WParked& k = world->parked[i];
+    if (cars.parkedTaken((int)i) || fabsf(k.x - p.x) > 4 || fabsf(k.z - p.z) > 4 || flat({k.x, 0, k.z}, p) > 3.2f) continue;
+    q.what = Do::EnterCar;
+    snprintf(q.text, sizeof q.text, "[F] Conducir: %s", carTune(parkedKind(k.kind, i, world->zoneAt(k.x, k.z))).name);
+    return;
+  }
+  for (uint32_t i = world->propOf[s]; i < world->propOf[s + 1]; ++i) {
+    const WProp& b = world->prop[i];
+    if (b.kind != (int)PropKind::Bench) continue;
+    const V3 at{b.x / 32.f, b.y / 64.f, b.z / 32.f};
+    if (flat(at, p) > 1.5f) continue;
+    for (const Ped& o : crowd.ped)
+      if (o.on && o.st == PedDo::Sit && flat(o.p, at) < 1) return;
+    q.what = Do::Bench, q.id = (int)i;
+    snprintf(q.text, sizeof q.text, "Sentarse");
+    return;
+  }
+}
+bool Session::act(const Prompt& q) {
+  switch (q.what) {
+    case Do::Door: go(Go::Enter, q.id), ev.door = true; return true;
+    case Do::Leave: go(Go::Leave, -1); return true;
+    case Do::Bench: {
+      const WProp& b = world->prop[q.id];
+      const float y = b.yaw * (2 * PI / 256);
+      player.sit(V3{b.x / 32.f, b.y / 64.f + .02f, b.z / 32.f} + V3{sinf(y), 0, cosf(y)} * .02f, y);
+      return true;
+    }
+    case Do::Seat: {
+      const InteriorSpot& s = col.room.spot[q.id];
+      player.sit({s.x, 0, s.z}, s.yaw);
+      return true;
+    }
+    default: return false;
+  }
+}
+
+void Session::step(float dt, const Input& in, bool control, bool live) {
+  Gfx& g = *r->gfx;
+  time += dt;
+  ev = Events{};
+  eco.changeT = fmaxf(0, eco.changeT - dt);
+  // Fundidos y cambios de sitio
+  if (wantBlack_) {
+    black_ = fminf(1, black_ + dt / .28f);
+    if (black_ >= 1) {
+      if (!atBlack_) arrive(), atBlack_ = true, wait_ = 0;
+      wait_ += dt;
+      bool done = stream.settled() || stream.failed();
+      if (done && go_ == Go::Enter && !stream.failed()) {
+        const Assets* a = stream.interior(poi(poi_).interior);
+        col.setRoom(a);
+        player.place({0, 0, col.room.d->d / 2 - 1.5f}, PI);
+        cam.reset(player.target());
+        // Clientes y dependiente
+        nroom = 0;
+        for (uint32_t i = 0; i < col.room.d->nspot && nroom < 8; ++i) {
+          const InteriorSpot& s = col.room.spot[i];
+          if (s.use != USE_CLERK && s.use != USE_PATRON) continue;
+          if (s.use == USE_PATRON && !strcmp(poiType(poi_), "home")) continue;
+          RoomPed& q = room[nroom];
+          q.look = randomLook((uint32_t)(poi_ * 31 + (int)i * 7 + (s.use == USE_PATRON ? weather.day() * 5 : 0)));
+          q.body = Body{};
+          q.body.t = (float)i * 1.3f;
+          q.p = {s.x, 0, s.z}, q.yaw = s.yaw, q.sit = s.use == USE_PATRON && s.arg == 1;
+          ++nroom;
+        }
+        Environment e;  // luz propia: fluorescente calida, sin sol ni niebla
+        e.sunDir = norm({.25f, 1, .35f});
+        e.sun = {.50f, .47f, .42f}, e.ambient = {.60f, .60f, .60f};
+        e.fogStart = 400, e.fogEnd = 900;
+        e.fog = e.zenith = {.05f, .05f, .06f};
+        e.night = 1;
+        g.setEnvironment(e);
+        stream.relightAll(g);
+      }
+      if (done && go_ == Go::Place && !g.relighting()) {  // apoya los pies cuando ya hay suelo
+        const V3 q = goP_;
+        player.place(q, goYaw_);
+        cam.reset(player.target());
+      }
+      if (done && wait_ > .15f) wantBlack_ = false, go_ = Go::None;
+    }
+  } else
+    black_ = fmaxf(0, black_ - dt / .4f);
+
+  if (live) weather.update(dt);
+  ev.thunder = weather.thunder();
+  // La luz se recalcula poco a poco: cada 3 s empieza una vuelta con la hora actual.
+  if (poi_ < 0) {
+    relightT_ -= dt;
+    if (!g.relighting() && relightT_ <= 0) g.setEnvironment(weather.environment(), 1), relightT_ = 3;
+    light(10);
+  }
+  const bool frozen = black_ > .98f && atBlack_;
+  const V3 focus = intro ? cam.camera().eye : where();
+  if (live && !frozen) {
+    player.update(dt, in, cam.yaw, control && !wantBlack_);
+    ev.stepped = player.stepped;
+    if (poi_ < 0) {
+      int n = crowd.obstacles(obs_, Crowd::kMax);
+      const int pc = player.car();
+      if (pc < 0 && !intro) obs_[n++] = {player.p, player.v, .32f, -1, true};
+      for (int i = 0; i < Vehicles::kMax; ++i) {
+        const Vehicle& c = cars[i];
+        if (c.mode == CarMode::Loose || c.mode == CarMode::Player || c.mode == CarMode::Parked) obs_[n++] = {c.p, c.v, Vehicles::dims(c.kind).width * .5f, (int16_t)i, false};
+      }
+      Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc};
+      traffic.update(dt, tc, obs_, n);
+      cars.step(dt, focus, weather.grip());
+      if (((int)(time * 2) & 7) == 0) cars.updateParked(focus);
+      for (int i = 0; i < cars.nhits; ++i)
+        if (cars.hits[i].speed > ev.crash) ev.crash = cars.hits[i].speed, ev.crashAt = cars.hits[i].at;
+      if (player.carImpact > ev.crash) ev.crash = player.carImpact, ev.crashAt = player.pos();
+      const bool horn = pc >= 0 && cars[pc].horn;
+      ev.horn = horn;
+      Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn};
+      crowd.update(dt, cc);
+      ev.hitPeds = crowd.hitCount;
+      crowd.hitCount = 0;
+      if (taxiCar >= 0 && !traffic.driver(taxiCar).on) taxiCar = -1;
+      // Agua profunda, caida fuera del mapa o coche volcado sin salida
+      if (!intro && go_ == Go::None) {
+        const V3 p = player.pos();
+        const bool wet = pc >= 0 ? cars[pc].flooded : col.water(p.x, p.z, p.y - .6f);
+        stuck_ = wet ? stuck_ + dt : 0;
+        if (wet && stuck_ <= dt * 1.5f) ev.splash = true;
+        if (stuck_ > 1.6f || p.y < -30) stuck_ = 0, rescue("agua");
+      }
+      if (pc >= 0) eco.km += fabsf(cars[pc].speed()) * dt * .001f;
+      else eco.walked += player.speed() * dt * .001f;
+      if (player.driving()) gps.update(dt, player.pos(), player.heading(), true);
+      else gps.update(dt, player.pos(), player.yaw, false);
+    } else
+      for (int i = 0; i < nroom; ++i) {
+        RoomPed& q = room[i];
+        q.body.set(q.sit ? Anim::Sit : fmodf(q.body.t + i, 9) < 3 ? Anim::Talk : Anim::Idle);
+        const V3 d = player.p - q.p;
+        if (!q.sit && len(d) < 3) q.yaw += clampf(remainderf(atan2f(d.x, d.z) - q.yaw, 2 * PI), -dt * 3, dt * 3);
+        q.body.update(dt, 0);
+      }
+  }
+  if (!intro) cam.update(dt, control ? in : Input{}, player.target(), col);
+  findPrompt();
+  // Dentro de un local el mundo exterior sigue cargado alrededor de la puerta.
+  const int pc = player.car();
+  const V3 vel = pc >= 0 ? cars[pc].v : V3{};
+  const V3 at = go_ == Go::Place && atBlack_ ? goP_ : focus;
+  stream.update(at, vel, intro ? cam.forward() : cam.forward(), g, frozen ? 60 : 5);
+}
+
+void Session::drivers(Gfx& g) {
+  // Conductores de los coches mas cercanos: los demas quedan tras el cristal oscuro.
+  struct Near {
+    float d;
+    int i;
+  } best[5];
+  int n = 0;
+  const V3 e = view.eye();
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    const Vehicle& c = cars[i];
+    if (c.mode == CarMode::None || !c.driver) continue;
+    const float d = len(c.p - e);
+    if (d > 26) continue;
+    int k = n < 5 ? n++ : 4;
+    if (k == 4 && n == 5 && best[4].d < d && best[4].i >= 0) continue;
+    while (k > 0 && best[k - 1].d > d) best[k] = best[k - 1], --k;
+    best[k] = {d, i};
+  }
+  for (int k = 0; k < n; ++k) {
+    const Vehicle& c = cars[best[k].i];
+    M4 m;
+    cars.seat(best[k].i, &m);
+    Look l = randomLook(c.driver * 977u);
+    if (c.kind == CarKind::Police || c.kind == CarKind::Ambulance) l.top = c.kind == CarKind::Police ? 7 : 2, l.bottom = 1;
+    people.draw(g, view, l, c.kind == CarKind::Moto ? jointsMoto(c.lean) : jointsSeat(time + c.driver, c.steer, true), m, view.lampBoost(c.p), false);
+  }
+}
+void Session::draw(const Camera& c) {
+  Gfx& g = *r->gfx;
+  g.beginFrame(c);
+  WorldView::Params p;
+  p.lod = lod, p.night = weather.night(), p.time = time, p.rain = weather.rain(), p.interior = poi_ >= 0 && col.room.d;
+  view.draw(g, c, p);
+  people.beginFrame();
+  if (p.interior) {
+    const Assets* a = stream.interior(poi(poi_).interior);
+    if (a)
+      for (int i = 0; i < a->meshes(); ++i) g.draw(a->mesh(i), M4{});
+    for (int i = 0; i < nroom; ++i) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw));
+    player.draw(g, view, people);
+  } else {
+    if (!intro) player.draw(g, view, people);
+    cars.draw(g, view, time, player.car());
+    drivers(g);
+    crowd.draw(g, view, people);
+  }
+  view.flush(g);
+}
+void Session::overlay(const Hud& h, float dt) {
+  const float rain = poi_ < 0 ? weather.rain() : 0;
+  if (rain > .03f) {
+    // Gotas alrededor de la camara: caja de 16x10x16 m que se mueve con ella.
+    const Camera c = cam.camera();
+    if (!rainInit_) {
+      for (V3& q : rain_) q = {rng_.r(-8, 8), rng_.r(-5, 5), rng_.r(-8, 8)};
+      rainInit_ = true;
+    }
+    const V3 f = norm(c.at - c.eye), s = norm(cross(f, {0, 1, 0})), u = cross(s, f);
+    const float k = h.h * .5f / tanf(c.fovY * PI / 360);
+    const int n = (int)(110 * clampf(rain, 0, 1));
+    const V3 v{1.5f, -11, .6f};
+    static V3 last;
+    const V3 move = c.eye - last;
+    last = c.eye;
+    for (int i = 0; i < n; ++i) {
+      V3& q = rain_[i];
+      q = q + v * dt - (len(move) < 5 ? move : V3{});
+      q.x -= floorf((q.x + 8) / 16) * 16, q.y -= floorf((q.y + 5) / 10) * 10, q.z -= floorf((q.z + 8) / 16) * 16;
+      const V3 a = q, b = q - v * .035f;
+      const float za = dot(a, f), zb = dot(b, f);
+      if (za < .8f || zb < .8f) continue;
+      const int x0 = (int)(h.w * .5f + dot(a, s) / za * k), y0 = (int)(h.h * .5f - dot(a, u) / za * k);
+      const int x1 = (int)(h.w * .5f + dot(b, s) / zb * k), y1 = (int)(h.h * .5f - dot(b, u) / zb * k);
+      const int m = 1 + (y0 > y1 ? y0 - y1 : y1 - y0);
+      if (m > 60) continue;
+      const int al = za < 3 ? 11 : 7;
+      for (int t = 0; t < m; ++t) h.blend(x1 + (x0 - x1) * t / m, y1 + (y0 - y1) * t / m, 1, 1, 0xC659, al);
+    }
+  }
+  if (weather.flash() > .35f && poi_ < 0) h.blend(0, 0, h.w, h.h, 0xEF7D, (int)(weather.flash() * 13));
+  if (black_ > .01f) h.blend(0, 0, h.w, h.h, 0, (int)(black_ * 32 + .5f));
+}
+}  // namespace gp4

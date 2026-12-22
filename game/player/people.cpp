@@ -1,0 +1,75 @@
+#include "game/player/people.h"
+#include <cstdio>
+namespace gp4 {
+Look randomLook(uint32_t seed) {
+  Rng r(seed * 7 + 3);
+  Look l;
+  l.body = (uint8_t)(1 + r.i(People::kBodies - 1));
+  l.top = (uint8_t)(1 + r.i(12));
+  l.bottom = (uint8_t)(1 + r.i(6));
+  l.hair = (uint8_t)(1 + r.i(6));
+  l.skin = (uint8_t)(1 + r.i(6));
+  l.height = r.r(.93f, 1.06f);
+  return l;
+}
+void Body::update(float dt, float speed, float steer) {
+  t += dt;
+  const float run = clampf((speed - 2.1f) / 3.f, 0, 1);
+  phase = fmodf(phase + dt * (speed / mix(.235f, .42f, run)), 2 * PI);  // 2*PI = dos pasos
+  Joints g;
+  switch (anim) {
+    case Anim::Idle: g = jointsIdle(t); break;
+    case Anim::Move: g = blend(jointsIdle(t), jointsWalk(phase, run), clampf(speed / .9f, 0, 1)); break;
+    case Anim::Jump: g = jointsJump(clampf(t / .75f, 0, 1)); break;
+    case Anim::Sit: g = jointsSeat(t, 0, false); break;
+    case Anim::Drive: g = jointsSeat(t, steer, true); break;
+    case Anim::Ride: g = jointsMoto(steer); break;
+    case Anim::Talk: g = jointsTalk(t); break;
+    case Anim::Wave: g = jointsWave(t); break;
+    case Anim::Use: g = jointsUse(t / .8f); break;
+    case Anim::Fall: g = jointsFall(clampf(t / .45f, 0, 1)); break;
+    case Anim::Rise: g = jointsFall(1 - clampf(t / .9f, 0, 1)); break;
+  }
+  if (fade < 1) {
+    fade = fminf(1, fade + dt / .2f);
+    cur = blend(from, g, smooth(0, 1, fade));
+  } else
+    cur = g;
+}
+bool People::begin(const Assets* common) {
+  char s[16];
+  for (int i = 0; i < kBodies; ++i) {
+    snprintf(s, sizeof s, "human%d", i);
+    if (!(set_[i] = common->find(s)) || set_[i]->info->npaint != 5) return false;
+  }
+  const char* const N[5] = {"cloth0", "cloth1", "cloth2", "skin", "face"};
+  const PackSet** to[5] = {&cloth_[0], &cloth_[1], &cloth_[2], &skin_, &face_};
+  for (int i = 0; i < 5; ++i) {
+    const ObjSet* o = common->find(N[i]);
+    if (!o) return false;
+    *to[i] = o->info;
+  }
+  return (shadow_ = common->find("sh_human")) != nullptr;
+}
+void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow) {
+  const V3 p = m.pos();
+  const float d = len(p - w.eye());
+  if (d > 130 || !g.visible({p.x, p.y + .9f, p.z}, 1.2f)) return;
+  if (n_ == kPool) return;
+  const PackSet& ps = *set_[l.body]->info;
+  Recolor* r = rc_[n_];
+  int n = 0;
+  auto swap = [&](int part, const PackSet* set, int i) { r[n++] = {ps.paint[part], set->paint[i]}; };
+  if (l.top) swap(0, cloth_[(l.top - 1) / 8], (l.top - 1) % 8);         // 12 colores de camisa
+  if (l.bottom) swap(1, cloth_[(11 + l.bottom) / 8], (11 + l.bottom) % 8);  // 6 de pantalon
+  if (l.hair) swap(2, cloth_[2], (l.hair + 1) % 8);                     // 6 de pelo
+  if (l.skin) swap(3, skin_, l.skin - 1), swap(4, face_, l.skin - 1);
+  M4 k = m;
+  if (l.height != 1)
+    for (int i = 0; i < 12; ++i) k.m[i] *= l.height;
+  pose_[n_] = solvePose(j);
+  g.draw(set_[l.body]->pick(d / w.lod()), k, pose_[n_].bone, false, r, n, boost);
+  ++n_;
+  if (shadow && d < 40) w.shadow(g, *shadow_, p, {0, 1, 0}, 0);
+}
+}  // namespace gp4

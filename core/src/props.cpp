@@ -66,7 +66,7 @@ void tree2(Builder& b, int lod) {  // copa alta y ovalada
   const int n = lod ? 3 : 6;
   for (int i = 0; i < n; ++i) {
     const float t = (float)i / (n - 1), a = i * 2.4f, q = .85f * sinf(PI * mix(.15f, .95f, t));
-    blob(b, {cosf(a) * q, 3.1f + t * 4.2f, sinf(a) * q}, {1.5f - .6f * t, 1.35f, 1.5f - .6f * t}, lod ? 3 : 4, lod ? 6 : 7, r);
+    blob(b, {cosf(a) * q, 3.1f + t * 4.2f, sinf(a) * q}, V3{1.5f - .6f * t, 1.35f, 1.5f - .6f * t} * (lod ? 1.32f : 1.f), lod ? 3 : 4, lod ? 6 : 7, r);
   }
 }
 void pine(Builder& b, int lod) {

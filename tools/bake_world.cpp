@@ -432,9 +432,21 @@ static void buildCommon(Common& c) {
   }
   c.add("wheel", lods(3, [](int l) { return buildWheel(l); }), 11, 28);
   // Personas: el juego cambia ademas ropa, pelo y piel con paletas (Recolor).
-  for (int i = 0; i < 8; ++i) {
-    HumanSpec s = i == 0 ? HumanSpec{rgb(196, 144, 106), rgb(36, 28, 24), rgb(66, 142, 140), rgb(62, 72, 104), rgb(232, 232, 230), 1.04f, 2, false, false} : randomHuman((uint32_t)i * 13);
-    c.add("human" + std::to_string(i), lods(3, [&](int l) { return buildHuman(s, l); }), 9, 24);
+  for (int i = 0; i < 12; ++i) {
+    HumanSpec s = randomHuman((uint32_t)i * 13);
+    if (i == 0)
+      s = {rgb(196, 144, 106), rgb(36, 28, 24), rgb(66, 142, 140), rgb(62, 72, 104), rgb(232, 232, 230), 1.04f, 2, false, false};
+    else  // complexion, peinado, manga y gorra repartidos sin repetir combinacion
+      s.build = .86f + .034f * i, s.hairStyle = (uint8_t)(i % 3), s.longSleeve = i / 3 % 2, s.cap = i % 5 == 4;
+    PackSet& p = c.add("human" + std::to_string(i), lods(3, [&](int l) { return buildHuman(s, l); }), 9, 24);
+    auto pal = [&](int16_t t, uint16_t col) {
+      Mat m;
+      m.tex = t;
+      m.color = col;
+      return (uint16_t)c.bk->palette(m);
+    };
+    p.npaint = 5;  // paletas que el juego puede cambiar: camisa, pantalon, pelo, piel y cara
+    p.paint[0] = pal(T_CLOTH, s.top), p.paint[1] = pal(T_CLOTH, s.bottom), p.paint[2] = pal(T_CLOTH, s.hair), p.paint[3] = pal(T_NONE, s.skin), p.paint[4] = pal(T_FACE, s.skin);
   }
   // Paletas de ropa: "cloth" guarda en paint[] los colores disponibles.
   static const uint16_t CL[24] = {rgb(224, 226, 230), rgb(44, 62, 92),  rgb(182, 60, 58),  rgb(62, 118, 112), rgb(226, 178, 82),  rgb(54, 56, 62),    rgb(214, 132, 142), rgb(118, 142, 176),
@@ -514,12 +526,18 @@ static void buildSprites(Common& c, Studio& st) {
   }
   quadSet("sprites", c.bk->addTexture(256, 64, px.data(), hole.data()), false);
   std::vector<uint16_t> h(32 * 32);
-  for (int y = 0; y < 32; ++y)
-    for (int x = 0; x < 32; ++x) {
-      const float r = sqrtf((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 16, a = r < 1 ? powf(1 - r, 2.2f) : 0;
-      h[(size_t)y * 32 + x] = rgb((int)(255 * a), (int)(214 * a), (int)(150 * a));
-    }
-  quadSet("halo", c.bk->addTexture(32, 32, h.data(), nullptr), true);
+  static const struct {
+    const char* n;
+    float c[3];
+  } H[5] = {{"halo0", {255, 214, 150}}, {"halo1", {255, 60, 44}}, {"halo2", {60, 255, 120}}, {"halo3", {70, 110, 255}}, {"halo4", {236, 244, 255}}};
+  for (auto& q : H) {
+    for (int y = 0; y < 32; ++y)
+      for (int x = 0; x < 32; ++x) {
+        const float r = sqrtf((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 16, a = r < 1 ? powf(1 - r, 2.2f) : 0;
+        h[(size_t)y * 32 + x] = rgb((int)(q.c[0] * a), (int)(q.c[1] * a), (int)(q.c[2] * a));
+      }
+    quadSet(q.n, c.bk->addTexture(32, 32, h.data(), nullptr), true);
+  }
   for (int y = 0; y < 32; ++y)
     for (int x = 0; x < 32; ++x) {
       const float r = sqrtf((x - 15.5f) * (x - 15.5f) + (y - 15.5f) * (y - 15.5f)) / 16, a = r < 1 ? .55f * (1 - r * r) : 0;

@@ -1,0 +1,124 @@
+#pragma once
+// Trafico: conductores con caracter propio, semaforos, reserva de cruces y un vigilante
+// que deshace los bloqueos. Nadie se atraviesa ni desaparece a la vista.
+#include "game/traffic/lanes.h"
+#include "game/vehicles/vehicle.h"
+namespace gp4 {
+enum class Temper : uint8_t { Normal, Cautious, Impatient, Distracted, Pro, Count };
+enum class Job : uint8_t { Wander, Bus, Taxi, Goto, Emergency };
+struct Driver {
+  bool on = false, inCurve = false, granted = false, counted = false;
+  Temper temper = Temper::Normal;
+  Job job = Job::Wander;
+  Lane lane = -1, next = -1;
+  float s = 0;                      // posicion del eje delantero en el carril o en la curva
+  float v = 0;
+  float dlat = 0, dlatTo = 0;       // desplazamiento lateral: cambios de carril y rodeos
+  float wait = 0, blocked = 0, react = 0, honk = 0, pause = 0, laneT = 0;
+  int16_t obstacle = -1;            // vehiculo que se esta rodeando
+  V3 rear;                          // eje trasero: arrastrado por el delantero
+  Curve curve;
+  float turn = 0;
+  uint16_t path[RoutePlanner::kMaxPath];  // ruta fijada (autobus, taxi, mision)
+  int16_t npath = 0, ipath = 0;
+  float goalS = -1;                 // detenerse aqui en el ultimo tramo
+  bool arrived = false;
+  int8_t busLine = -1, stop = -1;
+  float recover = 0;                // vuelve al carril tras un choque
+  uint32_t ticket = 0;              // orden de llegada al cruce
+};
+struct Obstacle {                   // lo que no va por carril: jugador, peatones, coches sueltos
+  V3 p, v;
+  float r;
+  int16_t car;
+  bool person;
+};
+struct BusStop {
+  V3 p;                             // marquesina
+  Lane lane;
+  float s;
+  uint8_t line, order;
+};
+
+class Traffic {
+ public:
+  bool begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_t seed);
+  void clear();
+  struct Context {
+    V3 focus, camera, vel;
+    const Gfx* gfx;                 // para no crear ni quitar coches a la vista
+    float hour, wet, rain, night, density;
+    int playerCar;
+  };
+  void update(float dt, const Context& c, const Obstacle* obs, int nobs);
+  const uint8_t* signals() const { return color_; }  // [cruce*8 + brazo]
+  bool walk(int node, int arm) const;                // un peaton puede cruzar ese brazo
+  bool crossingClear(int node, int arm, V3 a, V3 b) const;  // no viene nadie
+  // Coche con conductor que va a un punto (mision, taxi). -1 si no se pudo.
+  int spawnGoto(CarKind k, int paint, V3 from, V3 to, Job job, Temper t = Temper::Normal);
+  bool route(int car, V3 to);
+  Driver& driver(int car) { return d_[car]; }
+  const BusStop* stops() const { return stop_; }
+  int nstops() const { return nstop_; }
+  int busAt(int stop) const;        // autobus detenido en esa parada, o -1
+  Lanes lanes;
+  RoutePlanner planner;
+  int limit = 26;                   // lo ajusta el medidor de rendimiento
+  struct Stats {
+    int near = 0, mid = 0, active = 0, maxWait = 0, recycled = 0, replans = 0, passes = 0, granted = 0;
+  } stats;
+
+ private:
+  struct Pass {  // reserva de un cruce
+    int16_t car = -1, node = -1;
+    Lane from, to;
+    V3 pt[7];
+    bool inside = false;
+    float r = 1;
+  };
+  struct Light {
+    uint8_t phase, nphase;
+    float t;
+    uint8_t group[8];
+  };
+  void lights(float dt);
+  void think(int i, float dt, const Context& c, const Obstacle* obs, int nobs);
+  void move(int i, float dt, bool near);
+  void chooseNext(int i);
+  void enterLane(int i, Lane l, float s);
+  float leaderGap(int i, float& lv, int& who) const;
+  bool request(int i, float dist);
+  void release(int i);
+  bool exitRoom(int i) const;
+  void recover(int i, float dt);
+  void populate(float dt, const Context& c);
+  void buses(float dt, const Context& c);
+  bool hiddenFrom(const Context& c, V3 p, float r) const;
+  bool spotFree(Lane l, float s, float len) const;
+  int create(CarKind k, int paint, Lane l, float s, Temper t, Job j);
+  const WorldData* w_ = nullptr;
+  const Collision* c_ = nullptr;
+  Vehicles* v_ = nullptr;
+  Rng rng_{5};
+  Driver d_[Vehicles::kMax];
+  Pass pass_[Vehicles::kMax];
+  Light* light_ = nullptr;
+  uint8_t* color_ = nullptr;
+  float spawnT_ = 0;
+  uint32_t ticket_ = 1;
+  int frame_ = 0;
+  // Autobuses: cada linea es un recorrido cerrado; fuera de la vista solo avanza un numero.
+  static constexpr int kLines = 2, kBuses = 4;
+  struct Line {
+    uint16_t path[RoutePlanner::kMaxPath * 2];
+    int n = 0;
+    float len = 0;
+  } line_[kLines];
+  struct Bus {
+    int line = 0, car = -1;
+    float at = 0;
+  } bus_[kBuses];
+  BusStop stop_[24];
+  int nstop_ = 0;
+};
+}  // namespace gp4

@@ -1,0 +1,185 @@
+#include "game/traffic/lanes.h"
+#include <algorithm>
+#include <cstdlib>
+namespace gp4 {
+V3 Curve::at(float s, V3* dir) const {
+  const float t = len > 0 ? clampf(s / len, 0, 1) : 0, u = 1 - t;
+  if (dir) *dir = norm((p[1] - p[0]) * (u * u) + (p[2] - p[1]) * (2 * u * t) + (p[3] - p[2]) * (t * t));
+  return p[0] * (u * u * u) + p[1] * (3 * u * u * t) + p[2] * (3 * u * t * t) + p[3] * (t * t * t);
+}
+void Curve::set(V3 a, V3 da, V3 b, V3 db) {
+  const V3 d = b - a;
+  const float l = gp4::len(d), k = l * (dot(da, db) < -.5f ? .68f : .39f);
+  p[0] = a, p[1] = a + da * k, p[2] = b - db * k, p[3] = b;
+  len = 1;
+  float s = 0;
+  V3 q = a;
+  for (int i = 1; i <= 10; ++i) {
+    const V3 r = at(i * .1f);
+    s += gp4::len(r - q);
+    q = r;
+  }
+  len = fmaxf(s, .1f);
+}
+bool Lanes::begin(const WorldData* d) {
+  w = d;
+  if (!len_) len_ = (float*)bigAlloc((size_t)d->nedge * 4), stop_ = (float*)bigAlloc((size_t)d->nedge * 8);
+  if (!len_ || !stop_) return false;
+  for (int e = 0; e < d->nedge; ++e) {
+    const WEdge& E = d->edge[e];
+    len_[e] = fmaxf(1, E.len - E.trimA - E.trimB);
+    for (int k = 0; k < 2; ++k) {
+      const WNode& n = d->node[k ? E.a : E.b];
+      const bool zebra = E.sw > 0 && n.narms >= 3 && (n.type == WN_SIGNAL || n.type == WN_STOP);
+      stop_[e * 2 + k] = fmaxf(len_[e] - (zebra ? 6.3f : .6f), len_[e] * .4f);
+    }
+  }
+  return true;
+}
+float Lanes::offset(const WEdge& e, int i) {
+  switch (e.cls) {
+    case WC_AVENUE: return i ? 5.15f : 1.85f;
+    case WC_STREET: return 1.62f;  // el resto es para aparcar
+    case WC_RING: return 0;
+    default: return 1.9f;
+  }
+}
+V3 Lanes::at(Lane l, float s, float lat, V3* dir) const {
+  const WEdge& e = E(l);
+  const bool back = Lanes::dir(l);
+  V3 d;
+  const V3 p = w->along(edge(l), back ? e.len - e.trimB - s : e.trimA + s, back ? -lat : lat, &d);
+  if (dir) *dir = norm(back ? d * -1.f : d);
+  return p;
+}
+void Lanes::curve(Lane a, Lane b, Curve& c) const {
+  V3 da, db;
+  const V3 p = at(a, length(a), offset(a), &da), q = at(b, 0, offset(b), &db);
+  c.set(p, da, q, db);
+}
+int Lanes::armOf(int n, int e, int end) const {
+  const WNode& k = w->node[n];
+  for (int i = 0; i < k.narms; ++i)
+    if (w->arm[k.firstArm + i] == e * 2 + end) return i;
+  return 0;
+}
+float Lanes::turn(Lane a, Lane b) const {
+  V3 da, db;
+  at(a, length(a), 0, &da), at(b, 0, 0, &db);
+  return atan2f(da.z * db.x - da.x * db.z, da.x * db.x + da.z * db.z);
+}
+int Lanes::outgoing(Lane l, Lane* out, int max) const {
+  const int n = endNode(l), from = edge(l);
+  const WNode& k = w->node[n];
+  int c = 0;
+  for (int i = 0; i < k.narms; ++i) {
+    const int ar = w->arm[k.firstArm + i], e = ar >> 1, end = ar & 1;
+    const WEdge& E = w->edge[e];
+    if (E.oneway && end) continue;           // el tramo termina aqui: direccion prohibida
+    if (e == from && k.narms > 1) continue;  // sin cambios de sentido, salvo fondo de saco
+    const Lane base = make(e, end, 0);
+    const float t = turn(l, base);
+    // Izquierda al carril interior, derecha al exterior, recto conserva el carril.
+    const int i2 = E.lanes < 2 ? 0 : t > .6f ? 0 : t < -.6f ? 1 : this->E(l).lanes < 2 ? 1 : idx(l);
+    if (c < max) out[c++] = (Lane)(base + i2);
+  }
+  return c;
+}
+Lane Lanes::nearest(V3 p, float maxD, float* s) const {
+  float t, lat;
+  const int e = w->nearestEdge(p.x, p.z, maxD, &t, &lat);
+  if (e < 0) return -1;
+  const WEdge& E = w->edge[e];
+  const int d = E.oneway || lat >= 0 ? 0 : 1;
+  if (s) *s = clampf(d ? E.len - E.trimB - t : t - E.trimA, 0, len_[e]);
+  return make(e, d, E.lanes > 1 && fabsf(lat) > 3.5f ? 1 : 0);
+}
+
+bool RoutePlanner::begin(const Lanes* l) {
+  l_ = l;
+  n_ = l->w->nedge * 2;
+  if (!cost_) {
+    cost_ = (float*)bigAlloc((size_t)n_ * 4), jam_ = (float*)bigAlloc((size_t)n_ * 2);
+    prev_ = (int16_t*)bigAlloc((size_t)n_ * 2), done_ = (uint8_t*)bigAlloc((size_t)n_);
+    link_ = (Link*)bigAlloc((size_t)n_ * sizeof(Link)), heap_ = (Item*)bigAlloc((size_t)n_ * kOut * sizeof(Item));
+  }
+  if (!cost_ || !jam_ || !prev_ || !done_ || !link_ || !heap_) return false;
+  for (int u = 0; u < n_; ++u) {
+    Lane o[kOut];
+    const Lane lu = Lanes::make(u >> 1, u & 1, 0);
+    const bool wrong = l->w->edge[u >> 1].oneway && (u & 1);
+    const int n = wrong ? 0 : l->outgoing(lu, o, kOut);
+    for (int i = 0; i < kOut; ++i) {
+      link_[u].to[i] = i < n ? (int16_t)(Lanes::edge(o[i]) * 2 + Lanes::dir(o[i])) : (int16_t)-1;
+      link_[u].turn[i] = i < n ? (int8_t)(l->turn(lu, o[i]) * 40) : (int8_t)0;
+    }
+  }
+  return true;
+}
+void RoutePlanner::penalize(int e, float s) { jam_[e] = fminf(jam_[e] + s, 120); }
+void RoutePlanner::decay(float dt) {
+  for (int e = 0; e < n_ / 2; ++e) jam_[e] = fmaxf(0, jam_[e] - dt);
+}
+// Dijkstra sobre "tramo + sentido" (582 estados): cada giro prohibido ya queda fuera.
+int RoutePlanner::find(Lane from, float s, int toE, float toS, bool freeStart, uint16_t* out, int max, float* meters, int toDir) {
+  const WorldData& w = *l_->w;
+  for (int i = 0; i < n_; ++i) cost_[i] = 1e9f, prev_[i] = -1, done_[i] = 0;
+  auto speed = [&](int e) { return fmaxf(5, w.edge[e].speed); };
+  const int e0 = Lanes::edge(from), d0 = Lanes::dir(from);
+  const float L0 = l_->length(from), T = clampf(toS - w.edge[toE].trimA, 0, l_->length(Lanes::make(toE, 0, 0)));
+  auto left = [&](int st) { return st & 1 ? T : l_->length(Lanes::make(toE, 0, 0)) - T; };  // lo que sobra tras llegar
+  cost_[e0 * 2 + d0] = (L0 - s) / speed(e0);
+  if (freeStart && !w.edge[e0].oneway) cost_[e0 * 2 + (d0 ^ 1)] = s / speed(e0);
+  // Destino en el mismo tramo y por delante
+  if (e0 == toE) {
+    const float my = d0 ? L0 - s : s;
+    const bool ahead = d0 ? T <= my : T >= my;
+    if ((ahead || freeStart) && (toDir < 0 || (ahead ? d0 : d0 ^ 1) == toDir)) {
+      out[0] = (uint16_t)(e0 * 2 + (ahead ? d0 : d0 ^ 1));
+      if (meters) *meters = fabsf(T - my);
+      return 1;
+    }
+  }
+  int goal = -1, nh = 0;
+  const auto far = [](const Item& a, const Item& b) { return a.c > b.c; };
+  auto push = [&](int u) {
+    heap_[nh++] = {cost_[u], (int16_t)u};
+    std::push_heap(heap_, heap_ + nh, far);
+  };
+  push(e0 * 2 + d0);
+  if (cost_[e0 * 2 + (d0 ^ 1)] < 1e8f) push(e0 * 2 + (d0 ^ 1));
+  while (nh) {
+    std::pop_heap(heap_, heap_ + nh, far);
+    const int u = heap_[--nh].u;
+    if (done_[u]) continue;
+    done_[u] = 1;
+    if (u >> 1 == toE && prev_[u] >= 0 && (toDir < 0 || (u & 1) == toDir)) {
+      goal = u;
+      break;
+    }
+    for (int i = 0; i < kOut; ++i) {
+      const int v = link_[u].to[i];
+      if (v < 0) break;
+      if (done_[v]) continue;
+      const float len = l_->length(Lanes::make(v >> 1, 0, 0));
+      const float c = cost_[u] + (v >> 1 == toE ? len - left(v) : len) / speed(v >> 1) + (abs(link_[u].turn[i]) > 24 ? 3.5f : 1) + jam_[v >> 1];
+      if (c < cost_[v]) {
+        cost_[v] = c, prev_[v] = (int16_t)u;
+        if (nh < n_ * kOut) push(v);
+      }
+    }
+  }
+  if (goal < 0) return 0;
+  int n = 0;
+  for (int u = goal; u >= 0; u = prev_[u]) ++n;
+  if (n > max) return 0;
+  int i = n;
+  for (int u = goal; u >= 0; u = prev_[u]) out[--i] = (uint16_t)u;
+  if (meters) {
+    float m = n > 1 ? (out[0] == e0 * 2 + d0 ? L0 - s : s) : 0;
+    for (int k = 1; k < n; ++k) m += (k == n - 1 ? l_->length(Lanes::make(out[k] >> 1, 0, 0)) - left(out[k]) : l_->length(Lanes::make(out[k] >> 1, 0, 0))) + 16;
+    *meters = m;
+  }
+  return n;
+}
+}  // namespace gp4
