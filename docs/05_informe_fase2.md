@@ -79,6 +79,8 @@ el cálculo y su margen están en [03](03_viabilidad.md).
 
 ## Limitaciones conocidas
 
+- Las referencias visuales ([04](04_referencias_visuales.md)) no tienen imágenes: la red
+  del entorno bloquea los sitios.
 - El capó de los coches queda algo en cuña y las personas tienen poco detalle en
   la cara. Se corrige al ampliar el arte.
 - No hay descarte por oclusión: se dibuja lo que tapa un edificio.
