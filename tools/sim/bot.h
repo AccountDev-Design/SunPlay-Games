@@ -7,6 +7,7 @@ namespace gp4 {
 struct Bot {
   Autopilot ap;
   float wait = 0, t = 0, fast = 19;
+  int rescues = 0;
   int helper = -1;      // coche prestado para llegar a los sitios
   bool tapF = false, tapE = false;
   static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
@@ -58,6 +59,7 @@ struct Bot {
     Session& s = *G.s;
     Missions& m = *G.mis;
     tapF = tapE = false;
+    if (s.player.stuck > 14 && s.player.driving() && wait <= 0) tapE = true, wait = 1, ++rescues, s.player.stuck = 4;  // como una persona: acepta la grua
     wait -= dt, t += dt;
     in.lookX = in.lookY = 0;
     if (s.moving() || G.screen != Screen::Play) return release(in);

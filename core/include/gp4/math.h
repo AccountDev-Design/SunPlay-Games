@@ -69,9 +69,29 @@ inline M4 scale(V3 s) {
   r.m[10] = s.z;
   return r;
 }
+// Seno y coseno a la vez, por polinomio (error < 4e-7 y sin tablas). Los de la libreria cuestan
+// diez veces mas en cuanto el angulo pasa de unas decenas de vueltas, como el de una rueda.
+struct SinCos {
+  float s, c;
+};
+inline SinCos sinCos(float a) {
+  const float q = a * .636619772f;
+  const int k = (int)(q + (q < 0 ? -.5f : .5f));
+  const float r = (a - (float)k * 1.57079601f) - (float)k * 3.13916473e-7f, r2 = r * r;
+  const float s = r + r * r2 * (-.166666547f + r2 * (.0083321608f - r2 * .000195152959f));
+  const float c = 1 - r2 * .5f + r2 * r2 * (.0416666456f + r2 * (-.00138873162f + r2 * .0000244331571f));
+  switch (k & 3) {
+    case 0: return {s, c};
+    case 1: return {c, -s};
+    case 2: return {-s, -c};
+    default: return {-c, s};
+  }
+}
+inline float sinF(float a) { return sinCos(a).s; }
+inline float cosF(float a) { return sinCos(a).c; }
 inline M4 rotX(float a) {
   M4 r;
-  float c = cosf(a), s = sinf(a);
+  const auto [s, c] = sinCos(a);
   r.m[5] = c;
   r.m[6] = s;
   r.m[9] = -s;
@@ -80,7 +100,7 @@ inline M4 rotX(float a) {
 }
 inline M4 rotY(float a) {
   M4 r;
-  float c = cosf(a), s = sinf(a);
+  const auto [s, c] = sinCos(a);
   r.m[0] = c;
   r.m[2] = -s;
   r.m[8] = s;
@@ -89,7 +109,7 @@ inline M4 rotY(float a) {
 }
 inline M4 rotZ(float a) {
   M4 r;
-  float c = cosf(a), s = sinf(a);
+  const auto [s, c] = sinCos(a);
   r.m[0] = c;
   r.m[1] = s;
   r.m[4] = -s;

@@ -1,3 +1,4 @@
+#include "gp4/math.h"
 #include "game/ui/ui.h"
 #include <cmath>
 #include <cstring>
@@ -63,7 +64,7 @@ bool Ui::row(int& y, bool en, bool& on) {
   if (en && in && moved_ && sel_ != i) sel_ = i, sound = Move;
   on = en && sel_ == i;
   if (on) {
-    h->blend(x_, y - 1, w_, 11, Coral, 12 + (int)(3 * sinf(t_ * 5)));
+    h->blend(x_, y - 1, w_, 11, Coral, 12 + (int)(3 * sinF(t_ * 5)));
     h->fill(x_, y - 1, 2, 11, Sand);
   }
   return true;

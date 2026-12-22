@@ -15,9 +15,21 @@ const int8_t PARENT[B_COUNT] = {-1,      B_PELVIS, B_SPINE,  B_CHEST,   B_CHEST,
 Pose solvePose(const Joints& j) {
   Pose p;
   for (int i = 0; i < B_COUNT; ++i) {
-    M4 l = translate(J[i] + (i == 0 ? j.move : V3{})) * rotY(j.r[i].y) * rotX(j.r[i].x) * rotZ(j.r[i].z) *
-           translate(J[i] * -1.f);
-    p.bone[i] = PARENT[i] < 0 ? l : p.bone[PARENT[i]] * l;
+    // l = T(J + move) * Ry * Rx * Rz * T(-J), con el producto ya desarrollado
+    const auto [sx, cx] = sinCos(j.r[i].x);
+    const auto [sy, cy] = sinCos(j.r[i].y);
+    const auto [sz, cz] = sinCos(j.r[i].z);
+    const V3 X{cy * cz + sy * sx * sz, cx * sz, cy * sx * sz - sy * cz}, Y{sy * sx * cz - cy * sz, cx * cz, sy * sz + cy * sx * cz}, Z{sy * cx, -sx, cy * cx};
+    V3 t = J[i] - (X * J[i].x + Y * J[i].y + Z * J[i].z);
+    if (i == 0) t = t + j.move;
+    M4& o = p.bone[i];
+    auto col = [&](int c, V3 v) { o.m[c * 4] = v.x, o.m[c * 4 + 1] = v.y, o.m[c * 4 + 2] = v.z; };
+    if (PARENT[i] < 0) {
+      col(0, X), col(1, Y), col(2, Z), col(3, t);
+    } else {
+      const M4& q = p.bone[PARENT[i]];
+      col(0, q.dir(X)), col(1, q.dir(Y)), col(2, q.dir(Z)), col(3, q.dir(t) + q.pos());
+    }
   }
   return p;
 }
@@ -30,23 +42,23 @@ Joints blend(const Joints& a, const Joints& b, float t) {
 Joints jointsIdle(float t) {
   Joints j;
   auto& r = j.r;
-  float br = sinf(t * 1.6f);
+  float br = sinF(t * 1.6f);
   r[B_CHEST].x = .02f * br;
-  r[B_SPINE].z = .02f * sinf(t * .5f);
-  r[B_HEAD].y = .28f * sinf(t * .37f);
+  r[B_SPINE].z = .02f * sinF(t * .5f);
+  r[B_HEAD].y = .28f * sinF(t * .37f);
   r[B_ARM_L] = {.04f, 0, .09f + .01f * br};
   r[B_ARM_R] = {.04f, 0, -.09f - .01f * br};
   r[B_FORE_L].x = -.18f;
   r[B_FORE_R].x = -.18f;
   r[B_THIGH_L].z = .03f;
   r[B_THIGH_R].z = -.03f;
-  j.move = {.01f * sinf(t * .5f), 0, 0};
+  j.move = {.01f * sinF(t * .5f), 0, 0};
   return j;
 }
 Joints jointsWalk(float ph, float run) {
   Joints j;
   auto& r = j.r;
-  float amp = mix(.46f, .92f, run), arm = mix(.42f, .95f, run), s = sinf(ph), c = cosf(ph);
+  float amp = mix(.46f, .92f, run), arm = mix(.42f, .95f, run), s = sinF(ph), c = cosF(ph);
   r[B_THIGH_L].x = -amp * s;
   r[B_THIGH_R].x = amp * s;  // -X = pierna hacia delante
   float kl = smooth(-.35f, 1.f, c), kr = smooth(-.35f, 1.f, -c);
@@ -64,7 +76,7 @@ Joints jointsWalk(float ph, float run) {
   r[B_SPINE].x = mix(.03f, .16f, run);
   r[B_HEAD].x = -mix(.02f, .12f, run);
   r[B_HEAD].y = -.07f * s;
-  j.move = {0, mix(.016f, .05f, run) * cosf(2 * ph) - mix(.022f, .05f, run), 0};
+  j.move = {0, mix(.016f, .05f, run) * cosF(2 * ph) - mix(.022f, .05f, run), 0};
   return j;
 }
 Joints jointsJump(float t) {
@@ -92,8 +104,8 @@ Joints jointsSeat(float t, float steer, bool drive) {
     j.r[s ? B_FORE_R : B_FORE_L] = {drive ? -.75f : -.95f, 0, drive ? -.18f * x : -.25f * x};
   }
   j.r[B_SPINE].x = drive ? -.10f : .02f;
-  j.r[B_HEAD].y = drive ? .25f * steer : .3f * sinf(t * .4f);
-  j.r[B_CHEST].x = .015f * sinf(t * 1.6f);
+  j.r[B_HEAD].y = drive ? .25f * steer : .3f * sinF(t * .4f);
+  j.r[B_CHEST].x = .015f * sinF(t * 1.6f);
   return j;
 }
 Joints jointsMoto(float lean) {
@@ -113,22 +125,22 @@ Joints jointsMoto(float lean) {
 }
 Joints jointsTalk(float t) {
   Joints j = jointsIdle(t);
-  const float a = .5f + .5f * sinf(t * 1.3f), b = sinf(t * 3.1f);
+  const float a = .5f + .5f * sinF(t * 1.3f), b = sinF(t * 3.1f);
   j.r[B_ARM_R] = {-.35f * a, 0, -.12f - .1f * a};
   j.r[B_FORE_R] = {-.6f - .7f * a, .35f * b * a, 0};
-  j.r[B_FORE_L].x = -.5f - .25f * sinf(t * 1.1f + 2);
-  j.r[B_HEAD] = {.05f * b, .18f * sinf(t * .7f), 0};
+  j.r[B_FORE_L].x = -.5f - .25f * sinF(t * 1.1f + 2);
+  j.r[B_HEAD] = {.05f * b, .18f * sinF(t * .7f), 0};
   return j;
 }
 Joints jointsWave(float t) {
   Joints j = jointsIdle(t);
   j.r[B_ARM_R] = {-.3f, 0, -2.55f};
-  j.r[B_FORE_R] = {0, 0, -.25f + .35f * sinf(t * 7)};
+  j.r[B_FORE_R] = {0, 0, -.25f + .35f * sinF(t * 7)};
   return j;
 }
 Joints jointsUse(float t) {
   Joints j = jointsIdle(0);
-  const float k = sinf(clampf(t, 0, 1) * PI);
+  const float k = sinF(clampf(t, 0, 1) * PI);
   j.r[B_ARM_R] = {-1.25f * k, 0, -.09f};
   j.r[B_FORE_R].x = -.2f - .25f * k;
   j.r[B_SPINE].x = .10f * k;

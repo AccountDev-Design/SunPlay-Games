@@ -26,6 +26,7 @@ float Player::speed() const {
   return c >= 0 ? (*v_)[c].speed() : sqrtf(v.x * v.x + v.z * v.z);
 }
 bool Player::tryEnter() {
+  stuck = 0;
   if (state != PState::Foot || !ground) return false;
   int i = v_->nearest(p, 2.4f);
   if (i >= 0 && ((*v_)[i].mode == CarMode::Rail || (*v_)[i].driver || (*v_)[i].speed() > 2)) return false;
@@ -101,7 +102,7 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
   V3 want;
   if (ml > .01f) {
     const float a = camYaw + atan2f(mx, mz);
-    want = V3{sinf(a), 0, cosf(a)} * top;
+    want = V3{sinF(a), 0, cosF(a)} * top;
     yaw = wrap(yaw + wrap(a - yaw) * fminf(1, dt * (ground ? 12 : 3)));
   }
   const float acc = ground ? (ml > .01f ? 14.f : 18.f) : 3.f;
@@ -172,7 +173,7 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
     body.set(sp > .15f ? Anim::Move : Anim::Idle);
   const float ph = body.phase;
   body.update(dt, sp);
-  if (body.anim == Anim::Move && sinf(ph) * sinf(body.phase) < 0) stepped = true;
+  if (body.anim == Anim::Move && sinF(ph) * sinF(body.phase) < 0) stepped = true;
 }
 
 void Player::drive(float dt, const Input& in, bool control) {
@@ -194,6 +195,8 @@ void Player::drive(float dt, const Input& in, bool control) {
   c.lights = (uint8_t)((c.lights & ~(CL_BRAKE | CL_REVERSE)) | (c.brake > .1f || c.handbrake ? CL_BRAKE : 0) | (sp < -.5f ? CL_REVERSE : 0));
   if (control && in.hit(A_LIGHTS)) c.lights ^= CL_HEAD;
   if (control && in.on(A_LIGHTS) && (c.kind == CarKind::Police || c.kind == CarKind::Ambulance) && in.hit(A_HORN)) c.lights ^= CL_SIREN;
+  if (fabsf(sp) > 1.5f) stuck = 0;
+  else if (th != 0 && c.health >= 1 && c.fuel > 0) stuck += dt;
   if (c.fuel > 0 && c.health > 0) c.fuel = fmaxf(0, c.fuel - dt * (.00016f + fabsf(sp) * .000032f * (1 + fabsf(c.throttle))));
   if (c.impact > 3) {
     const float k = c.impact - 3;

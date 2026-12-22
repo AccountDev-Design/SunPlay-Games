@@ -191,7 +191,7 @@ int main(int c, char** v) {
         if (getenv("V") && bot.ap.unstuck != unst) {
           unst = bot.ap.unstuck;
           const V3 q = G.s->player.pos();
-          if (unst % 3 == 1) printf("    atasco t=%.0f en %.1f %.1f %.1f estado %d gps %.0f m hacia %.0f %.0f\n", n * dt, q.x, q.y, q.z, (int)G.s->player.state, G.s->gps.meters, G.s->gps.to.x, G.s->gps.to.z);
+          if (unst % 3 == 1 || *getenv("V") == '3') printf("    atasco t=%.0f en %.1f %.1f %.1f estado %d gps %.0f m hacia %.0f %.0f\n", n * dt, q.x, q.y, q.z, (int)G.s->player.state, G.s->gps.meters, G.s->gps.to.x, G.s->gps.to.z);
         }
         if (shots && n % 240 == 239) {
           char nm[40];
@@ -202,7 +202,7 @@ int main(int c, char** v) {
       }
       for (Action q : {A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_BRAKE, A_RUN}) press(G.cfg.key[q], false);
       const bool ok = !G.mis->failed() && started && !G.mis->active() && (job != JobKind::Story || G.mis->done != was);
-      printf("%s %s en %.0f s: %s | vehiculo %.0f %% atascos %d (max %.0f s) dinero %d\n", ok ? "ok:" : "FALLO:", which >= 0 ? kMission[which].title : "trabajo", n * dt, G.mis->sub, hp, bot.ap.unstuck, bot.ap.maxStuck, G.s->eco.money);
+      printf("%s %s en %.0f s: %s | vehiculo %.0f %% atascos %d (max %.0f s) gruas %d dinero %d\n", ok ? "ok:" : "FALLO:", which >= 0 ? kMission[which].title : "trabajo", n * dt, G.mis->sub, hp, bot.ap.unstuck, bot.ap.maxStuck, bot.rescues, G.s->eco.money);
       if (!ok && G.mis->vehicle() >= 0) {
         const V3 q = G.s->cars[G.mis->vehicle()].p, d = G.s->cars.door(G.mis->vehicle()), p = G.s->player.pos();
         printf("  jugador %.1f %.1f %.1f estado %d | coche %.1f %.1f %.1f puerta %.1f %.1f\n", p.x, p.y, p.z, (int)G.s->player.state, q.x, q.y, q.z, d.x, d.z);
@@ -220,7 +220,7 @@ int main(int c, char** v) {
       }
       for (int i = 0; i < Vehicles::kMax; ++i) {
         const Vehicle& c = G.s->cars[i];
-        if (c.mode != CarMode::None && len(c.p - p) < 9) printf("  coche %d modo %d en %.1f %.1f %.1f yaw %.2f\n", i, (int)c.mode, c.p.x, c.p.y, c.p.z, c.yaw);
+        if (c.mode != CarMode::None && len(c.p - p) < 9) printf("  coche %d salud %.0f gasolina %.3f v %.2f %.2f gas %.1f aire %d modo %d en %.1f %.1f %.1f yaw %.2f\n", i, G.s->cars[i].health, G.s->cars[i].fuel, G.s->cars[i].v.x, G.s->cars[i].v.z, G.s->cars[i].throttle, G.s->cars[i].air, (int)c.mode, c.p.x, c.p.y, c.p.z, c.yaw);
       }
       if (const int k = G.mis->camCar; k >= 0) {  // coche al que se sigue: por que no avanza
         const Vehicle& c = G.s->cars[k];

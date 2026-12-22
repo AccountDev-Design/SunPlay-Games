@@ -427,7 +427,7 @@ void Crowd::populate(float dt, const Context& c) {
     return;
   }
   const float a = rng_.r(0, 2 * PI), rd = rng_.r(c.fill ? 5 : 24, 92);
-  const V3 q{c.focus.x + cosf(a) * rd, c.focus.y, c.focus.z + sinf(a) * rd};
+  const V3 q{c.focus.x + cosF(a) * rd, c.focus.y, c.focus.z + sinF(a) * rd};
   // Sentado en un banco
   if (r < .34f && c.rain < .3f) {
     const int s = WorldData::sectorAt(q.x, q.z);
@@ -448,8 +448,8 @@ void Crowd::populate(float dt, const Context& c) {
         p.st = PedDo::Sit;
         p.yaw = ya;
         const float side = pair == 2 ? (k ? .42f : -.42f) : 0;
-        p.p = at + V3{sinf(ya) * .02f + cosf(ya) * side, .02f, cosf(ya) * .02f - sinf(ya) * side};
-        p.home = at + V3{sinf(ya) * .8f, 0, cosf(ya) * .8f};
+        p.p = at + V3{sinF(ya) * .02f + cosF(ya) * side, .02f, cosF(ya) * .02f - sinF(ya) * side};
+        p.home = at + V3{sinF(ya) * .8f, 0, cosF(ya) * .8f};
         p.t = rng_.r(30, 120);
         p.body.anim = Anim::Sit;
         p.body.cur = jointsSeat(p.body.t, 0, false);
@@ -464,7 +464,7 @@ void Crowd::populate(float dt, const Context& c) {
       const V3 pl{w_->place[k].x, w_->place[k].y, w_->place[k].z};
       if (flat(pl, c.focus) > 100) continue;
       const float b = rng_.r(0, 2 * PI), br = rng_.r(4, 14);
-      V3 at{pl.x + cosf(b) * br, pl.y, pl.z + sinf(b) * br};
+      V3 at{pl.x + cosF(b) * br, pl.y, pl.z + sinF(b) * br};
       GroundHit g;
       if (!c_->ground(at.x, at.z, at.y + 3, g) || g.mat == GM_WATER) return;
       at.y = g.y;
@@ -476,7 +476,7 @@ void Crowd::populate(float dt, const Context& c) {
         if (i < 0) return;
         Ped& p = ped[i];
         const float t = j * 2 * PI / m;
-        p.p = at + V3{sinf(t) * .7f, 0, cosf(t) * .7f};
+        p.p = at + V3{sinF(t) * .7f, 0, cosF(t) * .7f};
         c_->push(p.p, .3f, 1.6f);
         p.yaw = wrap(t + PI);
         p.st = PedDo::Talk;

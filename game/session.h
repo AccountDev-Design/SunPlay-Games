@@ -8,7 +8,7 @@
 #include "game/render.h"
 #include "gp4/hud.h"
 namespace gp4 {
-enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Mission, Count };
+enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Count };
 struct Prompt {  // lo que ofrece el sitio donde esta el jugador
   Do what = Do::None;
   int id = -1;
@@ -38,6 +38,7 @@ class Session {
   const char* street() const;              // calle o lugar donde esta el jugador
   V3 where() const { return poi_ >= 0 ? V3{poi(poi_).x, poi(poi_).y, poi(poi_).z} : player.pos(); }
   int deliver(CarKind k, int paint, float health, float fuel);  // coche propio, aparcado cerca
+  bool rescue();                           // devuelve el coche atascado a la calzada mas cercana
   int taxi();                              // llama a un taxi: acude por la calle
   float trafficDensity() const;
   float crowdDensity() const;

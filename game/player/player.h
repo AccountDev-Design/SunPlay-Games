@@ -36,6 +36,7 @@ class Player {
   Body body;
   bool stepped = false;     // un pie acaba de tocar el suelo (sonido)
   float carImpact = 0;      // ultimo golpe del coche propio
+  float stuck = 0;          // segundos acelerando sin que el coche se mueva
   const char* hint = nullptr;
 
  private:

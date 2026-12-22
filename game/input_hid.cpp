@@ -123,7 +123,7 @@ static int32_t bits(const uint8_t* p, size_t n, uint32_t at, uint32_t size, bool
     if (b >> 3 >= n) return 0;
     v |= (uint32_t)(p[b >> 3] >> (b & 7) & 1) << i;
   }
-  if (sign && size < 32 && v >> (size - 1) & 1) v |= ~0u << size;
+  if (sign && size && size < 32 && v >> (size - 1) & 1) v |= ~0u << size;
   return (int32_t)v;
 }
 bool HidDecoder::decode(const uint8_t* p, size_t n, Controls& out) {

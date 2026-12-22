@@ -20,7 +20,7 @@ constexpr PropRule R[(int)PropKind::Count] = {
 }  // namespace
 
 M4 onSlope(V3 p, V3 n, float yaw) {
-  const V3 f0{sinf(yaw), 0, cosf(yaw)}, x = norm(cross(n, f0)), z = cross(x, n);
+  const V3 f0{sinF(yaw), 0, cosF(yaw)}, x = norm(cross(n, f0)), z = cross(x, n);
   M4 r;
   r.m[0] = x.x, r.m[1] = x.y, r.m[2] = x.z, r.m[4] = n.x, r.m[5] = n.y, r.m[6] = n.z, r.m[8] = z.x, r.m[9] = z.y, r.m[10] = z.z;
   r.m[12] = p.x, r.m[13] = p.y, r.m[14] = p.z;
@@ -68,7 +68,7 @@ bool WorldView::begin(const WorldData* w, const Streamer* s, const Assets* commo
       const WEdge& E = w->edge[e];
       const V3 p = w->along(e, ar & 1 ? E.len - fminf(E.len, 14) : fminf(E.len, 14), 0);
       const V3 d = norm({p.x - k.x, 0, p.z - k.z});
-      const float c1 = d.x * sinf(a) + d.z * cosf(a);
+      const float c1 = d.x * sinF(a) + d.z * cosF(a);
       if (c1 > best) best = c1, signalArm_[i] = (int16_t)(bn * 8 + j);
     }
   }
@@ -131,7 +131,7 @@ void WorldView::props(Gfx& g, int s) {
     if (night && d2 < 260 * 260) {
       const bool tall = q.kind == (int)PropKind::Lamp;
       const float a = q.yaw * (2 * PI / 256);
-      const V3 head = tall ? V3{x - cosf(a) * 1.9f, y + 7.1f, z + sinf(a) * 1.9f} : V3{x, y + (q.kind == (int)PropKind::Kiosk ? 2.4f : 3.5f), z};
+      const V3 head = tall ? V3{x - cosF(a) * 1.9f, y + 7.1f, z + sinF(a) * 1.9f} : V3{x, y + (q.kind == (int)PropKind::Kiosk ? 2.4f : 3.5f), z};
       halo(head, tall ? 2.2f : 1.5f, .8f * p_.night);
       if (d2 < 58 * 58) {
         if (nearLamps_ < 24) lamp_[nearLamps_++] = head;
@@ -164,7 +164,7 @@ void WorldView::props(Gfx& g, int s) {
     if (r.flags & PF_SHADOW && d < 34) shadow(g, *shTree_, {x, y, z}, {0, 1, 0}, 0, k);
     if (q.kind == (int)PropKind::Signal && signal_ && signalArm_[i] >= 0) {
       const int c = signal_[signalArm_[i]];
-      const float a = q.yaw * (2 * PI / 256), sx = sinf(a), cz = cosf(a), py = c == 0 ? .33f : c == 1 ? 0.f : -.33f;
+      const float a = q.yaw * (2 * PI / 256), sx = sinF(a), cz = cosF(a), py = c == 0 ? .33f : c == 1 ? 0.f : -.33f;
       static const HaloColor C[3] = {HC_RED, HC_WARM, HC_GREEN};
       halo({x - 3.3f * cz + .2f * sx, y + 5.2f + py, z + 3.3f * sx + .2f * cz}, .95f, 1, C[c]);
       halo({x + .3f * sx, y + 3.f + py * .9f, z + .3f * cz}, .8f, 1, C[c]);

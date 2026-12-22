@@ -157,7 +157,7 @@ bool Collision::push(V3& p, float r, float height, V3* n, bool props) const {
         if (box) {
           const float a = q.yaw * (2 * PI / 256);
           const bool c = q.kind == (int)PropKind::Container;
-          h |= boxOut(p, r, q.x / 32.f, q.z / 32.f, cosf(a), -sinf(a), c ? 3.03f : q.kind == (int)PropKind::Barrier ? 1.5f : .8f, c ? 1.22f : .3f, best, n);
+          h |= boxOut(p, r, q.x / 32.f, q.z / 32.f, cosF(a), -sinF(a), c ? 3.03f : q.kind == (int)PropKind::Barrier ? 1.5f : .8f, c ? 1.22f : .3f, best, n);
           continue;
         }
         const float d2 = dx * dx + dz * dz, k = r + R;

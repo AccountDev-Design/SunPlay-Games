@@ -33,9 +33,9 @@ struct Vehicle {
   int16_t parkedId = -1;
   uint8_t mat = GM_ROAD2;
 
-  V3 fwd() const { return {sinf(yaw), 0, cosf(yaw)}; }
-  V3 side() const { return {cosf(yaw), 0, -sinf(yaw)}; }  // hacia +X local (izquierda del conductor)
-  float speed() const { return v.x * sinf(yaw) + v.z * cosf(yaw); }
+  V3 fwd() const { return {sinF(yaw), 0, cosF(yaw)}; }
+  V3 side() const { return {cosF(yaw), 0, -sinF(yaw)}; }  // hacia +X local (izquierda del conductor)
+  float speed() const { return v.x * sinF(yaw) + v.z * cosF(yaw); }
   float rpm() const;  // 0..1, con cambio automatico simulado
   M4 frame() const { return onSlope(p, n, yaw); }
 };

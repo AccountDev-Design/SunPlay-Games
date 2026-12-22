@@ -17,7 +17,7 @@ class CameraRig {
   void reset(const Target& t);  // detras del objetivo, sin transicion
   void update(float dt, const Input& in, const Target& t, const Collision& c);
   Camera camera() const;
-  V3 forward() const { return {sinf(yaw), 0, cosf(yaw)}; }
+  V3 forward() const { return {sinF(yaw), 0, cosF(yaw)}; }
   float idle() const { return idle_; }
   bool autoCenter = true;
   bool forced = false;  // la intro y los menus colocan la camara a mano

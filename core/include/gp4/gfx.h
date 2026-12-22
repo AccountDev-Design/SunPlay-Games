@@ -99,6 +99,7 @@ class Gfx {
   // Recalcula tablas de luz. `budget` = paletas por llamada (0 = todas): permite
   // repartir un cambio de luz entre varios frames sin tirones.
   void setEnvironment(const Environment& e, int budget = 0);
+  uint32_t envSerial() const { return serial_; }  // cambia cuando hay que reiluminar
   bool relighting() const { return relit_ < (int)bank_.npal; }
   void continueRelight(int budget);
 
@@ -172,6 +173,8 @@ class Gfx {
   GfxBuffers buf_;
   Environment env_;
   int relit_ = 0;
+  uint32_t serial_ = 0;
+  Environment litEnv_, skyEnv_;  // con que luz se calcularon las paletas y el cielo
   Camera cam_;
   M4 view_;
   float vp_[12];

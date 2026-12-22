@@ -315,11 +315,24 @@ bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int stri
   return true;
 }
 
+// Ha cambiado lo bastante para notarse en una pantalla de 16 bits?
+static bool shift(const V3& a, const V3& b) { return absF(a.x - b.x) > .006f || absF(a.y - b.y) > .006f || absF(a.z - b.z) > .006f; }
+static bool shift(float a, float b) { return absF(a - b) > .008f; }
+
 void Gfx::setEnvironment(const Environment& e, int budget) {
   env_ = e;
   env_.sunDir = norm(e.sunDir);
-  relit_ = 0;
-  continueRelight(budget ? budget : (int)bank_.npal);
+  const Environment &p = litEnv_, &q = skyEnv_;
+  bool lit = !budget || shift(p.sun, e.sun) || shift(p.ambient, e.ambient) || shift(p.night, e.night) || shift(p.wet, e.wet) || (e.wet > 0 && (shift(p.fog, e.fog) || shift(p.zenith, e.zenith)));
+  for (int i = 0; i < kGlowGroups; ++i) lit |= shift(p.glow[i], e.glow[i]);
+  if (lit) {
+    litEnv_ = env_;
+    relit_ = 0;
+    ++serial_;
+    continueRelight(budget ? budget : (int)bank_.npal);
+  }
+  if (budget && !shift(q.fog, e.fog) && !shift(q.zenith, e.zenith) && !shift(q.cloud, e.cloud) && !shift(q.cloudCover, e.cloudCover)) return;
+  skyEnv_ = env_;
   const uint32_t f = pack565(e.fog.x, e.fog.y, e.fog.z), f32 = (f | f << 16) & 0x07E0F81Fu;
   for (int i = 0; i <= 32; ++i) fogMul_[i] = f32 * i;
   for (int lv = 0; lv < kLevels; ++lv) {

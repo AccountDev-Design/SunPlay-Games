@@ -7,6 +7,8 @@
 namespace gp4 {
 struct Autopilot {
   float stuck = 0, back = 0, maxStuck = 0;
+  float slowT = 0;      // tiempo detras de alguien lento
+  bool passing = false;  // adelantando por la izquierda
   int unstuck = 0;
   bool chase = false;  // sigue a otro coche: siempre por la calzada
   static float wrap(float a) { return remainderf(a, 2 * PI); }
@@ -40,7 +42,7 @@ struct Autopilot {
     const float la = 5 + fabsf(v) * .75f;
     const V3 a = ahead(s.gps, p, la), b = ahead(s.gps, p, la + 3), f = ahead(s.gps, p, la + 14);
     V3 d = norm(V3{b.x - a.x, 0, b.z - a.z} + V3{1e-5f, 0, 0});
-    const float off = (s.gps.meters > 14 ? 1.7f : .5f) - (stuck > 2 ? 3.2f : 0);  // parado detras de algo: lo rodea por la izquierda
+    const float off = (s.gps.meters > 14 ? 1.7f : .5f) - (stuck > 2 || passing ? 3.4f : 0);  // detras de algo lento: lo rodea por la izquierda
     const V3 t{a.x - d.z * off, 0, a.z + d.x * off};
     // Ultimos metros fuera de la calzada (patios, aparcamientos): directo si no hay nada en medio
     const float direct = sqrtf(dx * dx + dz * dz);
@@ -58,6 +60,22 @@ struct Autopilot {
       want = fminf(want, sqrtf(slow * slow + 2 * 4.5f * k));
     }
     want = fminf(want, 3 + s.gps.meters * .45f);
+    // Adelanta a un vehiculo lento si el carril de al lado esta libre, como haria una persona
+    bool behind = false, clear = true, beside = false;
+    for (int i = 0; i < Vehicles::kMax; ++i) {
+      const Vehicle& q = s.cars[i];
+      if (q.mode == CarMode::None || i == s.player.car()) continue;
+      const V3 o = q.p - p;
+      if (fabsf(o.y) > 3) continue;
+      const float al = dot(o, c.fwd()), lt = dot(o, c.side()), oncoming = cosf(q.yaw - c.yaw) < 0 ? 60.f : 24.f;
+      if (al > 0 && al < 16 && fabsf(lt) < 2.1f && q.speed() * cosf(q.yaw - c.yaw) < 5) behind = true;
+      if (al > -9 && al < oncoming && lt > 1.6f && lt < 5.4f) clear = false;
+      if (al > -9 && al < 16 && lt < -.8f && lt > -5.4f) beside = true;
+    }
+    slowT = behind && v < 6 ? slowT + dt : 0;
+    if (chase || yard) passing = false;
+    else if (!passing) passing = slowT > 2 && clear && s.gps.meters > 30;
+    else if (!behind && !beside) passing = false;
     // Obstaculos delante
     for (int i = 0; i < Vehicles::kMax; ++i) {
       const Vehicle& q = s.cars[i];

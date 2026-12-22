@@ -113,11 +113,11 @@ Environment Weather::environment() const {
 
   // Arco del sol de este (+X) a oeste (-X), inclinado al sur; de noche manda la luna.
   const float day = (hour_ - 5.7f) / (19.3f - 5.7f), an = day * PI;
-  const V3 s = norm({cosf(an), sinf(an) * .9f + .02f, .45f});
+  const V3 s = norm({cosF(an), sinF(an) * .9f + .02f, .45f});
   const bool up = day > 0 && day < 1;
   float moon = (hour_ < 12 ? hour_ + 24 : hour_) - 19.3f;
   moon = clampf(moon / 10.4f, 0, 1) * PI;
-  const V3 mo = norm({cosf(moon) * .8f, .35f + .6f * sinf(moon), -.5f});
+  const V3 mo = norm({cosF(moon) * .8f, .35f + .6f * sinF(moon), -.5f});
   // La direccion que ilumina nunca baja de 12 grados: evita sombras absurdas al amanecer.
   e.sunDir = up ? norm({s.x, fmaxf(s.y, .22f), s.z}) : mo;
   e.discDir = up ? s : mo;

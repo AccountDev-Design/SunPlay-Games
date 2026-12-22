@@ -54,7 +54,8 @@ class Streamer {
     int16_t chunk = -1;
     uint8_t* data = nullptr;
     uint16_t* lut = nullptr;
-    int lit = 0;
+    int lit = 0;                  // paletas ya iluminadas en esta vuelta
+    uint32_t serial = 0, turn = 0;  // luz de la ultima vuelta completa y de la que esta en curso
     std::atomic<float> prio{0};  // el juego la cambia mientras espera en la cola
     Assets pack;
   };

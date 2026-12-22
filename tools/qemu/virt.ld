@@ -2,7 +2,7 @@
 ENTRY(_start)
 MEMORY { RAM (rwx) : ORIGIN = 0x80000000, LENGTH = 256M }
 SECTIONS {
-  .text : { KEEP(*(.text.start)) *(.text .text.*) *(.iram1 .iram1.*) } > RAM
+  .text : { KEEP(*(.text.start)) . = ALIGN(128); __iram_start = .; *(.iram1 .iram1.*) . = ALIGN(128); __iram_end = .; *(.text .text.*) } > RAM
   .rodata : { *(.rodata .rodata.* .srodata .srodata.*) } > RAM
   .eh_frame : { KEEP(*(.eh_frame)) } > RAM
   .gcc_except_table : { *(.gcc_except_table .gcc_except_table.*) } > RAM

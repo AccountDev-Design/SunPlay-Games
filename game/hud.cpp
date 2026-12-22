@@ -1,4 +1,5 @@
 // Informacion en pantalla durante la partida: minimapa, mapa completo, avisos y rendimiento.
+#include "gp4/math.h"
 #include <cstdio>
 #include <cstring>
 #include "game/game.h"
@@ -113,7 +114,7 @@ void Game::minimap(int x0, int y0, int w, int h, float) {
   if (mis->camCar >= 0) icon(s->cars[mis->camCar].p.x, s->cars[mis->camCar].p.z, IC_TARGET, true);
   else if (g.on) icon(g.to.x, g.to.z, IC_TARGET, true);
   // Protagonista: flecha segun su orientacion respecto a la camara
-  const float yaw = s->player.heading(), hx = sinf(yaw), hz = cosf(yaw), ux = -fz * hx + fx * hz, uy = -(fx * hx + fz * hz);
+  const float yaw = s->player.heading(), hx = sinF(yaw), hz = cosF(yaw), ux = -fz * hx + fx * hz, uy = -(fx * hx + fz * hz);
   const int px = x0 + cx, py = y0 + cy;
   for (int k = -3; k <= 4; ++k) {
     const float hw = (4 - k) * .42f;
@@ -332,7 +333,7 @@ void Game::scrMap() {
   // Jugador
   const V3 p = S.where();
   if (put(p.x, p.z, sx, sy) && fmodf(time_, .8f) < .6f) {
-    const float yaw = S.player.heading(), ux = sinf(yaw), uy = cosf(yaw);
+    const float yaw = S.player.heading(), ux = sinF(yaw), uy = cosF(yaw);
     for (int k = -4; k <= 5; ++k) {
       const float hw = (5 - k) * .42f;
       for (float q = -hw; q <= hw; q += .5f) view.fill(sx + (int)floorf(ux * k - uy * q + .5f), sy + (int)floorf(uy * k + ux * q + .5f), 1, 1, k > 3 ? Coral : White);

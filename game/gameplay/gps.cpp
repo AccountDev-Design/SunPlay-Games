@@ -28,7 +28,7 @@ void Gps::plan(V3 p, float heading, bool driving) {
   if (driving && !L.E(a).oneway) {  // el sentido en el que va el coche, no el lado de la calle
     V3 d;
     L.at(a, s, 0, &d);
-    if (d.x * sinf(heading) + d.z * cosf(heading) < 0) a = (Lane)(a ^ 2), s = L.length(a) - s;
+    if (d.x * sinF(heading) + d.z * cosF(heading) < 0) a = (Lane)(a ^ 2), s = L.length(a) - s;
   }
   const WEdge& T = L.E(b);
   const float along = Lanes::dir(b) ? T.len - T.trimB - ts : T.trimA + ts;
@@ -116,7 +116,7 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
   if (!found) turnIn = meters;
   if (driving && first < n - 1) {
     const float lx = line[first + 1].x - line[first].x, lz = line[first + 1].z - line[first].z, l = sqrtf(lx * lx + lz * lz);
-    if (l > .5f && meters > 40 && (lx * sinf(heading) + lz * cosf(heading)) / l < -.6f) {
+    if (l > .5f && meters > 40 && (lx * sinF(heading) + lz * cosF(heading)) / l < -.6f) {
       turn = 3, turnIn = 0;
       return;
     }

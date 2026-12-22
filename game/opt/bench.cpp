@@ -20,10 +20,11 @@ static const struct {
 };
 static Shot plan[Benchmark::kStations];
 const char* Benchmark::name(int i) { return kStation[i].name; }
-void Benchmark::start() {
+void Benchmark::start(int first, int count) {
   for (int i = 0; i < kStations; ++i) plan[i] = kStation[i].shot, row[i] = {};
   dir_.bars = false;
-  dir_.play(plan, kStations, false);
+  first_ = first;
+  dir_.play(plan + first, count, false);
   done_ = false, last_ = -1;
 }
 bool Benchmark::update(float dt, Session& s, const PerfMonitor& p, float lod) {
@@ -35,6 +36,7 @@ bool Benchmark::update(float dt, Session& s, const PerfMonitor& p, float lod) {
     ++r.frames;
     r.sumWork += p.work, r.sumTotal += p.last[(int)Phase::Total];
     r.sumLogic += p.last[(int)Phase::Logic], r.sumGeo += p.last[(int)Phase::Geometry], r.sumRaster += p.last[(int)Phase::Raster];
+    r.sumRest += p.last[(int)Phase::Prepare] + p.last[(int)Phase::Overlay];
     if (p.work > r.worst) r.worst = p.work;
     if (p.work > 33333) ++r.slow;
     if (g.trisOut > r.tri) r.tri = g.trisOut;
@@ -47,11 +49,11 @@ bool Benchmark::update(float dt, Session& s, const PerfMonitor& p, float lod) {
     done_ = true, last_ = -1;
     return false;
   }
-  const int i = dir_.index();
+  const int i = index();
   if (dir_.showing() && plan[i].flags & 4) {
     Camera& c = s.cam.manual;
     const float a = dir_.shotTime() / plan[i].time * 6.2832f + atan2f(c.at.x - c.eye.x, c.at.z - c.eye.z);
-    c.at = c.eye + V3{sinf(a) * 30, -.6f, cosf(a) * 30};
+    c.at = c.eye + V3{sinF(a) * 30, -.6f, cosF(a) * 30};
     s.cam.yaw = a;
   }
   last_ = dir_.showing() && dir_.shotTime() > .2f ? i : -1;
@@ -60,19 +62,19 @@ bool Benchmark::update(float dt, Session& s, const PerfMonitor& p, float lod) {
 void Benchmark::overlay(const Hud& h) const {
   dir_.overlay(h);
   h.blend(0, 0, h.w, 11, 0, 20);
-  const int i = dir_.index() < kStations ? dir_.index() : kStations - 1;
+  const int i = index() < kStations ? index() : kStations - 1;
   h.printf(4, 2, 0xFFFF, "Prueba %d de %d: %s", i + 1, kStations, name(i));
   if (row[i].frames) h.printf(236, 2, row[i].work() < 33.3f ? 0x6F2F : 0xFB8B, "%5.1f ms", (double)row[i].work());
 }
 int Benchmark::text(char* o, int n, const char* ver, int quality) const {
   static const char* const Q[4] = {"rapida", "equilibrada", "automatica", "alta"};
   int k = snprintf(o, (size_t)n, "GTA Retro P4 - rendimiento\r\nFirmware: %s   Calidad: %s\r\nTiempos de trabajo por imagen en ms (sin la espera de pantalla). Limite para 30 IPS: 33.3\r\n\r\n"
-                                 "sitio;IPS;media;peor;%% lentas;logica;geometria;relleno;triangulos;descartados;pendientes;coches;detalle\r\n", ver, Q[quality & 3]);
+                                 "sitio;IPS;media;peor;%% lentas;logica;geometria;relleno;resto;triangulos;descartados;pendientes;coches;detalle\r\n", ver, Q[quality & 3]);
   for (int i = 0; i < kStations && k < n; ++i) {
     const Row& r = row[i];
     const float f = r.frames ? (float)r.frames : 1;
-    k += snprintf(o + k, (size_t)(n - k), "%s;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%d;%d;%.1f;%.2f\r\n", name(i), (double)r.fps(), (double)r.work(), r.worst / 1000.0, 100.0 * r.slow / (double)f,
-                  r.sumLogic / 1000.0 / (double)f, r.sumGeo / 1000.0 / (double)f, r.sumRaster / 1000.0 / (double)f, r.tri, r.dropped, r.pending, r.cars / (double)f, (double)r.detail());
+    k += snprintf(o + k, (size_t)(n - k), "%s;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%d;%d;%.1f;%.2f\r\n", name(i), (double)r.fps(), (double)r.work(), r.worst / 1000.0, 100.0 * r.slow / (double)f,
+                  r.sumLogic / 1000.0 / (double)f, r.sumGeo / 1000.0 / (double)f, r.sumRaster / 1000.0 / (double)f, r.sumRest / 1000.0 / (double)f, r.tri, r.dropped, r.pending, r.cars / (double)f, (double)r.detail());
   }
   return k < n ? k : n - 1;
 }

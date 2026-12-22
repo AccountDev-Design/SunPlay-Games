@@ -116,7 +116,7 @@ void Missions::retry() {
     // Vuelve al punto de partida
     float y;
     const V3 p = anchor(kMission[lastIndex_].start, &y);
-    s_->go(Session::Go::Place, -1, p + V3{0, .5f, 0} - V3{sinf(y), 0, cosf(y)} * 3.f, y);
+    s_->go(Session::Go::Place, -1, p + V3{0, .5f, 0} - V3{sinF(y), 0, cosF(y)} * 3.f, y);
     startStory(lastIndex_);
   } else if (lastJob_ == JobKind::Race) {
     const Circuit& c = kCircuit[lastIndex_];
@@ -294,7 +294,7 @@ void Missions::enter() {
     case Op::Cast: {
       V3 p = at(q.a);
       if (q.a[0] == '#') p = p + V3{2.2f, 0, 1.4f};
-      else if (q.a[0] != '$') p = p + V3{cosf(yaw), 0, -sinf(yaw)} * 1.5f - V3{sinf(yaw), 0, cosf(yaw)} * .5f;
+      else if (q.a[0] != '$') p = p + V3{cosF(yaw), 0, -sinF(yaw)} * 1.5f - V3{sinF(yaw), 0, cosF(yaw)} * .5f;
       if (cast_[q.k] >= 0) {  // otro personaje ocupa el papel: el anterior vuelve a sus cosas
         s.crowd.dismiss(cast_[q.k]);
         cast_[q.k] = -1, aboard_[q.k] = false;
@@ -597,7 +597,7 @@ void Missions::drawWorld(Gfx& g, WorldView& w) const {
     if (s_->col.ground(p.x, p.z, p.y + 30, h)) p.y = h.y;
     const float d = len(p - w.eye());
     if (d > 260) return;
-    const float pulse = .75f + .25f * sinf(s_->time * 4);
+    const float pulse = .75f + .25f * sinF(s_->time * 4);
     for (int i = 0; i < 6; ++i) w.halo(p + V3{0, .5f + i * .75f, 0}, fminf(r, 3) * (1.1f - i * .11f), (.85f - i * .12f) * pulse, c);
     if (d < 45) w.lightPool(g, p + V3{0, .04f, 0}, {0, 1, 0}, fminf(r, 6) * .6f);
   };

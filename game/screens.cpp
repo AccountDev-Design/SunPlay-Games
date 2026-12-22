@@ -550,12 +550,12 @@ void Game::scrShop() {
   char m[16], v[16];
   const Player& P = S.player;
   // Camara: de frente a la persona o girando alrededor del coche expuesto
-  const V3 f{sinf(P.yaw), 0, cosf(P.yaw)}, side{-cosf(P.yaw), 0, sinf(P.yaw)};
+  const V3 f{sinF(P.yaw), 0, cosF(P.yaw)}, side{-cosF(P.yaw), 0, sinF(P.yaw)};
   if (is("dealer") && S.nshow) {
-    const float a = .6f + .5f * sinf(t_ * .25f);
+    const float a = .6f + .5f * sinF(t_ * .25f);
     const V3 c = S.showcase[0].p + V3{0, .7f, 0};
     S.cam.forced = true;
-    S.cam.manual = Camera{c + V3{sinf(a) * 5.6f, 1.2f, cosf(a) * 5.6f}, c + V3{-cosf(a), 0, sinf(a)} * 1.35f, 50, .1f, 200};
+    S.cam.manual = Camera{c + V3{sinF(a) * 5.6f, 1.2f, cosF(a) * 5.6f}, c + V3{-cosF(a), 0, sinF(a)} * 1.35f, 50, .1f, 200};
   } else if (shopCar_ && P.car() >= 0) {  // el coche propio, a la derecha del panel
     const Vehicle& q = S.cars[P.car()];
     const V3 c = q.p + V3{0, .8f, 0}, b = q.fwd() * -4.4f + q.side() * -2.6f + V3{0, 1.5f, 0}, eye = c + b;

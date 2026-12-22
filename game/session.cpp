@@ -71,7 +71,7 @@ int Session::deliver(CarKind k, int paint, float health, float fuel) {
   for (int turn = 0; turn < 9; ++turn) {
     const float a = turn * .785f, r = turn ? 38.f : 0;
     float s;
-    const Lane l = traffic.lanes.nearest({p.x + cosf(a) * r, p.y, p.z + sinf(a) * r}, turn ? 30 : 90, &s);
+    const Lane l = traffic.lanes.nearest({p.x + cosF(a) * r, p.y, p.z + sinF(a) * r}, turn ? 30 : 90, &s);
     bool again = l < 0;
     for (int i = 0; i < nseen; ++i) again |= seen[i] == l;
     if (again) continue;
@@ -95,13 +95,35 @@ int Session::deliver(CarKind k, int paint, float health, float fuel) {
   }
   return -1;
 }
+bool Session::rescue() {
+  if (!player.driving()) return false;
+  Vehicle& c = cars[player.car()];
+  const float half = Vehicles::dims(c.kind).length * .5f;
+  float s;
+  const Lane l = traffic.lanes.nearest(c.p, 400, &s);
+  if (l < 0) return false;
+  const float L = traffic.lanes.length(l);
+  for (int t = 0; t < 30; ++t) {
+    const float q = s + (t & 1 ? 1 : -1) * (float)((t + 1) / 2) * 5;
+    if (q < half + 2 || q > L - half - 4) continue;
+    V3 d;
+    const V3 at = traffic.lanes.at(l, q, traffic.lanes.E(l).hw - 1.3f, &d);
+    if (!cars.clearSpot(at, half)) continue;
+    c.p = at, c.yaw = atan2f(d.x, d.z);
+    c.v = {}, c.n = {0, 1, 0}, c.vy = c.yawRate = c.steer = c.throttle = c.impact = 0, c.air = c.flooded = false;
+    player.stuck = 0;
+    black_ = 1;  // un parpadeo a negro
+    return true;
+  }
+  return false;
+}
 int Session::taxi() {
   if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;
   const V3 p = where();
   // Sale de una calle a unos 90 m y llega conduciendo
   for (int t = 0; t < 24; ++t) {
     const float a = t * 2.4f, d = 75 + t * 2.f;
-    const V3 q{p.x + cosf(a) * d, p.y, p.z + sinf(a) * d};
+    const V3 q{p.x + cosF(a) * d, p.y, p.z + sinF(a) * d};
     float s;
     const Lane l = traffic.lanes.nearest(q, 30, &s);
     if (l < 0 || traffic.lanes.E(l).cls == WC_RING) continue;
@@ -114,7 +136,7 @@ int Session::taxi() {
 
 // Unos pasos por delante de la puerta: deja sitio a la camara. Si hay algo en medio, menos.
 V3 Session::outside(const WPoi& q) const {
-  const V3 at{q.x, q.y, q.z}, d{-sinf(q.yaw), 0, -cosf(q.yaw)};
+  const V3 at{q.x, q.y, q.z}, d{-sinF(q.yaw), 0, -cosF(q.yaw)};
   const float k = col.ray(at + V3{0, 1, 0}, at + V3{0, 1, 0} + d * 3.4f, .3f);
   V3 p = at + d * fmaxf(0, 3.4f * k - .6f);
   GroundHit g;
@@ -283,7 +305,7 @@ bool Session::act(const Prompt& q) {
     case Do::Bench: {
       const WProp& b = world->prop[q.id];
       const float y = b.yaw * (2 * PI / 256);
-      player.sit(V3{b.x / 32.f, b.y / 64.f + .02f, b.z / 32.f} + V3{sinf(y), 0, cosf(y)} * .02f, y);
+      player.sit(V3{b.x / 32.f, b.y / 64.f + .02f, b.z / 32.f} + V3{sinF(y), 0, cosF(y)} * .02f, y);
       return true;
     }
     case Do::Seat: {

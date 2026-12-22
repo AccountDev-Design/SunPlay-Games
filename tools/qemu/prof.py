@@ -13,6 +13,6 @@ while i < len(out):
     if i + 1 < len(out) and out[i]: chain.append((out[i], out[i + 1])); i += 2; continue
     i += 1
 flush()
-print('por funcion'); [print('%5.1f%% %s' % (100 * n / tot, f)) for f, n in fn.most_common(16)]
+print('por funcion'); [print('%5.1f%% %s' % (100 * n / tot, f)) for f, n in fn.most_common(34)]
 print('por linea'); 
 for f, n in ln.most_common(int(sys.argv[4]) if len(sys.argv) > 4 else 45): print('%5.1f%% %s' % (100 * n / tot, f))

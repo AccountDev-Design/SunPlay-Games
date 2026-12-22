@@ -122,7 +122,7 @@ void drawStudio(const Hud& h, float t) {
   for (int i = 0; i < 3; ++i) {
     const float s = smooth(.9f + i * .15f, 1.6f + i * .15f, t);
     const int w = (int)((52 - i * 14) * s);
-    h.fill(cx - w + (int)(3 * sinf(t * 2 + i)), base + 4 + i * 4, w * 2, 1, fade(out * (.7f - i * .18f), Teal));
+    h.fill(cx - w + (int)(3 * sinF(t * 2 + i)), base + 4 + i * 4, w * 2, 1, fade(out * (.7f - i * .18f), Teal));
   }
   const int H = (int)(58 * smooth(1.1f, 2.0f, t));  // torre a franjas
   for (int y = 0; y < H; ++y) {
@@ -138,7 +138,7 @@ void drawStudio(const Hud& h, float t) {
   const float a = (t - 2.05f) * 2.3f;
   if (t > 2.05f)
     for (int side = -1; side <= 1; side += 2) {
-      const float c = cosf(a) * side;
+      const float c = cosF(a) * side;
       if (c < .05f) continue;
       const int reach = (int)(150 * c);
       for (int x = 8; x < reach; x += 2) {

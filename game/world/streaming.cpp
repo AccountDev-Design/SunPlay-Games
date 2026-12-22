@@ -147,12 +147,13 @@ void Streamer::update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool 
     }
     if (st == LOADED) {  // primera iluminacion: antes de poder dibujarse
       const int n = w_->chunk[q.chunk].npal, m = n - q.lit < budget ? n - q.lit : budget;
+      if (!q.lit) q.turn = g.envSerial();
       if (m > 0) g.lightPalettes((const Palette*)q.pack.bank().pal + q.lit, m, q.lut + q.lit * kColors * kLevels);
       q.lit += m;
       budget -= m;
       if (q.lit >= n) {
         q.pack.setLut(q.lut);
-        q.lit = 0;
+        q.lit = 0, q.serial = q.turn;
         state_[i].store(READY, std::memory_order_release);
       } else
         ++stats.pending;
@@ -163,14 +164,15 @@ void Streamer::update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool 
   for (int tries = 0; budget > 0 && tries < kSlots; ++tries) {
     Slot& q = slot_[spin_];
     const int n = q.chunk >= 0 ? w_->chunk[q.chunk].npal : 0;
-    if (state_[spin_].load(std::memory_order_acquire) == READY && q.lit < n) {
+    if (state_[spin_].load(std::memory_order_acquire) == READY && (q.lit || q.serial != g.envSerial())) {
+      if (!q.lit) q.turn = g.envSerial();
       const int m = n - q.lit < budget ? n - q.lit : budget;
       g.lightPalettes((const Palette*)q.pack.bank().pal + q.lit, m, q.lut + q.lit * kColors * kLevels);
       q.lit += m;
       budget -= m;
       if (q.lit < n) break;
+      q.lit = 0, q.serial = q.turn;
     }
-    q.lit = 0;
     spin_ = (spin_ + 1) % kSlots;
   }
   if (active && !failed()) {
@@ -237,7 +239,10 @@ bool Streamer::step() {
 }
 void Streamer::relightAll(const Gfx& g) {
   for (int i = 0; i < kSlots; ++i)
-    if (const Slot& q = slot_[i]; state_[i].load(std::memory_order_acquire) == READY) g.lightPalettes((const Palette*)q.pack.bank().pal, w_->chunk[q.chunk].npal, q.lut);
+    if (Slot& q = slot_[i]; state_[i].load(std::memory_order_acquire) == READY) {
+      g.lightPalettes((const Palette*)q.pack.bank().pal, w_->chunk[q.chunk].npal, q.lut);
+      q.lit = 0, q.serial = g.envSerial();
+    }
 }
 void Streamer::dump() const {
   static const char* const kName[] = {"libre", "en cola", "leyendo", "leido", "listo", "malo"};

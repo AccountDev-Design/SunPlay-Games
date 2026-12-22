@@ -48,6 +48,7 @@ bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_
       if (best >= 0) L.group[best] = L.nphase;
       ++L.nphase;
     }
+    if (!L.nphase) L.nphase = 1;
     L.phase = (uint8_t)(n % L.nphase);
     L.t = (float)(n * 7 % 11);
   }
@@ -540,7 +541,7 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
   if (d.dlatTo < -1) {
     const bool gone = d.obstacle < 0 || (*v_)[d.obstacle].mode == CarMode::None || [&] {
       const V3 r = (*v_)[d.obstacle].p - c.p;
-      return r.x * sinf(c.yaw) + r.z * cosf(c.yaw) < -(D.length * .5f + 3.2f);
+      return r.x * sinF(c.yaw) + r.z * cosF(c.yaw) < -(D.length * .5f + 3.2f);
     }();
     if (gone || lanes.stopAt(d.lane) - d.s < 7) d.dlatTo = 0, d.obstacle = -1;
   }
@@ -713,7 +714,7 @@ void Traffic::populate(float dt, const Context& c) {
   spawnT_ = .12f;
   const float sp = sqrtf(c.vel.x * c.vel.x + c.vel.z * c.vel.z), lead = sp > 8 ? 1.6f : 0;
   const float a = rng_.r(0, 2 * PI), r = rng_.r(c.fill ? 10 : 62, 150);  // conduciendo, aparecen mas adelante
-  const V3 p{c.focus.x + cosf(a) * r + c.vel.x * lead, c.focus.y, c.focus.z + sinf(a) * r + c.vel.z * lead};
+  const V3 p{c.focus.x + cosF(a) * r + c.vel.x * lead, c.focus.y, c.focus.z + sinF(a) * r + c.vel.z * lead};
   float s;
   Lane l = lanes.nearest(p, 45, &s);
   if (l < 0) return;

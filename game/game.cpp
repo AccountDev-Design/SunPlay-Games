@@ -135,7 +135,7 @@ void Game::newGame() {
   s->weather.frozen = false;
   const int h = world_->poiNamed("Apartamento");
   const WPoi& p = world_->poi[h < 0 ? 0 : h];
-  s->start({p.x - sinf(p.yaw) * 3.2f, p.y + .5f, p.z - cosf(p.yaw) * 3.2f}, p.yaw + PI, 9, 1);
+  s->start({p.x - sinF(p.yaw) * 3.2f, p.y + .5f, p.z - cosF(p.yaw) * 3.2f}, p.yaw + PI, 9, 1);
   s->player.look = Look{};
   played = 0, playing = true;
   autoT_ = 0, lastZone_ = -1;
@@ -310,6 +310,7 @@ void Game::prompts(const Input& in) {
   prompt_ = s->prompt();
   Prompt m;
   if (mis->prompt(m)) prompt_ = m;
+  if (s->player.driving() && s->player.stuck > 4) prompt_.what = Do::Rescue, prompt_.id = -1, snprintf(prompt_.text, sizeof prompt_.text, "Volver a la calzada");
   if (mis->line && prompt_.what != Do::Mission) prompt_ = Prompt{};  // E pasa la frase: no debe abrir puertas
   if (s->player.state == PState::Ride) {
     const int c = s->player.car();
@@ -413,6 +414,9 @@ void Game::prompts(const Input& in) {
       audio.play(Sfx::CarDoor, .6f, .8f);
       break;
     }
+    case Do::Rescue:
+      if (!s->rescue()) toast("Aquí no llega la grúa", Red);
+      break;
     default: break;
   }
 }

@@ -211,7 +211,7 @@ void Vehicles::physics(Vehicle& c, float dt, float gripK) {
   c.vPitch += ((tp - c.bodyPitch) * k - c.vPitch * dmp) * dt, c.bodyPitch += c.vPitch * dt;
   c.vRoll += ((tr - c.bodyRoll) * k - c.vRoll * dmp) * dt, c.bodyRoll += c.vRoll * dt;
   c.vY += (-c.bodyY * k - c.vY * dmp) * dt, c.bodyY = clampf(c.bodyY + c.vY * dt, -.12f, .12f);
-  if (soft && av > 3) c.vY += sinf(c.spin * .9f) * .012f * fminf(av, 20);
+  if (soft && av > 3) c.vY += sinF(c.spin * .9f) * .012f * fminf(av, 20);
   c.lean = c.kind == CarKind::Moto ? mix(c.lean, clampf(-c.yawRate * vf / 9.8f, -.75f, .75f), fminf(1, dt * 6)) : 0;
   for (int i = 0; i < 4; ++i) {
     const float lx = (i & 1 ? -1.f : 1.f) * D.wheelX, lz = i < 2 ? D.frontZ : D.rearZ;
@@ -245,7 +245,7 @@ void Vehicles::walls(int i, float dt) {
   }
 }
 bool obbHit(V3 pa, float ya, float la, float wa, V3 pb, float yb, float lb, float wb, V3& n, float& depth, V3& at) {
-  const V3 ax[4] = {{sinf(ya), 0, cosf(ya)}, {cosf(ya), 0, -sinf(ya)}, {sinf(yb), 0, cosf(yb)}, {cosf(yb), 0, -sinf(yb)}};
+  const V3 ax[4] = {{sinF(ya), 0, cosF(ya)}, {cosF(ya), 0, -sinF(ya)}, {sinF(yb), 0, cosF(yb)}, {cosF(yb), 0, -sinF(yb)}};
   const float dx = pa.x - pb.x, dz = pa.z - pb.z;
   depth = 1e9f;
   for (int i = 0; i < 4; ++i) {
@@ -347,7 +347,7 @@ int Vehicles::nearest(V3 p, float maxD) const {
     const Vehicle& c = v_[i];
     if (c.mode == CarMode::None || c.flooded || fabsf(c.p.y - p.y) > 2) continue;
     const CarDims& d = dims(c.kind);
-    const float dx = p.x - c.p.x, dz = p.z - c.p.z, a = fmaxf(fabsf(dx * sinf(c.yaw) + dz * cosf(c.yaw)) - d.length / 2, 0), b = fmaxf(fabsf(dx * cosf(c.yaw) - dz * sinf(c.yaw)) - d.width / 2, 0);
+    const float dx = p.x - c.p.x, dz = p.z - c.p.z, a = fmaxf(fabsf(dx * sinF(c.yaw) + dz * cosF(c.yaw)) - d.length / 2, 0), b = fmaxf(fabsf(dx * cosF(c.yaw) - dz * sinF(c.yaw)) - d.width / 2, 0);
     const float q = sqrtf(a * a + b * b);
     if (q < bd) bd = q, best = i;
   }
@@ -462,7 +462,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
   if (c.health < 30 && d < 80)
     for (int i = 0; i < 3; ++i) {
       const float t = fmodf(time * .9f + i * .33f, 1);
-      w.smoke(B.point({.2f * sinf(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 12 ? .75f : .45f));
+      w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 12 ? .75f : .45f));
     }
 }
 void Vehicles::drawParked(Gfx& g, WorldView& w) {

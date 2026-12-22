@@ -14,7 +14,7 @@ void CameraRig::reset(const Target& t) {
   idle_ = 9;
   shotT_ = 0;
   back_ = 0;
-  eye_ = focus_ - V3{sinf(yaw), 0, cosf(yaw)} * dist_;
+  eye_ = focus_ - V3{sinF(yaw), 0, cosF(yaw)} * dist_;
 }
 void CameraRig::update(float dt, const Input& in, const Target& t, const Collision& c) {
   const bool look = fabsf(in.lookX) + fabsf(in.lookY) > 1e-5f;
@@ -44,7 +44,7 @@ void CameraRig::update(float dt, const Input& in, const Target& t, const Collisi
   const float want = t.dist * zoom * (mode == CamMode::Far ? 1.75f : 1) * (1 + .16f * s);
   dist_ += (want - dist_) * fminf(1, dt * 6);
   const float y = yaw + PI * back_;
-  const V3 d{sinf(y) * cosf(pitch), sinf(pitch), cosf(y) * cosf(pitch)};
+  const V3 d{sinF(y) * cosF(pitch), sinF(pitch), cosF(y) * cosF(pitch)};
   // Pared entre el foco y la camara: se acerca de golpe y se aleja despacio.
   const V3 to = focus_ - d * dist_;
   const float k = c.ray(focus_, to, .22f), hit = k < 1 ? fmaxf(k * dist_ - .12f, .35f) / dist_ : 1;
@@ -66,7 +66,7 @@ void CameraRig::cinema(float dt, const Target& t, const Collision& c) {
     for (int i = 0; i < 8; ++i) {
       ++shotN_;
       const float a = t.yaw + (shotN_ & 1 ? .5f : -.6f) + (shotN_ % 3) * .4f, d = t.vehicle ? 9 + fabsf(t.speed) * 1.1f : 6;
-      V3 p = focus_ + V3{sinf(a) * d, 0, cosf(a) * d};
+      V3 p = focus_ + V3{sinF(a) * d, 0, cosF(a) * d};
       GroundHit g;
       if (!c.ground(p.x, p.z, p.y + 6, g)) continue;
       p.y = g.y + (shotN_ % 4 == 0 ? 4.5f : shotN_ % 4 == 2 ? .7f : 1.8f);
@@ -83,7 +83,7 @@ Camera CameraRig::camera() const {
   Camera k;
   k.eye = eye_;
   k.at = focus_;
-  if (len(k.at - k.eye) < .05f) k.at = k.eye + V3{sinf(yaw), 0, cosf(yaw)};
+  if (len(k.at - k.eye) < .05f) k.at = k.eye + V3{sinF(yaw), 0, cosF(yaw)};
   k.fovY = mode == CamMode::Cinema ? 42 : fov_;
   k.zNear = .22f;
   k.zFar = 1500;
