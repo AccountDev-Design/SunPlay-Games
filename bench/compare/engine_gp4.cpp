@@ -10,7 +10,7 @@ struct Gp4 : EngineBench {
   std::vector<uint16_t> color, lut;
   std::vector<uint32_t> work;
   std::vector<gp4::STri> tris;
-  std::vector<uint32_t> scratch;
+  std::vector<uint32_t> scratch, tables;
   gp4::GfxBuffers b;
   int W = 0, H = 0;
   struct Key {
@@ -31,11 +31,13 @@ struct Gp4 : EngineBench {
     work.resize(gp4::Gfx::workSize(h) / 2);
     tris.resize(12000);
     scratch.resize(gp4::Gfx::kScratch * 2 / 4);
+    tables.resize(gp4::Gfx::tablesSize() / 4 + 1);
     b.color = color.data();
     b.work = (uint16_t*)work.data();
     b.tris = tris.data();
     b.maxTris = (int)tris.size();
     b.scratch = (uint8_t*)scratch.data();
+    b.tables = tables.data();
     return true;
   }
   void reset() override { geo.clear(); }

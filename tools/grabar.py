@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Graba el benchmark en la placa GUITION JC4880P443C, con copia de seguridad previa.
+
+    pip install esptool pyserial
+    python tools/grabar.py                     copia de seguridad + grabar
+    python tools/grabar.py --ver               solo mostrar lo que dice la placa
+    python tools/grabar.py --restaurar F.bin   volver al firmware anterior
+    (en todos: --puerto COM5 si no lo encuentra solo)
+
+Grabar SUSTITUYE lo que haya en la placa. Por eso antes se copian los 16 MB
+completos a copias/, y no se escribe nada sin que respondas "si".
+"""
+import argparse
+import datetime
+import pathlib
+import subprocess
+import sys
+
+RAIZ = pathlib.Path(__file__).resolve().parent.parent
+BINARIO = RAIZ / "firmware" / "bin" / "gta-retro-p4-fase2.bin"
+FLASH = 0x1000000  # 16 MB
+
+
+def buscar_puerto():
+    from serial.tools import list_ports
+    puertos = [p for p in list_ports.comports() if p.vid is not None]
+    if not puertos:
+        sys.exit("No encuentro ninguna placa por USB. Conecta el cable o usa --puerto COMx")
+    for i, p in enumerate(puertos):
+        print(f"  [{i}] {p.device}  {p.description}")
+    if len(puertos) == 1:
+        return puertos[0].device
+    return puertos[int(input("Numero de puerto: "))].device
+
+
+def esptool(puerto, *args):
+    orden = [sys.executable, "-m", "esptool", "--chip", "esp32p4", "--port", puerto, "--baud", "921600", *args]
+    print(">", " ".join(orden[1:]))
+    if subprocess.call(orden):
+        sys.exit("esptool ha fallado: no se ha seguido adelante.\n"
+                 "Prueba a mantener BOOT, pulsar RESET y soltar BOOT, y repite la orden.")
+
+
+def confirmar(texto):
+    if input(f"{texto} Escribe 'si' para continuar: ").strip().lower() not in ("si", "sí"):
+        sys.exit("Cancelado. No se ha escrito nada.")
+
+
+def monitor(puerto):
+    import serial
+    print("--- Mensajes de la placa (Ctrl+C para salir) ---")
+    with serial.Serial(puerto, 115200, timeout=1) as s, open(RAIZ / "resultado_placa.txt", "ab") as f:
+        try:
+            while True:
+                d = s.read(256)
+                f.write(d)
+                print(d.decode("utf-8", "replace"), end="", flush=True)
+        except KeyboardInterrupt:
+            print("\nGuardado en resultado_placa.txt")
+
+
+a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+a.add_argument("--puerto")
+a.add_argument("--ver", action="store_true")
+a.add_argument("--restaurar", type=pathlib.Path, metavar="COPIA")
+o = a.parse_args()
+puerto = o.puerto or buscar_puerto()
+
+if o.ver:
+    monitor(puerto)
+elif o.restaurar:
+    if not o.restaurar.is_file() or o.restaurar.stat().st_size != FLASH:
+        sys.exit("Esa copia no existe o no ocupa 16 MB exactos: no se usa.")
+    confirmar(f"Se va a sustituir TODO lo que hay en la placa por {o.restaurar.name}.")
+    esptool(puerto, "write_flash", "0x0", str(o.restaurar))
+else:
+    if not BINARIO.is_file():
+        sys.exit(f"Falta {BINARIO}")
+    copia = RAIZ / "copias" / f"placa_{datetime.datetime.now():%Y%m%d_%H%M%S}.bin"
+    copia.parent.mkdir(exist_ok=True)
+    print("Paso 1 de 2: copia de seguridad de los 16 MB (unos minutos)")
+    esptool(puerto, "read_flash", "0", hex(FLASH), str(copia))
+    if copia.stat().st_size != FLASH:
+        sys.exit("La copia salio incompleta: no se graba nada.")
+    print(f"Copia guardada en {copia}")
+    confirmar("Paso 2 de 2: se va a SUSTITUIR el firmware actual por el benchmark.")
+    esptool(puerto, "write_flash", "0x0", str(BINARIO))
+    monitor(puerto)

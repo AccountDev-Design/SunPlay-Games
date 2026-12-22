@@ -66,6 +66,7 @@ int main(int argc, char** argv) {
   static uint32_t work[Gfx::workSize(H) / 2];
   static STri tris[12000];
   static uint32_t scratch[Gfx::kScratch * 2 / 4];
+  static uint32_t tables[Gfx::tablesSize() / 4 + 1];
   std::vector<uint16_t> lut(a.bank().npal * kColors * kLevels);
   GfxBuffers b;
   b.color = color;
@@ -74,6 +75,7 @@ int main(int argc, char** argv) {
   b.tris = tris;
   b.maxTris = 12000;
   b.scratch = (uint8_t*)scratch;
+  b.tables = tables;
   uint64_t t0 = instret();
   if (!g.begin(W, H, a.bank(), b)) {
     printf("begin fallo\n");
@@ -85,7 +87,12 @@ int main(int argc, char** argv) {
 #endif
   printf("%-6s %-8s %9s %9s | %8s %8s %8s %8s | %4s %5s %6s %6s\n", "escena", "toma", "media", "pico", "escena",
          "ordenar", "geom", "relleno", "obj", "grup", "tri-in", "tri-out");
+  int only = 0;  // 1..3 = una sola densidad
+#ifdef QEMU
+  only = *(volatile int*)0x8F000000;
+#endif
   for (int d = PROFILE_FIRST; d < (int)Density::Count; ++d) {
+    if (only && only != d + 1) continue;
     static BenchScene s;
     if (!s.build(a, (Density)d)) return 1;
     for (int k = 0; k < (int)Shot::Count; ++k) {

@@ -1,5 +1,5 @@
 // Pruebas automaticas del motor (seccion "errores graficos" del encargo).
-//   test_gfx assets.gp4
+//   test_gfx assets.gp4 [duracion] [prueba]     prueba 0 = todas
 // Cada prueba compara imagenes completas, bit a bit.
 #include <cstdio>
 #include <cstdlib>
@@ -25,12 +25,14 @@ struct Rig {  // un motor completo con sus memorias
   std::vector<uint32_t> color, work, scratch;
   std::vector<uint16_t> lut;
   std::vector<STri> tris;
+  std::vector<uint32_t> tables;
   Rig(const Assets& a, int strips = 6, int maxTris = 12000, uint32_t dirt = 0)
       : color(W * H / 2, dirt),
         work(Gfx::workSize(H) / 2, dirt),
         scratch(Gfx::kScratch / 2, dirt),
         lut(a.bank().npal * kColors * kLevels),
-        tris(maxTris) {
+        tris(maxTris),
+        tables(Gfx::tablesSize() / 4 + 1, dirt) {
     GfxBuffers b;
     b.color = px();
     b.work = (uint16_t*)work.data();
@@ -38,6 +40,7 @@ struct Rig {  // un motor completo con sus memorias
     b.tris = tris.data();
     b.maxTris = maxTris;
     b.scratch = (uint8_t*)scratch.data();
+    b.tables = tables.data();
     if (!g->begin(W, H, a.bank(), b, strips)) {
       printf("begin\n");
       exit(1);
@@ -91,11 +94,12 @@ int main(int argc, char** argv) {
     return 2;
   }
   const int K = argc > 2 ? atoi(argv[2]) : 1;  // factor de duracion
+  const int only = argc > 3 ? atoi(argv[3]) : 0;
   static BenchScene s;
   s.build(a, Density::Dense);
 
-  printf("1. camara inmovil: 60 frames identicos (sin parpadeo)\n");
-  {
+  if (!only || only == 1) {
+    printf("1. camara inmovil: 60 frames identicos (sin parpadeo)\n");
     Rig r(a);
     s.update(1.3f);
     const Camera c = s.camera(Shot::Hero, 0);
@@ -108,8 +112,8 @@ int main(int argc, char** argv) {
     }
     CHECK(!bad, "%d frames distintos", bad);
   }
-  printf("2. sin restos: secuencia larga == motor recien creado, con memoria sucia\n");
-  {
+  if (!only || only == 2) {
+    printf("2. sin restos: secuencia larga == motor recien creado, con memoria sucia\n");
     Rig r(a);
     Rng rng(5);
     int bad = 0;
@@ -125,8 +129,8 @@ int main(int argc, char** argv) {
     }
     CHECK(!bad, "%d frames con restos", bad);
   }
-  printf("3. giro de 360 grados, lento y rapido, y camara dentro de objetos\n");
-  {
+  if (!only || only == 3) {
+    printf("3. giro de 360 grados, lento y rapido, y camara dentro de objetos\n");
     Rig r(a), q(a);
     int magenta = 0, dirty = 0, diff = 0;
     for (int i = 0; i < 180 * K; ++i) {
@@ -146,8 +150,8 @@ int main(int argc, char** argv) {
     CHECK(!dirty, "%d profundidades sin limpiar", dirty);
     CHECK(!diff, "%d frames dependen del contenido previo", diff);
   }
-  printf("4. dos nucleos y distinto numero de franjas dan la misma imagen\n");
-  {
+  if (!only || only == 4) {
+    printf("4. dos nucleos y distinto numero de franjas dan la misma imagen\n");
     Rig one(a, 1), six(a, 6), many(a, 15);
     Rng rng(11);
     int d6 = 0, d15 = 0;
@@ -162,8 +166,8 @@ int main(int argc, char** argv) {
     }
     CHECK(!d6 && !d15, "6 franjas: %d distintos, 15 franjas: %d distintos", d6, d15);
   }
-  printf("5. sin grietas: mirando al suelo no asoma el cielo\n");
-  {
+  if (!only || only == 5) {
+    printf("5. sin grietas: mirando al suelo no asoma el cielo\n");
     Rig r(a);
     Environment e;
     e.fog = e.zenith = e.cloud = {1, 0, 1};
@@ -182,8 +186,8 @@ int main(int argc, char** argv) {
     }
     CHECK(!holes, "%ld pixeles de cielo a traves del suelo", holes);
   }
-  printf("6. falta de memoria: se pierde detalle lejano pero no se corrompe nada\n");
-  {
+  if (!only || only == 6) {
+    printf("6. falta de memoria: se pierde detalle lejano pero no se corrompe nada\n");
     Rig r(a, 6, 600);
     Rng rng(8);
     int dropped = 0;
@@ -193,8 +197,8 @@ int main(int argc, char** argv) {
     }
     CHECK(dropped > 0, "la prueba no llego a desbordar");
   }
-  printf("7. cambio de luz repartido entre frames == cambio de golpe\n");
-  {
+  if (!only || only == 7) {
+    printf("7. cambio de luz repartido entre frames == cambio de golpe\n");
     Rig x(a), y(a);
     Environment e;
     e.sun = {.9f, .5f, .3f};
@@ -213,8 +217,8 @@ int main(int argc, char** argv) {
     CHECK(same(x, y), "imagen distinta");
     CHECK(steps > 4, "no se repartio");
   }
-  printf("8. paquetes danados: siempre se rechazan\n");
-  {
+  if (!only || only == 8) {
+    printf("8. paquetes danados: siempre se rechazan\n");
     int accepted = 0;
     Rng rng(21);
     auto* bytes = (uint8_t*)blob.data();
@@ -234,6 +238,6 @@ int main(int argc, char** argv) {
     CHECK(!accepted, "%d paquetes danados aceptados", accepted);
     CHECK(!b.open(blob.data(), n), "ya no acepta el bueno");
   }
-  printf(failures ? "RESULTADO: %d fallos\n" : "RESULTADO: todo correcto\n", failures);
+  if (!only || failures) printf(failures ? "RESULTADO: %d fallos\n" : "RESULTADO: todo correcto\n", failures);
   return failures != 0;
 }

@@ -5,3 +5,5 @@ sdkconfig
 sdkconfig.old
 *.565
 __pycache__/
+copias/
+resultado_placa.txt

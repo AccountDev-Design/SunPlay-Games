@@ -282,12 +282,16 @@ void clipAndEmit(CVert* in, Emitter& e, float zn, bool two) {
 }  // namespace
 
 bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips) {
-  if (w > kMaxW || h > kMaxH || !b.color || !b.work || !b.lut || !b.tris || !b.scratch || !bank.sky) return false;
+  if (w > kMaxW || h > kMaxH || !b.color || !b.work || !b.lut || !b.tris || !b.scratch || !b.tables || !bank.sky)
+    return false;
   W_ = w;
   H_ = h;
   bank_ = bank;
   buf_ = b;
   strips_ = strips < 1 ? 1 : strips > 16 ? 16 : strips;
+  obj_ = (Object*)b.tables;
+  run_ = (Run*)(obj_ + kMaxObjects);
+  order_ = (uint16_t*)(run_ + kMaxRuns);
   memset(buf_.work, 0, (size_t)workSize(h) * 2);
   const int half = b.maxTris / kCores;
   for (int i = 0; i < kCores; ++i) {

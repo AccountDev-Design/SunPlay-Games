@@ -47,7 +47,7 @@ FacadeCards Packer::photograph(const Model& m, const BuildingSpec& spec) {
   static std::vector<uint16_t> color(W * H);
   static std::vector<uint32_t> work(Gfx::workSize(H) / 2);
   static std::vector<STri> tris(40000);
-  static std::vector<uint32_t> scratch(Gfx::kScratch / 2);
+  static std::vector<uint32_t> scratch(Gfx::kScratch / 2), tables(Gfx::tablesSize() / 4 + 1);
   BakedMesh b;
   bk->bake(m, b, true);
   std::vector<uint16_t> lut(bk->pal.size() * kColors * kLevels);
@@ -58,6 +58,7 @@ FacadeCards Packer::photograph(const Model& m, const BuildingSpec& spec) {
   buf.tris = tris.data();
   buf.maxTris = (int)tris.size();
   buf.scratch = (uint8_t*)scratch.data();
+  buf.tables = tables.data();
   if (!g.begin(W, H, bk->bank(), buf)) {
     fprintf(stderr, "begin\n");
     exit(1);

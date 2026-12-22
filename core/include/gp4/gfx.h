@@ -64,6 +64,7 @@ struct GfxBuffers {           // los aporta quien llama (SRAM interna en la plac
   STri* tris = nullptr;
   int maxTris = 0;
   uint8_t* scratch = nullptr;  // kScratch bytes por nucleo
+  void* tables = nullptr;      // Gfx::tablesSize() bytes, alineado a 4 (puede ir en PSRAM)
 };
 
 class Gfx {
@@ -76,6 +77,7 @@ class Gfx {
   static constexpr int kMaxW = kPitch, kMaxH = 320;
   static constexpr int kMaxObjects = 1024, kMaxRuns = 4096, kCores = 2;
   static constexpr int kScratch = 256 * 16;
+  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run); }
 
   bool begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips = 6);
   // Recalcula tablas de luz. `budget` = paletas por llamada (0 = todas): permite
@@ -146,10 +148,10 @@ class Gfx {
   float planes_[5][4];  // 5 planos: cerca, izq, der, arriba, abajo
 
   float halfW_ = 0, halfH_ = 0, focal_ = 0, zScale_ = 0;
-  Object obj_[kMaxObjects];
-  uint16_t order_[kMaxObjects];
+  Object* obj_ = nullptr;
+  uint16_t* order_ = nullptr;
   int nobj_ = 0, nrun_ = 0;
-  Run run_[kMaxRuns];
+  Run* run_ = nullptr;
   Core core_[kCores];
   std::atomic<int> nextObj_{0}, taken_{0}, fromTop_{0}, fromBottom_{0};
   uint32_t fogMul_[33];
