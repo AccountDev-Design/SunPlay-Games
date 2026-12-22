@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Graba el benchmark en la placa GUITION JC4880P443C, con copia de seguridad previa.
+"""Graba GTA Retro P4 en la placa GUITION JC4880P443C, con copia de seguridad previa.
 
     pip install esptool pyserial
-    python tools/grabar.py                     copia de seguridad + grabar
+    python tools/grabar.py                     copia de seguridad + grabar el juego
+    python tools/grabar.py --sin-copia         volver a grabar sin repetir la copia (tiene que existir una)
+    python tools/grabar.py --benchmark         grabar el medidor grafico de la fase 2 en vez del juego
     python tools/grabar.py --ver               solo mostrar lo que dice la placa
     python tools/grabar.py --restaurar F.bin   volver al firmware anterior
     (en todos: --puerto COM5 si no lo encuentra solo)
 
-Grabar SUSTITUYE lo que haya en la placa. Por eso antes se copian los 16 MB
+Grabar SUSTITUYE lo que haya en la placa y sus ajustes (las partidas estan en la memoria USB). Por eso antes se copian los 16 MB
 completos a copias/, y no se escribe nada sin que respondas "si".
 """
 import argparse
@@ -17,7 +19,7 @@ import subprocess
 import sys
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
-BINARIO = RAIZ / "firmware" / "bin" / "gta-retro-p4-fase2.bin"
+BIN = RAIZ / "firmware" / "bin"
 FLASH = 0x1000000  # 16 MB
 
 
@@ -62,6 +64,8 @@ def monitor(puerto):
 a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 a.add_argument("--puerto")
 a.add_argument("--ver", action="store_true")
+a.add_argument("--benchmark", action="store_true")
+a.add_argument("--sin-copia", action="store_true")
 a.add_argument("--restaurar", type=pathlib.Path, metavar="COPIA")
 o = a.parse_args()
 puerto = o.puerto or buscar_puerto()
@@ -74,15 +78,21 @@ elif o.restaurar:
     confirmar(f"Se va a sustituir TODO lo que hay en la placa por {o.restaurar.name}.")
     esptool(puerto, "write_flash", "0x0", str(o.restaurar))
 else:
-    if not BINARIO.is_file():
-        sys.exit(f"Falta {BINARIO}")
-    copia = RAIZ / "copias" / f"placa_{datetime.datetime.now():%Y%m%d_%H%M%S}.bin"
-    copia.parent.mkdir(exist_ok=True)
-    print("Paso 1 de 2: copia de seguridad de los 16 MB (unos minutos)")
-    esptool(puerto, "read_flash", "0", hex(FLASH), str(copia))
-    if copia.stat().st_size != FLASH:
-        sys.exit("La copia salio incompleta: no se graba nada.")
-    print(f"Copia guardada en {copia}")
-    confirmar("Paso 2 de 2: se va a SUSTITUIR el firmware actual por el benchmark.")
-    esptool(puerto, "write_flash", "0x0", str(BINARIO))
+    binario = BIN / ("gta-retro-p4-fase2.bin" if o.benchmark else "gta-retro-p4.bin")
+    if not binario.is_file():
+        sys.exit(f"Falta {binario}")
+    copias = RAIZ / "copias"
+    if o.sin_copia:
+        if not [c for c in copias.glob("placa_*.bin") if c.stat().st_size == FLASH]:
+            sys.exit("Aun no hay ninguna copia completa en copias/: la primera vez hazlo sin --sin-copia.")
+    else:
+        copia = copias / f"placa_{datetime.datetime.now():%Y%m%d_%H%M%S}.bin"
+        copia.parent.mkdir(exist_ok=True)
+        print("Paso 1 de 2: copia de seguridad de los 16 MB (unos minutos)")
+        esptool(puerto, "read_flash", "0", hex(FLASH), str(copia))
+        if copia.stat().st_size != FLASH:
+            sys.exit("La copia salio incompleta: no se graba nada.")
+        print(f"Copia guardada en {copia}")
+    confirmar(f"Se va a SUSTITUIR el firmware actual de la placa por {binario.name}.")
+    esptool(puerto, "write_flash", "0x0", str(binario))
     monitor(puerto)
