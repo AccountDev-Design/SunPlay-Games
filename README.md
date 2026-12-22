@@ -60,7 +60,7 @@ tools/build_bench.sh qemu  /tmp/gp4     # instrucciones RISC-V por frame
 ```
 
 Firmware, con ESP-IDF 5.5 activado (también desde la extensión de VS Code,
-abriendo la carpeta `firmware`):
+abriendo la carpeta `firmware`; en una sesión en la nube, `. tools/idf_env.sh`):
 
 ```
 tools/build_firmware.sh

@@ -5,7 +5,7 @@
 | Checkpoint | Commit | Estado |
 |---|---|---|
 | Motor propio, comparativa y pruebas | `c8cb88a` | Estable en simulación |
-| Firmware de benchmark | `dfe7893` | Compila; sin probar en placa |
+| Firmware de benchmark, versión del binario entregado | `b759a71` | Compila; sin probar en placa |
 
 Para volver a uno: `git checkout COMMIT`. El número de versión sale en la pantalla
 de resultados de la placa.
