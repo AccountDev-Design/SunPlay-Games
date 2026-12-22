@@ -50,13 +50,21 @@ def confirmar(texto):
 
 def monitor(puerto):
     import serial
+    import time
     print("--- Mensajes de la placa (Ctrl+C para salir) ---")
-    with serial.Serial(puerto, 115200, timeout=1) as s, open(RAIZ / "resultado_placa.txt", "ab") as f:
+    with open(RAIZ / "resultado_placa.txt", "ab") as f:
+        f.write(f"\n=== {datetime.datetime.now():%Y-%m-%d %H:%M:%S} ===\n".encode())
         try:
-            while True:
-                d = s.read(256)
-                f.write(d)
-                print(d.decode("utf-8", "replace"), end="", flush=True)
+            while True:  # al reiniciarse la placa el puerto desaparece un momento: se vuelve a abrir
+                try:
+                    with serial.Serial(puerto, 115200, timeout=1) as s:
+                        while True:
+                            d = s.read(256)
+                            f.write(d)
+                            f.flush()
+                            print(d.decode("utf-8", "replace"), end="", flush=True)
+                except (serial.SerialException, OSError):
+                    time.sleep(.5)
         except KeyboardInterrupt:
             print("\nGuardado en resultado_placa.txt")
 
