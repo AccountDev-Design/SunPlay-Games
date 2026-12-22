@@ -9,6 +9,7 @@ class PerfMonitor {
   void endFrame(uint32_t totalUs, uint32_t budgetUs = 33333);
   // Medias y maximos del ultimo segundo, en microsegundos.
   uint32_t avg[(int)Phase::Count] = {}, peak[(int)Phase::Count] = {};
+  uint32_t last[(int)Phase::Count] = {};  // el ultimo frame completo
   float fps = 0;
   uint32_t frames = 0, lost = 0;       // perdidos: por encima del presupuesto
   uint32_t work = 0;                   // ultimo frame sin contar la espera de pantalla

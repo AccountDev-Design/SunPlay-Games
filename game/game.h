@@ -11,16 +11,17 @@
 #include "game/controls.h"
 #include "game/gameplay/missions.h"
 #include "game/intro/director.h"
+#include "game/opt/bench.h"
 #include "game/opt/perf.h"
 #include "game/storage/content.h"
 #include "game/storage/save.h"
 #include "game/ui/ui.h"
 namespace gp4 {
 enum class Screen : uint8_t {
-  Launcher, Install, Loading, Intro, Main, Play, Pause, Slots, Options, Graphics, Keys, Credits, Map, Shop, Phone, Confirm, Lost, Stats, Fatal
+  Launcher, Install, Loading, Intro, Main, Play, Pause, Slots, Options, Graphics, Keys, Credits, Map, Shop, Phone, Confirm, Lost, Stats, Fatal, Board, Bench
 };
 // Lo que se confirma en la pantalla de preguntas.
-enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_INSTALL = 3, ACT_SAVE0 = 10, ACT_LAUNCHER = 20, ACT_ABORT = 21, ACT_LOAD0 = 30 };
+enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_INSTALL = 3, ACT_SAVE0 = 10, ACT_LAUNCHER = 20, ACT_ABORT = 21, ACT_USBMODE = 22, ACT_LOAD0 = 30 };
 class Game {
  public:
   bool begin(Platform* p);                       // memoria del motor y pantalla: antes de nada
@@ -84,9 +85,14 @@ class Game {
   static void doDeep(void* g);
   static void doInstall(void* g);
   static void doFind(void* g);
+  static void doSpeed(void* g);
+  static void doReport(void* g);
+  bool needText();
+  void startBench();
+  void benchFrame(float dt);
   // Pantallas
   void scrLauncher(), scrInstall(), scrLoading(), scrMain(), scrPause(), scrSlots(), scrOptions(), scrGraphics(), scrKeys(), scrCredits(), scrMap(), scrShop(), scrPhone(), scrConfirm(),
-      scrLost(), scrStats(), scrFatal();
+      scrLost(), scrStats(), scrFatal(), scrBoard(), scrBench();
   void hud(float dt);
   void minimap(int x, int y, int w, int h, float dt);
   void mapIcon(int x, int y, int kind) const;
@@ -149,6 +155,17 @@ class Game {
   float photo_ = 0;
   int lostStep_ = 0;                             // 0 sin unidad, 1 comprobando, 2 no es la misma, 3 danada
   bool lostIntro_ = false, readErr_ = false;     // readErr_: la unidad sigue ahi, pero algo no se puede leer
+  // prueba de la placa y medicion
+  Benchmark bench_;
+  bool wantBench_ = false;
+  char* text_ = nullptr;                         // informe pendiente de guardar
+  int textLen_ = 0;
+  std::atomic<float> seekMs_{0}, seekMax_{0};
+  std::atomic<int> speed_{0}, reportState_{0};   // KB/s (-1 midiendo, -2 fallo); 1 guardando, 2 guardado, 3 fallo
+  uint8_t lastKey_ = 0;
+  int wheel_ = 0;
+  float mouseX_ = 0, mouseY_ = 0, touchX_ = -1, touchY_ = -1, lookT_ = 0;
+  char diag_[640] = "";
   uint32_t manCrc_ = 0;                          // contenido con el que se cargo el juego
   bool failedWas_ = false;
 };

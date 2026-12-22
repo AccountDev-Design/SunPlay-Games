@@ -5,7 +5,7 @@ void PerfMonitor::endFrame(uint32_t total, uint32_t budget) {
   cur_[(int)Phase::Total] = total;
   work = total > cur_[(int)Phase::Present] ? total - cur_[(int)Phase::Present] : total;
   for (int i = 0; i < (int)Phase::Count; ++i) {
-    sum_[i] += cur_[i];
+    sum_[i] += last[i] = cur_[i];
     if (cur_[i] > max_[i]) max_[i] = cur_[i];
     cur_[i] = 0;
   }

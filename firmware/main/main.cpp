@@ -89,23 +89,23 @@ class BoardPlatform : public Platform {
     const MemoryInfo m = memory();
     snprintf(out, n,
              "USB: %s\nConector lento: %s\nTeclado: %s\nRatón: %s\nUnidad: %s, %lu MB\nTáctil: %s\nSonido: %s\n"
-             "Pantalla: %lu imágenes, %lu refrescos, %lu errores\nPPA: %d us por imagen\nCPU: %d MHz\n"
+             "Imágenes: %lu, errores: %lu\nPPA: %d us por imagen\nCPU: %d MHz\n"
              "Interna libre: %lu KB (mín. %lu)\nPSRAM libre: %lu KB (mín. %lu)",
              s.hub ? "concentrador a 12 Mbit/s" : "directo", s.console ? "consola del PC" : "mandos", s.keyboards ? s.keyboardName : "no",
              s.mice ? s.mouseName : "no", s.drives ? s.driveName : "no", (unsigned long)s.driveMB, touch ? "sí" : "no", sound ? sound : "sí", (unsigned long)d.shown,
-             (unsigned long)d.refreshes, (unsigned long)d.errors, (int)d.ppaUs, esp_clk_cpu_freq() / 1000000, (unsigned long)(m.fastFree >> 10),
+             (unsigned long)d.errors, (int)d.ppaUs, esp_clk_cpu_freq() / 1000000, (unsigned long)(m.fastFree >> 10),
              (unsigned long)(m.fastMin >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10));
   }
   void readCrash() {
     const esp_reset_reason_t r = esp_reset_reason();
     if (r != ESP_RST_PANIC && r != ESP_RST_INT_WDT && r != ESP_RST_TASK_WDT && r != ESP_RST_WDT && r != ESP_RST_BROWNOUT) return;
     if (r == ESP_RST_BROWNOUT) {
-      snprintf(crash_, sizeof crash_, "La placa se apagó por falta de corriente. Usa un cargador de 5 V y 2 A o más.");
+      snprintf(crash_, sizeof crash_, "Se apagó por falta de corriente: usa 5 V y 2 A");
       return;
     }
     static esp_core_dump_summary_t c;
-    if (esp_core_dump_get_summary(&c) == ESP_OK) snprintf(crash_, sizeof crash_, "El último arranque acabó en error (%d, %s, %08lX).", (int)r, c.exc_task, (unsigned long)c.exc_pc);
-    else snprintf(crash_, sizeof crash_, "El último arranque acabó en error (%d).", (int)r);
+    if (esp_core_dump_get_summary(&c) == ESP_OK) snprintf(crash_, sizeof crash_, "Último arranque: error %d en %.12s (%08lX)", (int)r, c.exc_task, (unsigned long)c.exc_pc);
+    else snprintf(crash_, sizeof crash_, "El último arranque acabó en error %d", (int)r);
     ESP_LOGE(TAG, "%s", crash_);
   }
   bool touch = false;

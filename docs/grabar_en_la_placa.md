@@ -46,6 +46,6 @@ por encima.
 | `requires chip revision in range [v1.0 - v1.99]` | La placa lleva un ESP32-P4 v3 | No fuerces la grabación. Hace falta otra compilación (cambian dos líneas de `sdkconfig.defaults`) |
 | No conecta | No entra en modo de grabación | Mantén BOOT, pulsa RESET, suelta BOOT y repite |
 | Pantalla negra con mensajes por serie | Falló un paso de la pantalla | Copia la línea `placa: ...`, que dice cuál |
-| Imagen boca abajo | Sentido de giro | Cambiar `ROTATION_ANGLE_270` por `90` en `firmware/main/board.cpp` |
+| Imagen boca abajo | Sentido de giro | Cambiar `ROTATION_ANGLE_270` por `90` en `firmware/components/placa/board.cpp` |
 | Imagen desplazada o con rayas | Tiempos del panel de ese lote | Una foto y el mensaje serie |
 | "Imagen: revisar pagina 2" | Alguna toma no coincide con la simulada | Una foto de la página 2 y de la escena |

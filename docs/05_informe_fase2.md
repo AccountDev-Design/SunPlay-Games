@@ -26,7 +26,7 @@ La fase **no se da por terminada** hasta tener la medida física.
 | `core/src/vehicles.cpp`, `buildings.cpp`, `human.cpp`, `textures.cpp` | Arte original |
 | `core/src/bake.cpp`, `pack.cpp`, `tools/pack.cpp` | Preparación en el PC y carga |
 | `bench/bench_scene.cpp`, `report.cpp` | Escena y resultados |
-| `firmware/main/board.cpp`, `main.cpp` | Placa y programa de medida |
+| `firmware/components/placa/board.cpp`, `main.cpp` | Placa y programa de medida |
 | `tests/test_gfx.cpp` | Pruebas automáticas |
 
 ## Pruebas

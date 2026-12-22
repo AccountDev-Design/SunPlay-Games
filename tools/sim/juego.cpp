@@ -12,7 +12,7 @@ using namespace gp4;
 static size_t gBig, gFast;
 void* gp4::bigAlloc(size_t n) { return gBig += n, calloc(1, n); }
 void* gp4::fastAlloc(size_t n) { return gFast += n, calloc(1, n); }
-static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal"};
+static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench"};
 static uint8_t hid(const std::string& k) {
   static const std::map<std::string, int> M{{"ENTER", 0x28}, {"ESC", 0x29}, {"BACK", 0x2A}, {"TAB", 0x2B}, {"SPACE", 0x2C}, {"UP", 0x52}, {"DOWN", 0x51}, {"LEFT", 0x50}, {"RIGHT", 0x4F}, {"SHIFT", 0xE1}, {"CTRL", 0xE0}, {"PLUS", 0x2E}, {"MINUS", 0x2D}, {"F3", 0x3C}};
   if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z') return (uint8_t)(4 + k[0] - 'A');

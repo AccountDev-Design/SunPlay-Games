@@ -217,6 +217,15 @@ void Audio::mix(int16_t* out, int n) {
         flush_.store(true, std::memory_order_release);  // la tarea de almacenamiento cambia de pista
       }
     }
+    if (const int left = test_.load(std::memory_order_relaxed); left > 0) {  // tono de prueba: onda triangular de 440 Hz
+      for (int i = 0; i < m; ++i) {
+        toneAt_ += 440;
+        if (toneAt_ >= kAudioRate) toneAt_ -= kAudioRate;
+        const int d = toneAt_ * 2 - kAudioRate;
+        acc[i] += ((d < 0 ? -d : d) - kAudioRate / 2) * 12000 / kAudioRate;
+      }
+      test_.store(left > m ? left - m : 0, std::memory_order_relaxed);
+    }
     for (int i = 0; i < m; ++i) {  // limite suave: evita el chasquido de la saturacion
       int32_t v = acc[i];
       if (v > 24000) v = 24000 + (v - 24000) / 4;

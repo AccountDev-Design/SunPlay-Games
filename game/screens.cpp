@@ -37,16 +37,21 @@ void Game::scrLauncher() {
     content.prog.state = (uint8_t)St::Working;
     queue->post(doCheck, this), queue->post(doFind, this);
   }
-  drawTitle(h_, 160, 12, fminf(1, time_ / 1.2f));
+  const char* crash = plat->crash();  // el arranque anterior no termino bien
+  drawTitle(h_, 160, crash ? 2 : 12, fminf(1, time_ / 1.2f));
+  if (crash) h_.textC(160, 64, crash, Coral);
   const St st = !here ? St::NoDrive : content.state();
   const int found = found_.load(std::memory_order_acquire);
   const bool wait = here && (!checked_ || st == St::Working || st == St::Unknown || found == -2);
+
+  page_ = wait || !here ? 0 : st == St::Ready ? 1 : 2;  // al cambiar la lista, la seleccion vuelve arriba
 
   // Estado de la unidad
   ui.panel(170, 74, 142, 92, "Unidad USB");
   char a[24], b[24];
   if (!here) {
-    ui.wrap(176, 90, 130, "No hay ninguna unidad conectada.\nConecta la memoria USB con el juego.", Dim);
+    if (const char* n = plat->driveNote()) h_.text(176, 90, "No se puede usar", Coral), ui.wrap(176, 101, 132, n, Dim);
+    else ui.wrap(176, 90, 130, "No hay ninguna unidad conectada.\nConecta la memoria USB con el juego.", Dim);
   } else {
     h_.text(176, 90, "Conectada", Green);
     if (spTotal_ && !wait) {
@@ -58,7 +63,7 @@ void Game::scrLauncher() {
   }
   h_.printf(6, h_.h - 9, Off, "Firmware %s   Contenido %u", plat->version(), (unsigned)kContentVersion);
 
-  ui.list(8, 82, 154, 7);
+  ui.list(8, 80, 154, 8);
   if (wait || !here) {
     ui.item(here ? "Comprobando la unidad" : "Esperando la unidad USB", nullptr, false);
   } else if (st == St::Ready) {
@@ -72,26 +77,18 @@ void Game::scrLauncher() {
     if (ui.item("Comprobar los archivos")) {
       content.prog.state = (uint8_t)St::Working;
       queue->post(doDeep, this);
-      page_ = 0;
       go(Screen::Install);
       page_ = 1;
     }
     if (ui.item("Reinstalar", nullptr, found >= 0)) ask("", "Reinstalar", ACT_INSTALL);
-  } else {
-    if (found >= 0) {
-      if (ui.item("Instalar el juego")) ask("", "Instalar", ACT_INSTALL);
-    } else {
-      ui.item("Instalar el juego", nullptr, false);
-      ui.wrap(8, 104, 156, "No hay ningún paquete GTARETRO.PKG en la unidad. Prepárala en el PC con la herramienta \"preparar_usb.py\" y vuelve a conectarla.", Dim);
-    }
-  }
-  if (!wait && here && found < 0 && st != St::Ready) {
-    ui.endList();
-    if (in_.hit(A_RESETCAM)) checked_ = false;
-    return;
-  }
+    if (ui.item("Medir rendimiento")) startBench();
+  } else if (ui.item("Instalar el juego", nullptr, found >= 0))
+    ask("", "Instalar", ACT_INSTALL);
   if (here && !wait && ui.item("Volver a comprobar")) checked_ = false;
+  if (ui.item("Prueba de la placa")) go(Screen::Board);
   ui.endList();
+  if (here && !wait && found < 0 && st != St::Ready)
+    ui.wrap(8, 118, 156, "No hay ningún paquete GTARETRO.PKG en la unidad. Prepárala en el PC con \"preparar_usb.py\" y vuelve a conectarla.", Dim);
 }
 void Game::scrInstall() {
   const Content::Progress& p = content.prog;
@@ -356,6 +353,12 @@ void Game::scrGraphics() {
   if ((d = ui.choice("Tráfico", T[cfg.traffic % 3]))) cfg.traffic = (uint8_t)((cfg.traffic + d + 3) % 3), ch = true;
   if ((d = ui.choice("Gente", P[cfg.people % 3]))) cfg.people = (uint8_t)((cfg.people + d + 3) % 3), ch = true;
   if ((d = ui.choice("Medidor de rendimiento", F[cfg.showFps % 3]))) cfg.showFps = (uint8_t)((cfg.showFps + d + 3) % 3), ch = true;
+  if (ui.item("Medir rendimiento (90 s)", nullptr, !playing)) {
+    if (cfgDirty_) saveSettings();
+    ui.endList();
+    startBench();
+    return;
+  }
   const bool out = ui.item("Volver");
   ui.endList();
   static const char* const E[4] = {"Dibuja menos lejos: la más fluida.", "Distancia intermedia fija.", "Ajusta la distancia de dibujo según el tiempo de cada imagen.", "Máxima distancia: puede bajar de velocidad en zonas densas."};

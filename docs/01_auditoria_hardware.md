@@ -28,7 +28,7 @@ Estados usados en todos los documentos:
 
 "FlexOS" es el sistema del propietario del proyecto, que ya funciona en esta
 placa. De él salen los pines, los tiempos del panel y la tabla de arranque del
-ST7701 que usa `firmware/main/board.cpp`.
+ST7701 que usa `firmware/components/placa/board.cpp`.
 
 [1]: https://manuals.plus/ae/1005009618259341
 [2]: https://www.cnx-software.com/2025/08/12/4-3-inch-touch-display-board-features-single-esp32-p4-esp32-c6-module-supports-camera-and-speakers/

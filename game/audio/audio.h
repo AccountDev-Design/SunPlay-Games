@@ -39,6 +39,7 @@ class Audio {
   void duck(float k) { duck_ = k; }                   // baja la musica durante los dialogos
   void frame(float dt);                               // hilo del juego, una vez por frame
   void stopAll();
+  void test() { test_.store(kAudioRate); }            // un segundo de tono, sin necesitar archivos
   void mix(int16_t* out, int n);                      // tarea de audio
   bool stream();                                      // tarea de almacenamiento: rellena la musica
   struct Stats {
@@ -74,6 +75,8 @@ class Audio {
   uint8_t* ring_ = nullptr;
   std::atomic<uint32_t> in_{0}, out_{0};
   std::atomic<uint8_t> cur_{0}, next_{0};   // pista que suena y la pedida
+  std::atomic<int> test_{0};
+  int toneAt_ = 0;
   std::atomic<bool> flush_{false}, atStart_{false};
   Track want_ = Track::None;
   uint32_t filePos_ = 0;

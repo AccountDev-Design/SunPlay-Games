@@ -276,6 +276,11 @@ void Game::answer(int a) {
     audio.stopAll();
     checked_ = false, found_ = -2;
     go(Screen::Launcher);
+  } else if (a == ACT_USBMODE) {  // en la placa, restart() no vuelve: arranca ya en el modo nuevo
+    cfg.usbMode ^= 1;
+    saveSettings();
+    plat->restart();
+    go(Screen::Launcher);
   } else if (a == ACT_ABORT) {
     mis->abort("Misión cancelada.");
     mis->giveUp();
@@ -596,7 +601,8 @@ void Game::update(float dt, const Input& in) {
           go(Screen::Fatal);
           break;
         }
-        if (!cfg.introSeen || cfg.introFor != kContentVersion || replay_) {
+        if (wantBench_) wantBench_ = false, startBench();
+        else if (!cfg.introSeen || cfg.introFor != kContentVersion || replay_) {
           replay_ = false;
           s->start({1180, 5, 880}, 0, 7, 3);
           intro_.start();
@@ -621,6 +627,7 @@ void Game::update(float dt, const Input& in) {
       if (intro_.on3D()) s->drawPlay(), scene_ = true;
       break;
     }
+    case Screen::Bench: benchFrame(dt); break;
     case Screen::Play:
       play(dt, in);
       sounds(dt);
@@ -665,7 +672,7 @@ void Game::overlay(float dt) {
     s->overlay(h_, screen == Screen::Play ? dt : 0);
   ui.begin(h_, in_, dt);
   ui.screen((int)screen * 8 + page_);
-  ui.pointer = screen != Screen::Play && screen != Screen::Intro;
+  ui.pointer = screen != Screen::Play && screen != Screen::Intro && (screen != Screen::Bench || bench_.done());
   switch (screen) {
     case Screen::Launcher: scrLauncher(); break;
     case Screen::Install: scrInstall(); break;
@@ -689,6 +696,8 @@ void Game::overlay(float dt) {
     case Screen::Lost: scrLost(); break;
     case Screen::Stats: scrStats(); break;
     case Screen::Fatal: scrFatal(); break;
+    case Screen::Board: scrBoard(); break;
+    case Screen::Bench: scrBench(); break;
   }
   if (toastT_ > 0 && screen != Screen::Launcher && screen != Screen::Intro) {
     const int w = textLen(toast_) * 6 + 12, x = (h_.w - w) / 2, a = (int)(fminf(1, toastT_ * 2) * 22);

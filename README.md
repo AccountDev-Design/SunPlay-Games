@@ -45,7 +45,7 @@ Más detalle y problemas frecuentes: [docs/grabar_en_la_placa.md](docs/grabar_en
 |---|---|
 | `core/` | Motor de dibujo, modelos y paquete de recursos. No depende de la placa |
 | `bench/` | Escena de prueba, resultados y comparativa de motores |
-| `firmware/` | Proyecto ESP-IDF. `main/board.cpp` es el único fichero que conoce los pines |
+| `firmware/` | Proyecto ESP-IDF. `main/` el juego, `benchmark/` el medidor de la fase 2, `components/placa/` lo único que conoce los pines |
 | `tools/` | Empaquetador de arte, simulación, capturas y grabación |
 | `tests/` | Pruebas automáticas de estabilidad gráfica |
 
