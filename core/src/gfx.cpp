@@ -321,27 +321,50 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
   }
 }
 
-void Gfx::continueRelight(int budget) {
-  for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_) {
-    const Palette& p = bank_.pal[relit_];
-    uint16_t* out = buf_.lut + relit_ * kLevels * kColors;
-    for (int lv = 0; lv < kLevels; ++lv) {
-      // Hasta kAmbientLevel la luz es la del cielo; por encima se suma el sol.
-      const float t = (lv + .5f) / kLevels, a = minF(t / kAmbientLevel, 1.f),
-                  s = maxF(0.f, (t - kAmbientLevel) / (1 - kAmbientLevel));
-      V3 k = p.emissive ? V3{1, 1, 1} : env_.ambient * a + env_.sun * s;
-      for (int c = 0; c < p.used; ++c)
-        out[lv * kColors + c] = pack565(p.rgb[c][0] * k.x * (1 / 255.f), p.rgb[c][1] * k.y * (1 / 255.f),
-                                        p.rgb[c][2] * k.z * (1 / 255.f));
-      for (int c = p.used; c < kColors; ++c) out[lv * kColors + c] = 0xF81F;  // magenta: delata indices invalidos
+// Una paleta: 32 niveles de luz x 64 colores. Coma fija: se llama en cada frame
+// mientras cambia la hora del dia.
+static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
+  static const float kGlowRgb[kGlowGroups][3] = {{255, 206, 128}, {255, 232, 190}, {250, 176, 92}, {176, 206, 255}};
+  const int first = p.glow ? p.glow : p.used;
+  for (int lv = 0; lv < kLevels; ++lv, out += kColors) {
+    // Hasta kAmbientLevel la luz es la del cielo; por encima se suma el sol.
+    const float t = (lv + .5f) / kLevels, a = minF(t / kAmbientLevel, 1.f),
+                s = maxF(0.f, (t - kAmbientLevel) / (1 - kAmbientLevel));
+    V3 k = e.ambient * a + e.sun * s, add{0, 0, 0};
+    if (p.emissive == EM_ALWAYS) k = {1, 1, 1};
+    if (p.emissive == EM_NIGHT) k = lerp(k, {1, 1, 1}, e.night);
+    if (p.emissive == EM_ADD) k = V3{1, 1, 1} * ((float)lv / (kLevels - 1));
+    if (p.wet && e.wet > 0) {
+      k = k * (1 - .42f * e.wet);
+      add = (e.fog * .5f + e.zenith * .5f) * (.16f * e.wet * 255.f);
     }
+    for (int c = 0; c < first; ++c)
+      out[c] = pack565((p.rgb[c][0] * k.x + add.x) * (1 / 255.f), (p.rgb[c][1] * k.y + add.y) * (1 / 255.f),
+                       (p.rgb[c][2] * k.z + add.z) * (1 / 255.f));
+    for (int c = first; c < p.used; ++c) {
+      const int g = (c - first) % kGlowGroups;
+      const float n = e.night * e.glow[g], d = 1 - n, v = n * (.72f + .28f * ((c - first) / kGlowGroups & 3) / 3.f);
+      out[c] = pack565((p.rgb[c][0] * k.x * d + kGlowRgb[g][0] * v) * (1 / 255.f),
+                       (p.rgb[c][1] * k.y * d + kGlowRgb[g][1] * v) * (1 / 255.f),
+                       (p.rgb[c][2] * k.z * d + kGlowRgb[g][2] * v) * (1 / 255.f));
+    }
+    for (int c = p.used; c < kColors; ++c) out[c] = 0xF81F;  // magenta: delata indices invalidos
   }
+}
+
+void Gfx::lightPalettes(const Palette* p, int n, uint16_t* lut) const {
+  for (int i = 0; i < n; ++i) lightPalette(p[i], env_, lut + i * kLevels * kColors);
+}
+
+void Gfx::continueRelight(int budget) {
+  for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_)
+    lightPalette(bank_.pal[relit_], env_, buf_.lut + relit_ * kLevels * kColors);
 }
 
 void Gfx::beginFrame(const Camera& c) {
   cam_ = c;
   view_ = c.view();
-  nobj_ = nrun_ = 0;
+  nobj_ = nrun_ = nocc_ = 0;
   total_ = GfxStats{};
   const float ty = tanf(c.fovY * PI / 360);
   halfW_ = W_ * .5f;
@@ -384,7 +407,6 @@ void Gfx::prepareSky() {
   const float yaw = atan2f(fwd.x, -fwd.z);
   for (int x = 0; x < W_; ++x)
     skyCol_[x] = (uint16_t)((int)((yaw + atanf((x + .5f - halfW_) / focal_)) * (1024 / (2 * PI)) + 4096) & 1023);
-  (void)right;
   for (int y = 0; y < H_; ++y) {
     V3 d = norm(fwd + up * ((halfH_ - y - .5f) / focal_));
     const float e = clampf(d.y, 0, 1);
@@ -395,6 +417,37 @@ void Gfx::prepareSky() {
     skyRow_[y].tex = bank_.sky + (int)(63 * (1 - sqrtf(clampf(e * 1.3f, 0, 1)))) * 1024;
     skyRow_[y].flat = skyRow_[y].lut[0][0];
   }
+  // Sol, luna y estrellas: puntos de pantalla que se pintan solo donde hay cielo.
+  ndot_ = 0;
+  auto put = [&](V3 d, int r, V3 col) {
+    const float w = dot(d, fwd);
+    if (w < .05f || ndot_ == (int)(sizeof dot_ / sizeof *dot_)) return;
+    const float sx = halfW_ + focal_ * dot(d, right) / w, sy = halfH_ - focal_ * dot(d, up) / w;
+    if (sx < -r || sy < -r || sx > W_ + r || sy > H_ + r) return;
+    dot_[ndot_++] = {(int16_t)sx, (int16_t)sy, (int16_t)r, pack565(col.x, col.y, col.z)};
+  };
+  if (env_.discR > 0) put(norm(env_.discDir), (int)(env_.discR * focal_ + .5f), env_.disc);
+  if (env_.stars > .05f)
+    for (int i = 0; i < 160; ++i) {
+      const float a = i * 2.39996f, e = .06f + .9f * ((i * 37 % 160) / 160.f), c = sqrtf(1 - e * e), b = env_.stars * (.45f + .55f * ((i * 53 % 97) / 97.f));
+      put({cosf(a) * c, e, sinf(a) * c}, 0, lerp(lerp(env_.fog, env_.zenith, e), V3{1, 1, .95f}, b * (1 - env_.cloudCover)));
+    }
+}
+
+// Se ejecuta antes de resolver la franja: la profundidad 0xFFFF evita la niebla.
+void Gfx::skySprites(int y0, int y1) {
+  for (int i = 0; i < ndot_; ++i) {
+    const Dot& d = dot_[i];
+    for (int y = d.y - d.r < y0 ? y0 : d.y - d.r; y <= d.y + d.r && y < y1; ++y) {
+      const int dy = y - d.y, hw = d.r ? (int)sqrtf((float)(d.r * d.r - dy * dy) + .5f) : 0;
+      uint16_t* c = buf_.work + y * 2 * kPitch;
+      for (int x = d.x - hw < 0 ? 0 : d.x - hw; x <= d.x + hw && x < W_; ++x)
+        if (!c[x + kPitch]) {
+          c[x] = d.color;
+          c[x + kPitch] = 0xFFFF;
+        }
+    }
+  }
 }
 
 bool Gfx::visible(V3 c, float r) const {
@@ -403,7 +456,7 @@ bool Gfx::visible(V3 c, float r) const {
   return true;
 }
 
-void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const Recolor* rc, int nrc) {
+void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const Recolor* rc, int nrc, int boost) {
   const float s = sqrtf(maxF(maxF(dot({world.m[0], world.m[1], world.m[2]}, {world.m[0], world.m[1], world.m[2]}),
                                   dot({world.m[4], world.m[5], world.m[6]}, {world.m[4], world.m[5], world.m[6]})),
                              dot({world.m[8], world.m[9], world.m[10]}, {world.m[8], world.m[9], world.m[10]})));
@@ -424,13 +477,122 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
   o.bones = bones;
   o.rc = rc;
   o.nrc = (uint8_t)nrc;
+  o.boost = (uint8_t)(boost < 0 ? 0 : boost > 200 ? 200 : boost);
+  o.spr = nullptr;
   o.dist = last ? 1e9f : maxF(0.f, len(c - cam_.eye) - r * .6f);
   order_[nobj_] = (uint16_t)nobj_;
   ++nobj_;
   nrun_ += m.ncl;
 }
 
+void Gfx::sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist) {
+  if (n <= 0) return;
+  if (nobj_ == kMaxObjects || nrun_ >= kMaxRuns) {
+    total_.trisDropped += n * 2;
+    return;
+  }
+  Object& o = obj_[nobj_];
+  o = Object{};
+  o.spr = s;
+  o.nspr = (uint16_t)n;
+  o.tex = (int16_t)tex;
+  o.pal = (int16_t)pal;
+  o.flags = flags;
+  o.dist = dist;
+  order_[nobj_] = (uint16_t)nobj_;
+  ++nobj_;
+  ++nrun_;
+}
+
+// ---- Oclusion --------------------------------------------------------------------
+// Un edificio tapa, en cada columna de pantalla, todo lo que esta detras y por debajo
+// de su tejado (el suelo es continuo: lo que quedaria mas abajo lo tapa el terreno).
+void Gfx::occluder(const Occluder& o) {
+  if (nocc_ < kMaxOcc) addOccluder(o);
+}
+void Gfx::addOccluder(const Occluder& o) {
+  float sx[4], sy[4], far2 = 0;
+  for (int i = 0; i < 4; ++i) {
+    const float a = (i == 0 || i == 3 ? -1.f : 1.f) * o.hx, b = (i < 2 ? -1.f : 1.f) * o.hz;
+    const V3 p{o.c.x + o.ux * a - o.uz * b, o.c.y + o.h, o.c.z + o.uz * a + o.ux * b};
+    const float w = vp_[8] * p.x + vp_[9] * p.y + vp_[10] * p.z + vp_[11];
+    if (w < 1.f) return;  // muy cerca o detras: no se usa
+    sx[i] = (vp_[0] * p.x + vp_[1] * p.y + vp_[2] * p.z + vp_[3]) / (w * 16);
+    sy[i] = (vp_[4] * p.x + vp_[5] * p.y + vp_[6] * p.z + vp_[7]) / (w * 16);
+    const V3 d = p - cam_.eye;
+    far2 = maxF(far2, d.x * d.x + d.z * d.z);
+  }
+  if (cam_.eye.y > o.c.y + o.h) return;  // vista desde arriba: el tejado no tapa igual
+  const float lo = minF(minF(sx[0], sx[1]), minF(sx[2], sx[3])), hi = maxF(maxF(sx[0], sx[1]), maxF(sx[2], sx[3]));
+  int c0 = ceilI(lo / kOccStep), c1 = floorI(hi / kOccStep) - 1;  // solo columnas cubiertas del todo
+  if (c0 < 0) c0 = 0;
+  if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
+  if (c1 - c0 < 2) return;
+  auto& t = occ_[nocc_];
+  for (int i = 0; i < W_ / kOccStep; ++i) t.top[i] = 32767;
+  bool any = false;
+  for (int c = c0; c <= c1; ++c) {
+    // Borde superior visible = la arista mas alta en cada columna (la mas baja de las dos orillas).
+    float y = -1e9f;
+    for (const float x : {(float)(c * kOccStep), (float)((c + 1) * kOccStep)}) {
+      float top = 1e9f;
+      for (int i = 0; i < 4; ++i) {
+        const int j = (i + 1) & 3;
+        const float a = minF(sx[i], sx[j]), b = maxF(sx[i], sx[j]);
+        if (x < a || x > b || b - a < .01f) continue;
+        top = minF(top, sy[i] + (sy[j] - sy[i]) * (x - sx[i]) / (sx[j] - sx[i]));
+      }
+      y = maxF(y, top);
+    }
+    if (y > H_ - 2) continue;
+    t.top[c] = (int16_t)ceilI(maxF(y, -1.f));
+    any = true;
+  }
+  if (!any) return;
+  t.dist = sqrtf(far2);
+  ++nocc_;
+}
+bool Gfx::hidden(const Object& o) const {
+  const V3 c = o.world.point(o.m->bound.c);
+  const float r = o.m->bound.r;  // los objetos escalados no usan oclusion
+  const V3 d = c - cam_.eye;
+  const float dist = sqrtf(d.x * d.x + d.z * d.z) - r;
+  const float w = vp_[8] * c.x + vp_[9] * c.y + vp_[10] * c.z + vp_[11];
+  if (w - r < 1.f) return false;
+  const float iw = 1 / (w - r), sx = (vp_[0] * c.x + vp_[1] * c.y + vp_[2] * c.z + vp_[3]) / (w * 16),
+              sy = (vp_[4] * c.x + vp_[5] * c.y + vp_[6] * c.z + vp_[7]) / (w * 16), sr = r * focal_ * iw * 1.12f + 1;
+  int c0 = floorI((sx - sr) / kOccStep), c1 = floorI((sx + sr) / kOccStep);
+  if (c0 < 0) c0 = 0;
+  if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
+  const int top = (int)(sy - sr);
+  for (int i = 0; i < nocc_; ++i) {
+    if (occ_[i].dist > dist) continue;
+    int k = c0;
+    while (k <= c1 && occ_[i].top[k] < top) ++k;
+    if (k > c1) return true;
+  }
+  // Varios edificios juntos: cada columna puede taparla uno distinto.
+  for (int k = c0; k <= c1; ++k) {
+    int i = 0;
+    while (i < nocc_ && !(occ_[i].dist <= dist && occ_[i].top[k] < top)) ++i;
+    if (i == nocc_) return false;
+  }
+  return nocc_ > 0;
+}
+
 void Gfx::endScene() {
+  if (nocc_) {  // quita lo que queda detras de los edificios
+    int k = 0;
+    for (int i = 0; i < nobj_; ++i) {
+      const Object& o = obj_[order_[i]];
+      if (!o.spr && hidden(o)) {
+        ++total_.occluded;
+        continue;
+      }
+      order_[k++] = order_[i];
+    }
+    nobj_ = k;
+  }
   std::sort(order_, order_ + nobj_, [this](uint16_t a, uint16_t b) {
     return obj_[a].dist != obj_[b].dist ? obj_[a].dist < obj_[b].dist : a < b;
   });
@@ -438,7 +600,7 @@ void Gfx::endScene() {
   for (int i = 0; i < nobj_; ++i) {
     Object& o = obj_[order_[i]];
     o.firstRun = (uint16_t)n;
-    n += o.m->ncl;
+    n += o.spr ? 1 : o.m->ncl;
   }
   nextObj_ = 0;
   taken_ = 0;
@@ -454,7 +616,72 @@ void Gfx::geometry(int core) {
   Core& c = core_[core];
   uint8_t* scratch = buf_.scratch + core * kScratch;
   int i;
-  while ((i = nextObj_.fetch_add(1, std::memory_order_relaxed)) < nobj_) processObject(obj_[order_[i]], c, scratch);
+  while ((i = nextObj_.fetch_add(1, std::memory_order_relaxed)) < nobj_) {
+    const Object& o = obj_[order_[i]];
+    if (o.spr)
+      processSprites(o, c);
+    else
+      processObject(o, c, scratch);
+  }
+}
+
+GP4_HOT void Gfx::processSprites(const Object& o, Core& core) {
+  Run& run = run_[o.firstRun];
+  run.n = 0;
+  const Tex8* tx = o.tex >= 0 ? bank_.tex + o.tex : nullptr;
+  STri *t = core.tris + core.used, *const first = t, *const end = core.tris + core.cap;
+  const float zn = maxF(cam_.zNear, .6f), scale = focal_ * 16;
+  int ymin = 32767, ymax = -32768;
+  for (const Sprite *s = o.spr, *e = s + o.nspr; s != e; ++s) {
+    const V3 p = s->base;
+    const float w = vp_[8] * p.x + vp_[9] * p.y + vp_[10] * p.z + vp_[11];
+    if (w < zn) continue;
+    const float iw = 1 / w, hw = s->hw * scale * iw, hh = s->h * scale * iw;
+    const float cx = (vp_[0] * p.x + vp_[1] * p.y + vp_[2] * p.z + vp_[3]) * iw,
+                cy = (vp_[4] * p.x + vp_[5] * p.y + vp_[6] * p.z + vp_[7]) * iw;
+    if (cx + hw < 0 || cx - hw > W_ * 16 || cy < 0 || cy - hh > H_ * 16 || hw < 6 || cy > 16000 || hh > 16000 || hw > 16000) continue;
+    if (t + 2 > end) {
+      core.st.trisDropped += 2;
+      continue;
+    }
+    const int x0 = roundI(cx - hw), x1 = roundI(cx + hw), y0 = roundI(cy - hh), y1 = roundI(cy);
+    if (x0 < -16000 || x1 > 16000 || x1 - x0 < 8 || y1 - y0 < 8) continue;
+    int lv = 0;
+    int16_t u0 = 0, u1 = 1023;
+    if (s->cells > 1) u0 = (int16_t)(s->cell * 1024 / s->cells), u1 = (int16_t)((s->cell + 1) * 1024 / s->cells - 1);
+    if (tx) {
+      int px = (x1 - x0) >> 4, tw = (1 << tx->wlog) / (s->cells ? s->cells : 1);
+      while (tw > px * 3 / 2 && lv < tx->levels - 1) tw >>= 1, ++lv;
+    }
+    for (int k = 0; k < 2; ++k, ++t) {  // dos triangulos: (arriba-izq, abajo-izq, abajo-der) y (arriba-izq, arriba-der, abajo-der)
+      const int xs[3] = {x0, k ? x1 : x0, x1}, ys[3] = {y0, k ? y0 : y1, y1};
+      const int16_t us[3] = {u0, k ? u1 : u0, u1}, vs[3] = {0, (int16_t)(k ? 0 : 1023), 1023};
+      for (int j = 0; j < 3; ++j) {
+        t->x[j] = (int16_t)xs[j];
+        t->y[j] = (int16_t)ys[j];
+        t->iw[j] = iw;
+        t->uv[j][0] = us[j];
+        t->uv[j][1] = vs[j];
+        t->l[j] = s->light;
+      }
+      t->info = (uint8_t)lv;
+    }
+    if (y0 < ymin) ymin = y0;
+    if (y1 > ymax) ymax = y1;
+  }
+  const int n = (int)(t - first);
+  core.st.trisOut += n;
+  core.used += n;
+  if (!n) return;
+  run.tri = first;
+  run.n = (uint16_t)n;
+  run.flags = o.flags;
+  run.alpha = 24;
+  run.tex = tx;
+  run.texels = bank_.texels;
+  run.lut = buf_.lut + (size_t)o.pal * kLevels * kColors;
+  run.y0 = (int16_t)((ymin + 7) >> 4);
+  run.y1 = (int16_t)((ymax + 7) >> 4);
 }
 
 GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
@@ -531,6 +758,13 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     else
       transformRigid<false>(v, c.nv, x, tv, zn, W16, H16, two);
 
+    if (o.boost)
+      for (int i = 0; i < c.nv; ++i) {
+        const int l = tv[i].l + o.boost;
+        tv[i].l = (uint8_t)(l > 252 ? 252 : l);
+      }
+    if (c.flags2 & CF2_SCROLL)
+      for (int i = 0; i < c.nv; ++i) tv[i].u = (int16_t)(tv[i].u + scrollU_), tv[i].v = (int16_t)(tv[i].v + scrollV_);
     if (c.flags & CF_UNLIT)
       for (int i = 0; i < c.nv; ++i) tv[i].l = 252;
     if (c.flags & CF_SHADOW)
@@ -553,7 +787,8 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     e.out = core.tris + core.used;
     e.end = core.tris + core.cap;
     const STri* first = e.out;
-    const Tex8* tx = c.tex >= 0 ? bank_.tex + c.tex : nullptr;
+    const bool ownTex = c.tex >= kLocalTex;
+    const Tex8* tx = c.tex < 0 ? nullptr : ownTex ? m.local->tex + (c.tex - kLocalTex) : bank_.tex + c.tex;
     e.texArea = tx ? (float)(1 << (tx->wlog + tx->hlog)) * (256.f / (kUvOne * kUvOne)) : 0.f;
     e.maxLevel = tx ? tx->levels - 1 : 0;
     for (const uint8_t* end = id + c.nt * 3; id != end; id += 3) {
@@ -606,14 +841,15 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     run.flags = c.flags;
     run.alpha = c.alpha;
     run.tex = tx;
-    run.texels = bank_.texels;
+    run.texels = ownTex ? m.local->texels : bank_.texels;
     uint32_t pal = c.pal;
     for (int i = 0; i < o.nrc; ++i)
       if (o.rc[i].from == pal) {
         pal = o.rc[i].to;
         break;
       }
-    run.lut = buf_.lut + (size_t)pal * kLevels * kColors;
+    run.lut = pal >= kLocalPal ? m.local->lut + (size_t)(pal - kLocalPal) * kLevels * kColors
+                               : buf_.lut + (size_t)pal * kLevels * kColors;
     run.y0 = (int16_t)((e.ymin + 7) >> 4);
     run.y1 = (int16_t)((e.ymax + 7) >> 4);
   }

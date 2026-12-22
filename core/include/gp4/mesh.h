@@ -37,10 +37,18 @@ struct Tex8 {
 
 struct Palette {
   uint8_t rgb[kColors][3];
-  uint8_t emissive;  // 1: no le afecta la luz del sol (neones, faros)
+  uint8_t emissive;  // ver Emissive
   uint8_t used;      // colores usados realmente
-  uint8_t pad[2];
+  uint8_t glow;      // desde este indice, ventanas que se encienden de noche (0 = ninguna)
+  uint8_t wet;       // 1: el suelo se oscurece y refleja el cielo cuando llueve
 };
+enum Emissive : uint8_t {
+  EM_NONE = 0,   // iluminado por el sol
+  EM_ALWAYS,     // siempre encendido (semaforos, faros)
+  EM_NIGHT,      // solo de noche (farolas, neones, rotulos)
+  EM_ADD,        // luz que se suma a lo que hay debajo; el nivel de luz es la intensidad
+};
+constexpr int kGlowGroups = 4;  // grupos de ventanas que se encienden por separado
 
 enum ClusterFlag : uint8_t {
   CF_TWOSIDED = 1,  // se ve por las dos caras
@@ -51,7 +59,13 @@ enum ClusterFlag : uint8_t {
   CF_SKINNED = 32,
   CF_FLAT = 64,  // sin textura: un solo color
   CF_UNLIT = 128,
+  CF_LIGHT = CF_BLEND | CF_SHADOW,  // suma luz a la superficie de debajo
 };
+enum ClusterFlag2 : uint16_t { CF2_SCROLL = 1 };  // agua: la textura se desliza
+
+// Indices de textura y paleta propios de un sector (no del paquete comun).
+constexpr int kLocalTex = 0x4000;
+constexpr uint32_t kLocalPal = 0x8000;
 
 struct Cluster {
   float cx, cy, cz, r;   // esfera envolvente (espacio del modelo)
@@ -61,10 +75,15 @@ struct Cluster {
   int16_t tex;           // -1 = sin textura
   uint16_t pal;          // paleta (material + color)
   uint16_t nv, nt;
-  uint16_t pad;
+  uint16_t flags2;
   uint32_t vofs, iofs;  // en vertices / en indices, dentro de la malla
 };
 
+struct LocalBank {  // texturas y tablas de luz de un sector cargado
+  const Tex8* tex = nullptr;
+  const uint8_t* texels = nullptr;
+  const uint16_t* lut = nullptr;
+};
 struct Mesh {
   float scale;  // metros por unidad de PVtx
   Sphere bound;
@@ -72,6 +91,7 @@ struct Mesh {
   const uint8_t* idx = nullptr;  // 3 por triangulo, relativos al cluster
   const Cluster* cl = nullptr;
   uint32_t nv = 0, nidx = 0, ncl = 0;
+  const LocalBank* local = nullptr;
 };
 
 struct TexBank {

@@ -29,6 +29,21 @@ struct Environment {             // luz y atmosfera de un momento del dia
   V3 zenith{.24f, .47f, .80f};   // color del cielo en lo alto
   V3 cloud{1.f, 1.f, 1.f};
   float fogStart = 60, fogEnd = 420, fogMax = 1.f, cloudCover = .45f;
+  float night = 0;                           // 0 dia .. 1 noche: farolas, neones y ventanas
+  float glow[kGlowGroups] = {1, 1, 1, 1};    // cuantas ventanas siguen encendidas, por grupo
+  float wet = 0;                             // 0 seco .. 1 mojado
+  V3 discDir{0, -1, 0}, disc{1, .95f, .8f};  // sol o luna visible en el cielo
+  float discR = 0, stars = 0;                // radio en radianes (0 = no se dibuja)
+};
+
+struct Sprite {  // imagen siempre de cara a la camara: arboles lejanos, humo, halos
+  V3 base;       // centro de la base
+  float hw, h;   // media anchura y altura, en metros
+  uint8_t light, cell, cells, pad;  // luz 0..255; celda de un atlas horizontal
+};
+struct Occluder {  // caja maciza (edificio) que tapa lo que hay detras
+  V3 c;            // centro de la base
+  float hx, hz, h, ux, uz;
 };
 
 struct Camera {
@@ -45,6 +60,7 @@ struct GfxStats {
   int objects = 0, objectsCulled = 0;
   int clusters = 0, clustersCulled = 0;
   int trisIn = 0, trisOut = 0, trisDropped = 0, verts = 0;
+  int occluded = 0;
 };
 
 // Triangulo listo para rellenar. Vertices ordenados de arriba a abajo.
@@ -77,7 +93,7 @@ class Gfx {
   static constexpr int kMaxW = kPitch, kMaxH = 320;
   static constexpr int kMaxObjects = 1024, kMaxRuns = 4096, kCores = 2;
   static constexpr int kScratch = 256 * 16;
-  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run); }
+  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 8; }
 
   bool begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips = 6);
   // Recalcula tablas de luz. `budget` = paletas por llamada (0 = todas): permite
@@ -89,8 +105,16 @@ class Gfx {
   void beginFrame(const Camera& c);
   // `bones`: matrices reposo->pose si la malla tiene esqueleto. `last`: suelo y
   // terreno, que se dibujan al final porque casi siempre estan tapados.
+  // `boost`: luz extra (farolas cercanas) sumada al sombreado del objeto.
   void draw(const Mesh& m, const M4& world, const M4* bones = nullptr, bool last = false, const Recolor* rc = nullptr,
-            int nrc = 0);
+            int nrc = 0, int boost = 0);
+  // Lote de imagenes con una misma textura. `s` debe vivir hasta terminar geometry().
+  void sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist);
+  void occluder(const Occluder& o);  // antes de endScene()
+  void setScroll(float u, float v) { scrollU_ = (int)(u * kUvOne), scrollV_ = (int)(v * kUvOne); }
+  // Tablas de luz de las paletas propias de un sector: kColors*kLevels por paleta.
+  void lightPalettes(const Palette* p, int n, uint16_t* lut) const;
+  const Environment& environment() const { return env_; }
   void endScene();  // ordena; despues, geometry() y raster() en cada nucleo
   void geometry(int core);
   void raster(int core);
@@ -115,8 +139,10 @@ class Gfx {
     const M4* bones;
     float dist;
     const Recolor* rc;
-    uint16_t firstRun;
-    uint8_t nrc;
+    const Sprite* spr;
+    uint16_t firstRun, nspr;
+    int16_t tex, pal;
+    uint8_t nrc, boost, flags;
   };
   struct Run {  // triangulos de un grupo, con un unico material
     const STri* tri;
@@ -133,6 +159,10 @@ class Gfx {
     GfxStats st;
   };
   void processObject(const Object& o, Core& c, uint8_t* scratch);
+  void processSprites(const Object& o, Core& c);
+  bool hidden(const Object& o) const;
+  void addOccluder(const Occluder& o);
+  void skySprites(int y0, int y1);
   void prepareSky();
   void resolve(int y0, int y1);
   void rasterRun(const Run& r, int y0, int y1);
@@ -165,6 +195,19 @@ class Gfx {
     uint16_t flat;
   } skyRow_[kMaxH];
   uint16_t skyLut_[kLevels * kColors];
+  int scrollU_ = 0, scrollV_ = 0;
+  // Horizonte de oclusion: por columna, altura de pantalla tapada y a que distancia.
+  static constexpr int kOccStep = 4, kOccW = kMaxW / kOccStep, kMaxOcc = 24;
+  struct {
+    float dist;
+    int16_t top[kOccW];
+  } occ_[kMaxOcc];
+  int nocc_ = 0;
+  struct Dot {
+    int16_t x, y, r;
+    uint16_t color;
+  } dot_[72];
+  int ndot_ = 0;
   GfxStats total_;
 };
 }  // namespace gp4

@@ -10,7 +10,7 @@
 namespace gp4 {
 namespace {
 enum { TX_FLAT = 0, TX_AFFINE = 1, TX_PERSP = 2 };
-enum { OP_SOLID = 0, OP_HOLES = 1, OP_BLEND = 2, OP_SHADOW = 3 };
+enum { OP_SOLID = 0, OP_HOLES = 1, OP_BLEND = 2, OP_SHADOW = 3, OP_LIGHT = 4 };
 constexpr int P = Gfx::kPitch, ROW = 2 * P;
 
 struct Target {
@@ -101,6 +101,25 @@ GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, ui
       ++c;
       z += dz;
       l += dl;
+    } while (c != e);
+  } else if (OP == OP_LIGHT) {
+    // Suma con saturacion por canal, sin saltos: los bits de acarreo forman la mascara.
+    do {
+      const uint32_t zi = z >> 16, zd = c[P];
+      const uint32_t x = TEX ? texel(tv, uv) : 0;
+      if (zi + (zi >> 7) + 1 > zd && x != kHole) {
+        uint32_t dst = c[0];
+        if (!zd) {
+          dst = sky;
+          c[P] = (uint16_t)zi;
+        }
+        const uint32_t s = spread(dst) + spread(shade(lut, (l >> 12) & 0xF80, x)), ov = s & 0x08010020u;
+        c[0] = packed(s | (ov - ((ov >> 5) & 0x00400801u) - ((ov >> 6) & 0x00200000u)));
+      }
+      ++c;
+      z += dz;
+      l += dl;
+      if (TEX) uv += duv;
     } while (c != e);
   } else {
     do {
@@ -237,7 +256,7 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
       const int dx = x0 - xr;
       const uint32_t zi = z + dzx * (uint32_t)dx;
       const uint32_t li = l + dlx * (uint32_t)dx;
-      const uint32_t sky = OP == OP_BLEND ? T.skyFlat[y * T.skyStride] : 0;
+      const uint32_t sky = OP == OP_BLEND || OP == OP_LIGHT ? T.skyFlat[y * T.skyStride] : 0;
       if (TX == TX_FLAT)
         span<false, OP>(row + x0, n, zi, dzx, li, dlx, 0, 0, tv, lut, alpha, sky);
       else if (TX == TX_AFFINE)
@@ -286,16 +305,18 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
 }
 
 typedef void (*FillFn)(const STri&, const Target&, int, int);
-const FillFn kFill[4][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
+const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
                             {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
                             {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
-                            {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>}};
+                            {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>},
+                            {fill<TX_FLAT, OP_LIGHT>, fill<TX_AFFINE, OP_LIGHT>, fill<TX_PERSP, OP_LIGHT>}};
 }  // namespace
 
 GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
   const Target T{
       buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
-  const int op = r.flags & CF_SHADOW  ? OP_SHADOW
+  const int op = (r.flags & CF_LIGHT) == CF_LIGHT ? OP_LIGHT
+                 : r.flags & CF_SHADOW  ? OP_SHADOW
                  : r.flags & CF_BLEND ? OP_BLEND
                  : r.flags & CF_HOLES ? OP_HOLES
                                       : OP_SOLID;
@@ -320,6 +341,8 @@ GP4_HOT void Gfx::raster(int core) {
     for (int i = 0; i < nrun_; ++i) pass(run_[i], 0);
     for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_SHADOW);      // sombras pegadas al suelo
     for (int i = nrun_ - 1; i >= 0; --i) pass(run_[i], CF_BLEND);  // cristales, de lejos a cerca
+    for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_LIGHT);       // charcos de luz y halos
+    if (ndot_) skySprites(y0, y1);
     resolve(y0, y1);
   }
 }
