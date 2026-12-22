@@ -25,6 +25,7 @@ struct Driver {
   bool arrived = false;
   int8_t busLine = -1, stop = -1;
   float recover = 0;                // vuelve al carril tras un choque
+  float pace = 1;                   // prisa extra que pone una mision (coche al que se sigue)
   uint32_t ticket = 0;              // orden de llegada al cruce
 };
 struct Obstacle {                   // lo que no va por carril: jugador, peatones, coches sueltos

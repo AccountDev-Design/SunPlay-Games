@@ -85,7 +85,7 @@ struct Bot {
       case Op::Tail: {
         if (!anyCar(s, in, dt)) break;
         const float d = flat(s.cars[m.camCar].p, s.player.pos());
-        ap.drive(s, in, dt, 1, d < 24 ? 0.f : d < 40 ? 9.f : d < 60 ? 15.f : 26.f);
+        ap.drive(s, in, dt, 1, d < 20 ? 0.f : d < 40 ? 9.f : d < 60 ? 15.f : 26.f);
         break;
       }
       case Op::Photo: {

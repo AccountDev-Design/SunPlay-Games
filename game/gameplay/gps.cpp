@@ -1,4 +1,5 @@
 #include "game/gameplay/gps.h"
+#include <cstring>
 namespace gp4 {
 bool Gps::begin(Traffic* t) {
   t_ = t;
@@ -33,6 +34,19 @@ void Gps::plan(V3 p, float heading, bool driving) {
   const float along = Lanes::dir(b) ? T.len - T.trimB - ts : T.trimA + ts;
   float m;
   npath_ = t_->planner.find(a, s, Lanes::edge(b), along, !driving, path_, RoutePlanner::kMaxPath, &m);
+  if (driving && (!npath_ || m > 350)) {  // si dar la vuelta ahorra mucho, se propone
+    float m2;
+    const int k = t_->planner.find(a, s, Lanes::edge(b), along, true, alt_, RoutePlanner::kMaxPath, &m2);
+    if (k && (!npath_ || m2 + 250 < m)) memcpy(path_, alt_, sizeof path_[0] * (size_t)k), npath_ = k, m = m2;
+  }
+  // En pleno cruce la calle mas cercana puede ser una que no interesa: tambien se prueba
+  // como si se acabara de llegar por ella, que permite salir por cualquier otra.
+  if (driving && !L.E(a).oneway && s < 2) {
+    float m2;
+    const Lane c = (Lane)(a ^ 2);
+    const int k = t_->planner.find(c, L.length(c) - .5f, Lanes::edge(b), along, false, alt_, RoutePlanner::kMaxPath, &m2);
+    if (k && (!npath_ || m2 + 15 < m)) memcpy(path_, alt_, sizeof path_[0] * (size_t)k), npath_ = k, m = m2, a = c, s = L.length(c) - .5f;
+  }
   if (!npath_) return;
   meters = m;
   auto add = [&](V3 q) {
@@ -56,6 +70,7 @@ void Gps::plan(V3 p, float heading, bool driving) {
 void Gps::update(float dt, V3 p, float heading, bool driving) {
   if (!on) return;
   wait_ -= dt;
+  if (driving != drove_) drove_ = driving, n = 0, wait_ = 0;  // a pie y en coche no se va igual
   if (n < 2) {
     if (wait_ <= 0) plan(p, heading, driving), wait_ = 1.5f;
     turn = 0, turnIn = 0, turnStreet = "";
@@ -96,10 +111,17 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
     }
     if (fabsf(a) > .7f) found = true, turn = a > 0 ? 1 : -1, turnIn = meters;
   }
-  const float d = sqrtf((to.x - p.x) * (to.x - p.x) + (to.z - p.z) * (to.z - p.z));
-  if (meters < d) meters = d;  // a pocos pasos la ruta por la calzada puede ser nula
+  const float away = sqrtf((to.x - p.x) * (to.x - p.x) + (to.z - p.z) * (to.z - p.z));
+  if (meters < away) meters = away;  // a pocos pasos la ruta por la calzada puede ser nula
   if (!found) turnIn = meters;
-  else {  // calle a la que se gira
+  if (driving && first < n - 1) {
+    const float lx = line[first + 1].x - line[first].x, lz = line[first + 1].z - line[first].z, l = sqrtf(lx * lx + lz * lz);
+    if (l > .5f && meters > 40 && (lx * sinf(heading) + lz * cosf(heading)) / l < -.6f) {
+      turn = 3, turnIn = 0;
+      return;
+    }
+  }
+  if (found) {  // calle a la que se gira
     float acc = 0;
     for (int i = 0; i < npath_; ++i) {
       const WEdge& E = t_->lanes.w->edge[path_[i] >> 1];

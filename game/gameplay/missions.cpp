@@ -41,6 +41,20 @@ V3 Missions::kerb(V3 p) const {
   const float hw = w.edge[e].hw - 1.2f;
   return w.along(e, d, clampf(lat, -hw, hw));
 }
+// El coche al que habra que seguir espera aparcado delante del sitio, en el mismo sentido en
+// que llega el jugador: asi arranca por delante y no hay que dar la vuelta para seguirlo.
+void Missions::stageTail(const Step& q) {
+  const WorldData& w = *s_->world;
+  const int dir = s_->gps.goalDir();
+  float d, lat;
+  const int e = w.nearestEdge(target.x, target.z, 60, &d, &lat);
+  if (e < 0 || dir < 0) return;
+  const WEdge& E = w.edge[e];
+  const V3 a = w.along(e, clampf(d + (dir ? -15.f : 15.f), E.trimA + 3, E.len - E.trimB - 3), dir ? -E.hw * .5f : E.hw * .5f);
+  if (s_->r->gfx->visible({a.x, a.y + 1, a.z}, 3) && flat(a, s_->player.pos()) < 125) return;
+  tail_ = s_->traffic.spawnGoto((CarKind)(q.k & 255), q.k >> 8, a, anchor(q.b, nullptr), Job::Goto, Temper::Normal);
+  if (tail_ >= 0) s_->traffic.driver(tail_).pause = 1e6f;
+}
 V3 Missions::control(int c, int i) const {
   const WorldData& w = *s_->world;
   const float x = kCircuit[c].pt[i][0], z = kCircuit[c].pt[i][1];
@@ -75,7 +89,7 @@ void Missions::cleanup() {
     c = -1;
   }
   for (bool& b : aboard_) b = false;
-  if (tail_ >= 0 && s_->traffic.driver(tail_).on) s_->traffic.driver(tail_).job = Job::Wander, s_->traffic.driver(tail_).npath = 0;
+  if (tail_ >= 0 && s_->traffic.driver(tail_).on) s_->traffic.driver(tail_).job = Job::Wander, s_->traffic.driver(tail_).npath = 0, s_->traffic.driver(tail_).pace = 1;
   tail_ = camCar = -1;
   if (car_ >= 0) s_->cars[car_].mission = false;
   car_ = -1;
@@ -362,7 +376,8 @@ void Missions::enter() {
     case Op::Fragile: fragile_ = q.x, timeout_ = q.b; next(); break;
     case Op::Tail: {
       const V3 a = at(q.a), b = at(q.b);
-      tail_ = s.traffic.spawnGoto((CarKind)(q.k & 255), q.k >> 8, a, b, Job::Goto, Temper::Normal);
+      if (tail_ >= 0 && s.traffic.driver(tail_).on) s.traffic.driver(tail_).pause = .1f;
+      else tail_ = s.traffic.spawnGoto((CarKind)(q.k & 255), q.k >> 8, a, b, Job::Goto, Temper::Normal);
       if (tail_ < 0) {
         fail("El deportivo se marchó antes de tiempo.");
         return;
@@ -465,7 +480,7 @@ void Missions::update(float dt, const Input& in) {
   }
   if (car_ >= 0) {
     const Vehicle& c = s.cars[car_];
-    if (c.mode == CarMode::None || c.flooded || c.health <= 0) {
+    if (c.mode == CarMode::None || c.flooded || c.health < 1) {
       fail("Has perdido el vehículo.");
       return;
     }
@@ -495,6 +510,7 @@ void Missions::update(float dt, const Input& in) {
     case Op::Go: {
       const V3 p = s.player.pos();
       const bool drv = s.player.driving();
+      if (tail_ < 0 && (&q)[1].op == Op::Tail && flat(p, target) < 150 && flat(p, target) > 60) stageTail((&q)[1]);
       if (s.inside() >= 0 || flat(p, target) > q.x) break;
       if ((q.k & GF_CAR && !drv) || (q.k & GF_FOOT && s.player.state != PState::Foot)) break;
       if (q.k & GF_STOP && s.player.speed() > 1.2f) break;
@@ -534,6 +550,8 @@ void Missions::update(float dt, const Input& in) {
       const V3 p = s.cars[tail_].p;
       const float d = flat(p, s.player.pos());
       count = (int)d, total = (int)q.y;
+      // Afloja cuando se le pierde de vista y aprieta si se le pisan los talones: seguirlo es posible, no regalado.
+      s.traffic.driver(tail_).pace = clampf(1.18f - (d - q.x) / q.y * 1.05f, .45f, 1.18f);
       if (fmodf(t_, 1.f) < dt) s.gps.set(p, "deportivo");
       hasTarget = true, target = p, targetR = 0;
       if (s.traffic.driver(tail_).arrived) {
@@ -543,9 +561,10 @@ void Missions::update(float dt, const Input& in) {
         next();
         break;
       }
-      tailT_ = d > q.y || d < q.x * .6f ? tailT_ + dt : 0;
+      const bool close = d < q.x * .6f && fabsf(s.cars[tail_].speed()) > 3;  // en un semaforo es normal estar detras
+      tailT_ = d > q.y || close ? tailT_ + dt : 0;
       if (d > q.y * 1.5f || (d > q.y && tailT_ > 7)) fail("Has perdido el deportivo.");
-      else if (d < q.x * .6f && tailT_ > 5) fail("Salina se ha dado cuenta.");
+      else if (close && tailT_ > 5) fail("Salina se ha dado cuenta.");
       else objective = d > q.y ? "¡Se escapa! Acércate" : d < q.x ? "Demasiado cerca: deja distancia" : "Sigue al deportivo sin pegarte";
       break;
     }

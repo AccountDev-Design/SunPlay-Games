@@ -143,7 +143,7 @@ void Vehicles::physics(Vehicle& c, float dt, float gripK) {
   const float mu = T.grip * gripK * (soft ? (offroad ? .82f : .62f) : 1);
   float ax = 0;
   if (!c.air) {
-    const bool dead = c.health <= 0 || c.fuel <= 0 || c.flooded;
+    const bool dead = c.health < 1 || c.fuel <= 0 || c.flooded;
     const float th = dead ? 0 : c.throttle;
     // Potencia: a baja velocidad manda el agarre, a alta la resistencia del aire.
     if (th > 0) ax += vf < -.5f ? T.brake * .8f * th : T.accel * th * clampf(1.18f - av / (T.vmax * (c.tuned ? 1.07f : 1)) * 1.1f, 0, 1) * (c.health < 30 ? .6f : c.tuned ? 1.2f : 1);

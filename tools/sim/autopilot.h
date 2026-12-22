@@ -40,7 +40,7 @@ struct Autopilot {
     const float la = 5 + fabsf(v) * .75f;
     const V3 a = ahead(s.gps, p, la), b = ahead(s.gps, p, la + 3), f = ahead(s.gps, p, la + 14);
     V3 d = norm(V3{b.x - a.x, 0, b.z - a.z} + V3{1e-5f, 0, 0});
-    const float off = s.gps.meters > 14 ? 1.7f : .5f;
+    const float off = (s.gps.meters > 14 ? 1.7f : .5f) - (stuck > 2 ? 3.2f : 0);  // parado detras de algo: lo rodea por la izquierda
     const V3 t{a.x - d.z * off, 0, a.z + d.x * off};
     // Ultimos metros fuera de la calzada (patios, aparcamientos): directo si no hay nada en medio
     const float direct = sqrtf(dx * dx + dz * dz);
@@ -72,6 +72,13 @@ struct Autopilot {
       const float al = dot(o, c.fwd()), lt = fabsf(dot(o, c.side()));
       if (al > 0 && al < 6 + v * 1.4f && lt < 1.7f) want = fminf(want, fmaxf(0, (al - 5) * .6f));
     }
+    bool waiting = false;
+    if (chase) {  // detras del coche seguido, sin adelantarlo
+      const float keep = (sqrtf(dx * dx + dz * dz) - 20) * .55f;
+      want = fminf(want, fmaxf(0, keep)), waiting = keep < 1;
+    }
+    if (waiting) stuck = 0;
+    if (stuck > 2) want = fmaxf(want, 3);
     if (fabsf(v) < .4f) stuck += dt; else if (fabsf(v) > 2) stuck = 0;
     maxStuck = fmaxf(maxStuck, stuck);
     if (stuck > 5 && back <= 0) back = 1.6f + .7f * (unstuck % 4), stuck = 0, ++unstuck;
@@ -166,7 +173,7 @@ struct Autopilot {
       release(in);
       return true;
     }
-    V3 goal = s.gps.on && s.gps.n > 2 ? ahead(s.gps, p, 18) : to;
+    V3 goal = s.gps.on && s.gps.n > 2 && hypotf(s.gps.to.x - to.x, s.gps.to.z - to.z) < 6 ? ahead(s.gps, p, 18) : to;
     const float far = hypotf(goal.x - p.x, goal.z - p.z);
     if (far > 22) goal = p + (goal - p) * (22 / far);
     if ((plan -= dt) <= 0) route(s, p, goal), plan = .7f;

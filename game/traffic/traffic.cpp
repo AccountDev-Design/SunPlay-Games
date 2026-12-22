@@ -332,7 +332,7 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
   const float over = D.length * .5f - D.frontZ;
   const float careful = 1 - .20f * ctx.wet - .10f * ctx.rain;
   const WEdge& E = d.inCurve ? lanes.E(d.next) : lanes.E(d.lane);
-  float v0 = fminf(E.speed * K.speed * careful, T.vmax * .8f);
+  float v0 = fminf(E.speed * K.speed * careful * d.pace, T.vmax * .8f);
   if (d.job == Job::Emergency) v0 *= 1.35f;
   const float amax = fminf(T.accel * .5f, 2.4f) * K.accel * (ctx.wet > .5f ? .85f : 1), comf = 2.3f;
   // Velocidad en la curva que viene, segun el giro

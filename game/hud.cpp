@@ -151,13 +151,17 @@ void Game::hud(float dt) {
     h_.blend(mx - 1, y, W + 2, 13, Night, 22);
     if (pc >= 0 && g.turnIn < 220 && g.turn) {
       const int ax = mx + 7, ay = y + 6;
-      if (g.turn == 2) h_.fill(ax - 2, ay - 2, 5, 5, Coral);
+      if (g.turn == 3) {  // media vuelta
+        h_.fill(ax - 4, ay - 3, 8, 2, Gold), h_.fill(ax + 2, ay - 3, 2, 8, Gold), h_.fill(ax - 4, ay - 3, 2, 5, Gold);
+        for (int k = 0; k < 3; ++k) h_.fill(ax - 6 + k, ay + 1 + k, 6 - k * 2, 1, Gold);
+      } else if (g.turn == 2) h_.fill(ax - 2, ay - 2, 5, 5, Coral);
       else {  // flecha de giro: +1 izquierda, -1 derecha
         const int d = -g.turn;
         h_.fill(ax - d * 3, ay - 1, 2, 6, Gold), h_.fill(d > 0 ? ax - 3 : ax - 2, ay - 1, 6, 2, Gold);
         for (int k = 0; k < 3; ++k) h_.fill(ax + d * (3 + k) - (d < 0), ay - 3 + k, 2, 6 - k * 2, Gold);
       }
-      h_.printf(mx + 18, y + 3, White, "%d m", ((int)g.turnIn + 5) / 10 * 10);
+      if (g.turn == 3) h_.text(mx + 15, y + 3, "¡Vuelta!", White);
+      else h_.printf(mx + 18, y + 3, White, "%d m", ((int)g.turnIn + 5) / 10 * 10);
     } else if (g.meters >= 950)
       h_.printf(mx + 3, y + 3, White, "%.1f km", g.meters / 1000);
     else

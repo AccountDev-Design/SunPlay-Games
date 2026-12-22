@@ -197,8 +197,19 @@ int main(int c, char** v) {
         const Vehicle& c = G.s->cars[i];
         if (c.mode != CarMode::None && len(c.p - p) < 9) printf("  coche %d modo %d en %.1f %.1f %.1f yaw %.2f\n", i, (int)c.mode, c.p.x, c.p.y, c.p.z, c.yaw);
       }
+      if (const int k = G.mis->camCar; k >= 0) {  // coche al que se sigue: por que no avanza
+        const Vehicle& c = G.s->cars[k];
+        const Driver& d = G.s->traffic.driver(k);
+        printf("  seguido %d modo %d en %.1f %.1f v %.1f curva %d paso %d de %d espera %.1f bloqueado %.1f obstaculo %d ritmo %.2f\n", k, (int)c.mode, c.p.x, c.p.z, d.v, d.inCurve, d.ipath, d.npath, d.wait, d.blocked, d.obstacle, d.pace);
+        for (int i = 0; i < Vehicles::kMax; ++i)
+          if (const Vehicle& q = G.s->cars[i]; i != k && q.mode != CarMode::None && len(q.p - c.p) < 16) printf("    junto a el: %d modo %d en %.1f %.1f yaw %.2f v %.1f\n", i, (int)q.mode, q.p.x, q.p.z, q.yaw, q.speed());
+      }
     } else if (a == "skip") {  // da por hechas las n primeras misiones
       G.mis->done = (1u << (int)f()) - 1;
+    } else if (a == "own") {  // coche de la clase k junto al jugador, que queda en su puerta
+      const int c = G.s->deliver((CarKind)(int)f(), 0, 100, 1);
+      if (c >= 0) G.s->player.place(G.s->cars.door(c), G.s->cars[c].yaw);
+      else printf("FALLO: no cabe el coche\n");
     } else if (a == "job") {
       const int k = (int)f();
       printf("%s trabajo %d\n", (k == 0 ? G.mis->startDelivery() : k == 1 ? G.mis->startTaxi() : G.mis->startRace(k - 2)) ? "ok:" : "FALLO: no empieza el", k);
