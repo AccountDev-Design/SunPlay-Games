@@ -580,7 +580,7 @@ void Game::update(float dt, const Input& in) {
   scene_ = false;
   // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.
   if (loaded_ && screen != Screen::Lost && screen != Screen::Fatal && screen != Screen::Launcher && screen != Screen::Install && (!plat->usb()->present() || s->stream.failed())) {
-    lostIntro_ = screen == Screen::Intro, lostStep_ = 0;
+    lostIntro_ = screen == Screen::Intro, lostStep_ = 0, readErr_ = plat->usb()->present();
     ioOn_ = false;
     audio.music(Track::None, .2f);
     audio.stopAll();
@@ -692,7 +692,7 @@ void Game::overlay(float dt) {
   }
   if (toastT_ > 0 && screen != Screen::Launcher && screen != Screen::Intro) {
     const int w = textLen(toast_) * 6 + 12, x = (h_.w - w) / 2, a = (int)(fminf(1, toastT_ * 2) * 22);
-    const int y = screen == Screen::Shop ? 0 : 27;  // en las tiendas, por encima del panel
+    const int y = screen == Screen::Play ? 27 : screen == Screen::Shop ? 0 : 167;  // en los menus, fuera de los paneles
     h_.blend(x, y, w, 13, Night, a);
     if (toastT_ > .3f) h_.textC(h_.w / 2, y + 3, toast_, toastC_);
   }

@@ -147,8 +147,8 @@ class Game {
   int askAct_ = 0;
   Screen askBack_ = Screen::Main;
   float photo_ = 0;
-  int lostStep_ = 0;                             // 0 sin unidad, 1 comprobando, 2 no es la misma
-  bool lostIntro_ = false;
+  int lostStep_ = 0;                             // 0 sin unidad, 1 comprobando, 2 no es la misma, 3 danada
+  bool lostIntro_ = false, readErr_ = false;     // readErr_: la unidad sigue ahi, pero algo no se puede leer
   uint32_t manCrc_ = 0;                          // contenido con el que se cargo el juego
   bool failedWas_ = false;
 };

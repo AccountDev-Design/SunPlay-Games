@@ -27,8 +27,9 @@ struct SaveData {
   char place[40] = "";                   // para la lista: calle o local
 };
 struct SaveFile {
-  uint32_t magic, version, size, seq, crc;  // crc: de `data`
+  uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data
   SaveData data;
+  uint32_t sum() const;
 };
 class SaveSystem {
  public:

@@ -8,6 +8,8 @@ static_assert(std::is_trivially_copyable_v<SaveData>);
 static const char kDirS[] = "gp4/partidas";
 static void name(char* o, size_t n, int slot, const char* ext) { snprintf(o, n, "%s/ranura%d.%s", kDirS, slot, ext); }
 
+uint32_t SaveFile::sum() const { return crc32((const uint8_t*)&data, size, crc32((const uint8_t*)&version, 12)); }
+
 bool SaveSystem::readOne(FileSystem& fs, const char* p, SaveFile& f, bool& bad) {
   const int h = fs.open(p, false);
   if (h < 0) return false;
@@ -15,7 +17,7 @@ bool SaveSystem::readOne(FileSystem& fs, const char* p, SaveFile& f, bool& bad) 
   constexpr uint32_t H = offsetof(SaveFile, data);
   bool ok = fs.read(h, 0, &t, H) == (int32_t)H && t.magic == kSaveMagic && t.size <= sizeof(SaveData) && t.size > 64;
   if (ok && t.version > kSaveVersion) bad = true, ok = false;  // de un juego mas nuevo: no se toca
-  if (ok) ok = fs.read(h, H, &t.data, t.size) == (int32_t)t.size && crc32((const uint8_t*)&t.data, t.size) == t.crc;
+  if (ok) ok = fs.read(h, H, &t.data, t.size) == (int32_t)t.size && t.sum() == t.crc;
   fs.close(h);
   if (ok) f = t;
   return ok;
@@ -45,14 +47,32 @@ bool SaveSystem::store(FileSystem& fs, int slot, const SaveData& d, uint32_t seq
   SaveFile f{};
   f.magic = kSaveMagic, f.version = kSaveVersion, f.size = sizeof(SaveData), f.seq = seq;
   f.data = d;
-  f.crc = crc32((const uint8_t*)&f.data, sizeof f.data);
+  f.crc = f.sum();
+  // Convierte el temporal en la partida buena; la buena anterior pasa a ser la copia.
+  auto activate = [&]() {
+    SaveFile old;
+    bool bad = false;
+    const bool good = readOne(fs, sav, old, bad);
+    if (!good && bad) {  // partida de una version mas nueva del juego: se aparta, no se borra
+      char q[48];
+      for (int i = 1; i < 10; ++i) {
+        snprintf(q, sizeof q, "%s/ranura%d.v%d", kDirS, slot, i);
+        if (fs.size(q) < 0) break;
+      }
+      if (!fs.rename(sav, q)) return false;
+    } else if (good) {
+      if (fs.size(bak) >= 0 && !fs.remove(bak)) return false;
+      if (!fs.rename(sav, bak)) return false;
+    } else if (fs.size(sav) >= 0 && !fs.remove(sav))  // danada: no debe pisar la copia
+      return false;
+    return fs.rename(tmp, sav);
+  };
   if (fs.size(tmp) >= 0) {
-    // Un temporal valido puede ser la unica partida buena: antes de pisarlo se asciende.
+    // Resto de un corte. Si es valido y mas nuevo, es la mejor partida que hay: se asciende.
     SaveFile t, s;
     bool bad = false;
-    if (!readOne(fs, sav, s, bad) && readOne(fs, tmp, t, bad)) {
-      if (fs.size(sav) >= 0) fs.remove(sav);
-      if (!fs.rename(tmp, sav)) return false;
+    if (readOne(fs, tmp, t, bad) && (!readOne(fs, sav, s, bad) || t.seq > s.seq)) {
+      if (!activate()) return false;
     } else
       fs.remove(tmp);
   }
@@ -66,13 +86,7 @@ bool SaveSystem::store(FileSystem& fs, int slot, const SaveData& d, uint32_t seq
     fs.remove(tmp);
     return false;
   }
-  SaveFile old;
-  if (readOne(fs, sav, old, bad)) {  // la buena pasa a copia; una danada no debe pisar la copia
-    if (fs.size(bak) >= 0 && !fs.remove(bak)) return false;
-    if (!fs.rename(sav, bak)) return false;
-  } else if (fs.size(sav) >= 0 && !fs.remove(sav))
-    return false;
-  return fs.rename(tmp, sav);
+  return activate();
 }
 void SaveSystem::doScan(void* s) {
   auto& S = *(SaveSystem*)s;

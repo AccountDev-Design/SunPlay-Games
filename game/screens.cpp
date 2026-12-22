@@ -148,28 +148,39 @@ void Game::scrFatal() {
   ui.endList();
 }
 void Game::scrLost() {
-  ui.panel(30, 44, 260, 96, "Unidad USB desconectada");
+  ui.panel(30, 44, 260, 96, readErr_ ? "Error al leer la unidad USB" : "Unidad USB desconectada");
   FileSystem& fs = *plat->usb();
-  if (!fs.present()) lostStep_ = 0;
+  const St st = content.state();
+  if (!fs.present()) lostStep_ = 0, readErr_ = false;
   else if (lostStep_ == 0 && queue->idle()) {
     lostStep_ = 1;
     content.prog.state = (uint8_t)St::Working;
-    queue->post(doCheck, this);
-  } else if (lostStep_ == 1 && content.state() != St::Working) {
-    if (content.state() == St::Ready && content.man.crc == manCrc_) {
+    queue->post(readErr_ ? doDeep : doCheck, this);  // si no se ha desconectado, hay que buscar que archivo falla
+  } else if (lostStep_ == 1 && st != St::Working) {
+    if (st == St::Ready && content.man.crc == manCrc_) {
       s->stream.clearError();
       ioOn_ = true;
       if (lostIntro_ || !playing) toMenu();
       else go(Screen::Pause);
-      toast("Unidad reconectada", Green);
+      toast(readErr_ ? "La unidad vuelve a responder" : "Unidad reconectada", Green);
       return;
     }
-    lostStep_ = 2;
+    lostStep_ = st == St::Ready ? 2 : 3;
   }
-  ui.wrap(40, 62, 240, playing ? "La partida está en pausa y no se ha perdido nada. Vuelve a conectar la misma unidad para seguir." : "Vuelve a conectar la unidad para seguir.", White);
-  h_.text(40, 96, lostStep_ == 0 ? "Esperando la unidad..." : lostStep_ == 1 ? "Comprobando la unidad..." : "Esta unidad no contiene la misma instalación.", lostStep_ == 2 ? Coral : Sand);
+  if (lostStep_ == 3) {
+    ui.wrap(40, 62, 240, content.prog.text, Coral);
+    ui.wrap(40, 84, 240, "Reinstala el juego desde el launcher. Tus partidas guardadas se conservan.", White);
+  } else {
+    ui.wrap(40, 62, 240, playing ? "La partida está en pausa y no se ha perdido nada. Vuelve a conectar la misma unidad para seguir." : "Vuelve a conectar la unidad para seguir.", White);
+    const uint32_t all = content.prog.total;
+    if (lostStep_ == 1 && readErr_) h_.printf(40, 96, Sand, "Comprobando los archivos: %d %%", all ? (int)(content.prog.done * 100ull / all) : 0);
+    else h_.text(40, 96, lostStep_ == 0 ? "Esperando la unidad..." : lostStep_ == 1 ? "Comprobando la unidad..." : "Esta unidad no contiene la misma instalación.", lostStep_ == 2 ? Coral : Sand);
+  }
   ui.list(150, 122, 134, 1);
-  if (ui.item("Salir al launcher")) answer(ACT_LAUNCHER);
+  if (ui.item("Salir al launcher")) {
+    content.prog.cancel = true;
+    answer(ACT_LAUNCHER);
+  }
   ui.endList();
 }
 void Game::scrConfirm() {
@@ -202,7 +213,7 @@ void Game::scrMain() {
   // Titulo pequeno en la columna del menu
   h_.text(13, 14, "GTA RETRO", Night, 2), h_.text(12, 13, "GTA RETRO", Sand, 2);
   h_.fill(12, 31, 130, 1, Teal);
-  h_.text(120, 13, "P4", Coral, 2);
+  h_.text(127, 13, "P4", Coral, 2);
   h_.text(12, 37, "Bahía Aurora", Dim);
   const int last = saves.newest();
   bool any = false;

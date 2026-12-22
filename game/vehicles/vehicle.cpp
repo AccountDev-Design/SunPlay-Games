@@ -427,6 +427,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       if (front) m = m * rotY(steer);
       m = m * rotX(left ? c.spin : c.spin);
       if (!left) m = m * rotY(PI);
+      if (moto) g.draw(wheel_->pick(d / w.lod()), m * rotY(PI) * scale({.5f, D.wheelR, D.wheelR}), nullptr, false, nullptr, 0, boost);  // se ve por los dos lados
       m = m * scale({moto ? .5f : k, D.wheelR, D.wheelR});  // la rueda esta modelada con radio 1
       g.draw(wheel_->pick(d / w.lod()), m, nullptr, false, nullptr, 0, boost);
     }
