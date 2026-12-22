@@ -227,6 +227,16 @@ void Audio::mix(int16_t* out, int n) {
       }
       test_.store(left > m ? left - m : 0, std::memory_order_relaxed);
     }
+    if (small_.load(std::memory_order_relaxed)) {  // paso alto de 170 Hz (Butterworth de orden 2) y algo mas de volumen
+      constexpr float B0 = 0.9663263f, A1 = -1.9315184f, A2 = 0.9337869f;
+      float z1 = hp_[0], z2 = hp_[1];
+      for (int i = 0; i < m; ++i) {
+        const float x = (float)acc[i], y = B0 * x + z1;
+        z1 = -2 * B0 * x - A1 * y + z2, z2 = B0 * x - A2 * y;
+        acc[i] = (int32_t)(y * 1.35f);
+      }
+      hp_[0] = z1, hp_[1] = z2;
+    }
     for (int i = 0; i < m; ++i) {  // limite suave: evita el chasquido de la saturacion
       int32_t v = acc[i];
       if (v > 24000) v = 24000 + (v - 24000) / 4;

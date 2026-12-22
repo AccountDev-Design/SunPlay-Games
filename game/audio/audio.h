@@ -28,6 +28,7 @@ class Audio {
   const char* open(FileSystem* fs, const char* path); // en la tarea de almacenamiento: lee los efectos
   bool ready() const { return ready_.load(std::memory_order_acquire); }
   void volumes(int music, int sfx) { vMusic_ = music / 10.f, vSfx_ = sfx / 10.f; }
+  void smallSpeaker(bool on) { small_.store(on, std::memory_order_relaxed); }  // quita los graves que un altavoz de 2 cm no da
   // Suelta un efecto. Si no hay canal libre, sustituye al menos importante.
   void play(Sfx s, float vol = 1, float pitch = 1);
   void playAt(Sfx s, V3 at, float vol = 1, float pitch = 1, float range = 60);
@@ -68,6 +69,8 @@ class Audio {
   AudioEntry ent_[(size_t)Sfx::Count + (size_t)Track::Count] = {};
   uint8_t* bank_ = nullptr;
   std::atomic<bool> ready_{false};
+  std::atomic<bool> small_{false};
+  float hp_[2] = {};  // memoria del filtro
   std::atomic<float> vMusic_{.7f}, vSfx_{.8f}, duckNow_{1}, fade_{1};  // los pone el juego, los lee la tarea de audio
   float duck_ = 1;
   V3 ear_;

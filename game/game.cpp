@@ -30,6 +30,7 @@ bool Game::begin(Platform* p) {
 }
 void Game::applySettings() {
   audio.volumes(cfg.music, cfg.sfx);
+  audio.smallSpeaker(!cfg.bigSpeaker);
   plat->brightness(cfg.bright);
   s->cam.autoCenter = cfg.autoCenter;
   static const int T[3] = {10, 18, 26}, P[3] = {8, 14, 20};

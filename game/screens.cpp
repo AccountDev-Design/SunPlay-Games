@@ -310,12 +310,13 @@ void Game::scrSlots() {
   }
 }
 void Game::scrOptions() {
-  ui.panel(8, 14, 210, 152, "Opciones");
+  ui.panel(8, 10, 210, 164, "Opciones");
   static const char* const A[4] = {"no", "cada 2 min", "cada 5 min", "cada 10 min"};
   bool ch = false;
-  ui.list(12, 32, 202, 12);
+  ui.list(12, 28, 202, 12);
   ch |= ui.level("Música", cfg.music, 0, 10);
   ch |= ui.level("Efectos", cfg.sfx, 0, 10);
+  if (ui.choice("Altavoz", cfg.bigSpeaker ? "grande" : "pequeño")) cfg.bigSpeaker ^= 1, ch = true;
   ch |= ui.level("Brillo", cfg.bright, 2, 10);
   ch |= ui.level("Sensibilidad", cfg.sens, 1, 10);
   if (ui.choice("Invertir eje vertical", cfg.invertY ? "sí" : "no")) cfg.invertY ^= 1, ch = true;
