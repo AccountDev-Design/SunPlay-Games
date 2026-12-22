@@ -208,6 +208,14 @@ int main(int c, char** v) {
         printf("  jugador %.1f %.1f %.1f estado %d | coche %.1f %.1f %.1f puerta %.1f %.1f\n", p.x, p.y, p.z, (int)G.s->player.state, q.x, q.y, q.z, d.x, d.z);
       }
       if (G.mis->failed()) G.mis->giveUp();
+    } else if (a == "gente") {  // que hace cada peaton; los sentados, con su sitio
+      int n[16] = {};
+      for (const Ped& q : G.s->crowd.ped)
+        if (q.on) {
+          ++n[(int)q.st];
+          if (q.st == PedDo::Sit) printf("  sentado en %.1f %.1f %.1f rumbo %.2f\n", q.p.x, q.p.y, q.p.z, q.yaw);
+        }
+      printf("andan %d esquina %d esperan %d cruzan %d parados %d hablan %d sentados %d a puerta %d bus %d\n", n[0], n[1], n[2], n[3], n[4], n[5], n[6], n[7], n[8] + n[9] + n[10]);
     } else if (a == "rays") {  // que hay alrededor del jugador: distancia libre en 16 rumbos y a varias alturas
       const V3 p = G.s->player.pos();
       for (float y : {.2f, .7f, 1.2f}) {

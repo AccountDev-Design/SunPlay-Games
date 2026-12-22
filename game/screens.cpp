@@ -210,7 +210,7 @@ void Game::scrMain() {
   // Titulo pequeno en la columna del menu
   h_.text(13, 14, "GTA RETRO", Night, 2), h_.text(12, 13, "GTA RETRO", Sand, 2);
   h_.fill(12, 31, 130, 1, Teal);
-  h_.text(127, 13, "P4", Coral, 2);
+  h_.text(124, 13, "P4", Coral, 2);
   h_.text(12, 37, "Bahía Aurora", Dim);
   const int last = saves.newest();
   bool any = false;

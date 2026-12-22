@@ -89,8 +89,6 @@ el cálculo y su margen están en [03](03_viabilidad.md).
 
 ## Próximos pasos
 
-1. Grabar el firmware y enviar una foto de las dos páginas de resultados.
-2. Corregir lo que aparezca y ajustar la estimación con los datos reales.
-3. Probar el USB: K400+ solo, disco solo y los dos a la vez.
-4. Fase 3: control del personaje, cámara con colisiones y conducción, en una
-   manzana de prueba.
+La fase se cierra con la medida física. El juego incluye ya la suya: ver la
+[guía de pruebas](grabar_en_la_placa.md). Este medidor sigue disponible con
+`python tools/grabar.py --benchmark`.

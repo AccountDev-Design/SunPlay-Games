@@ -104,6 +104,39 @@ class Preparar(unittest.TestCase):
             pu.shutil.disk_usage = r
         self.assertFalse((self.usb / "gp4/contenido.man").exists())
 
+    def test_deteccion_en_windows(self):
+        """La funcion de Windows con un kernel32 de mentira: C: sistema, D: disco fijo, E: FAT32, F: lector vacio, G: NTFS."""
+        import ctypes
+        from unittest import mock
+        datos = {"E": ("JUEGO", "FAT32", 64, 512), "G": ("FOTOS", "NTFS", 8, 512), "D": ("DATOS", "NTFS", 8, 512)}
+
+        class K:
+            def SetErrorMode(self, m): return 0
+            def GetLogicalDrives(self): return sum(1 << (ord(c) - 65) for c in "CDEFG")
+            def GetDriveTypeW(self, r): return {"C": 3, "D": 3}.get(r[0], 2)
+            def GetVolumeInformationW(self, r, n, _, a, b, c, fs, __):
+                if r[0] not in datos:
+                    return 0
+                n.value, fs.value = datos[r[0]][:2]
+                return 1
+            def GetDiskFreeSpaceW(self, r, a, b, c, d):
+                a._obj.value, b._obj.value = datos[r[0]][2:]
+                return 1
+
+        uso = type("U", (), {"total": 31 * 10**9, "free": 20 * 10**9, "used": 0})()
+        with mock.patch.object(ctypes, "windll", type("W", (), {"kernel32": K()})(), create=True), mock.patch.dict(pu.os.environ, {"SystemDrive": "C:"}), \
+             mock.patch.object(pu.shutil, "disk_usage", lambda p: uso), mock.patch.object(pu, "salida", lambda *o: "MBR\r\n"), \
+             mock.patch.object(pu.platform, "system", lambda: "Windows"):
+            u = {str(x.ruta)[0]: x for x in pu.unidades(False)}
+            todas = {str(x.ruta)[0] for x in pu.unidades(True)}
+        self.assertEqual(sorted(u), ["E", "F", "G"])  # nunca la del sistema; las fijas, solo si se piden
+        self.assertEqual(todas, set("DEFG"))
+        self.assertEqual((u["E"].formato, u["E"].cluster, u["E"].tabla, u["E"].nombre), ("FAT32", 32768, "MBR", "JUEGO"))
+        self.assertIsNone(pu.problema(u["E"]))
+        self.assertIn("FAT32", pu.problema(u["F"]))
+        self.assertIsNotNone(pu.problema(u["G"]))
+        self.assertIn("32 KB", str(u["E"]))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

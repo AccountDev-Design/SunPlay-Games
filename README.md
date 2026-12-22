@@ -1,69 +1,93 @@
 # GTA Retro P4
 
-Juego 3D de mundo abierto, con arte y motor propios, para la placa **GUITION
-JC4880P443C** (ESP32-P4, pantalla de 4,3" y 480×800). Proyecto personal, sin
-relación con Rockstar Games ni con Take-Two.
+Juego 3D de mundo abierto, con arte, música y motor propios, para la placa
+**GUITION JC4880P443C** (ESP32-P4, pantalla de 4,3" y 480×800). Proyecto personal,
+sin relación con Rockstar Games ni con Take-Two.
 
-**Estado: Fase 2 de 10.** El motor de dibujo y el benchmark están hechos y
-probados en simulación. El firmware compila, pero **todavía no se ha probado en
-la placa**. Hasta tener esa medida no se construye la ciudad.
+**Estado:** el juego está completo y probado en simulación. El firmware compila y
+está listo para grabar, pero **todavía no se ha probado en la placa**: los 30
+fotogramas por segundo son una estimación, no una medida.
 
-![Escena del benchmark, dibujada por el motor en 320×180](docs/img/fase2_escena.png)
+![Capturas del simulador, a la resolución real de 320×180](docs/img/juego.png)
 
-## Probarlo en la placa
-
-Grabar **sustituye lo que tenga la placa ahora** (por ejemplo, FlexOS). El script
-hace antes una copia completa de los 16 MB y pide confirmación.
+## Llevarlo a la placa
 
 ```
 pip install esptool pyserial
-python tools/grabar.py
+python tools/preparar_usb.py        # copia el juego a una memoria USB en FAT32
+python tools/grabar.py              # copia de seguridad de la placa y grabación
 ```
 
-La prueba dura unos dos minutos y termina con dos pantallas de resultados que se
-alternan. Con una foto de cada una basta para seguir. Después, al tocar la
-pantalla, se puede girar la cámara con el dedo.
+Grabar **sustituye lo que tenga la placa ahora**. El script guarda antes los 16 MB
+y pide confirmación; se vuelve atrás con `--restaurar`. Ninguna herramienta formatea
+unidades ni toca tus otros archivos.
 
-Para volver a lo que había: `python tools/grabar.py --restaurar copias/placa_FECHA.bin`
+La guía paso a paso, con qué comprobar y qué hacer si algo falla, está en
+**[docs/grabar_en_la_placa.md](docs/grabar_en_la_placa.md)**.
 
-Más detalle y problemas frecuentes: [docs/grabar_en_la_placa.md](docs/grabar_en_la_placa.md)
+## Qué hay en el juego
+
+Bahía Aurora: 2 km² con centro, barrios, puerto, playa y montaña. Dani vuelve a la
+ciudad para sacar adelante la mensajería de su familia.
+
+- 8 misiones, repartos, taxi, cuatro circuitos y 10 lugares por descubrir.
+- 12 tipos de vehículo, tráfico con semáforos, 6 líneas de autobús y peatones.
+- 15 locales con interior; dinero, ropa, coches, gasolina y taller.
+- Día de 24 minutos, cinco climas, GPS, mapa y guardado automático.
+
+| Tecla | A pie | En coche |
+|---|---|---|
+| W A S D | Caminar | Conducir |
+| Ratón, rueda | Cámara, zoom | Cámara, zoom |
+| Mayús · Espacio | Correr · Saltar | — · Freno de mano |
+| E | Usar, hablar, entrar | Usar |
+| F | Subir | Bajar |
+| H · L · C | — | Bocina · Luces · Mirar atrás |
+| V · B · R | Vista · Cámara de cine · Centrar | Igual |
+| M · P · Esc | Mapa · Teléfono · Pausa | Igual |
+| F3 | Medidor de rendimiento | Igual |
+
+Todo se puede cambiar en *Controles*. Los menús también funcionan tocando la
+pantalla.
 
 ## Documentos
 
 | Documento | Contenido |
 |---|---|
-| [01 Auditoría de hardware](docs/01_auditoria_hardware.md) | Qué tiene la placa y qué está comprobado |
-| [02 Elección del motor 3D](docs/02_motor_3d.md) | NICE_GFX_3D, a3d y Jet medidos con la misma escena |
-| [03 Viabilidad](docs/03_viabilidad.md) | Qué cabe del encargo, qué hay que recortar y qué falta por medir |
-| [04 Referencias visuales](docs/04_referencias_visuales.md) | GTA VI y vida real, por separado |
-| [05 Informe de la Fase 2](docs/05_informe_fase2.md) | Implementado, pruebas, rendimiento, errores y próximos pasos |
-| [Registro](docs/registro.md) | Problemas con su solución, y checkpoints |
+| [Grabar y probar](docs/grabar_en_la_placa.md) | Guía para la primera vez y lista de pruebas físicas |
+| [06 Informe del juego](docs/06_informe_juego.md) | Fases 3 a 10: hecho, probado, estimado y pendiente |
+| [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
+| [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |
+| [01 Hardware](docs/01_auditoria_hardware.md) · [02 Motor](docs/02_motor_3d.md) · [03 Viabilidad](docs/03_viabilidad.md) | Estudio previo |
+| [04 Referencias visuales](docs/04_referencias_visuales.md) · [05 Fase 2](docs/05_informe_fase2.md) | Arte y benchmark gráfico |
 
 ## Carpetas
 
 | Carpeta | Contenido |
 |---|---|
-| `core/` | Motor de dibujo, modelos y paquete de recursos. No depende de la placa |
-| `bench/` | Escena de prueba, resultados y comparativa de motores |
-| `firmware/` | Proyecto ESP-IDF. `main/` el juego, `benchmark/` el medidor de la fase 2, `components/placa/` lo único que conoce los pines |
-| `tools/` | Empaquetador de arte, simulación, capturas y grabación |
-| `tests/` | Pruebas automáticas de estabilidad gráfica |
+| `core/` | Motor de dibujo, modelos y paquetes de recursos |
+| `game/` | El juego. No depende de la placa |
+| `firmware/` | Proyecto ESP-IDF: `main/` el juego, `benchmark/` el medidor de la fase 2, `components/placa/` pantalla, táctil y sonido |
+| `datos/` | El contenido del juego, comprimido |
+| `tools/` | Simulador, generadores del mundo y del sonido, herramientas de PC |
+| `tests/`, `bench/` | Pruebas automáticas y escena de medida |
 
 ## Compilar
 
-En Linux, con g++ (PC) y `qemu-system-riscv32` más el compilador de Espressif (simulación):
+Firmware, con ESP-IDF 5.5 activado (terminal, o la extensión de VS Code abriendo la
+carpeta `firmware`). **No compila con Arduino IDE.**
 
 ```
-tools/build_bench.sh test  /tmp/gp4     # ocho pruebas de estabilidad grafica
-tools/build_bench.sh asan  /tmp/gp4     # las mismas, buscando accesos invalidos
-tools/build_bench.sh qemu  /tmp/gp4     # instrucciones RISC-V por frame
+tools/build_firmware.sh juego          # firmware/bin/gta-retro-p4.bin
 ```
 
-Firmware, con ESP-IDF 5.5 activado (también desde la extensión de VS Code,
-abriendo la carpeta `firmware`; en una sesión en la nube, `. tools/idf_env.sh`):
+Simulador y pruebas, en Linux con `g++`:
 
 ```
-tools/build_firmware.sh
+make -C tools/sim -j4
+build/sim/pruebas                      # guardado e instalación con averías
+python tests/test_preparar_usb.py
+tools/build_bench.sh test /tmp/gp4     # estabilidad de imagen
 ```
 
 Avisos de terceros en [NOTICE](NOTICE).

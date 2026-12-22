@@ -60,6 +60,7 @@ def salida(*orden):
 def unidades_windows(todas):
     import ctypes
     k = ctypes.windll.kernel32
+    k.SetErrorMode(1)  # sin ventanas de aviso por un lector de tarjetas vacio
     sistema = os.environ.get("SystemDrive", "C:")[0].upper()
     for i in range(26):
         letra = chr(65 + i)
@@ -122,7 +123,7 @@ def unidades(todas):
 def problema(u):
     """Por que la placa no podria leer esta unidad, o None."""
     if "FAT32" not in u.formato.upper():
-        return (f"Esta unidad esta en {u.formato} y la placa solo lee FAT32.\n"
+        return (f"Formato de esta unidad: {u.formato}. La placa solo lee FAT32.\n"
                 "Esta herramienta no formatea. Si la memoria esta vacia, o ya has copiado lo que tenga en otro sitio,\n"
                 "formateala tu en FAT32 (formatear BORRA TODO su contenido):\n"
                 "  - Hasta 32 GB: Explorador de Windows > clic derecho en la unidad > Formatear > FAT32, tamano 32 KB.\n"

@@ -1,5 +1,8 @@
 # 03 · Viabilidad
 
+> Estudio previo, hecho antes del juego. Las estimaciones con el juego completo
+> están en el [informe](06_informe_juego.md).
+
 **Conclusión: el proyecto es viable con 30 FPS como objetivo realista**, a
 condición de que la placa confirme la estimación. Lo que decide es el benchmark
 físico, que está listo y sin ejecutar.

@@ -22,9 +22,9 @@ Estados usados en todos los documentos:
 | Luz de fondo | GPIO 23, PWM de 20 kHz | Hardware, con FlexOS | FlexOS |
 | Reset de pantalla | GPIO 5 | Hardware, con FlexOS | FlexOS |
 | Escalado y giro 2D | PPA y DMA2D del chip | Compilado | ESP-IDF |
-| Audio | Conectores de altavoz y micrófono | Documentado; códec y pines pendientes | [2] |
+| Audio | Códec ES8311 y amplificador NS4150 | Compilado | Planos de la placa |
 | Radio | ESP32-C6 aparte (Wi-Fi 6 a 2,4 GHz y Bluetooth) | Documentado | [2] |
-| USB | El chip tiene dos controladores USB host | Documentado; pendiente saber qué conector lleva a cada uno | ESP-IDF |
+| USB | Dos conectores USB-C, uno rápido y otro lento | Compilado | Planos de la placa, ESP-IDF |
 
 "FlexOS" es el sistema del propietario del proyecto, que ya funciona en esta
 placa. De él salen los pines, los tiempos del panel y la tabla de arranque del
@@ -65,11 +65,23 @@ rápido **no se admiten dispositivos Full Speed o Low Speed**, que es lo habitua
 teclados y receptores inalámbricos
 ([documentación de USB Host](https://docs.espressif.com/projects/esp-idf/en/v6.0/esp32p4/api-reference/peripherals/usb_host.html)).
 
-| Opción | Ventaja | Inconveniente |
-|---|---|---|
-| A. Disco en el controlador rápido y teclado en el lento, sin hub | Lo mejor para el juego | Exige que la placa saque los dos |
-| B. Hub en el controlador lento | Todo por un conector | El disco baja a unos 12 Mbit/s compartidos |
-| C. TinyUSB en vez del host de Espressif | Hay usuarios que lo usan con hubs mixtos | Más trabajo, sin garantía |
+Los planos de la placa muestran **dos conectores USB-C con controladores
+distintos**, así que cabe la opción A (documentado; sin probar):
 
-Se decide con pruebas en la placa, antes de la Fase 8. Hasta entonces no se
-promete el uso simultáneo.
+| Conector | Controlador | Uso en el juego |
+|---|---|---|
+| Rápido (480 Mbit/s) | USB OTG de alta velocidad | Memoria USB |
+| Lento (12 Mbit/s), GPIO 24 y 25; es el que el PC ve como COM | Consola, o segundo controlador host | Teclado y ratón, si al encender no hay un PC |
+
+| Modo | Cómo | Inconveniente |
+|---|---|---|
+| Directo (por defecto) | Memoria en el rápido y teclado en el lento | Los dos conectores ocupados: la corriente entra por un cable OTG en Y o por la batería |
+| Hub | Todo en un concentrador en el conector rápido, a 12 Mbit/s | La memoria baja a 1 MB/s como mucho |
+
+Se cambia en el launcher, *Prueba de la placa → Modo*. **No se promete el uso
+simultáneo hasta probarlo**: ver la [guía de pruebas](grabar_en_la_placa.md).
+
+## Sonido
+
+Según los planos: códec ES8311 en el bus del táctil (dirección 0x18), reloj en GPIO
+13, 12 y 10, datos en GPIO 9 y amplificador en GPIO 11. Estado: compilado, sin probar.

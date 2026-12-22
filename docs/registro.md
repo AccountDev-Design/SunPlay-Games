@@ -1,33 +1,82 @@
-# Registro de problemas y checkpoints
+# Registro de problemas, decisiones y checkpoints
 
 ## Checkpoints
 
 | Checkpoint | Commit | Estado |
 |---|---|---|
 | Motor propio, comparativa y pruebas | `c8cb88a` | Estable en simulación |
-| Firmware de benchmark, versión del binario entregado | `b759a71` | Compila; sin probar en placa |
+| Firmware de benchmark | `b759a71` | Compila; sin probar en placa |
+| Sin carreras de datos entre núcleos | `75fef6f` | Estable en simulación |
+| Juego 4 ms más rápido por imagen (estimado) | `4600d12` | Estable en simulación |
+| Historia completa jugada ocho veces | `8144eeb` | Estable en simulación |
+| Primer firmware del juego listo para grabar | `45e4363` | Compila; sin probar en placa |
 
-Para volver a uno: `git checkout COMMIT`. El número de versión sale en la pantalla
-de resultados de la placa.
+Para volver a uno: `git checkout COMMIT`. La versión grabada sale abajo en el
+launcher.
 
 ## Problemas resueltos
+
+### Imagen
 
 | Problema | Causa | Solución |
 |---|---|---|
 | Imagen distinta según las franjas o el núcleo | Los bordes se calculaban desde el principio de cada franja, con otro redondeo | Cada borde se evalúa en su primera fila y avanza en enteros |
 | Puntos de cielo entre triángulos del suelo | Al recortar, dos vecinos calculaban distinto el mismo punto | Se recorta siempre del lado visible al oculto y se reutiliza el vértice original |
-| Se aceptaban paquetes con la cabecera dañada | La suma de comprobación no cubría la cabecera | Ahora cubre todo el fichero |
-| Lectura de memoria liberada al empaquetar | Añadir texturas movía la memoria que el motor estaba leyendo | Se añaden todas al final |
-| Desbordamiento de enteros en triángulos casi planos | Gradientes enormes con signo | Aritmética sin signo, que da la vuelta de forma definida |
+| Desbordamiento en triángulos casi planos | Gradientes enormes con signo | Aritmética sin signo |
 | Píxeles demasiado claros en bordes | El redondeo sacaba la luz de rango | Luz limitada a 2–252 |
-| La cámara de prueba atravesaba coches | El recorrido invadía un carril | Recorridos sobre la línea central y junto a los aparcados |
+| Aceras quemadas de día | Luz ambiente y sol sumaban de más en tonos claros | Colores y exposición reajustados con fotos de referencia |
+| Edificios de espaldas a la calle | Sentido del contorno invertido en algunas parcelas | Corregido en el generador y revisado con capturas |
+
+### Velocidad
+
+| Problema | Causa | Solución |
+|---|---|---|
+| La lógica gastaba 6,6 ms (estimado) | `sinf` y `cosf` de la biblioteca, muy lentos con ángulos grandes | Funciones propias con error menor que 4·10⁻⁷ |
+| La luz se recalculaba sin parar | Cualquier cambio mínimo de la hora la invalidaba | Solo cuando la diferencia se nota |
+| Las poses de personas costaban de más | Producto de matrices genérico | Producto desarrollado a mano |
+
+### Placa y memoria
+
+| Problema | Causa | Solución |
+|---|---|---|
 | ESP-IDF rechaza placas anteriores a la revisión 3 | Es su valor por defecto en 5.5 | `SELECTS_REV_LESS_V3` y `REV_MIN_100`, las dos |
+| El tampón de 225 KB podía no caber | Pantalla y USB trocean la memoria interna al arrancar | Se reserva lo primero de todo en `app_main` |
+| Contadores compartidos en PSRAM | Allí no funcionan las operaciones atómicas compuestas | `Game` y `Controls` en memoria interna |
+| Carreras entre la tarea de archivos y el juego | Variables compartidas sin protección | Atómicas o copiadas; comprobado con ThreadSanitizer |
+
+### Guardado e instalación
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Dos cortes de corriente seguidos devolvían una partida antigua | El segundo guardado pisaba el archivo temporal del primero, que era el más nuevo | Si el temporal es válido y más nuevo, se asciende antes de seguir |
+| Se aceptaban archivos con la cabecera dañada | La suma no cubría la cabecera | Ahora cubre todo |
+| Se borraba una partida de una versión más nueva | Se trataba como dañada | Se conserva y se avisa |
+| "Unidad desconectada" en bucle | Un archivo ilegible se confundía con una desconexión | Son dos avisos distintos, y se busca el archivo dañado |
+
+### Juego
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Un coche quedaba atrapado y la misión no se podía seguir | Laderas, o huecos entre aparcados | *E: Volver a la calzada* a los 5 segundos, aunque haya coches a ambos lados |
+| Los circuitos dependían de la suerte con el tráfico | Retenciones en los cruces | Menos coches durante la carrera y tiempos ajustados |
+| Pedir un coche junto a un cruce fallaba | Solo se probaba un sitio | Se buscan nueve alrededor |
+| Un coche sin salud no avanzaba y no lo decía | Quedaba a 0 sin mensaje | Aviso de avería y taller o coche nuevo |
+
+## Fallos que eran de las pruebas
+
+Conviene recordarlos para no buscarlos en el juego: el jugador automático se quedaba
+detrás de los autobuses, no pedía otro coche tras una avería y no repostaba en
+recorridos largos.
 
 ## Decisiones
 
 | Decisión | Motivo |
 |---|---|
 | Motor propio | Ninguno de los medidos cabe en el presupuesto: [02](02_motor_3d.md) |
-| Imagen final en PSRAM y no en memoria interna | Se escribe una vez por frame; la interna hará falta para USB y audio |
-| Recursos dentro del binario en la Fase 2 | La medida no debe depender del USB, que aún no está probado |
-| Vigilante de tareas desactivado en el benchmark | El bucle ocupa los dos núcleos a propósito. En el juego se reactivará |
+| Imagen final en PSRAM | Se escribe una vez por imagen; la memoria interna hace falta para USB y sonido |
+| Programa ejecutado desde PSRAM | Sobre el papel es más rápido que la flash, y guardar ajustes no detiene los núcleos. **Por confirmar en la placa** |
+| Todo el contenido generado por código | Sin recursos de terceros, y se puede regenerar idéntico |
+| Memoria USB solo en FAT32 | Es lo único que lee el controlador de Espressif. Los demás formatos se explican, no se formatean |
+| Unidad y teclado en conectores distintos | El controlador de Espressif no admite teclados a través de un concentrador rápido: [01](01_auditoria_hardware.md) |
+| Sin descarga por red | La conectividad de la placa no está comprobada |
+| Sin armas ni violencia | La historia no las necesita |
