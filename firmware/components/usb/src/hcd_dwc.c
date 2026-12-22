@@ -20,6 +20,7 @@
 #include "esp_memory_utils.h"
 
 #include "hal/usb_dwc_hal.h"
+#include "hal/usb_dwc_ll.h"
 #include "hcd.h"
 #include "usb_private.h"
 #include "usb/usb_types_ch9.h"
@@ -272,6 +273,7 @@ struct port_obj {
         uint32_t val;
     } flags;
     int periph_idx;                                 // Peripheral index of this port. Used for initialization check
+    bool fsls_only;                                 // GP4: keep the port at Full/Low-Speed (see _port_cmd_power_on)
     // FIFO related
     usb_dwc_hal_fifo_config_t fifo_config;          // FIFO config to be applied at HAL level
     // Port callback and context
@@ -1334,6 +1336,11 @@ static esp_err_t _port_cmd_power_on(port_t *port)
     if (port->state == HCD_PORT_STATE_NOT_POWERED) {
         port->state = HCD_PORT_STATE_DISCONNECTED;
         usb_dwc_hal_port_init(port->hal);
+        if (port->fsls_only) {
+            // GP4: the HAL of ESP-IDF 5.5 has no FSLS_ONLY option, but its LL layer does. It must be set before
+            // powering the port, and again after a core soft reset: both paths go through here.
+            usb_dwc_ll_hcfg_set_fsls_supp_only(port->hal->dev);
+        }
         usb_dwc_hal_port_toggle_power(port->hal, true);
         ret = ESP_OK;
     } else {
@@ -1603,6 +1610,7 @@ esp_err_t hcd_port_init(int port_number, const hcd_port_config_t *port_config, h
     }
 
     port_obj->periph_idx = port_number;
+    port_obj->fsls_only = port_config->fsls_only;
     TAILQ_INIT(&port_obj->pipes_idle_tailq);
     TAILQ_INIT(&port_obj->pipes_active_tailq);
     port_obj->state = HCD_PORT_STATE_NOT_POWERED;
@@ -1640,11 +1648,6 @@ esp_err_t hcd_port_init(int port_number, const hcd_port_config_t *port_config, h
     };
     usb_dwc_hal_init_with_config(port_obj->hal, port_number, &hal_config);
 #else
-    if (port_config->fsls_only) {
-        ESP_LOGE(HCD_DWC_TAG, "FS/LS-only host requires ESP-IDF with USB DWC HAL configuration support");
-        err_ret = ESP_ERR_NOT_SUPPORTED;
-        goto clean_up;
-    }
     usb_dwc_hal_init(port_obj->hal, port_number);
 #endif
     hal_inited = true;

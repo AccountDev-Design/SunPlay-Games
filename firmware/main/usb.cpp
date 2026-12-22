@@ -291,6 +291,11 @@ const char* UsbSystem::begin(int mode, Controls* c, UsbFs* const* d, int n) {
   const bool both = !status.console;
   hc.peripheral_map = both ? BIT0 | BIT1 : BIT0;  // 0: conector rapido, 1: controlador lento
   esp_err_t e = usb_host_install(&hc);
+  if (e != ESP_OK && hc.fsls_only) {  // sin modo concentrador se sigue pudiendo jugar y cambiar de modo
+    ESP_LOGE(TAG, "modo concentrador: %s. Se sigue en modo directo.", esp_err_to_name(e));
+    hc.fsls_only = status.hub = false;
+    e = usb_host_install(&hc);
+  }
   if (e != ESP_OK) {
     ESP_LOGE(TAG, "controlador USB: %s", esp_err_to_name(e));
     return "controlador USB";
