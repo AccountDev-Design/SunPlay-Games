@@ -9,7 +9,7 @@
 | Sin carreras de datos entre núcleos | `75fef6f` | Estable en simulación |
 | Juego 4 ms más rápido por imagen (estimado) | `4600d12` | Estable en simulación |
 | Historia completa jugada ocho veces | `8144eeb` | Estable en simulación |
-| Criminalidad y policía, contenido versión 2 | `CHECKPOINT` | Estable en simulación; compila; sin probar en placa |
+| Criminalidad y policía, contenido versión 2 | `b2e8f3f` | Estable en simulación; compila; sin probar en placa |
 | Firmware y contenido entregados | `85699e7` (versión que enseña la placa) | Compila; sin probar en placa |
 
 Para volver a uno: `git checkout COMMIT`. La versión grabada sale abajo en el
