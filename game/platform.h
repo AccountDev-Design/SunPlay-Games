@@ -60,6 +60,8 @@ class Platform {
   virtual uint64_t micros() = 0;
   virtual void brightness(int) {}                     // 0..10
   virtual void restart() {}                           // volver al launcher
+  virtual bool hosted() { return false; }             // el juego corre dentro de SunPlay OS: instalar y USB son cosa suya
+  virtual void leave() {}                             // solo si hosted(): cerrar el juego y volver al sistema
   virtual const char* driveNote() { return nullptr; } // por que no se puede usar la unidad conectada
   virtual int usbAdvice() { return 0; }               // 1: hay mandos que solo funcionan en modo hub; -1: el modo hub sobra
   virtual const char* crash() { return nullptr; }     // motivo si el ultimo arranque acabo en error (hasta 52 letras)

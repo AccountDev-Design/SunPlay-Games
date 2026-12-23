@@ -12,7 +12,8 @@ endif()
 set(priv_requires heap)
 set(sources src/msc_scsi_bot.c
             src/msc_host.c
-            src/msc_host_vfs.c)
+            src/msc_host_vfs.c
+            src/msc_identify.c)
 # 6.0+: MSC exposes SCSI as an esp_blockdev handle (msc_host_get_blockdev).
 # FatFS diskio lives in IDF (diskio_bdl.c). Pre-6.0: this component registers
 # SCSI callbacks itself (diskio_usb.c).

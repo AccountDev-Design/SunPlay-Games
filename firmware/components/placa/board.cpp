@@ -23,8 +23,12 @@ const char* TAG = "placa";
 constexpr gpio_num_t PIN_LCD_RST = GPIO_NUM_5, PIN_LCD_BL = GPIO_NUM_23;
 constexpr gpio_num_t PIN_TP_SDA = GPIO_NUM_7, PIN_TP_SCL = GPIO_NUM_8, PIN_TP_RST = GPIO_NUM_3;
 constexpr int PANEL_W = 480, PANEL_H = 800;
-constexpr float ZOOM = 2.5f;                                   // exacto para el PPA (pasos de 1/16)
+constexpr float ZOOM = 2.5f;                                   // 320x180: exacto para el PPA (pasos de 1/16)
 constexpr int BORDER = (PANEL_W - (int)(kImageH * ZOOM)) / 2;  // franja negra de 15 px a cada lado
+struct Frame {
+  const uint16_t* px;
+  int w, h;
+};
 
 // Arranque del ST7701 de este modelo. Tabla y tiempos tomados del sistema
 // FlexOS del propietario del proyecto, que ya funciona en esta misma placa.
@@ -105,23 +109,34 @@ void waitRefresh(uint32_t target) {
 void presenter(void*) {
   int back = 1;
   uint32_t flipAt = refreshes - 1;
+  int lastW = 0, lastH = 0, clean = 0;
   for (;;) {
-    const uint16_t* img;
+    Frame img;
     xQueueReceive(queue, &img, portMAX_DELAY);
+    // Ampliacion en pasos de 1/16, que es lo que admite el PPA; 320x180 da 2,5 y 800x480 da 1
+    const int k = 16 * PANEL_H / img.w < 16 * PANEL_W / img.h ? 16 * PANEL_H / img.w : 16 * PANEL_W / img.h;
+    const float zoom = (float)k / 16;
     waitRefresh(flipAt + 1);  // el framebuffer oculto queda libre
+    if (img.w != lastW || img.h != lastH) lastW = img.w, lastH = img.h, clean = 2;
+    if (clean) {
+      --clean;
+      memset(fb[back], 0, PANEL_W * PANEL_H * 2);
+      esp_cache_msync(fb[back], PANEL_W * PANEL_H * 2, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    }
     ppa_srm_oper_config_t op = {};
-    op.in.buffer = img;
-    op.in.pic_w = op.in.block_w = kImageW;
-    op.in.pic_h = op.in.block_h = kImageH;
+    op.in.buffer = img.px;
+    op.in.pic_w = op.in.block_w = (uint32_t)img.w;
+    op.in.pic_h = op.in.block_h = (uint32_t)img.h;
     op.in.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
     op.out.buffer = fb[back];
     op.out.buffer_size = PANEL_W * PANEL_H * 2;
     op.out.pic_w = PANEL_W;
     op.out.pic_h = PANEL_H;
-    op.out.block_offset_x = BORDER;
+    op.out.block_offset_x = (uint32_t)(PANEL_W - img.h * k / 16) / 2;
+    op.out.block_offset_y = (uint32_t)(PANEL_H - img.w * k / 16) / 2;
     op.out.srm_cm = PPA_SRM_COLOR_MODE_RGB565;
     op.rotation_angle = PPA_SRM_ROTATION_ANGLE_270;  // antihorario: arriba de la imagen = derecha del panel
-    op.scale_x = op.scale_y = ZOOM;
+    op.scale_x = op.scale_y = zoom;
     op.mode = PPA_TRANS_MODE_BLOCKING;
     const int64_t t0 = esp_timer_get_time();
     const esp_err_t e = ppa_do_scale_rotate_mirror(ppa, &op);
@@ -240,7 +255,7 @@ const char* initDisplay() {
   pc.oper_type = PPA_OPERATION_SRM;
   STEP(ppa_register_client(&pc, &ppa), "PPA");
 
-  queue = xQueueCreate(1, sizeof(uint16_t*));
+  queue = xQueueCreate(1, sizeof(Frame));
   imageFree = xSemaphoreCreateBinary();
   if (!queue || !imageFree) return "memoria para la cola de imagen";
   xSemaphoreGive(imageFree);
@@ -274,7 +289,11 @@ void backlight(int percent) {
   ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
 }
 
-void present(const uint16_t* image) { xQueueSend(queue, &image, portMAX_DELAY); }
+void present(const uint16_t* image) { present(image, kImageW, kImageH); }
+void present(const uint16_t* image, int w, int h) {
+  const Frame f = {image, w, h};
+  xQueueSend(queue, &f, portMAX_DELAY);
+}
 void waitImage() { xSemaphoreTake(imageFree, portMAX_DELAY); }
 void setPace(int r) { pace = r < 1 ? 1 : r; }
 DisplayStats displayStats() { return {shown, refreshes, errors, ppaUs}; }
@@ -299,6 +318,11 @@ bool initTouch() {
 }
 
 Touch readTouch() {
+  Touch t = readTouchScreen();
+  t.x = (int)((float)t.x / ZOOM), t.y = (int)((float)(t.y - BORDER) / ZOOM);
+  return t;
+}
+Touch readTouchScreen() {
   static Touch last = {};
   static int64_t lastUs = 0;
   if (!touchDev) return {};
@@ -312,8 +336,8 @@ Touch readTouch() {
   last.down = (st & 15) > 0 && readReg(0x8150, d, 4);
   if (last.down) {
     const int px = d[0] | d[1] << 8, py = d[2] | d[3] << 8;  // panel en vertical
-    last.x = (int)(py / ZOOM);
-    last.y = (int)((PANEL_W - 1 - px - BORDER) / ZOOM);
+    last.x = py;
+    last.y = PANEL_W - 1 - px;
   }
   lastUs = now;
   const uint8_t clear[3] = {0x81, 0x4E, 0};
@@ -381,6 +405,12 @@ const char* initAudio(int rate) {
   if (!ok) return "registros del codec ES8311";
   gpio_set_level(PIN_AMP, 1);
   return nullptr;
+}
+bool audioRate(int rate) {
+  if (!tx || i2s_channel_disable(tx) != ESP_OK) return false;
+  const i2s_std_clk_config_t c = I2S_STD_CLK_DEFAULT_CONFIG((uint32_t)rate);  // MCLK sigue a 256 veces: el codec no cambia
+  const bool ok = i2s_channel_reconfig_std_clock(tx, &c) == ESP_OK;
+  return i2s_channel_enable(tx) == ESP_OK && ok;
 }
 bool playAudio(const int16_t* stereo, int frames) {
   size_t done = 0;

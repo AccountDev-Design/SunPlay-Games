@@ -1,0 +1,6 @@
+third_party/
+firmware/build*/
+*.spg
+*.spx
+*.pem
+__pycache__/

@@ -1,0 +1,25 @@
+# Variables que no usan interrupciones ni operaciones atomicas, a la PSRAM: la interna es para el juego.
+# hal.cpp (arena) y main.cpp (System) se quedan en la interna.
+[scheme:sunplay_psram]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:sunplay_main]
+archive: libmain.a
+entries:
+    ui (sunplay_psram)
+    theme (sunplay_psram)
+    pages (sunplay_psram)
+    pages_settings (sunplay_psram)
+    play (sunplay_psram)
+    recursos (sunplay_psram)
+    crc (sunplay_psram)
+    spx (sunplay_psram)
+    json (sunplay_psram)
+    text (sunplay_psram)
+
+[mapping:sunplay_lvgl]
+archive: liblvgl.a
+entries:
+    * (sunplay_psram)

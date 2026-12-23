@@ -5,6 +5,8 @@
 #ifdef ESP_PLATFORM
 #include "esp_attr.h"
 #define GP4_HOT IRAM_ATTR
+#elif defined(SUNPLAY) && defined(__riscv)
+#define GP4_HOT __attribute__((section(".iram1.gp4")))  // segmento rapido del modulo .spx
 #else
 #define GP4_HOT
 #endif

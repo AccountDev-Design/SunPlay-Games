@@ -1,0 +1,102 @@
+#pragma once
+// Generado por tools/recursos.py
+#include "lvgl.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+extern lv_image_dsc_t img_fondo_inicio;
+extern lv_image_dsc_t img_fondo_menu;
+extern lv_image_dsc_t img_arranque_s;
+extern lv_image_dsc_t img_arranque_sunplay;
+extern lv_image_dsc_t img_arranque_games;
+extern lv_image_dsc_t img_logo;
+extern lv_image_dsc_t img_halo;
+extern lv_image_dsc_t img_ico_inicio_18;
+extern lv_image_dsc_t img_ico_mando_18;
+extern lv_image_dsc_t img_ico_tienda_18;
+extern lv_image_dsc_t img_ico_disco_18;
+extern lv_image_dsc_t img_ico_ajustes_18;
+extern lv_image_dsc_t img_ico_wifi_18;
+extern lv_image_dsc_t img_ico_sinwifi_18;
+extern lv_image_dsc_t img_ico_mas_18;
+extern lv_image_dsc_t img_ico_usb_18;
+extern lv_image_dsc_t img_ico_sig_18;
+extern lv_image_dsc_t img_ico_ant_18;
+extern lv_image_dsc_t img_ico_flecha_18;
+extern lv_image_dsc_t img_ico_teclado_18;
+extern lv_image_dsc_t img_ico_raton_18;
+extern lv_image_dsc_t img_ico_ok_18;
+extern lv_image_dsc_t img_ico_aviso_18;
+extern lv_image_dsc_t img_ico_jugar_18;
+extern lv_image_dsc_t img_ico_papelera_18;
+extern lv_image_dsc_t img_ico_bajar_18;
+extern lv_image_dsc_t img_ico_pausa_18;
+extern lv_image_dsc_t img_ico_sd_18;
+extern lv_image_dsc_t img_ico_ssd_18;
+extern lv_image_dsc_t img_ico_hdd_18;
+extern lv_image_dsc_t img_ico_chip_18;
+extern lv_image_dsc_t img_ico_perfil_18;
+extern lv_image_dsc_t img_ico_carpeta_18;
+extern lv_image_dsc_t img_ico_archivo_18;
+extern lv_image_dsc_t img_ico_energia_18;
+extern lv_image_dsc_t img_ico_girar_18;
+extern lv_image_dsc_t img_ico_volumen_18;
+extern lv_image_dsc_t img_ico_brillo_18;
+extern lv_image_dsc_t img_ico_reloj_18;
+extern lv_image_dsc_t img_ico_info_18;
+extern lv_image_dsc_t img_ico_escudo_18;
+extern lv_image_dsc_t img_ico_cerrar_18;
+extern lv_image_dsc_t img_ico_pantalla_18;
+extern lv_image_dsc_t img_ico_idioma_18;
+extern lv_image_dsc_t img_ico_guardar_18;
+extern lv_image_dsc_t img_ico_cursor_18;
+extern lv_image_dsc_t img_ico_inicio_34;
+extern lv_image_dsc_t img_ico_mando_34;
+extern lv_image_dsc_t img_ico_tienda_34;
+extern lv_image_dsc_t img_ico_disco_34;
+extern lv_image_dsc_t img_ico_ajustes_34;
+extern lv_image_dsc_t img_ico_wifi_34;
+extern lv_image_dsc_t img_ico_sinwifi_34;
+extern lv_image_dsc_t img_ico_mas_34;
+extern lv_image_dsc_t img_ico_usb_34;
+extern lv_image_dsc_t img_ico_sig_34;
+extern lv_image_dsc_t img_ico_ant_34;
+extern lv_image_dsc_t img_ico_flecha_34;
+extern lv_image_dsc_t img_ico_teclado_34;
+extern lv_image_dsc_t img_ico_raton_34;
+extern lv_image_dsc_t img_ico_ok_34;
+extern lv_image_dsc_t img_ico_aviso_34;
+extern lv_image_dsc_t img_ico_jugar_34;
+extern lv_image_dsc_t img_ico_papelera_34;
+extern lv_image_dsc_t img_ico_bajar_34;
+extern lv_image_dsc_t img_ico_pausa_34;
+extern lv_image_dsc_t img_ico_sd_34;
+extern lv_image_dsc_t img_ico_ssd_34;
+extern lv_image_dsc_t img_ico_hdd_34;
+extern lv_image_dsc_t img_ico_chip_34;
+extern lv_image_dsc_t img_ico_perfil_34;
+extern lv_image_dsc_t img_ico_carpeta_34;
+extern lv_image_dsc_t img_ico_archivo_34;
+extern lv_image_dsc_t img_ico_energia_34;
+extern lv_image_dsc_t img_ico_girar_34;
+extern lv_image_dsc_t img_ico_volumen_34;
+extern lv_image_dsc_t img_ico_brillo_34;
+extern lv_image_dsc_t img_ico_reloj_34;
+extern lv_image_dsc_t img_ico_info_34;
+extern lv_image_dsc_t img_ico_escudo_34;
+extern lv_image_dsc_t img_ico_cerrar_34;
+extern lv_image_dsc_t img_ico_pantalla_34;
+extern lv_image_dsc_t img_ico_idioma_34;
+extern lv_image_dsc_t img_ico_guardar_34;
+extern lv_image_dsc_t img_ico_cursor_34;
+void sp_recursos_begin(void);
+extern const lv_font_t font_500_11;
+extern const lv_font_t font_500_12;
+extern const lv_font_t font_500_14;
+extern const lv_font_t font_600_13;
+extern const lv_font_t font_600_16;
+extern const lv_font_t font_600_22;
+extern const lv_font_t font_700_42;
+#ifdef __cplusplus
+}
+#endif

@@ -47,7 +47,7 @@ void Game::scrLauncher() {
   page_ = wait || !here ? 0 : st == St::Ready ? 1 : 2;  // al cambiar la lista, la seleccion vuelve arriba
 
   // Estado de la unidad
-  ui.panel(170, 74, 142, 92, "Unidad USB");
+  ui.panel(170, 74, 142, 92, plat->hosted() ? "Archivos del juego" : "Unidad USB");
   char a[24], b[24];
   if (!here) {
     if (const char* n = plat->driveNote()) h_.text(176, 90, "No se puede usar", Coral), ui.wrap(176, 101, 132, n, Dim);
@@ -61,7 +61,7 @@ void Game::scrLauncher() {
     const char* t = wait ? "Comprobando..." : content.prog.text;
     ui.wrap(176, 125, 132, t, wait ? Sand : st == St::Ready ? Green : Coral);
   }
-  h_.printf(6, h_.h - 9, Off, "Firmware %s   Contenido %u", plat->version(), (unsigned)kContentVersion);
+  h_.printf(6, h_.h - 9, Off, plat->hosted() ? "Versión %s   Contenido %u" : "Firmware %s   Contenido %u", plat->version(), (unsigned)kContentVersion);
 
   ui.list(8, 80, 154, 8);
   if (wait || !here) {
@@ -80,14 +80,18 @@ void Game::scrLauncher() {
       go(Screen::Install);
       page_ = 1;
     }
-    if (ui.item("Reinstalar", nullptr, found >= 0)) ask("", "Reinstalar", ACT_INSTALL);
+    if (!plat->hosted() && ui.item("Reinstalar", nullptr, found >= 0)) ask("", "Reinstalar", ACT_INSTALL);
     if (ui.item("Medir rendimiento")) startBench();
-  } else if (ui.item("Instalar el juego", nullptr, found >= 0))
+  } else if (!plat->hosted() && ui.item("Instalar el juego", nullptr, found >= 0))
     ask("", "Instalar", ACT_INSTALL);
   if (here && !wait && ui.item("Volver a comprobar")) checked_ = false;
-  if (ui.item("Prueba de la placa")) go(Screen::Board);
+  if (plat->hosted()) {
+    if (ui.item("Salir a SunPlay OS") || ui.back()) plat->leave();
+  } else if (ui.item("Prueba de la placa")) go(Screen::Board);
   ui.endList();
-  if (here && !wait && found < 0 && st != St::Ready)
+  if (here && !wait && st != St::Ready && plat->hosted())
+    ui.wrap(8, 118, 156, "Vuelve a instalar el juego desde la biblioteca de SunPlay OS. Tus partidas se conservan.", Dim);
+  else if (here && !wait && found < 0 && st != St::Ready)
     ui.wrap(8, 118, 156, "No hay ningún paquete GTARETRO.PKG en la unidad. Prepárala en el PC con \"preparar_usb.py\" y vuelve a conectarla.", Dim);
 }
 void Game::scrInstall() {
