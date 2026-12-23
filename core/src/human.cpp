@@ -1,4 +1,5 @@
 // Personas: anillos elipticos a lo largo de los huesos con pesos suaves en las articulaciones.
+#include "gp4/mesh.h"
 #include "gp4/models.h"
 namespace gp4 {
 namespace {
@@ -24,6 +25,46 @@ HumanSpec randomHuman(uint32_t seed) {
   static const uint16_t SH[] = {rgb(232, 232, 230), rgb(40, 38, 40), rgb(112, 74, 48), rgb(170, 52, 50)};
   return {SK[r.i(6)],      HA[r.i(6)],      TO[r.i(10)], BO[r.i(6)], SH[r.i(4)],
           r.r(.9f, 1.18f), (uint8_t)r.i(3), r.f() < .4f, r.f() < .2f};
+}
+// Gorra de plato o casco con visera, alrededor de la cabeza (hy = altura de la barbilla).
+static void headgear(Builder& b, int kind, int lod, float hy) {
+  const int n = lod == 0 ? 10 : lod == 1 ? 7 : 5;
+  Mat m;
+  auto ring = [&](float r0, float y0, float r1, float y1, float z0, float z1) {
+    for (int i = 0; i < n; ++i) {
+      const float a = 2 * PI * i / n, c = 2 * PI * (i + 1) / n;
+      auto P = [&](float t, float r, float y, float z) { return V3{sinf(t) * r * .86f, hy + y, z + cosf(t) * r}; };
+      b.quad(P(a, r0, y0, z0), P(c, r0, y0, z0), P(c, r1, y1, z1), P(a, r1, y1, z1));
+    }
+  };
+  if (kind == 1) {
+    m.color = rgb(30, 40, 76);
+    b.mat = m;
+    ring(.102f, .168f, .104f, .205f, 0, 0);
+    m.color = rgb(238, 240, 244);
+    b.mat = m;
+    ring(.104f, .205f, .138f, .238f, 0, .006f);
+    ring(.138f, .238f, .001f, .262f, .006f, .012f);
+    m.color = rgb(22, 24, 30);
+    b.mat = m;
+    if (lod < 2) {
+      const V3 a{-.075f, hy + .176f, .075f}, c{.075f, hy + .176f, .075f}, d{.052f, hy + .158f, .160f}, e{-.052f, hy + .158f, .160f};
+      b.quad(e, d, c, a), b.quad(a, c, d, e);
+      m.color = rgb(240, 200, 74);
+      b.mat = m;
+      b.box({0, hy + .205f, .112f}, {.034f, .032f, .012f});
+    }
+  } else {
+    m.color = rgb(38, 42, 50);
+    b.mat = m;
+    ring(.114f, .045f, .124f, .15f, -.012f, -.004f);
+    ring(.124f, .15f, .100f, .235f, -.004f, -.004f);
+    ring(.100f, .235f, .001f, .272f, -.004f, -.004f);
+    m.color = rgb(70, 214, 230);  // visera luminosa: es ficcion
+    m.unlit = true, m.em = EM_ALWAYS;
+    b.mat = m;
+    b.box({0, hy + .130f, .108f}, {.150f, .042f, .030f});
+  }
 }
 Model buildHuman(const HumanSpec& s, int lod) {
   Builder b;
@@ -94,7 +135,13 @@ Model buildHuman(const HumanSpec& s, int lod) {
                          {{0, 1.455f, -.008f}, .138f * f, .078f * f, B_CHEST, 0, 1, .2f},
                          {{0, 1.495f, -.006f}, .062f, .060f, B_CHEST, 0, 1, 0}};
   if (lod == 2) T = {T[0], T[2], T[5], T[7]};
-  rings(T, seg, [&](int k, int) { return (lod == 2 ? k < 1 : k < 2) ? bot : top; }, true, true);
+  Mat band;  // uniforme: banda reflectante o chaleco, bien visible de lejos
+  band.color = s.uniform == 2 ? rgb(70, 78, 88) : rgb(206, 232, 74);
+  rings(T, seg, [&](int k, int) {
+    if (s.uniform == 1 && (lod == 2 ? k == 1 : k == 3)) return band;
+    if (s.uniform == 2 && (lod == 2 ? k == 1 : k >= 3 && k <= 5)) return band;
+    return (lod == 2 ? k < 1 : k < 2) ? bot : top;
+  }, true, true);
   if (lod < 2)
     rings(
         {{{0, 1.475f, -.004f}, .058f, .058f, B_CHEST, 0, 1, 0},
@@ -135,11 +182,12 @@ Model buildHuman(const HumanSpec& s, int lod) {
       if (lod == 0)
         for (float sx : {-1.f, 1.f}) b.box({sx * .078f, hy + .11f, -.002f}, {.014f, .05f, .03f});
     }
+    if (s.uniform) headgear(b, s.uniform, lod, hy);
     // Pelo (o gorra): cascara algo mayor que el craneo, abierta por la cara.
     b.mat = s.cap ? top : hair;
     float grow = s.hairStyle == 2 ? 1.17f : 1.10f, lowY = s.cap ? .165f : s.hairStyle == 1 ? .02f : .085f;
-    for (size_t k = 0; k + 1 < h.size(); ++k) {
-      if (h[k + 1].y <= lowY) continue;
+    for (size_t k = 0; k + 1 < h.size() && s.uniform != 2; ++k) {
+      if (h[k + 1].y <= lowY || (s.uniform && h[k + 1].y > .18f)) continue;
       for (int i = 0; i < n; ++i) {
         float tm = 2 * PI * i / n;
         if (tm > PI) tm -= 2 * PI;
@@ -151,7 +199,7 @@ Model buildHuman(const HumanSpec& s, int lod) {
       }
     }
     V3 tip{0, hy + .270f, -.012f};
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < n && !s.uniform; ++i) {
       float t0 = 2 * PI * (i - .5f) / n, t1 = 2 * PI * (i + .5f) / n;
       V3 up{0, .012f, 0};
       b.tri(P(h.back(), t0, grow) + up, P(h.back(), t1, grow) + up, tip);
@@ -162,6 +210,27 @@ Model buildHuman(const HumanSpec& s, int lod) {
       b.quad(e, d, c, a);
       b.quad(a, c, d, e);
     }
+    b.boneA = 0;
+  }
+  if (s.uniform && lod < 2) {  // cinturon, placa y hombreras
+    Mat m;
+    m.color = rgb(26, 26, 30);
+    b.mat = m;
+    b.boneA = B_PELVIS;
+    for (int i = 0; i < 8; ++i) {
+      const float a = 2 * PI * i / 8, c = 2 * PI * (i + 1) / 8, rx = .166f * f, rz = .116f * f;
+      const V3 p{cosf(a) * rx, .965f, sinf(a) * rz}, q{cosf(c) * rx, .965f, sinf(c) * rz}, u{0, .05f, 0};
+      b.quad(q, p, p + u, q + u);
+    }
+    if (lod == 0) b.box({.15f * f, .93f, .03f}, {.05f, .11f, .08f}), b.box({-.15f * f, .93f, -.02f}, {.05f, .09f, .10f});
+    b.boneA = B_CHEST;
+    m.color = s.uniform == 2 ? rgb(60, 196, 210) : rgb(240, 200, 74);
+    b.mat = m;
+    if (s.uniform == 1) b.box({.075f, 1.375f, .116f}, {.045f, .055f, .02f});
+    else b.box({0, 1.34f, .128f}, {.20f, .035f, .02f});
+    m.color = s.uniform == 2 ? rgb(60, 66, 74) : rgb(224, 228, 236);
+    b.mat = m;
+    for (float sx : {-1.f, 1.f}) b.box({sx * .155f, 1.478f, -.01f}, {.085f, .022f, .07f});
     b.boneA = 0;
   }
   for (int side = 0; side < 2; ++side) {

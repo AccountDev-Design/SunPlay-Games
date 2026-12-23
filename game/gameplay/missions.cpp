@@ -112,6 +112,7 @@ void Missions::abort(const char* why) {
 void Missions::retry() {
   failed_ = false;
   bannerT = 0;
+  s_->crime.clear();
   if (lastJob_ == JobKind::Story) {
     // Vuelve al punto de partida
     float y;

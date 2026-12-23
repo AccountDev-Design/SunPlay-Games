@@ -16,6 +16,7 @@ const char* Session::begin(FileSystem* fs, const char* path, const Assets* c, co
   if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
   player.begin(&col, &cars);
   view.setSignals(traffic.signals());
+  crime.begin(this);
   return nullptr;
 }
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
@@ -29,6 +30,8 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   poi_ = -1, taxiCar = -1, nroom = nshow = 0;
   player = Player{};
   player.begin(&col, &cars);
+  crime.gear = 0, crime.ammo = 0;
+  crime.clear();
   go_ = Go::None;
   black_ = 1, wantBlack_ = true, atBlack_ = false;
   go(Go::Place, -1, p, yaw);
@@ -119,6 +122,18 @@ bool Session::rescue() {
   black_ = 1;  // un parpadeo a negro
   return true;
 }
+int Session::eject(int i) {
+  Vehicle& c = cars[i];
+  V3 q = cars.door(i);
+  q.y = c.p.y + .1f;
+  col.push(q, .28f, 1.7f);
+  const int k = c.driver ? crowd.agent(Role::Civil, randomLook(c.driver * 977u), q, c.yaw + PI / 2) : -1;
+  traffic.detach(i);
+  c.driver = 0;
+  if (c.mode == CarMode::Rail) c.mode = CarMode::Loose;
+  c.throttle = c.steer = 0, c.brake = 1, c.horn = false;
+  return k;
+}
 int Session::taxi() {
   if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;
   const V3 p = where();
@@ -170,6 +185,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
         stream.wantInterior(-1);
         nroom = nshow = 0, poi_ = -1;
       }
+      if (crime.busted) crime.clear();  // detenido: se limpia con la pantalla ya en negro
       player.ejectAt(goP_, goYaw_);
       cam.reset(player.target());
       r->gfx->setEnvironment(weather.environment());
@@ -178,6 +194,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
     case Go::Hours: {
       const float h = weather.hour() + goHours_;
       if (h >= 24) weather.setDay(weather.day() + 1);
+      if (goHours_ >= 3) crime.wanted.clear();  // al despertar ya nadie se acuerda
       weather.setHour(h);
       player.health = 100;
       if (poi_ < 0) r->gfx->setEnvironment(weather.environment()), stream.relightAll(*r->gfx);
@@ -249,12 +266,28 @@ void Session::findPrompt() {
   for (int i = 0; i < world->npoi; ++i) {
     const V3 at{poi(i).x, poi(i).y, poi(i).z};
     if (flat(at, p) < 1.9f && fabsf(at.y - p.y) < 2 && poi(i).interior >= 0) {
+      if (!crime.canHide()) {
+        snprintf(q.text, sizeof q.text, "Aquí no te dejan entrar así");
+        return;
+      }
       q.what = Do::Door, q.id = i;
       snprintf(q.text, sizeof q.text, "Entrar en %s", poiName(i));
       return;
     }
   }
-  for (int i = 0; i < traffic.nstops(); ++i) {
+  if (const int k = crime.boxNear(p); k >= 0) {
+    q.what = Do::Gear, q.id = k;
+    snprintf(q.text, sizeof q.text, "Recoger: %s", CrimeSystem::gearName(crime.box[k].gear));
+    return;
+  }
+  const int occupied = crime.jackable(p);
+  if (crime.canSurrender() && occupied < 0) {
+    q.what = Do::Surrender;
+    snprintf(q.text, sizeof q.text, "Rendirse");
+    return;
+  }
+  const bool calm = !crime.wanted.stars();  // con la policia detras nadie quiere llevarte
+  for (int i = 0; i < traffic.nstops() && calm; ++i) {
     const int b = traffic.busAt(i);
     if (b >= 0 && flat(cars[b].p, p) < 8.5f) {
       q.what = Do::Bus, q.id = b;
@@ -262,13 +295,13 @@ void Session::findPrompt() {
       return;
     }
   }
-  if (taxiCar >= 0 && traffic.driver(taxiCar).on && flat(cars[taxiCar].p, p) < 5 && cars[taxiCar].speed() < .5f) {
+  if (calm && taxiCar >= 0 && traffic.driver(taxiCar).on && flat(cars[taxiCar].p, p) < 5 && cars[taxiCar].speed() < .5f) {
     q.what = Do::Bus, q.id = taxiCar;
     snprintf(q.text, sizeof q.text, "Subir al taxi");
     return;
   }
   const int n = crowd.nearest(p, 2.f);
-  if (n >= 0) {
+  if (n >= 0 && calm && crime.provoke <= 0 && !player.guard) {
     q.what = Do::Talk, q.id = n;
     snprintf(q.text, sizeof q.text, "Hablar");
     return;
@@ -277,6 +310,11 @@ void Session::findPrompt() {
   if (c >= 0 && cars[c].mode != CarMode::Rail && !cars[c].driver) {
     q.what = Do::EnterCar, q.id = c;
     snprintf(q.text, sizeof q.text, "[F] Conducir: %s", carTune(cars[c].kind).name);
+    return;
+  }
+  if (occupied >= 0) {
+    q.what = Do::Jack, q.id = occupied;
+    snprintf(q.text, sizeof q.text, "[F] Robar: %s", carTune(cars[occupied].kind).name);
     return;
   }
   const int s = WorldData::sectorAt(p.x, p.z);
@@ -315,13 +353,15 @@ bool Session::act(const Prompt& q) {
       player.sit({s.x, 0, s.z}, s.yaw);
       return true;
     }
+    case Do::Gear: crime.take(q.id); return true;
+    case Do::Surrender: crime.surrender(); return true;
     default: return false;
   }
 }
 
 void Session::step(float dt, const Input& in, bool control, bool live) {
   Gfx& g = *r->gfx;
-  time += dt;
+  time += dt, this->dt = dt;
   ev = Events{};
   eco.changeT = fmaxf(0, eco.changeT - dt);
   // Fundidos y cambios de sitio
@@ -413,6 +453,8 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       crowd.update(dt, cc);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
+      crime.on = !intro;
+      crime.update(dt, in, control && !wantBlack_);
       if (taxiCar >= 0 && !traffic.driver(taxiCar).on) taxiCar = -1;
       // Agua profunda, caida fuera del mapa o coche volcado sin salida
       if (!intro && go_ == Go::None) {
@@ -426,7 +468,8 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       else eco.walked += player.speed() * dt * .001f;
       if (player.driving()) gps.update(dt, player.pos(), player.heading(), true);
       else gps.update(dt, player.pos(), player.yaw, false);
-    } else
+    } else {
+      crime.indoors(dt);
       for (int i = 0; i < nroom; ++i) {
         RoomPed& q = room[i];
         q.body.set(q.sit ? Anim::Sit : fmodf(q.body.t + i, 9) < 3 ? Anim::Talk : Anim::Idle);
@@ -434,6 +477,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         if (!q.sit && len(d) < 3) q.yaw += clampf(remainderf(atan2f(d.x, d.z) - q.yaw, 2 * PI), -dt * 3, dt * 3);
         q.body.update(dt, 0);
       }
+    }
   }
   if (!intro) cam.update(dt, control ? in : Input{}, player.target(), col);
   findPrompt();
@@ -467,7 +511,8 @@ void Session::drivers(Gfx& g) {
     M4 m;
     cars.seat(best[k].i, &m);
     Look l = randomLook(c.driver * 977u);
-    if (c.kind == CarKind::Police || c.kind == CarKind::Ambulance) l.top = c.kind == CarKind::Police ? 7 : 2, l.bottom = 1;
+    if (c.police) l.body = c.police > 1 ? People::kSpecial : People::kPolice, l.top = l.bottom = 0;
+    else if (c.kind == CarKind::Ambulance) l.top = 2, l.bottom = 1;
     people.draw(g, view, l, c.kind == CarKind::Moto ? jointsMoto(c.lean) : jointsSeat(time + c.driver, c.steer, true), m, view.lampBoost(c.p), false);
   }
 }
@@ -490,6 +535,7 @@ void Session::draw(const Camera& c) {
     cars.draw(g, view, time, player.car());
     drivers(g);
     crowd.draw(g, view, people);
+    if (!intro) crime.draw(view, g);
   }
   view.flush(g);
 }

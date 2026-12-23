@@ -5,7 +5,7 @@
 #include "game/vehicles/vehicle.h"
 namespace gp4 {
 enum class Temper : uint8_t { Normal, Cautious, Impatient, Distracted, Pro, Count };
-enum class Job : uint8_t { Wander, Bus, Taxi, Goto, Emergency };
+enum class Job : uint8_t { Wander, Bus, Taxi, Goto, Emergency, Police };  // Police: suelto y conducido por game/crime
 struct Driver {
   bool on = false, inCurve = false, granted = false, counted = false;
   Temper temper = Temper::Normal;
@@ -27,6 +27,8 @@ struct Driver {
   float recover = 0;                // vuelve al carril tras un choque
   float pace = 1;                   // prisa extra que pone una mision (coche al que se sigue)
   uint32_t ticket = 0;              // orden de llegada al cruce
+  float scare = 0;                  // segundos conduciendo asustado: corre y no respeta tanto
+  float yield = 0;                  // se arrima para dejar pasar a una sirena
 };
 struct Obstacle {                   // lo que no va por carril: jugador, peatones, coches sueltos
   V3 p, v;
@@ -69,8 +71,17 @@ class Traffic {
   RoutePlanner planner;
   int limit = 26;                   // lo ajusta el medidor de rendimiento
   float ease = 1;                   // menos trafico durante los circuitos
+  int guests = 0;                   // patrullas activas: por cada una circulan menos coches normales
+  void detach(int car);             // el coche deja de ser del trafico (lo conduce otro o se queda sin nadie)
+  void join(int car, Job j);        // un coche suelto con conductor vuelve al trafico: busca su carril conduciendo
+  // Incidente: cada conductor cercano frena, se da prisa, toca la bocina o cambia de ruta segun su caracter.
+  void alarm(V3 at, float radius, float seconds);
+  struct Siren {
+    V3 p, f;
+  } siren[6];                       // sirenas en marcha en este paso; las pone game/crime
+  int nsiren = 0;
   struct Stats {
-    int near = 0, mid = 0, active = 0, maxWait = 0, recycled = 0, replans = 0, passes = 0, granted = 0;
+    int near = 0, mid = 0, active = 0, maxWait = 0, recycled = 0, replans = 0, passes = 0, granted = 0, braked = 0, rushed = 0, avoided = 0, yielded = 0;
   } stats;
 
  private:
@@ -111,6 +122,11 @@ class Traffic {
   uint8_t* color_ = nullptr;
   float spawnT_ = 0;
   uint32_t ticket_ = 1;
+  struct Avoid {  // zonas con lio: los conductores eligen otra calle
+    V3 p;
+    float r = 0, t = 0;
+  } avoid_[4];
+  float avoided(Lane l) const;
   int frame_ = 0;
   // Autobuses: cada linea es un recorrido cerrado; fuera de la vista solo avanza un numero.
   static constexpr int kLines = 6, kBuses = 6, kStops = 40;

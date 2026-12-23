@@ -328,11 +328,14 @@ def prueba(puerto, minutos, simulada=False):
                 raise Fallo(f"guardado en {a} y recuperado en {b}")
             return "guardada, placa reiniciada y recuperada en el mismo sitio"
 
-        def aguante():
+        def aguante(estrellas=0, minutos=minutos):
+            """Con `estrellas`, la policia persigue todo el rato: el peor caso de trafico, gente y sonido a la vez."""
+            nombre = "persecucion" if estrellas else "aguante"
+            p.en_partida(f"buscado {estrellas} fijo" if estrellas else "buscado 0")
             p.en_partida(f"conducir {minutos}")
             t0, minimo, m0 = time.time(), None, len(p.mensajes)
-            with open(d / "aguante.csv", "w", encoding="utf-8") as f:
-                claves = ["auto_hecho", "fps", "ms_total", "ms_pico", "ms_logica", "ms_preparar", "ms_geometria", "ms_relleno", "ms_menus", "ms_espera", "detalle", "triangulos", "interna_libre", "psram_libre", "perdidas", "musica_cortes", "posicion", "hora"]
+            with open(d / f"{nombre}.csv", "w", encoding="utf-8") as f:
+                claves = ["auto_hecho", "fps", "ms_total", "ms_pico", "ms_logica", "ms_preparar", "ms_geometria", "ms_relleno", "ms_menus", "ms_espera", "detalle", "triangulos", "interna_libre", "psram_libre", "perdidas", "musica_cortes", "posicion", "hora", "estrellas", "patrullas", "agentes", "detenciones"]
                 f.write(";".join(claves) + "\n")
                 while True:
                     e = p.estado()
@@ -346,8 +349,8 @@ def prueba(puerto, minutos, simulada=False):
                     if time.time() - t0 > minutos * 90 + 120:
                         raise Fallo(f"El recorrido se ha parado en la pantalla {e['pantalla']} tras {e['auto_hecho']} s")
                     time.sleep(min(5, max(1, minutos * 6)))
-            p.foto(d / "30_final.png")
-            (d / "memoria.txt").write_text("\n".join(p.pide("memoria")), encoding="utf-8")
+            p.foto(d / ("31_persecucion.png" if estrellas else "30_final.png"))
+            (d / f"memoria_{nombre}.txt").write_text("\n".join(p.pide("memoria")), encoding="utf-8")
             malos = [x for x in p.mensajes[m0:] if re.match(r"(\x1b\[[\d;]*m)?E \(", x) or "Guru" in x or "abort()" in x]
             n = max(1, int(e["auto_imagenes"]))
             t = (f"{float(e['auto_hecho']) / 60:.1f} min, {e['auto_viajes']} viajes; {100 * int(e['auto_perdidas']) / n:.2f} % de imagenes tardias; IPS minimos {e['auto_fps_min']}; "
@@ -368,6 +371,7 @@ def prueba(puerto, minutos, simulada=False):
                         paso("Capturas en seis sitios", sitios)
                         paso("Guardar, reiniciar y recuperar", guardado)
                         paso(f"Aguante: {minutos:g} minutos conduciendo", aguante)
+                        paso(f"Persecucion: {min(minutos, 5):g} minutos con cinco estrellas", lambda: aguante(5, min(minutos, 5)))
         except OSError as e:
             filas.append(("Conexion con la placa", False, f"se ha cortado: {e}"))
         p.cerrar()

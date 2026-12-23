@@ -10,7 +10,7 @@
 #include <atomic>
 #include "game/platform.h"
 namespace gp4 {
-constexpr uint32_t kManMagic = 0x4D475047, kContentVersion = 1;  // "GPGM"
+constexpr uint32_t kManMagic = 0x4D475047, kContentVersion = 2;  // "GPGM"
 constexpr int kMaxFiles = 12;
 struct ManFile {
   char name[40];

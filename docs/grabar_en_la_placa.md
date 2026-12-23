@@ -32,7 +32,7 @@ python tools/preparar_usb.py
 ```
 
 Enseña las memorias que encuentra, con capacidad, formato y espacio libre;
-eliges una, escribes `si` y copia el juego (76 MB) a la carpeta `gp4`. No toca
+eliges una, escribes `si` y copia el juego (77 MB) a la carpeta `gp4`. No toca
 nada más. Después comprueba lo escrito.
 
 Para probar también el instalador de la placa, usa
@@ -105,6 +105,7 @@ los edificios tardarán más en aparecer.
 | Guardar | *Pausa → Guardar*, apagar de golpe, *Continuar* | Vuelve al mismo sitio |
 | Corte al guardar | Quitar la corriente justo al guardar, tres veces | Siempre queda una partida que se puede cargar |
 | Desconexión | Sacar la memoria jugando y volver a ponerla | Pausa, aviso, y sigue donde estaba |
+| Criminalidad y policía | Lista en [10](10_criminalidad.md#pruebas-físicas-pendientes) | Persecuciones fluidas y detención completa |
 | Aguante | Una hora seguida | Sin reinicios; la placa caliente pero no quema |
 
 F3 enseña el medidor de rendimiento mientras juegas.

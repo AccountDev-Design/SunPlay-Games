@@ -19,6 +19,7 @@ class WorldView {
   void object(Gfx& g, const ObjSet& s, const M4& m, const M4* bones = nullptr, const Recolor* rc = nullptr, int nrc = 0, int boost = 0) const;
   void halo(V3 p, float size, float light, HaloColor c = HC_WARM);  // luz de faro, freno, sirena...
   void smoke(V3 p, float size, float light);
+  void star(V3 p, float size, float light);              // destello de dibujos animados
   void lightPool(Gfx& g, V3 p, V3 n, float r);           // charco de luz en el suelo
   void shadow(Gfx& g, const ObjSet& s, V3 p, V3 n, float yaw, float scale = 1) const;
   void flush(Gfx& g);                                    // entrega los lotes de sprites
@@ -50,7 +51,7 @@ class WorldView {
     int n, cap;
     Sprite* s;
   };
-  Batch tree_{}, halo_[HC_COUNT]{}, smoke_{};
+  Batch tree_{}, halo_[HC_COUNT]{}, smoke_{}, star_{};
   void push(Batch& b, V3 base, float hw, float h, float light, int cell = 0, int cells = 1);
   Recolor contRc_[4];
   const uint8_t* signal_ = nullptr;

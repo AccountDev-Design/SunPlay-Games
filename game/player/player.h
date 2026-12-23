@@ -4,7 +4,7 @@
 #include "game/player/people.h"
 #include "game/vehicles/vehicle.h"
 namespace gp4 {
-enum class PState : uint8_t { Foot, Enter, Drive, Exit, Seat, Down, Ride };  // Ride: pasajero (taxi, autobus)
+enum class PState : uint8_t { Foot, Enter, Drive, Exit, Seat, Down, Ride, Held };  // Ride: pasajero (taxi, autobus); Held: detenido
 class Player {
  public:
   void begin(const Collision* c, Vehicles* v) { c_ = c, v_ = v; }
@@ -12,6 +12,20 @@ class Player {
   void update(float dt, const Input& in, float camYaw, bool control);
   bool tryEnter();                               // sube al vehiculo cercano; false si no hay
   bool tryExit();
+  // Robo de un vehiculo ocupado: va hasta la puerta y espera alli hasta que game/crime diga que hacer.
+  void tryJack(int car);
+  bool jacking() const { return state == PState::Enter && jack_; }
+  bool atDoor() const { return jacking() && door_; }
+  void finishJack() { jack_ = false; }
+  void cancelEnter() { state = PState::Foot, car_ = -1, jack_ = door_ = false; }
+  // Combate
+  void strike(Anim a, float time, float toYaw, float lunge);
+  void hurt(float dmg, V3 push);                 // golpe recibido; no baja de 5
+  void hold(Anim a, float toYaw);                // rendido o esposado: no obedece a los mandos
+  void release();
+  bool busy() const { return gestT_ > 0; }
+  bool guard = false;                            // se cubre o apunta
+  uint8_t gear = 0;                              // lo que lleva en la mano (Gear)
   void ejectAt(V3 p, float yaw);                 // sale sin animacion (rescate, avisos)
   void sit(V3 p, float yaw);
   void stand();
@@ -45,7 +59,8 @@ class Player {
   const Collision* c_ = nullptr;
   Vehicles* v_ = nullptr;
   int car_ = -1;
-  float t_ = 0, vy_ = 0, gestT_ = 0, air_ = 0;
+  float t_ = 0, vy_ = 0, gestT_ = 0, air_ = 0, holdYaw_ = 0;
+  bool jack_ = false, door_ = false;
   Anim gest_ = Anim::Idle;
   V3 a_, b_, stuckAt_;
   float ya_ = 0, yb_ = 0;

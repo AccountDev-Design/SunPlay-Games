@@ -21,10 +21,16 @@ struct HumanSpec {
   uint8_t hairStyle;
   bool longSleeve;
   bool cap;
+  uint8_t uniform = 0;  // 1 policia (gorra de plato, banda, cinturon); 2 unidad especial (casco, chaleco)
 };
 HumanSpec randomHuman(uint32_t seed);
 Model buildHuman(const HumanSpec& s, int lod);
 void skinPart(const Part& src, const Pose& p, Vtx* dst);
+// ---- Criminalidad y policia ------------------------------------------------
+Model buildMotoKit(int lod);   // maletas, parabrisas y luz: convierte la moto normal en policial
+Model buildGear(int kind);     // 1 baston de luz, 2 pulsor, 3 rafaga, 4 telefono: colocado en la mano derecha en reposo
+Model buildCuffs();            // centradas en el origen, a lo largo de X
+Model buildGearBox();          // equipo en el suelo, para recoger
 // ---- Edificios y calle -----------------------------------------------------
 enum class BuildingKind : uint8_t { Deco, Brick, Tower, Count };
 struct BuildingSpec {

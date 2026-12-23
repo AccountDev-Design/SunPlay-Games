@@ -25,6 +25,7 @@ struct SaveData {
   float best[8] = {};
   int32_t fares = 0, parcels = 0;
   char place[40] = "";                   // para la lista: calle o local
+  int32_t gear = 0, ammo = 0, arrests = 0, escapes = 0;
 };
 struct SaveFile {
   uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data

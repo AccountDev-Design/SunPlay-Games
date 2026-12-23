@@ -28,6 +28,9 @@ struct Vehicle {
   float slip = 0, impact = 0;    // para sonido y dano: derrape y ultimo golpe (m/s)
   float still = 0;               // segundos detenido
   uint8_t driver = 0;            // 0 vacio; 1..: aspecto del conductor (persona visible)
+  uint8_t police = 0;            // 1 patrulla o moto policial, 2 unidad especial
+  bool used = false;             // el jugador ya se ha subido: volver a cogerlo no es otro robo
+  float alarm = 0;               // segundos de alarma sonando
   bool owned = false, mission = false, flooded = false, tuned = false;
   int8_t garage = -1;            // plaza del garaje del jugador, si es suyo
   int16_t parkedId = -1;
@@ -83,7 +86,7 @@ class Vehicles {
   Vehicle v_[kMax];
   const WorldData* w_ = nullptr;
   const Collision* c_ = nullptr;
-  const ObjSet *set_[(int)CarKind::Count] = {}, *shadow_[(int)CarKind::Count] = {}, *wheel_ = nullptr;
+  const ObjSet *set_[(int)CarKind::Count] = {}, *shadow_[(int)CarKind::Count] = {}, *wheel_ = nullptr, *kit_ = nullptr;
   Recolor paintRc_[(int)CarKind::Count][8];  // el motor guarda el puntero hasta acabar el frame
   uint8_t* taken_ = nullptr;
   int nparked_ = 0;

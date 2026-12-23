@@ -3,6 +3,7 @@
 #   qemu_juego.sh CARPETA_USB/gp4 DIR_SALIDA                tabla de tiempos de los 10 sitios
 #   qemu_juego.sh CARPETA_USB/gp4 DIR_SALIDA perfil SITIO   en que funciones se va el tiempo
 #   qemu_juego.sh CARPETA_USB/gp4 DIR_SALIDA cache [SITIOS]  esperas a la memoria (modelo de caches)
+#   qemu_juego.sh CARPETA_USB/gp4 DIR_SALIDA crimen          la misma escena en calma y con cinco estrellas
 set -e; cd "$(dirname "$0")/.."; R=$PWD; U=$(realpath "$1"); O=$(realpath -m "$2"); mkdir -p "$O/o"
 X=$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf
 P=""; [ "$3" = perfil ] && { P="-DPROFILE -g"; mkdir -p "$O/p"; }; D=$O/o; [ -n "$P" ] && D=$O/p
@@ -30,6 +31,11 @@ corre() { # primero cuantos capturas perfil carpeta
     -device loader,file=arg,addr=0x9FF00000,force-raw=on > salida.txt 2>&1 || true; }
 export -f corre; export O D U TO
 if [ -n "$P" ]; then corre "$4" 1 0 1; tail -3 "$O/r$4/salida.txt"; cd "$R"; exec python3 tools/qemu/prof.py "$X-addr2line" "$D/juego" "$O/r$4/prof.bin" 45; fi
+if [ "$3" = crimen ]; then
+  seq 100 103 | xargs -P "$(nproc)" -I{} bash -c 'corre {} 1 0 0'
+  echo "escena;media ms;peor;% lentas;logica;logica peor;geometria;relleno;resto;triangulos;patrullas;agentes;proyectiles;gente;coches"
+  grep -h "estrellas;\|calma;\|busqueda;" "$O"/r10[0-3]/salida.txt; exit
+fi
 if [ "$3" = cache ]; then
   L=${4:-0 1 2 3 4 5 6 7 8 9}
   echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} 1 0 0'

@@ -13,17 +13,39 @@ void Settings::defaults() {
       0x2C, 0x0B, 0x0F, 0x19,  // espacio (freno de mano), H, L, V
       0x06, 0x2E, 0x2D, 0x10,  // C mirar atras, + -, M
       0x29, 0x28, 0x2A, 0x52, 0x51, 0x50, 0x4F,  // Esc, Intro, Retroceso, flechas
-      0x05, 0x13, 0x3C, 0x15};  // B cine, P telefono, F3 rendimiento, R centrar
+      0x05, 0x13, 0x3C, 0x15,  // B cine, P telefono, F3 rendimiento, R centrar
+      0xF0, 0xF1};  // atacar y defender: botones del raton
   memcpy(key, K, sizeof key);
 }
 static uint32_t sum(const Settings& s) { return crc32(&s, offsetof(Settings, crc)); }
 bool Settings::valid() const { return magic == kCfgMagic && version == kCfgVersion && crc == sum(*this); }
 void Settings::seal() { crc = sum(*this); }
+// La version 3 era igual, pero con dos teclas menos: al actualizar no se pierden los ajustes.
+bool Settings::upgrade() {
+  constexpr int kOld = A_ATTACK, kRest = offsetof(Settings, introSeen) + 2 - offsetof(Settings, sens);
+  constexpr size_t kFor = (offsetof(Settings, key) + kOld + kRest + 3) & ~(size_t)3;
+  uint8_t b[kFor + 8];
+  static_assert(sizeof b <= sizeof(Settings));
+  memcpy(b, this, sizeof b);
+  uint32_t was;
+  memcpy(&was, b + kFor + 4, 4);
+  if (magic != kCfgMagic || version != 3 || crc32(b, kFor + 4) != was) return false;
+  Settings n;
+  n.defaults();
+  memcpy(n.key, b + offsetof(Settings, key), kOld);
+  memcpy(&n.sens, b + offsetof(Settings, key) + kOld, kRest);
+  memcpy(&n.introFor, b + kFor, 4);
+  for (int i = 0; i < kOld; ++i)  // si el raton ya hacia otra cosa, eso manda
+    for (int k : {(int)A_ATTACK, (int)A_BLOCK})
+      if (n.key[i] == n.key[k]) n.key[k] = 0;
+  *this = n;
+  return true;
+}
 
 const char* actionName(Action a) {
   static const char* const N[A_COUNT] = {"Adelante / acelerar", "Atrás / frenar", "Izquierda", "Derecha", "Correr", "Saltar", "Usar / hablar", "Subir / bajar del coche",
                                          "Freno de mano", "Bocina", "Luces", "Cambiar cámara", "Mirar atrás", "Acercar", "Alejar", "Mapa", nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr,
-                                         "Cámara de cine", "Teléfono", "Rendimiento", "Centrar cámara"};
+                                         "Cámara de cine", "Teléfono", "Rendimiento", "Centrar cámara", "Atacar", "Defenderse"};
   return N[a];
 }
 const char* keyName(uint8_t k) {

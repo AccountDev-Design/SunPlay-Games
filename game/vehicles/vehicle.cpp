@@ -53,11 +53,11 @@ bool Vehicles::begin(const WorldData* w, const Collision* c, const Assets* commo
     if (!set_[i] || !shadow_[i]) return false;
     for (int k = 0; k < set_[i]->info->npaint && k < 8; ++k) paintRc_[i][k] = {set_[i]->info->paint[0], set_[i]->info->paint[k]};
   }
-  wheel_ = common->find("wheel");
+  wheel_ = common->find("wheel"), kit_ = common->find("motokit");
   nparked_ = w->count(WS_PARKED);
   if (!taken_) taken_ = (uint8_t*)bigAlloc((size_t)nparked_ / 8 + 1);
   clear();
-  return wheel_ && taken_;
+  return wheel_ && kit_ && taken_;
 }
 void Vehicles::clear() {
   for (auto& v : v_) v = Vehicle{};
@@ -413,9 +413,12 @@ void Vehicles::updateParked(V3 focus) {
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
   const ObjSet& set = *set_[(int)c.kind];
-  const M4 F = c.frame(), B = F * translate({0, c.bodyY, 0}) * rotX(c.bodyPitch) * rotZ(c.bodyRoll + c.lean);
+  // Danos simplificados: la carroceria se vence hacia un lado, se funde un faro y sale humo.
+  const float hurt = c.kind == CarKind::Moto ? 0 : clampf((62 - c.health) / 62, 0, 1);
+  const M4 F = c.frame(), B = F * translate({0, c.bodyY - .05f * hurt, 0}) * rotX(c.bodyPitch + .022f * hurt) * rotZ(c.bodyRoll + c.lean + (c.driver & 1 ? .030f : -.030f) * hurt);
   const int boost = w.lampBoost(c.p);
   g.draw(set.pick(d / w.lod()), B, nullptr, false, &paintRc_[(int)c.kind][c.paint & 7], c.paint ? 1 : 0, boost);
+  if (c.police && c.kind == CarKind::Moto) g.draw(kit_->pick(d / w.lod()), B, nullptr, false, nullptr, 0, boost);
   if (d < 55) w.shadow(g, *shadow_[(int)c.kind], c.p, c.n, c.yaw);
   if (d < 70) {
     const bool moto = c.kind == CarKind::Moto;
@@ -438,6 +441,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
     const float base = c.kind == CarKind::Truck || c.kind == CarKind::Bus ? .15f : 0;
     for (int s = 0; s < (hw > 0 ? 2 : 1); ++s) {
       const float x = s ? -hw : hw;
+      if (hurt > .35f && s == (c.driver & 1) && hw > 0) continue;  // foco roto
       if (c.lights & CL_HEAD && night > .15f) {
         w.halo(B.point({x, h + base, hl + .06f}), 1.15f, .85f * night, HC_WHITE);
         w.halo(B.point({x, h + base + .1f, -hl - .06f}), .6f, .5f * night, HC_RED);
@@ -450,8 +454,9 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
     }
     if (c.lights & CL_SIREN) {
       const bool f = fmodf(time * 2.6f, 1) < .5f;
-      const float z = c.kind == CarKind::Ambulance ? .95f : -.15f;
-      w.halo(B.point({f ? -.4f : .4f, D.height + .1f, z}), 2.4f, 1, f ? HC_RED : HC_BLUE);
+      const bool moto = c.kind == CarKind::Moto;
+      const float z = c.kind == CarKind::Ambulance ? .95f : moto ? -.84f : -.15f, x = moto ? .05f : .4f;
+      w.halo(B.point({f ? -x : x, moto ? 1.24f : D.height + .1f, z}), moto ? 1.6f : 2.4f, 1, f ? HC_RED : HC_BLUE);
     }
     if (c.lights & CL_HEAD && night > .3f && d < 60) {
       const V3 q = F.point({0, 0, hl + 5.2f});
@@ -459,10 +464,10 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       if (c_->ground(q.x, q.z, q.y + 1.5f, gh)) w.lightPool(g, {q.x, gh.y, q.z}, gh.n, player ? 5.2f : 4.2f);
     }
   }
-  if (c.health < 30 && d < 80)
+  if (c.health < 45 && d < 80)
     for (int i = 0; i < 3; ++i) {
       const float t = fmodf(time * .9f + i * .33f, 1);
-      w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 12 ? .75f : .45f));
+      w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 12 ? .75f : c.health < 30 ? .45f : .22f));
     }
 }
 void Vehicles::drawParked(Gfx& g, WorldView& w) {

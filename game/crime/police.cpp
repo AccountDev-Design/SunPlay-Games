@@ -1,0 +1,693 @@
+#include "game/crime/police.h"
+#include <algorithm>
+#include "game/session.h"
+namespace gp4 {
+namespace {
+constexpr int kWant[6] = {0, 1, 2, 3, 4, 5};       // patrullas a la vez por estrellas
+constexpr int kOnFoot[6] = {0, 2, 3, 4, 6, 8};     // agentes a pie a la vez
+float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+float wrap(float a) {
+  while (a > PI) a -= 2 * PI;
+  while (a < -PI) a += 2 * PI;
+  return a;
+}
+}  // namespace
+
+void Police::clear() {
+  for (Unit& u : unit)
+    if (u.st != Unit::St::Free) retire(u);  // apagan la sirena y vuelven al trafico
+  if (s_) s_->traffic.guests = s_->traffic.nsiren = 0;
+  Session* s = s_;
+  CrimeSystem* c = c_;
+  *this = Police{};
+  s_ = s, c_ = c;
+}
+bool Police::officer(int i) const {
+  if (i < 0 || i >= Crowd::kMax) return false;
+  const Ped& p = s_->crowd.ped[i];
+  return p.on && (p.role == Role::Police || p.role == Role::Special);
+}
+bool Police::isUnit(int car) const {
+  for (const Unit& u : unit)
+    if (u.st != Unit::St::Free && u.car == car) return true;
+  return false;
+}
+int Police::nearest(V3 q, float maxD, bool standing) const {
+  int b = -1;
+  for (int i = 0; i < Crowd::kMax; ++i) {
+    if (!officer(i) || (standing && !s_->crowd.ped[i].up())) continue;
+    if (const float d = flat(s_->crowd.ped[i].p, q); d < maxD) maxD = d, b = i;
+  }
+  return b;
+}
+bool Police::hidden(V3 p, float r) const {
+  const V3 e = s_->cam.camera().eye;
+  const float d = flat(e, p);
+  if (d < 28) return false;
+  if (d > 190 || !s_->r->gfx->visible({p.x, p.y + 1, p.z}, r)) return true;
+  return s_->col.ray(e, {p.x, p.y + 1.5f, p.z}) < .97f;
+}
+
+// ---- Vista ----------------------------------------------------------------------------------
+bool Police::canSee(V3 e, float yaw, float range, V3 at, bool alert) const {
+  const V3 d = at - e;
+  const float r = sqrtf(d.x * d.x + d.z * d.z);
+  if (s_->inside() >= 0 || r > range * (1 - .28f * s_->weather.night() - .18f * s_->weather.rain()) || fabsf(d.y) > 14) return false;
+  if (!alert && r > 9 && d.x * sinF(yaw) + d.z * cosF(yaw) < r * .25f) return false;  // mira a otro lado
+  return r < 2 || s_->col.ray(e, at) > .97f;
+}
+bool Police::witness(V3 at) {
+  const V3 q = at + V3{0, 1.1f, 0};
+  int rays = 0;
+  for (int i = 0; i < Crowd::kMax && rays < 5; ++i) {
+    if (!officer(i) || !s_->crowd.ped[i].up()) continue;
+    const Ped& p = s_->crowd.ped[i];
+    if (flat(p.p, at) > 45) continue;
+    ++rays;
+    if (canSee(p.p + V3{0, 1.6f, 0}, p.yaw, 45, q, false)) return true;
+  }
+  for (int i = 0; i < Vehicles::kMax && rays < 8; ++i) {
+    const Vehicle& c = s_->cars[i];
+    if (c.mode == CarMode::None || !c.police || !c.driver || i == s_->player.car() || flat(c.p, at) > 60) continue;
+    ++rays;
+    if (canSee(c.p + V3{0, 1.3f, 0}, c.yaw, 60, q, false)) return true;
+  }
+  return false;
+}
+void Police::eyes(float dt) {  // un agente por paso, por turno
+  seenT_ = fmaxf(0, seenT_ - dt);
+  if (!c_->wanted.stars()) return;
+  const V3 at = s_->player.pos() + V3{0, 1.2f, 0};
+  for (int k = 0; k < Crowd::kMax; ++k) {
+    eye_ = (eye_ + 1) % Crowd::kMax;
+    if (!officer(eye_) || !s_->crowd.ped[eye_].up()) continue;
+    const Ped& p = s_->crowd.ped[eye_];
+    ++stats.looks;
+    if (canSee(p.p + V3{0, 1.6f, 0}, p.yaw, 46, at, c_->wanted.phase == Wanted::Phase::Pursuit)) {
+      seenT_ = .8f;
+      if (p.st != PedDo::Agent) {  // un agente que paseaba por aqui se suma
+        Ped& q = s_->crowd.ped[eye_];
+        q.st = PedDo::Agent, q.goal = q.p, q.unit = -1, q.gear = c_->wanted.stars() > 1 ? G_BATON : G_NONE;
+      }
+    }
+    break;
+  }
+}
+
+// ---- Envio de patrullas -----------------------------------------------------------------------
+Look Police::look(Unit::Kind k) {
+  Look l;
+  l.body = k == Unit::Kind::Special ? People::kSpecial : People::kPolice;
+  l.skin = (uint8_t)(1 + rng_.i(6)), l.hair = (uint8_t)(1 + rng_.i(6));
+  l.height = rng_.r(.98f, 1.06f);
+  return l;
+}
+int Police::newOfficer(Role r, V3 p, float yaw, int u) {
+  const int i = s_->crowd.agent(r, look(r == Role::Special ? Unit::Kind::Special : Unit::Kind::Car), p, yaw);
+  if (i < 0) return -1;
+  Ped& q = s_->crowd.ped[i];
+  q.unit = (int16_t)u;
+  const int k = c_->wanted.stars();
+  q.gear = r == Role::Special ? G_BURST : k >= 3 && rng_.f() < .5f ? G_PULSE : k >= 2 ? G_BATON : G_NONE;
+  q.cool = rng_.r(.4f, 1.2f);
+  return i;
+}
+bool Police::adopt() {  // la patrulla que ya circula cerca acude la primera
+  int b = -1;
+  float bd = 150;
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    const Vehicle& c = s_->cars[i];
+    if (c.mode != CarMode::Rail || c.police != 1 || !c.driver || s_->traffic.driver(i).job != Job::Wander || isUnit(i)) continue;
+    if (const float d = flat(c.p, c_->wanted.known); d < bd) bd = d, b = i;
+  }
+  if (b < 0) return false;
+  for (Unit& u : unit)
+    if (u.st == Unit::St::Free) {
+      u = Unit{};
+      u.st = Unit::St::Rail, u.car = (int16_t)b;
+      u.kind = s_->cars[b].kind == CarKind::Moto ? Unit::Kind::Moto : Unit::Kind::Car;
+      u.seats = u.kind == Unit::Kind::Moto ? 1 : 2;
+      s_->traffic.driver(b).job = Job::Emergency;
+      ++stats.adopted;
+      return true;
+    }
+  return false;
+}
+bool Police::route(Lane l, float s, V3 to, float* m) {
+  Traffic& T = s_->traffic;
+  float ts;
+  const Lane t = T.lanes.nearest(to, 80, &ts);
+  if (t < 0) return false;
+  const WEdge& E = T.lanes.E(t);
+  uint16_t path[RoutePlanner::kMaxPath];
+  return T.planner.find(l, s, Lanes::edge(t), Lanes::dir(t) ? E.len - E.trimB - ts : E.trimA + ts, false, path, RoutePlanner::kMaxPath, m) > 0;
+}
+bool Police::send(Unit::Kind k) {
+  int slot = -1;
+  for (int i = 0; i < kUnits && slot < 0; ++i)
+    if (unit[i].st == Unit::St::Free) slot = i;
+  if (slot < 0) return false;
+  // Salen de alrededor del ultimo sitio CONOCIDO: si el jugador se ha escabullido, no saben donde esta.
+  const bool known = seen();
+  const V3 real = s_->player.pos(), p = known ? real : c_->wanted.known, v = known && s_->player.car() >= 0 ? s_->cars[s_->player.car()].v : V3{};
+  const float sp = sqrtf(v.x * v.x + v.z * v.z), ahead = sp > 9 ? atan2f(v.z, v.x) : rng_.r(0, 2 * PI);
+  int plans = 0;
+  for (int t = 0; t < 10; ++t) {  // en una calle fuera de la vista; si huye en coche, mejor por delante
+    const float a = ahead + (t & 1 ? 1 : -1) * t * .42f, d = 80 + 13.f * (t % 4) + sp * 1.5f;
+    const V3 q{p.x + cosF(a) * d, p.y, p.z + sinF(a) * d};
+    float s;
+    Lane l = s_->traffic.lanes.nearest(q, 34, &s);
+    if (l < 0 || s_->traffic.lanes.E(l).cls == WC_RING) continue;
+    V3 way;
+    s_->traffic.lanes.at(l, s, 0, &way);
+    if (way.x * (p.x - q.x) + way.z * (p.z - q.z) < 0) {  // en el carril que va hacia alli, no en el contrario
+      if (s_->traffic.lanes.E(l).oneway) continue;
+      l = (Lane)(l ^ 2), s = s_->traffic.lanes.length(l) - s;
+    }
+    const V3 at = s_->traffic.lanes.at(l, s, s_->traffic.lanes.offset(l));
+    if (flat(at, real) < 62 || flat(at, p) < 45 || !hidden(at, 5)) continue;
+    if (++plans > 2) return false;  // el camino por las calles es caro: dos por intento, y vuelve a probar enseguida
+    float m = 0;
+    if (!route(l, s, c_->wanted.known, &m) || m > flat(at, p) * 1.9f + 70) continue;  // tendria que dar un rodeo
+    const CarKind ck = k == Unit::Kind::Moto ? CarKind::Moto : k == Unit::Kind::Special ? CarKind::Suv : CarKind::Police;
+    const int i = s_->traffic.spawnGoto(ck, ck == CarKind::Moto ? 1 : ck == CarKind::Suv ? 4 : 0, at, c_->wanted.known, Job::Emergency, Temper::Pro);
+    if (i < 0) continue;
+    Unit& u = unit[slot];
+    u = Unit{};
+    u.st = Unit::St::Rail, u.kind = k, u.car = (int16_t)i;
+    u.seats = k == Unit::Kind::Moto ? 1 : 2;
+    u.plan = 1.5f;
+    s_->cars[i].police = k == Unit::Kind::Special ? 2 : 1;
+    ++stats.dispatched;
+    return true;
+  }
+  return false;
+}
+void Police::dispatch(int want) {
+  int n = 0, sp = 0, mo = 0;
+  for (const Unit& u : unit)
+    if (u.st != Unit::St::Free && u.st != Unit::St::Block) ++n, sp += u.kind == Unit::Kind::Special, mo += u.kind == Unit::Kind::Moto;
+  if (n >= want || sendT_ > 0) return;
+  const int k = c_->wanted.stars();
+  // El barrio cuenta: en el centro acuden antes que en el monte.
+  static const float Zone[6] = {1, 1.3f, 2.4f, 1, 1.4f, 2.1f};
+  sendT_ = (k >= 4 ? 1.6f : k == 3 ? 2.4f : 3.4f) * Zone[s_->world->zoneAt(c_->wanted.known.x, c_->wanted.known.z)];
+  if (adopt()) return;
+  if (!send(k >= 4 && sp < k - 3 ? Unit::Kind::Special : k >= 2 && n && mo < 1 + (k >= 5) ? Unit::Kind::Moto : Unit::Kind::Car)) sendT_ = .5f;
+}
+void Police::roadblock() {  // con cuatro estrellas: un control por delante, siempre fuera de la vista
+  const int pc = s_->player.car();
+  if (pc < 0 || s_->cars[pc].speed() < 8) return;
+  int slot = -1;
+  for (int i = 0; i < kUnits; ++i) {
+    if (unit[i].st == Unit::St::Block) return;
+    if (unit[i].st == Unit::St::Free) slot = i;
+  }
+  if (slot < 0) return;
+  const Traffic& T = s_->traffic;
+  const Vehicle& c = s_->cars[pc];
+  float s;
+  Lane l = T.lanes.nearest(c.p, 20, &s);
+  if (l < 0) return;
+  V3 u;
+  T.lanes.at(l, s, 0, &u);
+  if (u.x * c.v.x + u.z * c.v.z < 0) l = (Lane)(l ^ 2), s = T.lanes.length(l) - s;
+  float left = 120 + c.speed() * 1.5f;
+  for (int hop = 0; hop < 7; ++hop) {  // sigue la calle recto hasta la distancia pedida
+    const float L = T.lanes.length(l);
+    if (s + left < L - 14) {
+      s = fmaxf(14, s + left);
+      break;
+    }
+    left -= L - s, s = 0;
+    Lane o[8];
+    const int n = T.lanes.outgoing(l, o, 8);
+    int b = -1;
+    for (int k = 0; k < n; ++k)
+      if (b < 0 || fabsf(T.lanes.turn(l, o[k])) < fabsf(T.lanes.turn(l, o[b]))) b = k;
+    if (b < 0) return;
+    l = o[b];
+  }
+  if (s > T.lanes.length(l) - 12 || T.lanes.E(l).cls == WC_RING) return;
+  const V3 at = T.lanes.at(l, s, T.lanes.offset(l) * .6f, &u);
+  if (!hidden(at, 6) || !s_->cars.clearSpot(at, 5) || flat(at, c.p) < 75) return;
+  const float across = atan2f(u.x, u.z) + PI / 2;
+  const int i = s_->cars.spawn(CarKind::Police, 0, at, across, CarMode::Loose);
+  if (i < 0) return;
+  s_->cars[i].police = 1, s_->cars[i].brake = 1, s_->cars[i].lights = CL_SIREN;
+  Unit& q = unit[slot];
+  q = Unit{};
+  q.st = Unit::St::Block, q.car = (int16_t)i;
+  for (int k = 0; k < 2; ++k) {
+    const V3 w = at + u * 2.2f + V3{-u.z, 0, u.x} * (k ? 1.6f : -1.6f);
+    q.crew[k] = (int16_t)newOfficer(Role::Police, w, atan2f(-u.x, -u.z), slot);
+    if (q.crew[k] >= 0) s_->crowd.ped[q.crew[k]].gear = G_PULSE;
+  }
+  ++stats.blocks;
+}
+
+// ---- Patrullas --------------------------------------------------------------------------------
+void Police::retire(Unit& u) {
+  if (u.car >= 0) {
+    Vehicle& c = s_->cars[u.car];
+    c.lights &= (uint8_t)~CL_SIREN;
+    if (u.seats && c.mode != CarMode::Player && c.mode != CarMode::None && c.health > 0) {
+      if (s_->traffic.driver(u.car).on) s_->traffic.driver(u.car).job = Job::Wander, s_->traffic.driver(u.car).npath = 0, s_->traffic.driver(u.car).goalS = -1, s_->traffic.driver(u.car).arrived = false, s_->traffic.driver(u.car).pace = 1;
+      else s_->traffic.join(u.car, Job::Wander);
+    }
+  }
+  for (int16_t& k : u.crew)
+    if (officer(k)) s_->crowd.ped[k].unit = -1;
+  u = Unit{};
+}
+void Police::deploy(Unit& u) {
+  Vehicle& c = s_->cars[u.car];
+  const CarDims& D = Vehicles::dims(c.kind);
+  const int id = (int)(&u - unit), cap = kOnFoot[std::max(1, c_->wanted.stars())];
+  s_->traffic.detach(u.car);
+  c.throttle = c.steer = 0, c.brake = 1, c.driver = 0, c.horn = false;
+  for (int k = 0; k < u.seats && nOut_ < cap; ++k) {
+    V3 q = s_->cars.door(u.car);
+    if (k) q = q - c.side() * (D.width + .9f);
+    q.y = c.p.y + .1f;
+    s_->col.push(q, .28f, 1.7f);
+    const int i = newOfficer(u.kind == Unit::Kind::Special ? Role::Special : Role::Police, q, c.yaw + (k ? -PI / 2 : PI / 2), id);
+    if (i < 0) continue;
+    s_->crowd.act(i, Anim::Use, .35f);
+    u.crew[u.crew[0] < 0 ? 0 : 1] = (int16_t)i, ++nOut_;
+  }
+  u.seats = 0, u.st = Unit::St::Out, u.t = u.away = 0;
+  c_->cue.add(Sfx::CarDoor, c.p, .7f, .95f, 40);
+}
+bool Police::recall(Unit& u, float dt) {
+  const V3 door = s_->cars.door(u.car);
+  int out = 0;
+  u.back += dt;
+  for (int k = 0; k < 2; ++k) {
+    if (!officer(u.crew[k])) continue;
+    Ped& p = s_->crowd.ped[u.crew[k]];
+    if (p.st != PedDo::Agent) {
+      ++out;
+      continue;
+    }
+    const V3 q = k ? door - s_->cars[u.car].side() * (Vehicles::dims(s_->cars[u.car].kind).width + .9f) : door;
+    p.foe = kNobody, p.pose = Anim::Idle;
+    p.goal = q, p.pace = c_->wanted.stars() ? 5 : 2, p.halt = .4f;
+    if (flat(p.p, q) < 1.2f || (flat(p.p, s_->cars[u.car].p) < 3.4f && u.back > 5)) p.on = false, u.crew[k] = -1, ++u.seats, ++stats.boarded;
+    else ++out;
+  }
+  return u.seats && (!out || u.back > 9);
+}
+void Police::think(Unit& u, int id) {
+  Session& S = *s_;
+  const Wanted& W = c_->wanted;
+  Vehicle& c = S.cars[u.car];
+  if (c.mode == CarMode::None || c.mode == CarMode::Player || S.player.entering() == u.car) {  // se la han llevado
+    c.lights &= (uint8_t)~CL_SIREN;
+    u.seats = 0, u.car = -1;
+    return retire(u);
+  }
+  for (int16_t& k : u.crew)
+    if (k >= 0 && (!officer(k) || S.crowd.ped[k].unit != id)) k = -1;
+  const V3 P = S.player.pos();
+  const int pc = S.player.car(), k = W.stars();
+  const float D = flat(c.p, P), pv = fabsf(S.player.speed());
+  const bool dead = c.health <= 0 || c.flooded, inCar = pc >= 0;
+  if (k >= 2) c.lights |= CL_SIREN; else c.lights &= (uint8_t)~CL_SIREN;
+  if (u.seats && k) {
+    u.sees = canSee(c.p + V3{0, 1.35f, 0}, c.yaw, 68, P + V3{0, 1.2f, 0}, W.phase == Wanted::Phase::Pursuit);
+    if (u.sees) seenT_ = .8f;
+  }
+  Driver& d = S.traffic.driver(u.car);
+  switch (u.st) {
+    case Unit::St::Rail: {
+      if (!k) return retire(u);
+      if ((flat(c.p, W.phase == Wanted::Phase::Pursuit ? P : W.known) > 240 || d.blocked > 7) && hidden(c.p, 5)) {  // se ha quedado muy atras: sale otra mas cerca
+        S.traffic.detach(u.car), S.cars.remove(u.car);
+        u = Unit{};
+        return;
+      }
+      if (c.mode == CarMode::Loose && d.on && c.health > 0 && !(D < 45 && seen())) break;  // volviendo al carril
+      if (S.col.loaded(c.p.x, c.p.z) && ((seen() && D < 58) || (u.sees && D < 72) || (D < 75 && d.blocked > 1.2f && W.phase == Wanted::Phase::Pursuit))) {
+        c.mode = CarMode::Loose, d.job = Job::Police;
+        u.st = Unit::St::Drive, u.crumb = -1, u.away = u.stuck = u.back = 0;
+        u.flank = id & 1 ? 2.3f : -2.3f;
+        ++stats.chases;
+        break;
+      }
+      const float K = flat(c.p, W.known);
+      if (W.phase != Wanted::Phase::Pursuit && K < 26 && u.look < 1 && c.speed() < 9 && nOut_ < kOnFoot[k]) {  // llega al aviso: bajan a mirar
+        c.mode = CarMode::Loose, d.job = Job::Police;
+        u.st = Unit::St::Stop, u.look = 1, u.t = 0;
+        break;
+      }
+      if (u.plan > 0 && !d.arrived) break;
+      V3 to = W.phase == Wanted::Phase::Pursuit ? P + W.knownV * 2.5f : W.known;
+      if (W.phase == Wanted::Phase::Search || u.look > 0) {  // registro: vueltas por la zona
+        const float a = rng_.r(0, 2 * PI), r = W.radius() * rng_.r(.25f, .8f);
+        to = to + V3{cosF(a) * r, 0, sinF(a) * r};
+      }
+      d.pace = k == 1 ? 1.05f : 1.4f;
+      u.plan = S.traffic.route(u.car, to) ? 2.4f + id * .35f : .9f;
+      if (W.phase == Wanted::Phase::Search) u.plan = 7;
+      break;
+    }
+    case Unit::St::Drive: {
+      if (!k) return retire(u);
+      if (dead) {
+        u.st = Unit::St::Stop, u.t = 0;
+        break;
+      }
+      if (D > 160 && hidden(c.p, 5)) {
+        S.traffic.detach(u.car), S.cars.remove(u.car);
+        u = Unit{};
+        return;
+      }
+      u.away = u.sees ? 0 : u.away + .2f;
+      if (!u.sees) {  // sigue el rastro; si se acaba, el ultimo sitio conocido
+        u.aim = W.known;
+        const int lo = std::max(0, ntrail_ - kTrail + 1);
+        if (u.crumb < lo) {
+          u.crumb = -1;
+          float b = 34;
+          for (int i = ntrail_ - 1; i >= lo; --i)
+            if (const float q = flat(trail_[i % kTrail], c.p); q < b) b = q, u.crumb = i;
+        }
+        while (u.crumb >= 0 && u.crumb < ntrail_ && flat(trail_[u.crumb % kTrail], c.p) < 8 + fabsf(c.speed()) * .35f) ++u.crumb;
+        if (u.crumb >= 0 && u.crumb < ntrail_) u.aim = trail_[u.crumb % kTrail];
+        else if (u.away > 2.5f && (flat(c.p, W.known) < 14 || u.away > 9)) {  // perdido: vuelve a las calles
+          if (!d.on) S.traffic.join(u.car, Job::Emergency);
+          d.job = Job::Emergency, d.recover = 0;
+          u.st = Unit::St::Rail, u.plan = 1, u.look = 1;
+          break;
+        }
+      } else
+        u.crumb = -1;
+      if (u.sees && ((!inCar && D < 15) || (inCar && pv < 2 && D < 14))) u.st = Unit::St::Stop, u.t = 0;
+      // Que hay delante: se aparta de coches que no son el suyo
+      u.dodge = 0;
+      const V3 f = c.fwd(), sd = c.side();
+      const float v = fabsf(c.speed());
+      float near = 9 + v * .9f;
+      for (int i = 0; i < Vehicles::kMax; ++i) {
+        const Vehicle& q = S.cars[i];
+        if (q.mode == CarMode::None || i == u.car || (i == pc && k >= 3)) continue;
+        const V3 o = q.p - c.p;
+        const float al = o.x * f.x + o.z * f.z, lt = o.x * sd.x + o.z * sd.z;
+        if (al < 1 || al > near || fabsf(lt) > 2.3f || fabsf(o.y) > 3) continue;
+        near = al, u.dodge = (lt >= 0 ? -1.f : 1.f) * (2.6f - fabsf(lt));
+      }
+      break;
+    }
+    case Unit::St::Stop:
+      if (dead ? fabsf(c.speed()) < 1.5f || u.t > 3 : fabsf(c.speed()) < .8f) deploy(u);
+      else if (u.t > 6) u.st = Unit::St::Drive;
+      break;
+    case Unit::St::Out: {
+      const bool any = u.crew[0] >= 0 || u.crew[1] >= 0;
+      if (!any && !u.seats) return retire(u);  // no queda nadie: el coche se queda ahi
+      const bool flee = !c_->holds() && (!k || (inCar && pv > 5 && D > 16) || (!seen() && W.phase == Wanted::Phase::Search && u.t > 9));
+      u.away = flee ? u.away + .2f : 0;
+      if (u.away < .5f || dead) {
+        if (dead && !k) return retire(u);
+        if (u.seats && !flee) deploy(u);
+        break;
+      }
+      if (!recall(u, .2f)) {
+        if (u.back > 20) retire(u);
+        break;
+      }
+      u.back = 0, c.driver = (uint8_t)(1 + rng_.i(200));
+      c.brake = 0;
+      if (!k) return retire(u);
+      S.traffic.join(u.car, seen() ? Job::Police : Job::Emergency);
+      u.st = seen() ? Unit::St::Drive : Unit::St::Rail, u.plan = .5f, u.look = 1, u.away = u.stuck = 0, u.crumb = -1;
+      break;
+    }
+    case Unit::St::Block:
+      if ((k < 4 || u.t > 45 || D > 170) && hidden(c.p, 6)) {
+        for (int16_t j : u.crew)
+          if (j >= 0) S.crowd.ped[j].on = false;
+        S.cars.remove(u.car);
+        u = Unit{};
+      } else if (k < 4 || u.t > 70 || (D < 14 && pv < 3))
+        u.st = Unit::St::Out, u.t = 0;
+      break;
+    case Unit::St::Free: break;
+  }
+}
+// Mismos mandos que el jugador: acelerador, freno y volante sobre la fisica de siempre.
+void Police::drive(Unit& u, int id, float dt) {
+  Session& S = *s_;
+  Vehicle& c = S.cars[u.car];
+  if (c.mode != CarMode::Loose) return;
+  const float v = c.speed();
+  if (u.st == Unit::St::Stop) {
+    c.throttle = 0, c.brake = 1, c.handbrake = false;
+    c.lights |= CL_BRAKE;
+    return;
+  }
+  const int k = c_->wanted.stars(), pc = S.player.car();
+  V3 to = u.aim;
+  float want = 13 + 3.6f * k;
+  const V3 P = S.player.pos();
+  const float D = flat(P, c.p);
+  if (u.sees) {
+    const V3 pv = pc >= 0 ? S.cars[pc].v : V3{};
+    const float lead = clampf(D / 28, 0, 1.1f);
+    to = P + pv * lead;
+    if (pc >= 0) {
+      const V3 s = S.cars[pc].side();
+      const float room = k == 1 ? 7 : k == 2 ? 6 : 1.f;  // vigilar, seguir de cerca o cerrar el paso
+      if (k >= 3) to = to + s * (D < 22 ? u.flank * .55f : u.flank);
+      want = fminf(want, fmaxf(0, sqrtf(pv.x * pv.x + pv.z * pv.z) + (D - room - 4) * (k >= 3 ? .9f : .6f) + (k >= 3 ? 3 : 0)));
+    } else
+      want = fminf(want, fmaxf(2, (D - 7) * .75f));
+  }
+  V3 q{to.x - c.p.x, 0, to.z - c.p.z};
+  const float far = sqrtf(q.x * q.x + q.z * q.z);
+  if (u.dodge != 0) q = q * (1 / fmaxf(far, .1f)) * 10.f + c.side() * u.dodge * 1.4f;
+  const float e = wrap(atan2f(q.x, q.z) - c.yaw), ae = fabsf(e);
+  want *= clampf(1.25f - ae * .85f, .28f, 1);
+  if (!u.sees) want = fminf(want, 6 + far * .8f);
+  // Atascado o encarado al reves: marcha atras con el volante al contrario
+  if (u.back <= 0) {
+    u.stuck = fabsf(v) < .7f && want > 2.5f ? u.stuck + dt : fmaxf(0, u.stuck - dt * 2);
+    if (u.stuck > .9f || (ae > 2.2f && v < 5)) u.back = u.stuck > .9f ? 1.3f : .9f, u.stuck = 0;
+  }
+  float th, st = clampf(e * 2.1f, -1, 1);
+  c.brake = 0;
+  if (u.back > 0) {
+    u.back -= dt;
+    th = v > 1 ? -1.f : -.75f, st = e > 0 ? -1.f : 1.f;
+  } else if (v > want + 1.5f)
+    th = 0, c.brake = clampf((v - want) * .16f, .2f, 1);
+  else
+    th = clampf((want - v) * .5f, 0, 1);
+  c.handbrake = ae > 1.1f && v > 11;
+  c.throttle += clampf(th - c.throttle, -dt * 6, dt * 5);
+  c.steer += clampf(st - c.steer, -dt * 5, dt * 5);
+  c.lights = (uint8_t)((c.lights & ~(CL_BRAKE | CL_REVERSE)) | (c.brake > .1f ? CL_BRAKE : 0) | (v < -.5f ? CL_REVERSE : 0));
+  (void)id;
+}
+
+// ---- Agentes a pie ------------------------------------------------------------------------------
+void Police::provoked(V3 at) {
+  angry_ = 20, sendT_ = fminf(sendT_, .3f);
+  for (int i = 0; i < Crowd::kMax; ++i) {
+    Ped& p = s_->crowd.ped[i];
+    if (officer(i) && p.up() && p.st != PedDo::Agent && flat(p.p, at) < 40) p.st = PedDo::Agent, p.goal = at, p.unit = -1, p.gear = G_BATON;
+  }
+}
+void Police::officerThink(int i, int slot) {
+  Session& S = *s_;
+  Ped& p = S.crowd.ped[i];
+  const Wanted& W = c_->wanted;
+  const int k = W.stars(), pc = S.player.car();
+  if (p.unit >= 0 && p.unit < kUnits && unit[p.unit].st == Unit::St::Out && unit[p.unit].away >= .5f) return;  // corre a su coche
+  const V3 P = S.player.pos();
+  const float D = flat(p.p, P);
+  p.scene = P;
+  if (c_->holds()) {  // los demas rodean y vigilan
+    if (i == c_->cop_) return;
+    p.foe = kNobody;
+    p.pose = p.gear >= G_PULSE ? Anim::Aim : Anim::Guard;
+    const float a = i * 2.4f;
+    p.goal = P + V3{cosF(a), 0, sinF(a)} * 3.4f, p.halt = .6f, p.pace = D > 8 ? 4 : 1.6f;
+    return;
+  }
+  if (!seen()) {  // lo han perdido: registran a pie alrededor del ultimo sitio
+    p.foe = kNobody, p.pose = Anim::Idle;
+    if (flat(p.p, p.goal) < 1.2f || rng_.f() < .04f || flat(p.goal, W.known) > 26) {
+      const float a = rng_.r(0, 2 * PI), r = rng_.r(3, 18);
+      p.goal = W.known + V3{cosF(a) * r, 0, sinF(a) * r};
+    }
+    p.pace = 2.8f, p.halt = .8f, p.scene = p.goal;
+    return;
+  }
+  if (pc >= 0) {  // va en coche: a su puerta si esta parado
+    p.foe = k >= 3 && p.gear >= G_PULSE && D < 24 ? kPlayer : kNobody;
+    if (p.foe == kPlayer) return;
+    const bool slow = fabsf(S.cars[pc].speed()) < 3 && D < 20;
+    p.pose = Anim::Guard;
+    p.goal = slow ? (slot & 1 ? S.cars.door(pc) - S.cars[pc].side() * 2.6f : S.cars.door(pc)) : p.p;
+    p.pace = slow ? 4.2f : 0, p.halt = .5f;
+    return;
+  }
+  const bool force = (angry_ > 0 && k >= 2) || (k >= 4 && S.player.health > 35);
+  if (force && (slot < 3 || p.gear >= G_PULSE)) {
+    if (p.foe != kPlayer) c_->fight(i, kPlayer);
+    return;
+  }
+  p.foe = kNobody;
+  const float run = k == 1 ? 3.6f : k == 2 ? 4.7f : 5.1f;  // el jugador corre a 5,4: se puede escapar
+  if (slot == 0) p.goal = P, p.halt = .85f;
+  else {  // los demas cierran el cerco por los lados
+    const float a = atan2f(p.p.x - P.x, p.p.z - P.z) + (slot & 1 ? .7f : -.7f);
+    p.goal = P + V3{sinF(a), 0, cosF(a)} * (k == 1 ? 3.f : 1.7f), p.halt = .5f;
+  }
+  p.pace = D < 2.4f ? 2.2f : run;
+  p.pose = D < 6 && k >= 2 ? Anim::Guard : Anim::Idle;
+}
+void Police::orders(float dt) {
+  Session& S = *s_;
+  const V3 P = S.player.pos();
+  struct Near {
+    float d;
+    int i;
+  } o[kOfficers * 2];
+  int n = 0;
+  for (int i = 0; i < Crowd::kMax; ++i) {
+    if (!officer(i)) continue;
+    Ped& p = S.crowd.ped[i];
+    const float d = flat(p.p, P);
+    if (p.unit >= 0 && (p.unit >= kUnits || unit[p.unit].st == Unit::St::Free)) p.unit = -1;
+    if ((p.st == PedDo::Agent || p.st == PedDo::Down) && d > 95 && hidden(p.p, 1)) {  // muy lejos y sin nadie mirando
+      p.on = false;
+      continue;
+    }
+    if (p.st != PedDo::Agent) continue;
+    if (!c_->wanted.stars() && p.unit < 0 && p.foe == kNobody) {  // todo en calma: vuelve a pasear
+      S.crowd.dismiss(i);
+      p.pose = Anim::Idle;
+      continue;
+    }
+    if (n < kOfficers * 2) {
+      int k = n++;
+      while (k > 0 && o[k - 1].d > d) o[k] = o[k - 1], --k;
+      o[k] = {d, i};
+    }
+  }
+  nOut_ = stats.officers = n;
+  if (!c_->wanted.stars()) {
+    stillT_ = doorT_ = 0;
+    return;
+  }
+  for (int k = 0; k < n; ++k)
+    if ((o[k].i + turn_) % 5 == 0) officerThink(o[k].i, k);
+  // Agarre: hay que tenerlo al lado un momento; moverse lo retrasa y golpear lo corta.
+  const PState st = S.player.state;
+  const bool foot = st == PState::Foot || st == PState::Down;
+  bool close = false;
+  if (n && !c_->holds()) {
+    const Ped& p = S.crowd.ped[o[0].i];
+    close = foot && o[0].d < 1.6f && p.actT <= 0 && fabsf(p.p.y - P.y) < 1.5f && (p.foe != kPlayer || S.player.health < 36 || st == PState::Down) && c_->provoke < 1.2f;
+    if (close) {
+      const float rate = st == PState::Down ? 1.2f : S.player.speed() < .8f ? 1.1f : S.player.speed() < 3 ? .75f : .45f;
+      if (c_->grab <= 0) c_->say("Policía", "¡Quieto ahí! ¡Queda detenido!");
+      c_->grab = fminf(1, c_->grab + rate * dt);
+      if (c_->grab >= 1) c_->beginArrest(o[0].i);
+    }
+    // En un coche parado: lo sacan
+    const int pc = S.player.car();
+    int puller = -1;
+    if (st == PState::Drive && fabsf(S.cars[pc].speed()) < 1.6f)
+      for (int k = 0; k < n && puller < 0; ++k)
+        if (const Ped& q = S.crowd.ped[o[k].i]; q.foe == kNobody && flat(q.p, S.cars.door(pc)) < 2.1f) puller = o[k].i;
+    if (puller >= 0) {
+      if ((doorT_ += dt) > 1.4f) {
+        doorT_ = 0;
+        S.crowd.act(puller, Anim::Pull, .6f);
+        if (!S.player.tryExit()) S.player.ejectAt(S.cars.door(pc) + V3{0, .3f, 0}, S.cars[pc].yaw);
+        c_->grab = .55f;
+        c_->cue.add(Sfx::CarDoor, S.cars[pc].p, .8f);
+      }
+    } else
+      doorT_ = fmaxf(0, doorT_ - dt * 2);
+  }
+  if (!close) c_->grab = fmaxf(0, c_->grab - dt * 1.3f);
+  if ((sayT_ -= dt) <= 0 && n && o[0].d < 13 && foot && seen() && !c_->holds()) {
+    static const char* const L[3][3] = {{"¡Alto! Queremos hablar con usted.", "Oiga, espere un momento.", "¡Eh, usted! ¡Quieto!"},
+                                        {"¡Alto a la policía!", "¡No corra! ¡Deténgase!", "¡Las manos donde las vea!"},
+                                        {"¡Rodeadlo!", "¡Ríndase! ¡No hay salida!", "¡Aquí! ¡Que no escape!"}};
+    const int k = c_->wanted.stars();
+    c_->say(S.crowd.ped[o[0].i].role == Role::Special ? "Unidad especial" : "Policía", L[k == 1 ? 0 : k < 4 ? 1 : 2][rng_.i(3)]);
+    c_->cue.add(k == 1 ? Sfx::Voice0 : Sfx::Whistle, S.crowd.ped[o[0].i].p, .8f, 1, 45);
+    sayT_ = rng_.r(5, 9);
+  }
+}
+// Parejas a pie por el centro. Aparecen fuera de la vista: un vecino que nadie mira pasa a ser agente.
+void Police::beat(float dt) {
+  if ((beatT_ -= dt) > 0) return;
+  beatT_ = 4;
+  Session& S = *s_;
+  const V3 P = S.player.pos();
+  int n = 0, pick = -1;
+  for (int i = 0; i < Crowd::kMax; ++i) {
+    const Ped& p = S.crowd.ped[i];
+    if (!p.up()) continue;
+    if (officer(i)) ++n;
+    else if (p.role == Role::Civil && p.st == PedDo::Walk && flat(p.p, P) > 32 && hidden(p.p, 1)) pick = i;
+  }
+  const int z = S.world->zoneAt(P.x, P.z), station = S.world->findPoi("police", P);
+  const bool post = station >= 0 && flat({S.world->poi[station].x, 0, S.world->poi[station].z}, P) < 130;
+  if (n >= (post ? 2 : z == 0 || z == 3 ? 1 : 0) || pick < 0) return;
+  Ped& p = S.crowd.ped[pick];
+  p.role = Role::Police, p.look = look(Unit::Kind::Car), p.hp = 90, p.talkable = true;
+}
+
+void Police::update(float dt) {
+  Session& S = *s_;
+  const Wanted& W = c_->wanted;
+  const int k = W.stars();
+  ++turn_;
+  sendT_ -= dt, blockT_ -= dt;
+  angry_ = k ? fmaxf(0, angry_ - dt) : 0;
+  eyes(dt);
+  if (k && seen() && S.player.car() >= 0) {
+    const V3 p = S.player.pos();
+    if (!ntrail_ || flat(trail_[(ntrail_ - 1) % kTrail], p) > 6) trail_[ntrail_++ % kTrail] = p;
+  }
+  if (!k) ntrail_ = 0;
+  if (k && !c_->holds()) {
+    dispatch(kWant[k]);
+    if (k >= 4 && blockT_ <= 0 && seen()) blockT_ = 13, roadblock();
+  }
+  S.traffic.nsiren = 0;
+  stats.units = 0;
+  for (int i = 0; i < kUnits; ++i) {
+    Unit& u = unit[i];
+    if (u.st == Unit::St::Free) continue;
+    u.t += dt, u.plan -= dt;
+    if ((turn_ + i) % kUnits == 0) think(u, i);  // cada patrulla decide unas cinco veces por segundo, de una en una
+    if (u.st == Unit::St::Free) continue;
+    ++stats.units;
+    if (u.st == Unit::St::Drive || u.st == Unit::St::Stop) drive(u, i, dt);
+    const Vehicle& c = S.cars[u.car];
+    if (c.lights & CL_SIREN && (u.st == Unit::St::Rail || u.st == Unit::St::Drive) && S.traffic.nsiren < 6) S.traffic.siren[S.traffic.nsiren++] = {c.p, c.fwd()};
+  }
+  S.traffic.guests = stats.units;
+  orders(dt);
+  beat(dt);
+  if ((radioT_ -= dt) <= 0 && k && stats.units) {  // la central va dando instrucciones
+    radioT_ = rng_.r(9, 15);
+    ++stats.radios;
+    c_->cue.add(Sfx::Radio, S.player.pos(), .45f, rng_.r(.92f, 1.1f), 200);
+  }
+}
+void Police::standDown() {
+  for (Unit& u : unit)
+    if (u.st == Unit::St::Rail || u.st == Unit::St::Drive) retire(u);
+  angry_ = 0;
+}
+}  // namespace gp4

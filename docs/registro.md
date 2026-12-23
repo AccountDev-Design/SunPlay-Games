@@ -9,6 +9,7 @@
 | Sin carreras de datos entre núcleos | `75fef6f` | Estable en simulación |
 | Juego 4 ms más rápido por imagen (estimado) | `4600d12` | Estable en simulación |
 | Historia completa jugada ocho veces | `8144eeb` | Estable en simulación |
+| Criminalidad y policía, contenido versión 2 | `CHECKPOINT` | Estable en simulación; compila; sin probar en placa |
 | Firmware y contenido entregados | `85699e7` (versión que enseña la placa) | Compila; sin probar en placa |
 
 Para volver a uno: `git checkout COMMIT`. La versión grabada sale abajo en el
@@ -60,6 +61,9 @@ launcher.
 | Un coche quedaba atrapado y la misión no se podía seguir | Laderas, o huecos entre aparcados | *E: Volver a la calzada* a los 5 segundos, aunque haya coches a ambos lados |
 | Los circuitos dependían de la suerte con el tráfico | Retenciones en los cruces | Menos coches durante la carrera y tiempos ajustados |
 | Pedir un coche junto a un cruce fallaba | Solo se probaba un sitio | Se buscan nueve alrededor |
+| Un coche golpeado saltaba hasta 9 m al volver a su carril | Cerca de un cruce, el punto más cercano del carril era su inicio, aún lejos | Solo se engancha si está encima |
+| Un peatón saltaba 2,5 m junto a un coche lento | El coche lo sacaba de golpe | Lo aparta poco a poco |
+| Las patrullas sabían dónde se escondía el jugador | Salían de alrededor de su posición real | Salen del último sitio conocido |
 | Un coche sin salud no avanzaba y no lo decía | Quedaba a 0 sin mensaje | Aviso de avería y taller o coche nuevo |
 
 ## Fallos que eran de las pruebas
@@ -79,4 +83,6 @@ recorridos largos.
 | Memoria USB solo en FAT32 | Es lo único que lee el controlador de Espressif. Los demás formatos se explican, no se formatean |
 | Unidad y teclado en conectores distintos | El controlador de Espressif no admite teclados a través de un concentrador rápido: [01](01_auditoria_hardware.md) |
 | Sin descarga por red | La conectividad de la placa no está comprobada |
-| Sin armas ni violencia | La historia no las necesita |
+| La historia, sin armas ni violencia | No las necesita. El sistema de criminalidad, pedido después, es aparte y de fantasía |
+| Atropellar o tumbar no mueve dinero | Pedido expreso: las consecuencias son policiales |
+| Contenido nuevo siempre al final de `comun.gp4` | Texturas y paletas conservan su número y los 69 MB de `mundo.gp4` no cambian |

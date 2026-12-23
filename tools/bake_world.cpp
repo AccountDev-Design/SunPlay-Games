@@ -19,6 +19,7 @@
 #include "gp4/gfx.h"
 #include "gp4/models.h"
 #include "gp4/world_format.h"
+#include "crime_models.h"
 #include "pack_writer.h"
 using namespace gp4;
 
@@ -630,6 +631,7 @@ int main(int argc, char** argv) {
     st.init(*c.bk);
     buildSprites(c, st);
   }
+  addCrimeModels(*c.bk, [&](const std::string& n, const std::vector<Model>& l, float d1, float d2, bool ao) -> PackSet& { return c.add(n, l, d1, d2, ao); });
   c.bk->frozen = true;
   std::vector<std::unique_ptr<Studio>> studio((size_t)threads);
   parallel(threads, [&](int i, int) {

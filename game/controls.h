@@ -3,7 +3,7 @@
 #include <atomic>
 #include "game/platform.h"
 namespace gp4 {
-constexpr uint32_t kCfgMagic = 0x43345047, kCfgVersion = 3;
+constexpr uint32_t kCfgMagic = 0x43345047, kCfgVersion = 4;
 struct Settings {  // se guarda en la memoria interna de la placa, no en la USB
   uint32_t magic = kCfgMagic, version = kCfgVersion;
   uint8_t key[A_COUNT] = {};   // codigo HID; 0xE0..0xE7 = Ctrl, Mayus, Alt...; 0xF0..0xF2 = botones del raton
@@ -22,6 +22,7 @@ struct Settings {  // se guarda en la memoria interna de la placa, no en la USB
   uint32_t crc = 0;
   void defaults();
   bool valid() const;
+  bool upgrade();              // convierte los de la version anterior; false si no lo son
   void seal();
 };
 const char* keyName(uint8_t hid);

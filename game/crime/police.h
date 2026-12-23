@@ -1,0 +1,79 @@
+#pragma once
+// Policia: patrullas (coches, motos y unidades especiales) y agentes a pie.
+//
+// Las patrullas usan lo que ya habia: de lejos van por el carril con el trafico (Job::Emergency) y
+// solo al llegar pasan a la fisica completa, conducidas con los mismos mandos que tiene el jugador.
+// Los agentes son peatones dirigidos (PedDo::Agent). Todo se decide por turnos: en cada paso piensan
+// uno o dos, nunca todos a la vez.
+#include "game/crime/fx.h"
+#include "game/crime/wanted.h"
+namespace gp4 {
+class Session;
+class CrimeSystem;
+struct Unit {
+  enum class St : uint8_t {
+    Free,
+    Rail,   // acude por las calles, dentro del trafico
+    Drive,  // persigue con fisica completa
+    Stop,   // frena para que bajen
+    Out,    // agentes a pie
+    Block   // cruzada en la calle: control
+  } st = St::Free;
+  enum class Kind : uint8_t { Car, Moto, Special } kind = Kind::Car;
+  int16_t car = -1;
+  int16_t crew[2] = {-1, -1};
+  uint8_t seats = 0;       // agentes dentro
+  bool sees = false;       // ve al jugador (ultima comprobacion)
+  float t = 0, plan = 0, look = 0, stuck = 0, back = 0, away = 0;
+  float flank = 0, dodge = 0;
+  int crumb = -1;          // rastro que sigue
+  V3 aim;
+};
+class Police {
+ public:
+  static constexpr int kUnits = 6, kOfficers = 8, kTrail = 48;
+  void begin(Session* s, CrimeSystem* c) { s_ = s, c_ = c; }
+  void clear();
+  void update(float dt);
+  bool seen() const { return seenT_ > 0; }          // algun agente ve al jugador
+  bool witness(V3 at);                              // comprobacion inmediata: hay un agente que vea ese punto?
+  int nearest(V3 p, float maxD, bool standing = true) const;  // agente a pie mas cercano, o -1
+  bool officer(int ped) const;
+  void provoked(V3 at);                             // han agredido a un agente: refuerzos y respuesta
+  bool hostile() const { return angry_ > 0; }
+  void standDown();                                 // se acabo: vuelven a la patrulla normal
+  bool isUnit(int car) const;
+  Unit unit[kUnits];
+  struct Stats {
+    int units = 0, officers = 0, dispatched = 0, adopted = 0, blocks = 0, boarded = 0, chases = 0, radios = 0, looks = 0;
+  } stats;
+
+ private:
+  friend class CrimeSystem;
+  void dispatch(int want);
+  bool send(Unit::Kind k);
+  bool adopt();
+  bool route(Lane l, float s, V3 to, float* meters);  // cuanto hay por las calles
+  void roadblock();
+  void drive(Unit& u, int i, float dt);
+  void think(Unit& u, int i);
+  void deploy(Unit& u);
+  bool recall(Unit& u, float dt);                   // true cuando todos estan dentro
+  void retire(Unit& u);
+  void orders(float dt);
+  void officerThink(int i, int slot);
+  void beat(float dt);                              // agentes que pasean por el centro
+  void eyes(float dt);
+  bool canSee(V3 eye, float yaw, float range, V3 at, bool alert) const;
+  bool hidden(V3 p, float r) const;
+  Look look(Unit::Kind k);
+  int newOfficer(Role r, V3 p, float yaw, int unit);
+  Session* s_ = nullptr;
+  CrimeSystem* c_ = nullptr;
+  float seenT_ = 0, sendT_ = 0, angry_ = 0, blockT_ = 0, beatT_ = 2, radioT_ = 0, sayT_ = 0, stillT_ = 0, doorT_ = 0;
+  int turn_ = 0, eye_ = 0, nOut_ = 0;
+  V3 trail_[kTrail];                                // por donde ha pasado el coche del jugador
+  int ntrail_ = 0;
+  Rng rng_{57};
+};
+}  // namespace gp4

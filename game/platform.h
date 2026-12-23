@@ -29,7 +29,7 @@ class FileSystem {
 // Estado de mandos de un frame. Lo rellena el teclado/raton USB, la pantalla tactil o una prueba.
 enum Action : uint8_t {
   A_FORWARD, A_BACK, A_LEFT, A_RIGHT, A_RUN, A_JUMP, A_USE, A_VEHICLE, A_BRAKE, A_HORN, A_LIGHTS, A_CAMERA, A_LOOKBACK, A_ZOOMIN, A_ZOOMOUT,
-  A_MAP, A_PAUSE, A_OK, A_CANCEL, A_UP, A_DOWN, A_MLEFT, A_MRIGHT, A_CINEMA, A_PHONE, A_PERF, A_RESETCAM, A_COUNT
+  A_MAP, A_PAUSE, A_OK, A_CANCEL, A_UP, A_DOWN, A_MLEFT, A_MRIGHT, A_CINEMA, A_PHONE, A_PERF, A_RESETCAM, A_ATTACK, A_BLOCK, A_COUNT
 };
 struct Input {
   uint32_t held = 0, pressed = 0;    // un bit por Action

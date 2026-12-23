@@ -4,7 +4,11 @@
 #include "game/player/people.h"
 #include "game/traffic/traffic.h"
 namespace gp4 {
-enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Dodge, Flee, Down, Scripted, Aboard };
+enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Dodge, Flee, Down, Scripted, Aboard,
+                             Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
+                             Agent };                                      // lo dirige game/crime: policias y quien pelea
+enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
+constexpr int16_t kNobody = -1, kPlayer = -2;                // contra quien va: nadie, el jugador o el numero de un peaton
 struct Ped {
   bool on = false, talkable = true;
   PedDo st = PedDo::Walk;
@@ -16,6 +20,20 @@ struct Ped {
   int8_t side = 1, dir = 1, nside = 1, ndir = 1;  // lado de la acera (+1 derecha de a->b) y sentido
   float s = 0, u = .5f;     // avance por el tramo y posicion a lo ancho de la acera
   uint32_t id = 0;
+  // Incidentes y peleas
+  Role role = Role::Civil;
+  uint8_t gear = 0;         // lo que lleva en la mano (Gear)
+  int16_t foe = kNobody, unit = -1;  // unit: patrulla a la que pertenece
+  float hp = 60;            // a cero queda aturdido un rato; nadie muere
+  V3 scene;                 // de donde huye o adonde mira
+  V3 kick;                  // empujon de un golpe
+  Anim act = Anim::Idle, pose = Anim::Idle;  // gesto en marcha y postura en reposo
+  float actT = 0, cool = 0, hitT = 0, halt = .3f;  // hitT: cuando conecta el golpe; halt: a que distancia de `goal` se para
+  float jam = 0, side2 = 0; // atascado contra algo: rodeo hacia un lado
+  uint8_t burst = 0;        // disparos que lleva de la tanda
+  PedDo then = PedDo::Walk; // que hara al reaccionar
+  bool calm() const { return st < PedDo::Down; }
+  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard; }
 };
 class Crowd {
  public:
@@ -40,11 +58,25 @@ class Crowd {
   void walkTo(int i, V3 p, float pace = 1.5f);
   bool arrived(int i) const { return ped[i].t <= 0; }
   void dismiss(int i);  // vuelve a ser un peaton normal
+  // Personaje dirigido por el sistema de criminalidad. Si no hay hueco, cede el suyo el civil mas lejano.
+  int agent(Role r, const Look& l, V3 p, float yaw);
+  // Algo grave ocurre en `at`: cada civil reacciona segun su caracter. `except`: quien ya tiene lo suyo.
+  void alarm(V3 at, float radius, int except = -1);
+  void react(int i, PedDo how, V3 at, float delay);
+  void act(int i, Anim a, float time) { ped[i].body.restart(a), ped[i].act = a, ped[i].actT = time; }
+  struct RunOver {
+    int16_t ped;
+    float speed;
+    V3 v;
+  } run[4];                   // atropellos del jugador en este paso
+  int nrun = 0;
+  int16_t called[4];          // quienes han terminado de llamar a la policia en este paso
+  int ncalled = 0;
   Ped ped[kMax];
   int limit = 20;
   int hitCount = 0;     // atropellos desde la ultima lectura (los cuenta la partida)
   struct Stats {
-    int active = 0, near = 0, crossings = 0, indoors = 0, boarded = 0, dodges = 0;
+    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, dodges = 0;
   } stats;
 
  private:
@@ -56,8 +88,10 @@ class Crowd {
   void danger(int i, float dt, const Context& c);
   void populate(float dt, const Context& c);
   void resume(Ped& p);
+  void runFrom(Ped& p, float dt, bool near);
   bool hidden(const Context& c, V3 p) const;
   int alloc(uint32_t seed);
+  int evict(V3 from);
   const WorldData* w_ = nullptr;
   const Collision* c_ = nullptr;
   Vehicles* v_ = nullptr;

@@ -1,6 +1,7 @@
 #pragma once
 // La partida en marcha: mundo, protagonista, trafico, peatones, interiores y lo que se puede
 // hacer en cada sitio. No sabe nada de menus ni de archivos: eso es de Game.
+#include "game/crime/crime.h"
 #include "game/gameplay/economy.h"
 #include "game/gameplay/gps.h"
 #include "game/npc/crowd.h"
@@ -8,7 +9,7 @@
 #include "game/render.h"
 #include "gp4/hud.h"
 namespace gp4 {
-enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Count };
+enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Count };
 struct Prompt {  // lo que ofrece el sitio donde esta el jugador
   Do what = Do::None;
   int id = -1;
@@ -40,6 +41,8 @@ class Session {
   int deliver(CarKind k, int paint, float health, float fuel);  // coche propio, aparcado cerca
   bool rescue();                           // devuelve el coche atascado a la calzada mas cercana
   int taxi();                              // llama a un taxi: acude por la calle
+  V3 outside(const WPoi& q) const;         // unos pasos por delante de la puerta de un local
+  int eject(int car);                      // el conductor se baja y queda junto a su puerta: su numero de peaton, o -1
   float trafficDensity() const;
   float crowdDensity() const;
   void light(int budget);                  // reparte el recalculo de luces
@@ -59,7 +62,8 @@ class Session {
   CameraRig cam;
   Economy eco;
   Gps gps;
-  float time = 0;
+  CrimeSystem crime;
+  float time = 0, dt = 0;
   float lod = 1;                           // lo ajusta el medidor de rendimiento
   bool intro = false;                      // la camara manda: sin protagonista
   bool hero = false;                       // en la intro, mostrar tambien al protagonista
@@ -86,7 +90,6 @@ class Session {
   void drivers(Gfx& g);
   void findPrompt();
   void rescue(const char* why);
-  V3 outside(const WPoi& q) const;
   void arrive();
   Prompt prompt_;
   int poi_ = -1;

@@ -159,4 +159,133 @@ Joints jointsFall(float t) {
   j.r[B_HEAD].x = .15f * k;
   return j;
 }
+
+// ---- Combate y detencion ------------------------------------------------------------------
+Joints jointsGuard(float t) {
+  Joints j;
+  auto& r = j.r;
+  const float b = sinF(t * 5);
+  j.move = {0, -.05f + .012f * b, 0};
+  r[B_PELVIS].y = -.35f;
+  r[B_SPINE].x = .14f;
+  r[B_CHEST].y = -.1f;
+  r[B_HEAD] = {-.05f, .4f, 0};
+  r[B_ARM_L] = {-.95f + .05f * b, 0, .12f}, r[B_ARM_R] = {-.75f - .05f * b, 0, -.12f};
+  r[B_FORE_L] = {-1.75f, 0, -.25f}, r[B_FORE_R] = {-2.0f, 0, .25f};
+  r[B_THIGH_L] = {-.42f, 0, .06f}, r[B_THIGH_R] = {.12f, 0, -.10f};
+  r[B_SHIN_L].x = .42f, r[B_SHIN_R].x = .38f;
+  r[B_FOOT_R].x = -.3f;
+  return j;
+}
+Joints jointsPunch(float t, int side) {
+  Joints j = jointsGuard(0);
+  const float k = sinF(clampf(t * 1.25f, 0, 1) * PI), s = side ? 1.f : -1.f;
+  j.r[side ? B_ARM_L : B_ARM_R] = {mix(-.85f, -1.5f, k), 0, .06f * s};
+  j.r[side ? B_FORE_L : B_FORE_R] = {mix(-1.9f, -.10f, k), 0, 0};
+  j.r[B_CHEST].y = -.1f - .55f * k * s;
+  j.r[B_SPINE].x = .14f + .14f * k;
+  return j;
+}
+Joints jointsKick(float t) {
+  Joints j = jointsGuard(0);
+  const float k = sinF(clampf(t * 1.1f, 0, 1) * PI), e = smooth(.25f, .55f, t) * k;
+  j.r[B_PELVIS].y = -.2f;
+  j.r[B_THIGH_R] = {-1.45f * k, 0, -.05f};
+  j.r[B_SHIN_R].x = mix(1.5f * k, .1f, e);
+  j.r[B_FOOT_R].x = .1f;
+  j.r[B_SPINE].x = -.22f * k;
+  return j;
+}
+Joints jointsSwing(float t) {
+  Joints j = jointsGuard(0);
+  const float up = 1 - smooth(.15f, .5f, t), dn = 1 - smooth(.6f, 1, t);
+  j.r[B_ARM_R] = {mix(-.8f, mix(-.7f, -2.6f, up), dn), 0, -.2f};
+  j.r[B_FORE_R] = {mix(-1.6f, mix(-.25f, -1.2f, up), dn), 0, 0};
+  j.r[B_CHEST].y = mix(-.1f, mix(.45f, -.4f, up), dn);
+  j.r[B_SPINE].x = .14f + .2f * (1 - up) * dn;
+  return j;
+}
+Joints jointsHurt(float t) {
+  Joints j;
+  const float k = sinF(clampf(t, 0, 1) * PI);
+  j.move = {0, -.04f * k, -.05f * k};
+  j.r[B_SPINE].x = -.40f * k;
+  j.r[B_HEAD] = {-.35f * k, .3f * k, 0};
+  j.r[B_ARM_L] = {-.6f * k, 0, .12f + .7f * k}, j.r[B_ARM_R] = {-.4f * k, 0, -.12f - .6f * k};
+  j.r[B_FORE_L].x = j.r[B_FORE_R].x = -.3f - .6f * k;
+  j.r[B_THIGH_R].x = .35f * k, j.r[B_SHIN_R].x = .3f * k, j.r[B_THIGH_L].x = -.25f * k, j.r[B_SHIN_L].x = .3f * k;
+  return j;
+}
+Joints jointsAim(float k) {
+  Joints j = jointsGuard(0);
+  j.r[B_PELVIS].y = -.15f;
+  j.r[B_CHEST].y = .1f;
+  j.r[B_HEAD] = {0, .05f, 0};
+  j.r[B_ARM_R] = {-1.52f - .35f * k, 0, .10f}, j.r[B_FORE_R] = {-.05f - .3f * k, 0, 0};
+  j.r[B_ARM_L] = {-1.30f - .25f * k, 0, -.18f}, j.r[B_FORE_L] = {-.42f, 0, -.35f};
+  return j;
+}
+Joints jointsHandsUp(float t) {
+  Joints j = jointsIdle(0);
+  const float w = .05f * sinF(t * 6);
+  j.r[B_ARM_L] = {-.2f, 0, 2.25f + w}, j.r[B_ARM_R] = {-.2f, 0, -2.25f + w};
+  j.r[B_FORE_L] = {0, 0, .75f}, j.r[B_FORE_R] = {0, 0, -.75f};
+  j.r[B_HEAD].x = .12f;
+  return j;
+}
+Joints jointsCuffed(float t) {
+  Joints j = jointsIdle(t * .6f);
+  j.r[B_SPINE].x = .12f, j.r[B_HEAD] = {.28f, .1f * sinF(t * .8f), 0};
+  for (int s = 0; s < 2; ++s) {
+    const float x = s ? -1.f : 1.f;
+    j.r[s ? B_ARM_R : B_ARM_L] = {.62f, 0, .06f * x};
+    j.r[s ? B_FORE_R : B_FORE_L] = {-.18f, 0, -.78f * x};
+  }
+  return j;
+}
+Joints jointsCuffing(float t) {
+  Joints j = jointsIdle(0);
+  const float w = sinF(t * 7);
+  j.r[B_SPINE].x = .22f, j.r[B_HEAD].x = .3f;
+  j.r[B_ARM_L] = {-.62f + .07f * w, 0, -.10f}, j.r[B_ARM_R] = {-.62f - .07f * w, 0, .10f};
+  j.r[B_FORE_L].x = -.55f, j.r[B_FORE_R].x = -.55f;
+  j.r[B_THIGH_L].x = -.2f, j.r[B_SHIN_L].x = .3f, j.r[B_THIGH_R].x = .1f, j.r[B_SHIN_R].x = .15f;
+  return j;
+}
+Joints jointsCower(float t) {
+  Joints j;
+  const float w = .03f * sinF(t * 13);
+  j.move = {0, -.46f, -.08f};
+  for (int s = 0; s < 2; ++s) {
+    const float x = s ? -1.f : 1.f;
+    j.r[s ? B_THIGH_R : B_THIGH_L] = {-1.75f, .12f * x, 0};
+    j.r[s ? B_SHIN_R : B_SHIN_L].x = 2.15f;
+    j.r[s ? B_FOOT_R : B_FOOT_L].x = -.40f;
+    j.r[s ? B_ARM_R : B_ARM_L] = {-2.35f + w, 0, .15f * x};
+    j.r[s ? B_FORE_R : B_FORE_L] = {-1.55f, 0, -.35f * x};
+  }
+  j.r[B_SPINE].x = .55f + w, j.r[B_CHEST].x = .25f, j.r[B_HEAD].x = .35f;
+  return j;
+}
+Joints jointsPhone(float t) {
+  Joints j = jointsIdle(t);
+  j.r[B_ARM_R] = {-.75f, 0, -.38f};
+  j.r[B_FORE_R] = {-2.2f, 0, .12f};
+  j.r[B_HEAD] = {.05f, .25f * sinF(t * 2.1f), -.08f};
+  j.r[B_ARM_L] = {-.3f - .3f * sinF(t * 3.3f), 0, .2f};
+  j.r[B_FORE_L].x = -.9f;
+  return j;
+}
+Joints jointsPull(float t) {
+  Joints j = jointsIdle(0);
+  const float k = smooth(.1f, .35f, t), b = smooth(.45f, .9f, t);
+  for (int s = 0; s < 2; ++s) {
+    const float x = s ? -1.f : 1.f;
+    j.r[s ? B_ARM_R : B_ARM_L] = {mix(-.1f, -1.25f, k) + .55f * b, 0, .1f * x};
+    j.r[s ? B_FORE_R : B_FORE_L].x = mix(-.3f, -.2f, k) - 1.2f * b;
+  }
+  j.r[B_SPINE].x = .30f * k - .50f * b;
+  j.r[B_THIGH_R].x = .3f * k, j.r[B_SHIN_R].x = .2f * k, j.r[B_THIGH_L].x = -.35f * k, j.r[B_SHIN_L].x = .4f * k;
+  return j;
+}
 }  // namespace gp4

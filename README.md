@@ -32,6 +32,8 @@ ciudad para sacar adelante la mensajería de su familia.
 
 - 8 misiones, repartos, taxi, cuatro circuitos y 10 lugares por descubrir.
 - 12 tipos de vehículo, tráfico con semáforos, 6 líneas de autobús y peatones.
+- Criminalidad y policía: testigos, cinco estrellas, persecuciones, robos de coches y
+  detenciones. Todo de fantasía y sin sangre.
 - 15 locales con interior; dinero, ropa, coches, gasolina y taller.
 - Día de 24 minutos, cinco climas, GPS, mapa y guardado automático.
 
@@ -40,8 +42,9 @@ ciudad para sacar adelante la mensajería de su familia.
 | W A S D | Caminar | Conducir |
 | Ratón, rueda | Cámara, zoom | Cámara, zoom |
 | Mayús · Espacio | Correr · Saltar | — · Freno de mano |
+| Ratón izq. · der. | Golpear · Cubrirse | — |
 | E | Usar, hablar, entrar | Usar |
-| F | Subir | Bajar |
+| F | Subir, o robar un coche ocupado | Bajar |
 | H · L · C | — | Bocina · Luces · Mirar atrás |
 | V · B · R | Vista · Cámara de cine · Centrar | Igual |
 | M · P · Esc | Mapa · Teléfono · Pausa | Igual |
@@ -56,6 +59,7 @@ pantalla.
 |---|---|
 | [Grabar y probar](docs/grabar_en_la_placa.md) | Guía para la primera vez y lista de pruebas físicas |
 | [06 Informe del juego](docs/06_informe_juego.md) | Fases 3 a 10: hecho, probado, estimado y pendiente |
+| [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |
 | [01 Hardware](docs/01_auditoria_hardware.md) · [02 Motor](docs/02_motor_3d.md) · [03 Viabilidad](docs/03_viabilidad.md) | Estudio previo |
@@ -86,6 +90,7 @@ Simulador y pruebas, en Linux con `g++`:
 ```
 make -C tools/sim -j4
 build/sim/pruebas                      # guardado e instalación con averías
+build/sim/prueba_crimen CARPETA_USB    # criminalidad y policía, 15 escenarios
 python tests/test_preparar_usb.py
 tools/build_bench.sh test /tmp/gp4     # estabilidad de imagen
 ```

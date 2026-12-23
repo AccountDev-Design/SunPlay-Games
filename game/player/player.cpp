@@ -12,6 +12,7 @@ void Player::place(V3 q, float y) {
   if (c_->ground(p.x, p.z, p.y + 2, g)) p.y = g.y;
   body = Body{};
   gestT_ = 0;
+  jack_ = door_ = guard = false;
 }
 V3 Player::pos() const {
   const int c = car();
@@ -33,6 +34,7 @@ bool Player::tryEnter() {
   if (i < 0) i = v_->takeParked(p, 3.2f);
   if (i < 0) return false;
   car_ = i;
+  jack_ = door_ = false;
   Vehicle& c = (*v_)[i];
   if (c.mode == CarMode::Parked || c.mode == CarMode::Loose) c.mode = CarMode::Loose;
   c.v = {}, c.brake = 1;
@@ -42,6 +44,39 @@ bool Player::tryEnter() {
   b_ = v_->door(i);
   body.set(Anim::Move);
   return true;
+}
+void Player::tryJack(int i) {
+  stuck = 0;
+  car_ = i;
+  state = PState::Enter;
+  jack_ = true, door_ = false;
+  t_ = 0;
+  a_ = p, ya_ = yaw;
+  b_ = v_->door(i);
+  body.set(Anim::Move);
+}
+void Player::strike(Anim a, float time, float to, float lunge) {
+  yaw = to;
+  v = V3{sinF(to), 0, cosF(to)} * lunge;
+  gest_ = a, gestT_ = time;
+  body.restart(a);
+}
+void Player::hurt(float dmg, V3 push) {
+  health = fmaxf(5, health - dmg);
+  if (state != PState::Foot) return;
+  v = push;
+  gest_ = Anim::Hurt, gestT_ = .24f;
+  body.restart(Anim::Hurt);
+}
+void Player::hold(Anim a, float to) {
+  if (state != PState::Held) t_ = 0;
+  state = PState::Held;
+  gestT_ = 0, guard = false, v = {};
+  holdYaw_ = to;
+  body.set(a);
+}
+void Player::release() {
+  if (state == PState::Held) state = PState::Foot;
 }
 bool Player::tryExit() {
   if (state != PState::Drive) return false;
@@ -98,13 +133,14 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
     mx = (in.on(A_LEFT) ? 1.f : 0.f) - (in.on(A_RIGHT) ? 1.f : 0.f);
   }
   const float ml = sqrtf(mx * mx + mz * mz);
-  const float top = in.on(A_RUN) ? 5.4f : 1.75f;
+  const float top = guard ? 1.5f : in.on(A_RUN) ? 5.4f : 1.75f;
   V3 want;
   if (ml > .01f) {
     const float a = camYaw + atan2f(mx, mz);
     want = V3{sinF(a), 0, cosF(a)} * top;
-    yaw = wrap(yaw + wrap(a - yaw) * fminf(1, dt * (ground ? 12 : 3)));
+    if (!guard) yaw = wrap(yaw + wrap(a - yaw) * fminf(1, dt * (ground ? 12 : 3)));
   }
+  if (guard) yaw = wrap(yaw + wrap(camYaw - yaw) * fminf(1, dt * 12));  // en guardia mira al frente de la camara
   const float acc = ground ? (ml > .01f ? 14.f : 18.f) : 3.f;
   V3 d = want - v;
   d.y = 0;
@@ -170,7 +206,7 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
   } else if (!ground && (air_ > .12f || body.anim == Anim::Jump))
     body.set(Anim::Jump);
   else
-    body.set(sp > .15f ? Anim::Move : Anim::Idle);
+    body.set(sp > .15f ? Anim::Move : guard ? (gear >= G_PULSE ? Anim::Aim : Anim::Guard) : Anim::Idle);
   const float ph = body.phase;
   body.update(dt, sp);
   if (body.anim == Anim::Move && sinF(ph) * sinF(body.phase) < 0) stepped = true;
@@ -225,6 +261,13 @@ void Player::update(float dt, const Input& in, float camYaw, bool control) {
       body.update(dt, 0);
       if (control && (in.on(A_FORWARD) || in.on(A_BACK) || in.on(A_LEFT) || in.on(A_RIGHT) || in.hit(A_USE))) stand();
       break;
+    case PState::Held: {
+      yaw = wrap(yaw + wrap(holdYaw_ - yaw) * fminf(1, dt * 6));
+      GroundHit g;
+      if (c_->ground(p.x, p.z, p.y + .8f, g)) p.y += clampf(g.y - p.y, -dt * 7, dt * 7);
+      body.update(dt, 0);
+      break;
+    }
     case PState::Ride:
       p = (*v_)[car_].p;
       body.set(Anim::Sit);
@@ -264,7 +307,14 @@ void Player::update(float dt, const Input& in, float camYaw, bool control) {
         const V3 in2 = c.p - b_;
         const float to = atan2f(in2.x, in2.z);
         yaw = wrap(yaw + wrap(to - yaw) * fminf(1, dt * 14));
-        body.set(Anim::Use);
+        if (jack_) {  // tira de la puerta y del conductor hasta que se resuelva
+          t_ = walk + .001f;
+          if (!door_ || body.t > .85f) body.restart(Anim::Pull);
+          door_ = true;
+        } else if (!door_)
+          body.set(Anim::Use);
+        else
+          t_ = fmaxf(t_, walk + .30f);
         body.update(dt, 0);
       } else if (t_ < walk + .8f) {  // se sienta
         const float k = smooth(0, 1, (t_ - walk - .35f) / .45f);
@@ -277,6 +327,7 @@ void Player::update(float dt, const Input& in, float camYaw, bool control) {
         c.mode = CarMode::Player;
         c.brake = 0;
         c.still = 0;
+        door_ = false;
       }
       break;
     }
@@ -332,6 +383,7 @@ void Player::draw(Gfx& g, WorldView& w, People& q) const {
     else m = translate(p) * rotY(yaw);
   } else
     m = translate(p) * rotY(yaw);
-  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive);
+  const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down ? gear : (uint8_t)0;
+  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand);
 }
 }  // namespace gp4

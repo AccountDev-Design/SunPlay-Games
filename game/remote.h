@@ -46,7 +46,7 @@ class Remote {
   Autopilot ap_;
   Input keys_;
   float auto_ = 0, step_ = 0, ran_ = 0, minFps_ = 0, spin_ = 0;
-  int trips_ = 0, calls_ = 0, turn_ = 0;
+  int trips_ = 0, calls_ = 0, turn_ = 0, hunt_ = 0;
   uint32_t frames0_ = 0, lost0_ = 0, worst_ = 0;
   uint64_t late0_[(int)Phase::Count] = {};
   Rng rng_{77};

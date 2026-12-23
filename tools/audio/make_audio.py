@@ -198,6 +198,105 @@ def effects():
         (voice(118, 1), 0), (voice(205, 2), 0), (voice(150, 3), 0), (voice(240, 4), 0), (step(False) * .5, 0)]
 
 
+# ---- Combate y policia ---------------------------------------------------------------------
+def whoosh():
+    t = tm(.2)
+    return lp(hp(noise(len(t)), 500), 2600) * np.sin(np.pi * np.clip(t / .2, 0, 1)) ** 2 * 1.5
+
+
+def smack():
+    """Golpe de dibujos animados: aire, cuerpo grave que cae de tono y chasquido."""
+    t = tm(.26)
+    return np.tanh((np.sin(2 * np.pi * (95 * t + 6 * (1 - np.exp(-t * 28)))) * np.exp(-t * 17) + .7 * lp(noise(len(t)), 2200) * np.exp(-t * 48)) * 1.7) * .9
+
+
+def clink():
+    t = tm(.22)
+    return sum(a * np.sin(2 * np.pi * f * t) * np.exp(-t * q) for f, a, q in ((1450, .5, 26), (2310, .35, 34), (3920, .2, 48))) + .3 * hp(noise(len(t)), 3000) * np.exp(-t * 160)
+
+
+def pulse():
+    """Disparo de fantasia: barrido de sintetizador, nada que recuerde a un arma real."""
+    t = tm(.24)
+    p = 2 * np.pi * np.cumsum(260 + 1500 * np.exp(-t * 16)) / SR
+    return np.tanh((np.sin(p) + .5 * np.sin(2 * p + 1.5 * np.sin(p * .5))) * 1.3) * np.exp(-t * 11) * .75
+
+
+def pulse_hit():
+    t = tm(.3)
+    p = 2 * np.pi * np.cumsum(180 + 700 * np.exp(-t * 22) + 60 * np.sin(2 * np.pi * 38 * t)) / SR
+    return (np.sin(p) * .8 + .4 * lp(noise(len(t)), 3500) * np.exp(-t * 30)) * np.exp(-t * 10) * .85
+
+
+def cuffs():
+    x = np.zeros(int(.62 * SR))
+    for o in (0, .03, .055, .30, .33, .355):  # dos cierres de trinquete
+        w = clink() * (.9 if o in (.055, .355) else .5)
+        i = int(o * SR)
+        x[i:i + len(w)] += w[:len(x) - i]
+    return x * .9
+
+
+def whistle():
+    t = tm(.62)
+    f = 2350 + 130 * np.sign(np.sin(2 * np.pi * 27 * t))
+    e = np.clip(t * 60, 0, 1) * np.where((t > .2) & (t < .25), .1, 1) * np.clip((.62 - t) * 25, 0, 1)
+    return (np.sin(2 * np.pi * np.cumsum(f) / SR) * .7 + .18 * hp(noise(len(t)), 2000)) * e * .7
+
+
+def police_radio():
+    v = voice(135, 21)
+    v = np.tanh(hp(lp(v, 2300, 2), 500) * 5) * .5
+    n = np.zeros(int(.09 * SR) * 2 + len(v))
+    k = int(.09 * SR)
+    b = tm(.07)
+    n[:len(b)] += np.sin(2 * np.pi * 1250 * b) * .5
+    n[k:k + len(v)] += v
+    n[-len(b):] += np.sin(2 * np.pi * 980 * b) * .5
+    return n + lp(hp(noise(len(n)), 900), 3000) * .10
+
+
+def gasp(f0, up, seed):
+    """Exclamacion sin palabras: una vocal que sube o baja."""
+    r = np.random.default_rng(seed)
+    d = r.uniform(.30, .40)
+    t = tm(d)
+    f = f0 * (1 + up * np.sin(np.pi * np.clip(t / d, 0, 1) ** .7)) * (1 + .02 * np.sin(2 * np.pi * 7 * t))
+    p = 2 * np.pi * np.cumsum(f) / SR
+    x = np.zeros_like(t)
+    for h in range(1, 26):
+        q = f0 * (1 + up * .5) * h
+        if q > 5000:
+            break
+        x += (np.exp(-((q - 780) / 190) ** 2) + .6 * np.exp(-((q - 1350) / 260) ** 2) + .15 * np.exp(-((q - 2700) / 400) ** 2)) * np.sin(p * h)
+    return x / np.abs(x).max() * np.sin(np.pi * t / d) ** .5 * .75
+
+
+def car_alarm():
+    n = int(1.2 * SR) & ~1
+    t = np.arange(n) / SR
+    f = np.where((t % .3) < .15, 1180, 880)
+    p = np.cumsum(f) / SR
+    p *= round(p[-1]) / p[-1]
+    return (np.sin(2 * np.pi * p) + .3 * np.sin(2 * np.pi * 3 * p)) * .55
+
+
+def yelp():
+    """Segunda sirena, mas urgente: barridos cortos."""
+    n = int(1.0 * SR) & ~1
+    u = (np.arange(n) / n * 4) % 1
+    p = np.cumsum(620 + 760 * np.where(u < .7, u / .7, (1 - u) / .3)) / SR
+    p *= round(p[-1]) / p[-1]
+    x = sum(np.sin(2 * np.pi * p * h) / h ** 1.4 for h in (1, 2, 3))
+    return x / np.abs(x).max() * .7
+
+
+def effects2():
+    """Segunda parte de `enum class Sfx`: se calcula despues de la musica para no alterar lo anterior."""
+    return [(whoosh(), 0), (smack(), 0), (clink(), 0), (pulse(), 0), (pulse_hit(), 0), (cuffs(), 0), (whistle(), 0), (police_radio(), 0), (gasp(290, .55, 5), 0), (gasp(170, .35, 6), 0), (gasp(125, -.25, 7), 0),
+            (car_alarm(), 1), (yelp(), 1), (tone(["E5", "B5", "E6"], .05, bell, .2) * .8, 0), (tone(["A4", "C5", "Eb5"], .06, lead, .18), 0), (tone(["E5", "C5"], .09, marimba, .2), 0)]
+
+
 # ---- Musica -------------------------------------------------------------------------------
 def chord(names):
     return names.split()
@@ -390,6 +489,55 @@ def tension():
     return s.mix({"eco": (2.0, .4), "colchon": (2, .3)}, .8)
 
 
+def chase1():
+    """Persecucion: bajo en octavas y bateria insistente, 132 pulsos por minuto."""
+    s = Song(132, 64)
+    for b in range(16):
+        at = b * 4
+        root = ["D2", "D2", "F2", "G2", "D2", "D2", "Bb1", "C2"][b % 8]
+        for k in range(8):
+            s.put(at + k * .5, bass(hz(root) * (2 if k & 1 else 1), .4 * s.q, 5), .34, "bajo")
+        for k in (0, 1, 2, 3):
+            s.put(at + k, kick(), .85)
+            s.put(at + k + .5, hat(True), .15)
+        s.put(at + 1, snare(), .45, "eco"), s.put(at + 3, snare(), .5, "eco")
+        for k in range(16):
+            s.put(at + k * .25, shaker(), .10 if k % 2 else .05)
+        if b >= 4:
+            for k, n in ((0, "D4"), (.75, "F4"), (1.5, "A4"), (2.25, "G4"), (3, "F4")):
+                s.put(at + k, pluck(hz(n) * (1.189 if b % 8 in (2, 6) else 1), .22, 9), .17, "arpegio")
+        if b >= 8 and b % 2 == 0:
+            for k, n, d in ((0, "D5", 1), (1, "F5", .5), (1.5, "E5", .5), (2, "D5", 1), (3, "C5", 1), (4, "A4", 3)):
+                s.put(at + k, lead(hz(n), d * s.q, 8), .17, "eco")
+    return s.mix({"eco": (1.2, .25), "arpegio": (1, .2)}, .82)
+
+
+def chase2():
+    """Busqueda maxima: mas rapida, con sirena de sintetizador, 152 pulsos por minuto."""
+    s = Song(152, 80)
+    for b in range(20):
+        at = b * 4
+        root = ["E2", "E2", "G2", "F#2", "E2", "E2", "C2", "B1"][b % 8]
+        for k in range(16):
+            s.put(at + k * .25, bass(hz(root) * (2 if k % 8 in (3, 6) else 1), .18 * s.q, 4 + 3 * np.sin(b * .7 + k * .3) ** 2), .32 if k % 4 == 0 else .22, "bajo")
+        for k in (0, .75, 1.5, 2, 2.75, 3.5) if b % 4 == 3 else (0, 1, 2, 3):
+            s.put(at + k, kick(1.1), .9)
+        for k in (1, 3):
+            s.put(at + k, snare(1.2), .5, "eco"), s.put(at + k, clap(), .25, "eco")
+        for k in range(8):
+            s.put(at + k * .5 + .25, hat(), .15)
+        for n in (("E4", "B4") if b % 8 < 6 else ("C4", "G4")):
+            s.put(at, pad(hz(n), 4.1 * s.q, 6), .13, "colchon")
+        if b % 4 >= 2:
+            for k in range(4):
+                s.put(at + k, lead(hz("B5" if k & 1 else "E5"), .9 * s.q, 5), .10, "eco")
+        if b >= 8:
+            for k, n in ((0, "E5"), (.5, "G5"), (1, "F#5"), (1.75, "E5"), (2.5, "D5"), (3, "B4")):
+                s.put(at + k, pluck(hz(n), .25, 11), .17, "arpegio")
+    s.duck("colchon", [i for i in range(80)], .5, .15)
+    return s.mix({"eco": (1.1, .22), "arpegio": (.9, .16), "colchon": (1.4, .2)}, .82)
+
+
 def pcm(x):
     return np.clip(np.round(np.asarray(x) * 32767 * .92), -32767, 32767).astype("<i2")
 
@@ -412,6 +560,10 @@ def main():
 
     entries, bank = [], b""
     fx = effects()
+    names = ["intro", "menu", "radio1", "radio2", "radio3", "tension", "chase1", "chase2"]
+    with ProcessPoolExecutor() as ex:
+        songs = dict(ex.map(run, names))
+    fx += effects2()
     for x, lp_ in fx:
         x = pcm(x)
         if lp_:
@@ -422,9 +574,6 @@ def main():
         data += b"\0" * (-len(data) & 3)
         entries.append([len(bank), len(data), len(x), fmt, lp_])
         bank += data
-    names = ["intro", "menu", "radio1", "radio2", "radio3", "tension"]
-    with ProcessPoolExecutor() as ex:
-        songs = dict(ex.map(run, names))
     head = 32 + 16 * (len(fx) + len(names) + 1)
     pos = head + len(bank)
     body = b""

@@ -4,6 +4,7 @@
 //   juego USB CONFIG ordenes...
 //   tap T | hold T s | +T | -T | mouse dx dy | click | wheel n | run s | shot NOMBRE | wait PANTALLA [s]
 //   (con HILOS=1 en el entorno, dibujo, archivos y sonido van en hilos aparte, como en la placa)
+//   buscado N | equipo N | robo | pelea | ley | boton 0-3 (raton) | posa CUERPO GESTO EQUIPO LADO   (criminalidad)
 //   unplug | plug | tp x z yaw | hour h | sky n | poi NOMBRE | money n | stat | drive x z vmax | mix ARCHIVO s
 #include <map>
 #include <thread>
@@ -17,7 +18,7 @@ void* gp4::fastAlloc(size_t n) {
   if (getenv("MEM")) printf("memoria rapida: %zu\n", n);
   return gFast += n, calloc(1, n);
 }
-static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench"};
+static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench", "Busted"};
 static uint8_t hid(const std::string& k) {
   static const std::map<std::string, int> M{{"ENTER", 0x28}, {"ESC", 0x29}, {"BACK", 0x2A}, {"TAB", 0x2B}, {"SPACE", 0x2C}, {"UP", 0x52}, {"DOWN", 0x51}, {"LEFT", 0x50}, {"RIGHT", 0x4F}, {"SHIFT", 0xE1}, {"CTRL", 0xE0}, {"PLUS", 0x2E}, {"MINUS", 0x2D}, {"F3", 0x3C}};
   if (k.size() == 1 && k[0] >= 'A' && k[0] <= 'Z') return (uint8_t)(4 + k[0] - 'A');
@@ -211,8 +212,54 @@ int main(int c, char** v) {
         printf("  jugador %.1f %.1f %.1f estado %d | coche %.1f %.1f %.1f puerta %.1f %.1f\n", p.x, p.y, p.z, (int)G.s->player.state, q.x, q.y, q.z, d.x, d.z);
       }
       if (G.mis->failed()) G.mis->giveUp();
+    } else if (a == "boton") {  // botones del raton mantenidos: 1 izquierdo, 2 derecho, 3 los dos
+      btn = (uint8_t)f();
+      K.mouseReport(btn, 0, 0, 0), frame(false);
+    } else if (a == "buscado") {
+      G.s->crime.wanted.set((int)f(), G.s->player.pos());
+    } else if (a == "equipo") {
+      G.s->crime.gear = (uint8_t)f(), G.s->crime.ammo = 40;
+    } else if (a == "robo") {  // se planta junto a un coche parado con conductor
+      Session& S = *G.s;
+      int k = -1;
+      for (int n = 0; n < 900 && k < 0; ++n) {
+        frame(false);
+        for (int i = 0; i < Vehicles::kMax && k < 0; ++i)
+          if (const Vehicle& q = S.cars[i]; q.mode == CarMode::Rail && q.driver && !q.police && q.kind != CarKind::Bus && len(q.p - S.player.p) < 80 && fabsf(q.speed()) < 1) k = i;
+      }
+      if (k < 0) puts("FALLO: no hay coches parados cerca");
+      else {
+        S.traffic.driver(k).pause = 9;
+        S.player.place(S.cars.door(k) + S.cars[k].side() * .8f + V3{0, .2f, 0}, S.cars[k].yaw - PI / 2);
+        S.cam.reset(S.player.target());
+        S.cam.yaw = S.cars[k].yaw + .5f;
+      }
+    } else if (a == "pelea") {
+      printf("%s pelea entre vecinos\n", G.s->crime.brawl() ? "ok:" : "FALLO: no hay candidatos para una");
+    } else if (a == "posa") {  // figura quieta delante del jugador: cuerpo gesto equipo lado
+      const V3 u{sinf(G.s->cam.yaw), 0, cosf(G.s->cam.yaw)};
+      Look l;
+      l.body = (uint8_t)f();
+      const Anim an = (Anim)(int)f();
+      const int gr = (int)f();
+      const float side = f();
+      const V3 at = G.s->player.p + u * 2.2f + V3{u.z, 0, -u.x} * side;
+      const int k = G.s->crowd.script(l, at, atan2f(-u.x, -u.z));
+      G.s->crowd.ped[k].nside = (int8_t)an, G.s->crowd.ped[k].gear = (uint8_t)gr;
+    } else if (a == "ley") {
+      const CrimeSystem& c = G.s->crime;
+      const auto& q = c.police.stats;
+      printf("estrellas %d fase %d calor %.0f oculto %.0f%% visto %d | patrullas %d agentes %d enviadas %d adoptadas %d controles %d | infracciones %d (vistas %d avisadas %d sin testigos %d) | detencion %d agarre %.2f | proyectiles %d chispas %d | salud %.0f\n", c.wanted.stars(), (int)c.wanted.phase, c.wanted.heat, c.wanted.hidden() * 100, c.police.seen(), q.units, q.officers, q.dispatched, q.adopted, q.blocks, c.stats.crimes, c.stats.seen,
+             c.stats.reported, c.stats.unseen, (int)c.arrest, c.grab, c.fx.shots(), c.fx.sparks(), G.s->player.health);
+      for (int i = 0; i < Police::kUnits; ++i)
+        if (const Unit& u = c.police.unit[i]; u.st != Unit::St::Free) {
+          const Vehicle& v = G.s->cars[u.car];
+          printf("  patrulla %d estado %d tipo %d coche %d modo %d a %.0f m v %.1f salud %.0f ve %d dentro %d fuera %d %d atasco %.1f lejos %.1f\n", i, (int)u.st, (int)u.kind, u.car, (int)v.mode, len(v.p - G.s->player.pos()), v.speed(), v.health, u.sees, u.seats, u.crew[0], u.crew[1], u.stuck, u.away);
+        }
+      for (int i = 0; i < Crowd::kMax; ++i)
+        if (const Ped& p = G.s->crowd.ped[i]; c.police.officer(i)) printf("  agente %d estado %d a %.1f m patrulla %d contra %d equipo %d salud %.0f\n", i, (int)p.st, len(p.p - G.s->player.pos()), p.unit, p.foe, p.gear, p.hp);
     } else if (a == "gente") {  // que hace cada peaton; los sentados, con su sitio
-      int n[16] = {};
+      int n[32] = {};
       for (const Ped& q : G.s->crowd.ped)
         if (q.on) {
           ++n[(int)q.st];

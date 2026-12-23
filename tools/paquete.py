@@ -11,7 +11,7 @@ import struct
 import sys
 import zlib
 
-MAGIC, VERSION, MAXF = 0x4D475047, 1, 12
+MAGIC, VERSION, MAXF = 0x4D475047, 2, 12
 FILES = ["comun.gp4", "audio.gp4", "mundo.gp4"]
 
 

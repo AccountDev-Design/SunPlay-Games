@@ -38,6 +38,19 @@ Joints jointsTalk(float t);
 Joints jointsWave(float t);                 // levanta el brazo (parar un taxi, saludar)
 Joints jointsUse(float t);                  // extiende la mano: puertas, mostradores
 Joints jointsFall(float t);                 // 0 de pie .. 1 en el suelo
+// Combate y detencion (arcade: gestos exagerados, sin tecnica real)
+Joints jointsGuard(float t);
+Joints jointsPunch(float t, int side);      // t 0..1; side 0 derecha, 1 izquierda
+Joints jointsKick(float t);
+Joints jointsSwing(float t);                // golpe con el baston de luz
+Joints jointsHurt(float t);
+Joints jointsAim(float kick);               // kick 0..1: retroceso
+Joints jointsHandsUp(float t);
+Joints jointsCuffed(float t);               // manos a la espalda
+Joints jointsCuffing(float t);              // quien pone las esposas
+Joints jointsCower(float t);                // agachado, protegiendose
+Joints jointsPhone(float t);
+Joints jointsPull(float t);                 // tira de alguien; t 0..1
 Joints blend(const Joints& a, const Joints& b, float t);
 Pose solvePose(const Joints& j);
 inline Pose poseIdle(float t) { return solvePose(jointsIdle(t)); }

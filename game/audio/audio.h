@@ -9,9 +9,10 @@ constexpr int kAudioRate = 22050;
 enum class Sfx : uint8_t {  // el orden es el de audio.gp4 (tools/audio/make_audio.py)
   EngineCar, EngineHeavy, EngineMoto, Skid, Wind, Rain, City, Sea, Night, Siren,          // en bucle
   Horn, HornBig, Crash, Bump, Step, StepSoft, Jump, CarDoor, Door, Thunder, Splash, Move, Ok, Back, Cash, Beep, Win, Fail, Photo, Voice0, Voice1, Voice2, Voice3, Gear,
+  Punch, Hit, Block, Pulse, PulseHit, Cuffs, Whistle, Radio, Gasp0, Gasp1, Angry, Alarm, Yelp, Pickup, StarUp, StarDown,  // Alarm y Yelp, en bucle
   Count
 };
-enum class Track : uint8_t { None, Intro, Menu, Radio1, Radio2, Radio3, Tension, Count };
+enum class Track : uint8_t { None, Intro, Menu, Radio1, Radio2, Radio3, Tension, Chase1, Chase2, Count };
 extern const char* const kTrackName[(int)Track::Count];
 struct AudioHeader {
   uint32_t magic, version, nsfx, ntrack, sfxBytes, pad[3];
@@ -66,7 +67,7 @@ class Audio {
   } *ch_ = nullptr;                 // en memoria interna: usa operaciones atomicas compuestas
   int16_t sample(Channel& c);
   AudioHeader hdr_{};
-  AudioEntry ent_[(size_t)Sfx::Count + (size_t)Track::Count] = {};
+  AudioEntry* ent_ = nullptr;       // en memoria grande: Audio vive en la interna, que es lo mas escaso
   uint8_t* bank_ = nullptr;
   std::atomic<bool> ready_{false};
   std::atomic<bool> small_{false};

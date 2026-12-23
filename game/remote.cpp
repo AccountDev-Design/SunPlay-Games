@@ -6,7 +6,7 @@
 #include "gp4/pack.h"
 namespace gp4 {
 static constexpr int kOut = 40000, kPx = 320 * 180, kBig = 12000;
-static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench"};
+static const char* const kScreen[] = {"Launcher", "Install", "Loading", "Intro", "Main", "Play", "Pause", "Slots", "Options", "Graphics", "Keys", "Credits", "Map", "Shop", "Phone", "Confirm", "Lost", "Stats", "Fatal", "Board", "Bench", "Busted"};
 bool Remote::begin(Game* g, Controls* c, Write w) {
   out_ = (char*)bigAlloc(kOut), img_ = (uint16_t*)bigAlloc(kPx * 2);
   big_ = (char*)bigAlloc(kBig);
@@ -116,6 +116,8 @@ void Remote::stat() {
     const V3 q = g.s->where();
     line("posicion=%.1f %.1f %.1f", (double)q.x, (double)q.y, (double)q.z);
     line("hora=%.2f", (double)g.s->weather.hour()), line("conduciendo=%d", g.s->player.driving());
+    const CrimeSystem& c = g.s->crime;
+    line("estrellas=%d", c.wanted.stars()), line("patrullas=%d", c.police.stats.units), line("agentes=%d", c.police.stats.officers), line("detenciones=%d", c.stats.arrests);
   }
   if (ran_ > 0) {
     line("auto_queda=%.0f", (double)fmaxf(auto_, 0)), line("auto_hecho=%.0f", (double)ran_), line("auto_viajes=%d", trips_), line("auto_gruas=%d", calls_);
@@ -215,6 +217,12 @@ void Remote::run(float) {
   }
   if (is("hora")) return g.s->weather.setHour(f(0)), reply(true, "hora %.1f", (double)f(0));
   if (is("clima")) return g.s->weather.setSky((Sky)((int)f(0) & 7)), g.s->weather.snap(), reply(true, "clima %d", (int)f(0));
+  if (is("buscado")) {  // buscado ESTRELLAS [fijo]   con "fijo" se mantienen: prueba de aguante de las persecuciones
+    const int k = (int)f(0) < 0 ? 0 : (int)f(0) > Wanted::kMax ? Wanted::kMax : (int)f(0);
+    hunt_ = n > 1 ? k : 0;
+    k ? g.s->crime.wanted.set(k, g.s->player.pos()) : g.s->crime.clear();
+    return reply(true, "%d estrellas", k);
+  }
   if (is("conducir")) {  // conducir MINUTOS   0 = parar
     auto_ = f(0) * 60, step_ = 0, ran_ = 0, trips_ = calls_ = turn_ = 0, minFps_ = 999, worst_ = 0, spin_ = 0;
     frames0_ = g.perf.frames, lost0_ = g.perf.lost;
@@ -229,8 +237,18 @@ void Remote::run(float) {
 void Remote::drive(float dt) {
   Game& g = *g_;
   Session& s = *g.s;
+  if (g.screen == Screen::Busted) {  // detenido en plena prueba: sigue
+    const uint8_t enter = 0x28;
+    press(&enter, (g.perf.frames >> 3) & 1);
+    return;
+  }
   if (g.screen != Screen::Play || !g.playing || s.moving()) return;  // pausa, unidad desconectada...
   auto_ -= dt, ran_ += dt;
+  if (hunt_) {
+    if (s.crime.wanted.stars() < hunt_) s.crime.wanted.set(hunt_, s.player.pos());
+    s.player.health = 100;
+    if (s.player.driving()) s.cars[s.player.car()].health = fmaxf(60, s.cars[s.player.car()].health);
+  }
   if (ran_ > 3) {
     if (g.perf.fps > 0) minFps_ = fminf(minFps_, g.perf.fps);
     if (g.perf.last[(int)Phase::Total] > worst_) worst_ = g.perf.last[(int)Phase::Total];

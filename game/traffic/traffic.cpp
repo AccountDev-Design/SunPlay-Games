@@ -110,6 +110,8 @@ void Traffic::clear() {
   for (auto& d : d_) d = Driver{};
   for (auto& p : pass_) p = Pass{};
   for (int i = 0; i < kBuses; ++i) bus_[i] = {i % kLines, -1, line_[i % kLines].len * (i / kLines + .5f) / (kBuses / kLines)};
+  for (auto& a : avoid_) a = Avoid{};
+  guests = nsiren = 0;
   stats = Stats{};
 }
 
@@ -181,6 +183,7 @@ int Traffic::create(CarKind k, int paint, Lane l, float s, Temper t, Job job) {
   d.rear = f - dir * (D.frontZ - D.rearZ);
   d.v = lanes.E(l).speed * .6f;
   (*v_)[i].driver = (uint8_t)(1 + rng_.i(200));
+  if (k == CarKind::Police) (*v_)[i].police = 1;
   (*v_)[i].p = f - dir * D.frontZ;
   enterLane(i, l, s);
   return i;
@@ -218,6 +221,7 @@ void Traffic::chooseNext(int i) {
       if (lanes.E(d.lane).cls == WC_RING && lanes.E(o[k]).cls == WC_RING) w[k] = .8f;
       if (o[k] == d.next && d.blocked > 5) w[k] *= .05f;  // busca otra salida
       if (d.temper == Temper::Pro && lanes.E(o[k]).cls == WC_AVENUE) w[k] *= 2;
+      if (const float v = avoided(o[k]); v < 1) w[k] *= v, ++stats.avoided;
       sum += w[k];
     }
     float r = rng_.f() * sum;
@@ -230,6 +234,61 @@ void Traffic::chooseNext(int i) {
   d.next = o[pick];
   lanes.curve(d.lane, d.next, d.curve);
   d.turn = lanes.turn(d.lane, d.next);
+}
+
+void Traffic::detach(int i) {
+  release(i);
+  d_[i] = Driver{};
+}
+void Traffic::join(int i, Job j) {
+  Vehicle& c = (*v_)[i];
+  detach(i);
+  Driver& d = d_[i];
+  float s;
+  const Lane l = lanes.nearest(c.p, 200, &s);
+  if (l < 0) return;
+  d.on = true, d.job = j, d.temper = Temper::Pro;
+  d.lane = l, d.s = s;
+  if (!c.driver) c.driver = (uint8_t)(1 + rng_.i(200));
+  if (c.mode == CarMode::Parked) c.mode = CarMode::Loose;
+  chooseNext(i);
+}
+float Traffic::avoided(Lane l) const {
+  float k = 1;
+  for (const Avoid& a : avoid_) {
+    if (a.t <= 0) continue;
+    const V3 m = lanes.at(l, lanes.length(l) * .5f, 0), e = lanes.at(l, 0, 0);
+    if (fminf(dist2(m, a.p), dist2(e, a.p)) < a.r * a.r) k = .06f;
+  }
+  return k;
+}
+void Traffic::alarm(V3 at, float r, float sec) {
+  Avoid* q = avoid_;  // la misma zona se renueva; si no, ocupa el hueco mas viejo
+  for (Avoid& a : avoid_)
+    if (a.t > 0 && dist2(a.p, at) < 900) {
+      q = &a;
+      break;
+    } else if (a.t < q->t)
+      q = &a;
+  *q = {at, r * 1.6f, sec};
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    Driver& d = d_[i];
+    if (!d.on || d.job == Job::Emergency || d.job == Job::Police || d.job == Job::Goto || (*v_)[i].mode != CarMode::Rail || d.scare > 0 || d.pause > 0) continue;
+    const Vehicle& c = (*v_)[i];
+    const V3 t = at - c.p;
+    const float l = sqrtf(t.x * t.x + t.z * t.z);
+    if (l > r) continue;
+    const bool ahead = t.x * sinF(c.yaw) + t.z * cosF(c.yaw) > 0;
+    const float dice = rng_.f();
+    if (d.job == Job::Bus || d.job == Job::Taxi || d.temper == Temper::Cautious || (ahead && dice < .35f)) {
+      if (!ahead) continue;
+      d.pause = 2 + 3 * dice, ++stats.braked;  // se detiene y espera
+    } else if (d.temper != Temper::Distracted || l < r * .4f) {
+      d.scare = 5 + 5 * dice, ++stats.rushed;  // sale de alli cuanto antes
+      if (dice > .45f) d.honk = .6f;
+      if (!d.inCurve && !d.granted && ahead) chooseNext(i);
+    }
+  }
 }
 
 // ---- Cruces ------------------------------------------------------------------------------
@@ -258,7 +317,7 @@ bool Traffic::request(int i, float dist) {
   if (k.narms <= 2) return true;
   if (!d.ticket) d.ticket = ticket_++;
   const int arm = lanes.armOf(n, Lanes::edge(d.lane), Lanes::dir(d.lane) ? 0 : 1);
-  const bool police = d.job == Job::Emergency;
+  const bool police = d.job == Job::Emergency || d.scare > 0;  // quien huye tampoco respeta el semaforo
   if (k.type == WN_SIGNAL && !police) {
     const int c = color_[n * 8 + arm];
     if (c == 0 || (c == 1 && dist > d.v * d.v / 5.5f)) return false;
@@ -329,7 +388,7 @@ float Traffic::leaderGap(int i, float& lv, int& who) const {
   float best = 1e9f;
   for (int j = 0; j < Vehicles::kMax; ++j) {
     const Driver& q = d_[j];
-    if (j == i || !q.on || (*v_)[j].mode != CarMode::Rail) continue;
+    if (j == i || !q.on || (*v_)[j].mode != CarMode::Rail || (d.job == Job::Emergency && q.yield > 0 && q.dlat > .5f)) continue;  // con sirena pasa entre los que se han arrimado
     const CarDims& E = Vehicles::dims((*v_)[j].kind);
     const float tail = q.s - E.frontZ - E.length * .5f;
     float g;
@@ -364,7 +423,13 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
   const WEdge& E = d.inCurve ? lanes.E(d.next) : lanes.E(d.lane);
   float v0 = fminf(E.speed * K.speed * careful * d.pace, T.vmax * .8f);
   if (d.job == Job::Emergency) v0 *= 1.35f;
-  const float amax = fminf(T.accel * .5f, 2.4f) * K.accel * (ctx.wet > .5f ? .85f : 1), comf = 2.3f;
+  if (d.job == Job::Emergency && d.dlatTo > -1) d.dlatTo = nsiren && !d.inCurve && Lanes::idx(d.lane) == 0 ? -.98f : 0;  // por el centro de la calzada
+  if (d.scare > 0) d.scare -= dt, v0 *= 1.4f;
+  if (d.yield > 0) {
+    d.yield -= dt, v0 *= .4f;
+    if (d.yield <= 0) d.dlatTo = 0;
+  }
+  const float amax = fminf(T.accel * .5f, d.job == Job::Emergency ? 3.6f : 2.4f) * K.accel * (ctx.wet > .5f ? .85f : 1), comf = 2.3f;
   // Velocidad en la curva que viene, segun el giro
   const float vt = fabsf(d.turn) > 1.1f ? (D.length > 7 ? 4.2f : 5.6f) : fabsf(d.turn) > .45f ? 8.f : 13.f;
   float a = 0, gap = 1e9f, lv = 0;
@@ -650,8 +715,10 @@ void Traffic::recover(int i, float dt) {
     e = wrap(atan2f(dir.x, dir.z) - c.yaw);
   }
   const V3 on = lanes.at(l, s, lanes.offset(l));
-  const float lat = (f.x - on.x) * -dir.z + (f.z - on.z) * dir.x;
-  if (fabsf(e) < .75f && fabsf(lat) < 4.6f && s < lanes.stopAt(l) - .5f && c.still > .4f) {
+  const float lat = (f.x - on.x) * -dir.z + (f.z - on.z) * dir.x, along = (f.x - on.x) * dir.x + (f.z - on.z) * dir.z;
+  // `along`: junto a un cruce el punto mas cercano es el principio del carril, que puede estar a varios
+  // metros. Si se enganchara desde ahi, el coche saltaria hasta el.
+  if (fabsf(e) < .75f && fabsf(lat) < 4.6f && fabsf(along) < .7f && s < lanes.stopAt(l) - .5f && c.still > .4f) {
     // Vuelve al carril desde donde esta: el desvio lateral se corrige andando
     d.rear = c.p + c.fwd() * D.rearZ;
     d.dlat = lat, d.dlatTo = 0;
@@ -695,7 +762,8 @@ void Traffic::populate(float dt, const Context& c) {
   int active = 0;
   for (int i = 0; i < Vehicles::kMax; ++i)
     if (d_[i].on && d_[i].job == Job::Wander) ++active;
-  const int want = std::min(limit, (int)(c.density * limit * ease + .5f));
+  int want = std::min(limit, (int)(c.density * limit * ease + .5f));
+  if (guests) want = std::max(std::min(want, 5), want - guests * 2);  // las patrullas ocupan el sitio, no se suman
   for (int i = 0; i < Vehicles::kMax; ++i) {
     Driver& d = d_[i];
     if (!d.on || d.job != Job::Wander) continue;
@@ -731,14 +799,17 @@ void Traffic::populate(float dt, const Context& c) {
   if (z == 0 && x > .55f && x < .72f) k = CarKind::Taxi;
   if (z == 4 && x > .35f) k = x < .62f ? CarKind::Truck : x < .85f ? CarKind::Van : CarKind::Pickup;
   if (z == 2 && k == CarKind::Taxi) k = CarKind::Suv;
-  if (x > .975f) k = CarKind::Police;
+  const bool escort = x > .954f && x <= .962f && z != 2;  // moto policial
+  if (escort) k = CarKind::Moto;
+  if (x > .962f) k = CarKind::Police;
   if (x > .99f) k = CarKind::Ambulance;
   if (!spotFree(l, s, Vehicles::dims(k).length)) return;
   const float y = rng_.f();
   Temper t = y < .5f ? Temper::Normal : y < .68f ? Temper::Cautious : y < .84f ? Temper::Impatient : y < .92f ? Temper::Distracted : Temper::Pro;
   if (k == CarKind::Truck || k == CarKind::Van || k == CarKind::Taxi || k == CarKind::Police || k == CarKind::Ambulance) t = Temper::Pro;
   static const uint8_t P[12] = {1, 4, 5, 1, 2, 5, 4, 3, 1, 7, 0, 6};
-  create(k, P[rng_.i(12)], l, s, t, Job::Wander);
+  const int made = create(k, escort ? 1 : P[rng_.i(12)], l, s, escort ? Temper::Pro : t, Job::Wander);
+  if (made >= 0 && escort) (*v_)[made].police = 1;
 }
 bool Traffic::busWaits(int i) const {  // tiene parada mas adelante en este mismo carril
   const Driver& d = d_[i];
@@ -894,6 +965,7 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
   ++frame_;
   lights(dt);
   if (frame_ % 30 == 0) planner.decay(dt * 30);
+  for (Avoid& a : avoid_) a.t = fmaxf(0, a.t - dt);
   stats.near = stats.mid = stats.active = stats.maxWait = 0;
   for (int i = 0; i < Vehicles::kMax; ++i) {
     Driver& d = d_[i];
@@ -906,6 +978,10 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
     }
     ++stats.active;
     if (c.night > .25f || c.rain > .4f) v.lights |= CL_HEAD; else v.lights &= (uint8_t)~CL_HEAD;
+    if (v.mode == CarMode::Loose && d.job == Job::Police) {
+      release(i);
+      continue;
+    }
     if (v.mode == CarMode::Loose) {
       recover(i, dt);
       continue;
@@ -917,6 +993,17 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
     near ? ++stats.near : mid ? ++stats.mid : 0;
     if (!mid && ((frame_ + i) & 1)) continue;
     const float h = mid ? dt : dt * 2;
+    if (nsiren && ((frame_ + i) & 7) == 0 && d.job != Job::Emergency && !d.inCurve)  // deja paso a quien viene detras con sirena
+      for (int k = 0; k < nsiren; ++k) {
+        const V3 r = v.p - siren[k].p;
+        const float al = r.x * siren[k].f.x + r.z * siren[k].f.z;
+        const float same = siren[k].f.x * sinF(v.yaw) + siren[k].f.z * cosF(v.yaw);  // -1: viene de frente
+        if (al < 3 || al > 38 || fabsf(r.x * siren[k].f.z - r.z * siren[k].f.x) > (same > 0 ? 5 : 8) || fabsf(same) < .6f) continue;
+        if (d.yield <= 0) ++stats.yielded;
+        d.yield = 1.4f;
+        if (d.dlatTo >= 0 && (lanes.E(d.lane).lanes < 2 || Lanes::idx(d.lane))) d.dlatTo = .95f;
+        break;
+      }
     think(i, h, c, obs, q < 95 ? nobs : 0);
     move(i, h, near);
   }

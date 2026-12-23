@@ -4,7 +4,7 @@ namespace gp4 {
 Look randomLook(uint32_t seed) {
   Rng r(seed * 7 + 3);
   Look l;
-  l.body = (uint8_t)(1 + r.i(People::kBodies - 1));
+  l.body = (uint8_t)(1 + r.i(People::kCivil - 1));
   l.top = (uint8_t)(1 + r.i(12));
   l.bottom = (uint8_t)(1 + r.i(6));
   l.hair = (uint8_t)(1 + r.i(6));
@@ -29,9 +29,23 @@ void Body::update(float dt, float speed, float steer) {
     case Anim::Use: g = jointsUse(t / .8f); break;
     case Anim::Fall: g = jointsFall(clampf(t / .45f, 0, 1)); break;
     case Anim::Rise: g = jointsFall(1 - clampf(t / .9f, 0, 1)); break;
+    case Anim::Guard: g = jointsGuard(t); break;
+    case Anim::PunchR: g = jointsPunch(t / .36f, 0); break;
+    case Anim::PunchL: g = jointsPunch(t / .36f, 1); break;
+    case Anim::Kick: g = jointsKick(t / .50f); break;
+    case Anim::Swing: g = jointsSwing(t / .45f); break;
+    case Anim::Hurt: g = jointsHurt(t / .38f); break;
+    case Anim::Aim: g = jointsAim(clampf(1 - t / .22f, 0, 1)); break;
+    case Anim::Pull: g = jointsPull(t / .8f); break;
+    case Anim::HandsUp: g = jointsHandsUp(t); break;
+    case Anim::Cuffed: g = jointsCuffed(t); break;
+    case Anim::Cuffing: g = jointsCuffing(t); break;
+    case Anim::Cower: g = jointsCower(t); break;
+    case Anim::Phone: g = jointsPhone(t); break;
+    case Anim::Count_: g = jointsIdle(t); break;
   }
   if (fade < 1) {
-    fade = fminf(1, fade + dt / .2f);
+    fade = fminf(1, fade + dt / (anim >= Anim::PunchR && anim <= Anim::Aim ? .06f : .2f));  // los golpes entran rapido
     cur = blend(from, g, smooth(0, 1, fade));
   } else
     cur = g;
@@ -49,9 +63,12 @@ bool People::begin(const Assets* common) {
     if (!o) return false;
     *to[i] = o->info;
   }
+  static const char* const K[G_COUNT] = {nullptr, "gear1", "gear2", "gear3", "gear4", "cuffs"};
+  for (int i = 1; i < G_COUNT; ++i)
+    if (!(gear_[i] = common->find(K[i]))) return false;
   return (shadow_ = common->find("sh_human")) != nullptr;
 }
-void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow) {
+void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow, uint8_t gear) {
   const V3 p = m.pos();
   const float d = len(p - w.eye());
   if (d > 130 || !g.visible({p.x, p.y + .9f, p.z}, 1.2f)) return;
@@ -69,6 +86,14 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
     for (int i = 0; i < 12; ++i) k.m[i] *= l.height;
   pose_[n_] = solvePose(j);
   g.draw(set_[l.body]->pick(d / w.lod()), k, pose_[n_].bone, false, r, n, boost);
+  if (gear && gear < G_COUNT && d < 48) {
+    const M4* bone = pose_[n_].bone;
+    if (gear == G_CUFFS) {  // entre las dos munecas
+      const V3 a = bone[B_HAND_L].point({.226f, .90f, .01f}), b = bone[B_HAND_R].point({-.226f, .90f, .01f});
+      g.draw(*gear_[gear]->lod[0], k * translate((a + b) * .5f), nullptr, false, nullptr, 0, boost);
+    } else
+      g.draw(*gear_[gear]->lod[0], k * bone[B_HAND_R], nullptr, false, nullptr, 0, boost);
+  }
   ++n_;
   if (shadow && d < 40) w.shadow(g, *shadow_, p, {0, 1, 0}, 0);
 }

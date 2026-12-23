@@ -113,6 +113,30 @@ void Game::minimap(int x0, int y0, int w, int h, float) {
     if (s->cars[i].mode != CarMode::None && s->cars[i].garage >= 0 && s->player.car() != i) icon(s->cars[i].p.x, s->cars[i].p.z, IC_CAR, false);
   if (mis->camCar >= 0) icon(s->cars[mis->camCar].p.x, s->cars[mis->camCar].p.z, IC_TARGET, true);
   else if (g.on) icon(g.to.x, g.to.z, IC_TARGET, true);
+  // Policia: zona que registran, patrullas y agentes; equipo por recoger
+  const CrimeSystem& C = s->crime;
+  if (C.wanted.stars()) {
+    const float R = C.wanted.radius();
+    const bool look = C.wanted.phase != Wanted::Phase::Pursuit;
+    for (int i = 0; look && i < 40; ++i) {
+      int sx, sy;
+      if (put(C.wanted.known.x + cosF(i * PI / 20) * R, C.wanted.known.z + sinF(i * PI / 20) * R, sx, sy)) h_.fill(x0 + sx, y0 + sy, 1, 1, Coral);
+    }
+    const bool f = fmodf(time_, .5f) < .25f;
+    for (const Unit& u : C.police.unit) {
+      int sx, sy;
+      if (u.st == Unit::St::Free || u.car < 0 || !put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) continue;
+      h_.fill(x0 + sx - 1, y0 + sy - 1, 3, 3, f ? c565(232, 40, 52) : c565(60, 110, 255));
+    }
+    for (int i = 0; i < Crowd::kMax; ++i) {
+      int sx, sy;
+      if (C.police.officer(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + sx, y0 + sy, 2, 2, f ? c565(60, 110, 255) : White);
+    }
+  }
+  for (const auto& b : C.box) {
+    int sx, sy;
+    if (b.gear && b.t >= 0 && put(b.p.x, b.p.z, sx, sy)) h_.fill(x0 + sx - 1, y0 + sy - 1, 2, 2, Teal);
+  }
   // Protagonista: flecha segun su orientacion respecto a la camara
   const float yaw = s->player.heading(), hx = sinF(yaw), hz = cosF(yaw), ux = -fz * hx + fx * hz, uy = -(fx * hx + fz * hz);
   const int px = x0 + cx, py = y0 + cy;
@@ -176,6 +200,8 @@ void Game::hud(float dt) {
     h_.text(h_.w - 6 - n * 6, 15, b, S.eco.lastChange > 0 ? Green : Coral);
   } else
     h_.text(h_.w - 36, 15, clock(m), White);
+  int right = 26;
+  crimeHud(right);
   // Velocimetro
   if (P.driving()) {
     const Vehicle& c = S.cars[pc];
@@ -193,7 +219,7 @@ void Game::hud(float dt) {
   streetT_ = fmaxf(0, streetT_ - dt);
   if (streetT_ > 0 && toastT_ <= 0 && mis->bannerT <= 0 && !S.moving()) {
     const int w = textLen(street_) * 6;
-    h_.text(h_.w - 7 - w, 26, street_, Night), h_.text(h_.w - 8 - w, 25, street_, White);
+    h_.text(h_.w - 7 - w, right, street_, Night), h_.text(h_.w - 8 - w, right - 1, street_, White);
   }
   // Mision
   int y = 6;

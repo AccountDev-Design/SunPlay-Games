@@ -40,7 +40,7 @@ bool WorldView::begin(const WorldData* w, const Streamer* s, const Assets* commo
     return b.s != nullptr;
   };
   static const char* const H[HC_COUNT] = {"halo0", "halo1", "halo2", "halo3", "halo4"};
-  bool ok = batch(tree_, "sprites", kMaxSprites) && batch(smoke_, "smoke", 400);
+  bool ok = batch(tree_, "sprites", kMaxSprites) && batch(smoke_, "smoke", 400) && batch(star_, "star", 96);
   for (int i = 0; i < HC_COUNT; ++i) ok = ok && batch(halo_[i], H[i], 160);
   const PackSet* c = prop_[(int)PropKind::Container]->info;
   for (int i = 0; i < 4; ++i) contRc_[i] = {c->paint[0], c->paint[i]};
@@ -80,6 +80,7 @@ void WorldView::push(Batch& b, V3 base, float hw, float h, float light, int cell
   b.s[b.n++] = {base, hw, h, (uint8_t)clampf(light * 255, 0, 252), (uint8_t)cell, (uint8_t)cells, 0};
 }
 void WorldView::halo(V3 p, float size, float light, HaloColor c) { push(halo_[c], {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
+void WorldView::star(V3 p, float size, float light) { push(star_, {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
 void WorldView::smoke(V3 p, float size, float light) { push(smoke_, {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
 
 void WorldView::object(Gfx& g, const ObjSet& s, const M4& m, const M4* bones, const Recolor* rc, int nrc, int boost) const {
@@ -206,7 +207,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   cam_ = c, p_ = p;
   fwd_ = norm(V3{c.at.x - c.eye.x, 0, c.at.z - c.eye.z});
   stats = Stats{};
-  tree_.n = smoke_.n = nearLamps_ = 0;
+  tree_.n = smoke_.n = star_.n = nearLamps_ = 0;
   for (auto& h : halo_) h.n = 0;
   if (p.interior) return;
   g.setScroll(fmodf(p.time * .02f, 1.f), fmodf(p.time * .013f, 1.f));
@@ -260,5 +261,6 @@ void WorldView::flush(Gfx& g) {
   g.sprites(tree_.s, tree_.n, tree_.tex, tree_.pal, CF_HOLES, 60);
   for (auto& h : halo_) g.sprites(h.s, h.n, h.tex, h.pal, CF_LIGHT, 5);
   g.sprites(smoke_.s, smoke_.n, smoke_.tex, smoke_.pal, CF_LIGHT, 4);
+  g.sprites(star_.s, star_.n, star_.tex, star_.pal, CF_LIGHT, 2);
 }
 }  // namespace gp4

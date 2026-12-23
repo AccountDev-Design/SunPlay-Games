@@ -450,7 +450,8 @@ void Game::scrStats() {
   snprintf(v, sizeof v, "%.1f km", e.walked), row("A pie", v);
   row("Ganado", cash(e.earned, b));
   row("Gastado", cash(e.spent, b));
-  row("Multas", cash(e.fines, b));
+  snprintf(v, sizeof v, "%d", s->crime.stats.arrests), row("Detenciones", v);
+  snprintf(v, sizeof v, "%d", s->crime.stats.escapes), row("Huidas", v);
   h_.text(170, 32, "Lugares por descubrir", Sand);
   for (int i = 0; i < kSpots; ++i) h_.text(170, 44 + i * 11, mis->spots >> i & 1 ? kSpot[i].name : "???", mis->spots >> i & 1 ? White : Off);
   if (ui.back() || ui.ok()) close();

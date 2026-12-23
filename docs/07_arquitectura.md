@@ -24,6 +24,7 @@ el mismo que se graba.
 | NPC | `game/npc/` |
 | VEHICLES | `game/vehicles/` |
 | TRAFFIC | `game/traffic/` |
+| CRIME | `game/crime/`, `game/crime_ui.cpp` ([10](10_criminalidad.md)) |
 | GAMEPLAY | `game/gameplay/`, `game/session.*`, `game/intro/` |
 | STORAGE | `game/storage/` |
 | OPTIMIZATION | `game/opt/` |
@@ -64,6 +65,7 @@ se ve su versión lejana, que está siempre en memoria.
 tools/world/gen_world.py  ->  world.bin          calles, terreno, edificios, objetos
 tools/bake_world.cpp      ->  mundo.gp4          sectores listos para dibujar
                               comun.gp4          coches, personas, texturas, interiores
+tools/ampliar_comun.cpp   ->  comun.gp4          añade modelos al final, sin rehornear la ciudad
 tools/audio/make_audio.py ->  audio.gp4          efectos y música
 tools/paquete.py          ->  contenido.man, GTARETRO.PKG
 ```
@@ -80,6 +82,8 @@ Todo sale de código con una semilla fija. No hay ningún recurso de otro juego.
 | Otra calle o zona | `tools/world/roads.py`, y regenerar |
 | Otra pantalla de menú | `game/screens.cpp`: una función por pantalla |
 | Otra tecla | `Settings::defaults` en `game/controls.cpp` |
+| Otra infracción | `kCrime` en `game/crime/wanted.cpp` y una llamada a `commit()` |
+| Persecuciones más o menos duras | `kFrom`, `kHide` (`wanted.cpp`), `kWant`, `kOnFoot` (`police.cpp`) |
 
 Al cambiar el contenido, sube `kContentVersion` en `game/storage/content.h`: el
 launcher ofrecerá reinstalar. Las partidas guardadas se conservan.

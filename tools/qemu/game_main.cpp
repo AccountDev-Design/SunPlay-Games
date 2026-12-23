@@ -8,6 +8,7 @@
 #include <cstring>
 #include <string>
 #include "game/game.h"
+#include "game/opt/autopilot.h"
 using namespace gp4;
 uint64_t instret();
 void hostWrite(const char*, const void*, size_t);
@@ -95,6 +96,117 @@ Game game;
 Plat plat;
 void mark(int k) { ((volatile uint32_t*)0x9FF01000)[k] = 0; }  // fase para tools/qemu/cache.c
 uint32_t us(uint64_t n, double cores = 1) { return (uint32_t)((double)n * kCpi / kMHz / cores); }
+// Sitios 100..103: la misma ruta o el mismo cruce en calma y con cinco estrellas. La diferencia es lo
+// que cuesta el sistema de criminalidad con todo funcionando a la vez.
+struct Hunt {
+  Autopilot ap;
+  int n = 0;
+  float t = 0;
+  bool drive, hot;
+  Input in;
+  explicit Hunt(int k) : drive(k < 2), hot(k & 1) {}
+  void start(Game& g) {
+    g.newGame();
+    g.s->go(Session::Go::Place, -1, V3{1154, 6, 545}, 0);
+  }
+  Input step(Game& g, float dt) {
+    Session& s = *g.s;
+    if (s.moving()) return Input{};
+    s.crime.on = true;
+    if (n++ == 0) {
+      s.weather.setHour(12), s.weather.setSky(Sky::Clear), s.weather.snap();
+      if (drive) {
+        const int c = s.deliver(CarKind::Sport, 0, 100, 1);
+        if (c >= 0) s.player.place(s.cars.door(c), s.cars[c].yaw);
+        s.player.tryEnter();
+        s.gps.set({1290, 0, 575}, "x");
+      }
+    }
+    t += dt;
+    if (g.screen != Screen::Play) return Input{};
+    s.player.health = 100;
+    if (hot && t < 44 && s.crime.wanted.stars() < 5) s.crime.wanted.set(5, s.player.pos());
+    if (!hot) s.crime.wanted.clear();
+    if (drive && s.player.driving()) {
+      s.cars[s.player.car()].health = 100;
+      static const V3 W[4] = {{892, 0, 600}, {1240, 0, 760}, {1101, 0, 300}, {1154, 0, 545}};
+      static int w = 0;
+      if (ap.drive(s, in, dt, 14, 17)) s.gps.set(W[w++ & 3], "x");
+      s.player.stuck = 0;
+    } else if (!drive) {  // da vueltas mirando alrededor y, si hay lio, dispara
+      in = Input{};
+      in.held = 1u << A_FORWARD | (fmodf(t, 6) > 4 ? 1u << A_RIGHT : 0);
+      in.lookX = dt * .5f;
+      if (hot) s.crime.gear = G_BURST, s.crime.ammo = 50, in.held |= fmodf(t, 2) < 1 ? 1u << A_ATTACK : 0;
+    }
+    return in;
+  }
+};
+// Mide de los segundos 24 a 44. Con cinco estrellas, despues retira a la policia y mide 8 s mas sin
+// moverse: el coste de dibujar depende sobre todo del sitio, y asi se compara el mismo.
+struct Tally {
+  uint64_t sum[5] = {};
+  uint32_t worst = 0, worstLogic = 0;
+  int frames = 0, slow = 0, tri = 0, units = 0, cops = 0, shots = 0, peds = 0, cars = 0;
+  void add(const uint32_t (&p)[5], uint32_t work) {
+    const Session& s = *game.s;
+    for (int i = 0; i < 5; ++i) sum[i] += p[i];
+    worst = work > worst ? work : worst, worstLogic = p[0] > worstLogic ? p[0] : worstLogic, slow += work > 33333, ++frames;
+    tri = game.gfx()->stats().trisOut > tri ? game.gfx()->stats().trisOut : tri;
+    units += s.crime.police.stats.units, cops += s.crime.police.stats.officers, shots += s.crime.fx.shots(), peds += s.crowd.stats.active, cars += s.traffic.stats.active;
+  }
+  void print(const char* name) const {
+    const float n = frames ? (float)frames : 1, q = 1000 * n;
+    printf("%s;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%.1f\n", name, (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / q, worst / 1000.0, 100.0 * slow / n, sum[0] / q, worstLogic / 1000.0, sum[2] / q, sum[3] / q,
+           (sum[1] + sum[4]) / q, tri, units / n, cops / n, shots / n, peds / n, cars / n);
+  }
+};
+int hunt(int k) {
+  Hunt h(k);
+  Tally hot, after;
+  bool begun = false;
+  float dt = 1 / 30.f;
+  Input in;
+  for (int f = 0; f < 5000 && h.t < (h.hot ? 56 : 44); ++f) {
+    const uint64_t a = instret();
+    game.update(dt, in);
+    const uint64_t b = instret();
+    uint64_t c = b, d = b, e = b;
+    if (game.scene()) {
+      game.gfx()->endScene(), c = instret();
+      game.gfx()->geometry(0), game.gfx()->geometry(1), d = instret();
+      game.gfx()->raster(0), game.gfx()->raster(1), e = instret();
+    }
+    game.overlay(dt);
+    const uint64_t g = instret();
+    const uint32_t part[5] = {us(b - a), us(c - b), us(d - c, kDual), us(e - d, kDual), us(g - e)}, work = part[0] + part[1] + part[2] + part[3] + part[4];
+    uint32_t ticks = work / 16667 + 1;
+    if (ticks < 2) ticks = 2;
+    PerfMonitor& p = game.perf;  // como en la placa: de aqui sale el detalle automatico
+    p.add(Phase::Logic, part[0]), p.add(Phase::Prepare, part[1]), p.add(Phase::Geometry, part[2]), p.add(Phase::Raster, part[3]), p.add(Phase::Overlay, part[4]);
+    p.add(Phase::Present, ticks * 16667 - work), p.endFrame(ticks * 16667);
+    plat.clock += ticks * 16667;
+    dt = (float)(ticks > 6 ? 6 : ticks) / 60;
+    while (game.io()) {}
+    in = Input{};
+    if (GameTest::loaded(game)) {
+      if (!begun && game.screen == Screen::Main) h.start(game), begun = true;
+      else if (begun) {
+        in = h.step(game, dt);
+        if (h.t > 44) in = Input{}, h.hot = true, game.s->crime.wanted.clear();
+        if (h.t > 24 && game.screen == Screen::Play) {
+          if (h.t < 44) hot.add(part, work);
+          else if (h.t > 48) after.add(part, work);
+        }
+      }
+    }
+    if (!begun && f % 24 == 10) in.held = in.pressed = 1u << (game.screen == Screen::Intro ? A_JUMP : A_OK);
+  }
+  static const char* const N[4] = {"en coche, calma", "en coche, 5 estrellas", "a pie, calma", "a pie, 5 estrellas"};
+  hot.print(N[k]);
+  if (after.frames) after.print("  mismo sitio, sin busqueda");
+  return 0;
+}
 }  // namespace
 int main() {
   const Manifest& m = *(const Manifest*)(uintptr_t)files[0].at;
@@ -102,6 +214,7 @@ int main() {
     for (File& f : files)
       if (!strcmp(f.name + 4, m.file[i].name)) f.size = m.file[i].size;
   if (!game.begin(&plat)) return puts("sin memoria"), 1;
+  if (arg.first >= 100) return hunt((int)arg.first - 100);
   bool asked = false, begun = false, loaded = false;
   uint64_t io = 0, worstIo = 0;
   int frames = 0, seen = -1;

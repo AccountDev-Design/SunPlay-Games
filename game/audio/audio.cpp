@@ -3,8 +3,9 @@
 #include <cstring>
 #include <new>
 namespace gp4 {
-const char* const kTrackName[(int)Track::Count] = {"Radio apagada", "Intro", "Menú", "Onda Aurora", "Marea FM", "Radio Monte", "Tensión"};
+const char* const kTrackName[(int)Track::Count] = {"Radio apagada", "Intro", "Menú", "Onda Aurora", "Marea FM", "Radio Monte", "Tensión", "Persecución", "Búsqueda máxima"};
 namespace {
+constexpr uint32_t kEntries = sizeof(AudioEntry) * ((uint32_t)Sfx::Count + (uint32_t)Track::Count);
 constexpr uint32_t kMagic = 0x31415047, kVersion = 1;  // "GPA1"
 const int16_t kStep[89] = {7,    8,    9,    10,   11,   12,   13,   14,   16,   17,   19,   21,   23,   25,   28,   31,   34,   37,   41,    45,    50,    55,    60,    66,    73,    80,    88,    97,    107,   118,
                            130,  143,  157,  173,  190,  209,  230,  253,  279,  307,  337,  371,  408,  449,  494,  544,  598,  658,  724,   796,   876,   963,   1060,  1166,  1282,  1411,  1552,  1707,  1878,  2066,
@@ -13,8 +14,8 @@ const int8_t kIdx[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 // Importancia: un choque desplaza a un paso, nunca al reves.
 float weight(Sfx s) {
   switch (s) {
-    case Sfx::Crash: case Sfx::Win: case Sfx::Fail: case Sfx::Thunder: case Sfx::Ok: case Sfx::Move: case Sfx::Back: return 3;
-    case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Rain: return 2;
+    case Sfx::Crash: case Sfx::Win: case Sfx::Fail: case Sfx::Thunder: case Sfx::Ok: case Sfx::Move: case Sfx::Back: case Sfx::Cuffs: case Sfx::StarUp: case Sfx::StarDown: return 3;
+    case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Rain: case Sfx::Siren: case Sfx::Yelp: case Sfx::Hit: case Sfx::Pulse: return 2;
     case Sfx::Step: case Sfx::StepSoft: return .5f;
     default: return 1;
   }
@@ -38,7 +39,8 @@ bool Audio::begin() {
     void* m = fastAlloc(sizeof(Channel) * kChannels);
     if (m) ch_ = new (m) Channel[kChannels];
   }
-  return ring_ && ch_;
+  if (!ent_) ent_ = (AudioEntry*)bigAlloc(kEntries);
+  return ring_ && ch_ && ent_;
 }
 const char* Audio::open(FileSystem* fs, const char* path) {
   ready_ = false;
@@ -48,7 +50,7 @@ const char* Audio::open(FileSystem* fs, const char* path) {
   if (h < 0) return "No se encuentra audio.gp4";
   const char* e = nullptr;
   if (fs->read(h, 0, &hdr_, sizeof hdr_) != (int32_t)sizeof hdr_ || hdr_.magic != kMagic || hdr_.version != kVersion || hdr_.nsfx != (uint32_t)Sfx::Count || hdr_.ntrack != (uint32_t)Track::Count ||
-      fs->read(h, sizeof hdr_, ent_, sizeof ent_) != (int32_t)sizeof ent_)
+      fs->read(h, sizeof hdr_, ent_, kEntries) != (int32_t)kEntries)
     e = "audio.gp4 no es de esta versión";
   if (!e && !bank_ && !(bank_ = (uint8_t*)bigAlloc(hdr_.sfxBytes))) e = "No hay memoria para el sonido";
   for (uint32_t o = 0; !e && o < hdr_.sfxBytes; o += 32768) {

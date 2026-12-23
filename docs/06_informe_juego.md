@@ -85,7 +85,9 @@ ocupan sitio. Hay puentes, un viaducto, un túnel y una glorieta.
 | GPS | Ruta por calles, giros, minimapa y mapa completo |
 | Guardado | 3 partidas y una automática, con copia y verificación |
 
-No hay armas ni violencia: es una decisión de diseño de la historia.
+La historia no tiene armas ni violencia. Fuera de ella hay un sistema de
+[criminalidad y policía](10_criminalidad.md), añadido después, con combate de fantasía.
+La multa por atropello de esta fase ya no existe.
 
 **Pruebas:** un jugador automático completa las 8 misiones y los 6 trabajos. Jugó
 la historia entera seguida ocho veces, con condiciones distintas, y la terminó

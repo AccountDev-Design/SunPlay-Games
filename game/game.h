@@ -18,7 +18,7 @@
 #include "game/ui/ui.h"
 namespace gp4 {
 enum class Screen : uint8_t {
-  Launcher, Install, Loading, Intro, Main, Play, Pause, Slots, Options, Graphics, Keys, Credits, Map, Shop, Phone, Confirm, Lost, Stats, Fatal, Board, Bench
+  Launcher, Install, Loading, Intro, Main, Play, Pause, Slots, Options, Graphics, Keys, Credits, Map, Shop, Phone, Confirm, Lost, Stats, Fatal, Board, Bench, Busted
 };
 // Lo que se confirma en la pantalla de preguntas.
 enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_INSTALL = 3, ACT_SAVE0 = 10, ACT_LAUNCHER = 20, ACT_ABORT = 21, ACT_USBMODE = 22, ACT_LOAD0 = 30 };
@@ -93,7 +93,10 @@ class Game {
   void benchFrame(float dt);
   // Pantallas
   void scrLauncher(), scrInstall(), scrLoading(), scrMain(), scrPause(), scrSlots(), scrOptions(), scrGraphics(), scrKeys(), scrCredits(), scrMap(), scrShop(), scrPhone(), scrConfirm(),
-      scrLost(), scrStats(), scrFatal(), scrBoard(), scrBench();
+      scrLost(), scrStats(), scrFatal(), scrBoard(), scrBench(), scrBusted();
+  void bust();                                   // termina la detencion: comisaria y resultado
+  void crimeHud(int& right);
+  void crimeSounds(V3 ear);
   void hud(float dt);
   void minimap(int x, int y, int w, int h, float dt);
   void mapIcon(int x, int y, int kind) const;
@@ -154,6 +157,11 @@ class Game {
   int askAct_ = 0;
   Screen askBack_ = Screen::Main;
   float photo_ = 0;
+  struct {                                       // lo que ensena la pantalla de detencion
+    int16_t crimes = 0, stars = 0;
+    uint8_t gear = 0;
+  } bust_;
+  float copStep_ = 0;
   int lostStep_ = 0;                             // 0 sin unidad, 1 comprobando, 2 no es la misma, 3 danada
   bool lostIntro_ = false, readErr_ = false;     // readErr_: la unidad sigue ahi, pero algo no se puede leer
   // prueba de la placa y medicion
