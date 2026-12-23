@@ -99,7 +99,10 @@ struct Rig {
     return false;
   }
   void leave() {  // los hilos de las tareas siguen vivos: el System no se destruye
-    s.release();
+    if (!s) return;
+    s->net.power(false);  // la radio es de la consola nueva
+    until([&] { return s->net.idle(); });
+    s.release(), hal.wifi.owner = {};
   }
   ~Rig() { leave(); }
 };
@@ -630,8 +633,8 @@ static void storeTest() {
   s.settings.storeUrl = (B + "catalogo.json").c_str();
   s.store.refresh(s.storeUrl(), false);
   CHECK(s.store.catalog().state == Catalog::State::Offline);
-  s.wifi(true), s.wifiJoin("Casa", "mal");
-  CHECK(g.until([&] { return s.monitor.wifi.state == WifiState::Failed; }));
+  s.wifiJoin("Casa", "mal");
+  CHECK(g.until([&] { return s.monitor.wifi.state == WifiState::Failed; }) && s.settings.ssid.empty());  // lo que no funciona no se guarda
   s.wifiJoin("Casa", "secreta123");
   CHECK(g.until([&] { return s.store.catalog().state == Catalog::State::Ready; }) && s.store.catalog().games.size() == 1);
   const StoreItem it = s.store.catalog().games[0];
@@ -670,11 +673,123 @@ static void storeTest() {
   s.store.refresh(s.storeUrl(), true);
   CHECK(s.store.catalog().state == Catalog::State::Failed);
 }
+// SunPlay Connect con un C6 simulado: ausente, lento, que se reinicia, que pierde el enlace...
+static void network() {
+  clean();
+  auto state = [](Rig& g) { return g.s->net.status().state; };
+  {  // al arrancar no se toca la radio si nunca se ha conectado a mano
+    Rig g;
+    g.s->settings.wifiOn = true, g.s->settings.ssid = "Casa", g.s->settings.pass = "secreta123", g.s->settings.save(g.hal);
+    g.leave(), g.boot(), g.until([&] { return false; }, 150);
+    CHECK(g.hal.wifi.calls == 0 && state(g) == WifiState::Off);
+    // Conexion a mano: funciona, se guarda y deja el fusible en "de fiar"
+    System& s = *g.s;
+    s.settings.ssid = "", s.wifiJoin("Casa", "secreta123");
+    CHECK(g.until([&] { return state(g) == WifiState::Online; }) && g.until([&] { return s.settings.ssid.is("Casa") && s.settings.pass.is("secreta123"); }));
+    CHECK(s.net.status().ip.is("192.168.1.40") && g.until([&] { return s.net.status().rssi == -52; }) && g.hal.kv["red_fusible"][0] == 1);
+    // Con eso, el arranque siguiente si se conecta solo
+    g.leave(), g.boot();
+    CHECK(g.until([&] { return state(g) == WifiState::Online; }));
+    // La consola se reinicia a mitad del intento: fusible abierto y no se repite
+    g.leave(), g.hal.kv["red_fusible"] = std::string(1, 2);
+    const int calls = g.hal.wifi.calls;
+    g.boot(), g.until([&] { return false; }, 150);
+    CHECK(g.s->net.tripped() && g.hal.wifi.calls == calls && !g.s->notices().empty() && g.hal.kv["red_fusible"][0] == 0);
+    g.leave(), g.boot(), g.until([&] { return false; }, 100);
+    CHECK(g.hal.wifi.calls == calls && !g.s->net.tripped());
+  }
+  Rig g;
+  System& s = *g.s;
+  SimHal::SimRadio& r = g.hal.wifi;
+  // El C6 no contesta y tarda: la interfaz sigue viva y el error llega
+  r.present = false, r.upMs = 400;
+  const uint64_t t0 = micros();
+  s.wifiJoin("Casa", "secreta123");
+  for (int i = 0; i < 20; ++i) s.tick(), s.net.status(), s.net.networks();
+  CHECK(micros() - t0 < 50000 && g.until([&] { return state(g) == WifiState::Absent; }) && g.hal.kv["red_fusible"][0] != 2);
+  r.present = true, r.upMs = 5;
+  // Poca memoria: ni lo intenta
+  g.hal.mem.fastFree = 40 << 10;
+  const int before = r.ups;
+  s.wifiJoin("Casa", "secreta123");
+  CHECK(g.until([&] { return state(g) == WifiState::Failed; }) && r.ups == before);
+  g.hal.mem.fastFree = 300 << 10;
+  // Clave mala: dos intentos y para. Red que no existe: cuatro
+  s.wifiJoin("Casa", "mala");
+  CHECK(g.until([&] { return state(g) == WifiState::Failed; }, 8000));
+  s.net.scan();
+  CHECK(s.net.scanning() && g.until([&] { return !s.net.scanning(); }) && s.net.networks().size() == 2 && s.net.networks()[0].ssid.is("Cafe"));
+  s.wifiJoin("Casa", "secreta123");
+  CHECK(g.until([&] { return state(g) == WifiState::Online; }));
+  // Avisos rezagados tras apagar: no cambian nada
+  s.wifi(false);
+  CHECK(g.until([&] { return s.net.idle(); }));
+  r.push({Radio::Event::GotIp, false, false, "10.0.0.1"}), r.push({Radio::Event::Disconnected}), g.until([&] { return false; }, 200);
+  CHECK(state(g) == WifiState::Off && !r.awake);
+  s.wifiJoin("Casa", "secreta123");
+  CHECK(g.until([&] { return state(g) == WifiState::Online; }));
+  // El router corta: vuelve solo
+  r.joined = false, r.push({Radio::Event::Disconnected});
+  CHECK(g.until([&] { return state(g) != WifiState::Online; }) && g.until([&] { return state(g) == WifiState::Online; }));
+  // El C6 se reinicia: se rehace el enlace entero y vuelve
+  const int ups = r.ups, downs = r.downs;
+  r.push({Radio::Event::ModuleReset});
+  CHECK(g.until([&] { return state(g) != WifiState::Online; }) && g.until([&] { return state(g) == WifiState::Online; }) && r.ups == ups + 1 && r.downs == downs + 1);
+  // Una rafaga de fallos del enlace cuenta como uno (el controlador los repite en bucle)
+  for (int i = 0; i < 50; ++i) r.push({Radio::Event::LinkLost});
+  CHECK(g.until([&] { return r.downs == downs + 2; }) && g.until([&] { return state(g) == WifiState::Online; }));
+  // A la tercera en dos minutos, se rinde y lo dice
+  r.push({Radio::Event::LinkLost});
+  CHECK(g.until([&] { return state(g) == WifiState::Failed; }) && s.net.status().note.s[0]);
+  // Se reinicia en cada intento: tambien se para
+  r.resetsOnJoin = true, s.wifiJoin("Casa", "secreta123");
+  CHECK(g.until([&] { return state(g) == WifiState::Failed; }, 12000));
+  r.resetsOnJoin = false;
+  // Jugar calla la radio y la devuelve al salir
+  fs::copy("../juego.spg", "usb0/juego.spg"), s.library.scan(1);
+  JobState j;
+  s.installer.install(g.pkg(), 1, j), g.hal.native["prueba"] = (void*)test_game_main;
+  s.wifiJoin("Casa", "secreta123");
+  CHECK(g.until([&] { return state(g) == WifiState::Online; }));
+  Game q;
+  tg.frames = 0, s.library.find("prueba", q);
+  CHECK(s.play(q).empty() && g.until([&] { return tg.frames > 3; }) && !r.awake && r.linked);
+  const int quiet = r.calls;
+  g.until([&] { return false; }, 300);
+  CHECK(r.calls == quiet);
+  // El C6 se cae a mitad de la partida: se cierra el enlace y no se vuelve a encender hasta que acabe
+  const int upsGame = r.ups;
+  r.push({Radio::Event::ModuleReset});
+  CHECK(g.until([&] { return !r.linked; }));
+  g.until([&] { return false; }, 2600);
+  CHECK(r.ups == upsGame && !r.awake && s.host.active());  // durante el juego, ni una llamada
+  s.host.quit();
+  CHECK(g.until([&] { return s.host.state() == GameHost::State::Ended; }) && s.gameClosed() && g.until([&] { return state(g) == WifiState::Online; }));
+  // Un C6 colgado que no avisa de nada: se nota y se rehace el enlace
+  const int upsMute = r.ups;
+  r.mute = true;
+  CHECK(g.until([&] { return r.downs > upsMute || state(g) != WifiState::Online; }, 12000));
+  r.mute = false;
+  CHECK(g.until([&] { return state(g) == WifiState::Online; }) && r.ups > upsMute);
+  // Sin memoria para el juego tras usar la red: reinicia y lo abre al volver
+  g.hal.mem.fastFree = 20 << 10;
+  CHECK(!s.play(q).empty() && g.hal.restarts == 1 && g.hal.kv["abrir_juego"] == "prueba");
+  g.hal.mem.fastFree = 300 << 10;
+  g.leave(), g.boot();
+  CHECK(g.s->pendingGame() == "prueba" && g.s->pendingGame().empty() && !g.hal.kv.count("abrir_juego"));
+  // Firmware del C6
+  fs::copy("../c6.spg", "usb0/c6.spg"), fs::copy("../c6_malo.spg", "usb0/c6_malo.spg");
+  System& s2 = *g.s;
+  CHECK(s2.startModuleUpdate(1, "c6.spg") && g.until([&] { return !s2.working; }) && s2.jobError.empty() && r.flashed == slurp("../c6/network_adapter.bin") && !r.linked);
+  r.flashed.clear();
+  CHECK(s2.startModuleUpdate(1, "c6_malo.spg") && g.until([&] { return !s2.working; }) && !s2.jobError.empty() && r.flashed.empty());
+  CHECK(!r.wrongThread);  // todo desde la tarea de red
+}
 int main(int c, char** v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   if (c > 1) fs::create_directories(v[1]), fs::current_path(v[1]);  // cada grupo, en su carpeta: se pueden lanzar a la vez
   static const struct { const char* name; void (*f)(); } T[] = {{"base", base}, {"paquetes", packages}, {"instalacion", install}, {"cortes", powerCuts}, {"unidades", drives}, {"partidas", savesTest}, {"formatos", formats},
-                                                               {"mandos", hidTest}, {"juego", hostTest}, {"estabilidad", stability}, {"recuperacion", recoveryTest}, {"actualizacion", updateTest}, {"tienda", storeTest}};
+                                                               {"mandos", hidTest}, {"juego", hostTest}, {"estabilidad", stability}, {"recuperacion", recoveryTest}, {"actualizacion", updateTest}, {"tienda", storeTest}, {"red", network}};
   for (auto& t : T) {
     if (c > 1 && strcmp(v[1], t.name)) continue;
     const int b = bad, g = good;

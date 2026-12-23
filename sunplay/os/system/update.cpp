@@ -25,6 +25,30 @@ std::string Updater::install(int slot, const std::string& path, JobState& s, boo
   s.step = JobState::Done;
   return "";
 }
+std::string Updater::installModule(int slot, const std::string& path, JobState& s, Radio& radio) {
+  auto fail = [&](std::string w) { return s.step = s.cancel ? JobState::Cancelled : JobState::Failed, s.cancel ? std::string(L("Actualización cancelada.", "Update cancelled.")) : w; };
+  s.cancel = false, s.start(JobState::Checking, 0);
+  SpgReader r;
+  if (const char* e = r.open(vols_.at(slot), path)) return fail(e);
+  if (!r.man.system || !r.man.id.is("sunplay-c6")) return fail(L("El paquete no es para el módulo Wi-Fi.", "The package is not for the Wi-Fi module."));
+  if (officialKey && r.trust != Trust::Official) return fail(L("La actualización no está firmada por SunPlay.", "The update is not signed by SunPlay."));
+  const SpgEntry* f = r.find(r.man.firmware);
+  std::string image;  // el C6 no tiene paciencia con las pausas: se lee entera antes de empezar
+  if (!f || f->size < 65536 || f->size > 1536 * 1024 || !r.extractTo(*f, image, 1536 * 1024)) return fail(L("El paquete está dañado.", "The package is damaged."));
+  // Cabecera de una imagen de Espressif para el ESP32-C6 (chip 13)
+  if ((uint8_t)image[0] != 0xE9 || image[12] != 13 || image[13]) return fail(L("El firmware no es para el ESP32-C6.", "The firmware is not for the ESP32-C6."));
+  s.start(JobState::Copying, image.size());
+  if (!radio.flashBegin()) return fail(L("El módulo Wi-Fi no acepta la actualización.", "The Wi-Fi module does not accept the update."));
+  for (size_t o = 0; o < image.size(); o += 1400) {
+    const size_t n = image.size() - o < 1400 ? image.size() - o : 1400;
+    if (s.cancel || !radio.flashWrite(image.data() + o, (uint32_t)n)) return fail(L("La actualización del módulo se ha cortado. Sigue con la versión que tenía.", "The module update was interrupted. It keeps its previous version."));
+    s.doneKb = (uint32_t)((o + n) >> 10);
+  }
+  s.step = JobState::Finishing;
+  if (!radio.flashEnd()) return fail(L("El módulo ha rechazado el firmware. Sigue con la versión que tenía.", "The module rejected the firmware. It keeps its previous version."));
+  s.step = JobState::Done;
+  return "";
+}
 static const char kCount[] = "arranques", kGame[] = "juego_activo", kSafe[] = "recuperar";
 Recovery::Report Recovery::boot(Hal& h) {
   Report r;

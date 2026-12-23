@@ -105,8 +105,6 @@ class Ui {
   bool pressed_ = false, right_ = false, inGame_ = false, lost_ = false, wantRestart_ = false, bootDone_ = false;
   int px_ = 400, py_ = 240;
   Str<41> chosen_;             // juego elegido en la biblioteca
-  std::vector<WifiNet> nets_;
-  bool scanning_ = false;
   std::map<std::string, Art*> art_;
   std::string dir_;            // explorador de archivos
   int dirSlot_ = 0;

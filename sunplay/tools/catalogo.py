@@ -23,6 +23,8 @@ def main():
         m, files, state = spg.read(p)  # comprueba todas las sumas: nunca se publica un paquete danado
         e = {k: m[k] for k in ("id", "name", "version", "developer", "description", "min_os", "arch") if k in m}
         e.update(url=p.name, size=p.stat().st_size, unpacked=sum(map(len, files.values())), sha256=hashlib.sha256(p.read_bytes()).hexdigest())
+        if m["id"] == "sunplay-c6":
+            continue  # el firmware del modulo Wi-Fi se instala a mano, desde una unidad
         if m.get("type") == "system":
             out["system"] = e
         else:

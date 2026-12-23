@@ -120,10 +120,10 @@ El P4 no tiene radio. Wi-Fi y Bluetooth LE los da el C6 con **ESP-Hosted** por S
 interfaz normal de Wi-Fi de ESP-IDF a través de `esp_wifi_remote`.
 
 - La placa sale de fábrica con el firmware **2.3.0** en el C6. Con un sistema más nuevo en el P4,
-  la conexión se cae en bucle hasta actualizarlo a 2.12 o posterior, por su puerto serie del
-  conector `JP1` [C1]. SunPlay OS enseña la versión del C6 y avisa si no encaja.
-- TF y C6 usan las dos ranuras del **mismo** controlador SDMMC: pueden convivir, pero se reparten
-  su tiempo. Pendiente de probar en placa.
+  la conexión se cae en bucle hasta actualizarlo a 2.12 o posterior; allí se hizo por el puerto
+  serie del conector `JP1` [C1]. SunPlay OS enseña la versión del C6 y puede actualizarlo por SDIO.
+- TF y C6 usan las dos ranuras del **mismo** controlador SDMMC: iniciarlo o cerrarlo desde los dos
+  sitios a la vez acaba en PANIC. Detalles y solución en [CONECTIVIDAD_C6.md](CONECTIVIDAD_C6.md).
 - Bluetooth LE: SunPlay OS 1.0 no lo necesita (los mandos son USB) y no se activa.
 
 ## Memoria y Flash

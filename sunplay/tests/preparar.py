@@ -37,6 +37,12 @@ s = {"format": 1, "type": "system", "id": "sunplay-os", "name": "SunPlay OS", "v
 spg.create(folder("sistema", s, {"sunplay-os.bin": b"\xe9" + R.randbytes(400000)}), T / "sistema.spg")
 spg.create(folder("s2", s, {"sunplay-os.bin": b"\x00" * 1000}), T / "sistema_malo.spg")
 spg.create(folder("s3", {**s, "version": "0.9.0"}, {"sunplay-os.bin": b"\xe9" * 1000}), T / "sistema_viejo.spg")
+c6 = {**s, "id": "sunplay-c6", "name": "ESP32-C6", "version": "2.13.1", "firmware": "network_adapter.bin"}
+img = bytearray(b"\xe9" + R.randbytes(200000))
+img[12:14] = b"\x0d\x00"
+spg.create(folder("c6", c6, {"network_adapter.bin": bytes(img)}), T / "c6.spg")
+img[12] = 18  # imagen del P4
+spg.create(folder("c6b", c6, {"network_adapter.bin": bytes(img)}), T / "c6_malo.spg")
 g = (T / "grande.spg").read_bytes()
 (T / "catalogo.json").write_text(json.dumps({"format": 1, "games": [{**{k: man[k] for k in ("id", "name", "version", "developer", "description", "min_os", "arch")}, "url": "grande.spg", "size": len(g), "unpacked": 9400000, "sha256": hashlib.sha256(g).hexdigest()},
     {"id": "malo", "name": "x", "version": "1", "url": "file:///etc/passwd", "size": 100, "sha256": "00" * 32}]}))
@@ -69,3 +75,22 @@ struct.pack_into("<I", f16, 39, 0x0BADCAFE)
 f16[43:54], f16[54:62], f16[510:512] = b"NO NAME    ", b"FAT16   ", b"\x55\xaa"
 for n, d in {"fat32": fat32(), "fat32_mbr": mbr(fat32()), "fat16": bytes(f16), "gpt": mbr(b"EFI PART" + bytes(1016), 0xEE), "exfat": mbr(other(b"EXFAT   "), 7), "ntfs": other(b"NTFS    "), "vacio": bytes(4096)}.items():
     (T / f"{n}.img").write_bytes(d)
+# Las herramientas de PC, con los mismos paquetes: leer, detectar danos y publicar el catalogo
+import shutil, subprocess
+assert spg.read(T / "juego.spg")[0]["id"] == "prueba"
+bad = bytearray((T / "juego.spg").read_bytes())
+bad[-10] ^= 1
+(T / "roto.bin").write_bytes(bad)
+try:
+    spg.read(T / "roto.bin")
+    raise SystemExit("spg.py no detecta un paquete danado")
+except ValueError:
+    pass
+pub = T / "publicar"
+shutil.rmtree(pub, ignore_errors=True)
+pub.mkdir()
+for n in ("juego.spg", "sistema.spg", "c6.spg"):
+    shutil.copy(T / n, pub)
+subprocess.run([sys.executable, str(pathlib.Path(spg.__file__).with_name("catalogo.py")), str(pub)], check=True, stdout=subprocess.DEVNULL)
+cat = json.loads((pub / "catalogo.json").read_text("utf-8"))
+assert [g["id"] for g in cat["games"]] == ["prueba"] and cat["system"]["id"] == "sunplay-os" and cat["system"]["version"] == "1.1.0", cat

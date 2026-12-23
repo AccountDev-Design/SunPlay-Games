@@ -1,0 +1,36 @@
+# SunPlay OS 1.0
+
+Sistema de consola para la placa **GUITION JC4880P443C_I_W_Y** (ESP32-P4 y ESP32-C6): biblioteca,
+instalador de juegos, tienda, partidas, perfiles, menú rápido, actualizaciones y recuperación.
+GTA Retro P4 es su primer juego y va en un paquete aparte.
+
+**Estado:** compilado y probado en simulación. **Todavía no se ha encendido en la placa.**
+
+## Llevarlo a la placa
+
+```
+pip install esptool pyserial
+python sunplay/tools/preparar_juego.py       # crea build/gta-retro-p4-1.0.0.spg
+python tools/grabar.py --sunplay             # copia de seguridad de la placa y grabación
+```
+
+Copia el `.spg` a una memoria USB en FAT32, conéctala y elige *Instalar o agregar juego*. No hace falta
+compilar. Pasos, pruebas y soluciones en [docs/SUNPLAY_PLACA.md](../docs/SUNPLAY_PLACA.md).
+
+## Documentos
+
+| Documento | Contenido |
+|---|---|
+| [Arquitectura](../docs/SUNPLAY_ARQUITECTURA.md) | Piezas, carpetas, formatos, API de juegos, dependencias y límites |
+| [Compilar, grabar y probar](../docs/SUNPLAY_PLACA.md) | Construcción, grabación y plan de pruebas físicas |
+| [Conectividad](../docs/CONECTIVIDAD_C6.md) | Auditoría de Flex OS, enlace con el C6 y errores corregidos |
+| [Hardware](../docs/HARDWARE_TARGET.md) | Patillas, alimentación, memoria y fuentes |
+
+## Atajos
+
+| Tecla | Acción |
+|---|---|
+| Flechas, Intro, Esc | Moverse, aceptar, volver |
+| Ctrl + Mayús + Esc | Menú rápido, también dentro de un juego |
+
+El ratón y la pantalla táctil hacen lo mismo.

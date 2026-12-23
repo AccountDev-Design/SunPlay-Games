@@ -86,6 +86,10 @@ CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_D1_4BIT_BUS_SLOT_1=15
 CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_D2_4BIT_BUS_SLOT_1=16
 CONFIG_ESP_HOSTED_PRIV_SDIO_PIN_D3_4BIT_BUS_SLOT_1=17
 CONFIG_ESP_HOSTED_SDIO_GPIO_RESET_SLAVE=54
+# De fabrica, un fallo del enlace reinicia la consola. Aqui lo trata os/net/connect.
+# CONFIG_ESP_HOSTED_TRANSPORT_RESTART_ON_FAILURE is not set
+# Unos 130 KB de colas y bufferes: no caben en la memoria interna.
+CONFIG_ESP_HOSTED_MEMPOOL_PREFER_SPIRAM=y
 
 # HTTPS con los certificados raiz habituales.
 CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y

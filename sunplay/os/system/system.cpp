@@ -45,8 +45,9 @@ void System::begin() {
   profiles.begin(&vols);
   input.begin(&events, &host);
   host.begin({&hal, &screen, &audio, &vols, &events, &saves});
-  files_.begin("archivos", 4, 8192);
-  work_.begin("trabajos", 3, 8192);
+  files_.begin("archivos", 4, 12288);
+  work_.begin("trabajos", 3, 16384);  // HTTPS: Flex OS midio entre 10 y 16 KB en esta placa
+  net.begin(&hal, &events);
   if (!audio.begin(&hal)) logf("sonido: no disponible");
   if (!bootReport.note.empty()) note(bootReport.gameCrashed || bootReport.mode == Recovery::Mode::Safe ? 2 : 0, bootReport.note);
 }
@@ -56,24 +57,21 @@ void System::startDrivesDone() {
     events.post(Ev::LibraryChanged, -2);  // -2: ya se pueden leer los perfiles
   });
 }
-void System::connect() {  // con copias: la interfaz puede cambiar los ajustes mientras tanto
-  if (settings.wifiOn && !settings.ssid.empty() && !host.active())
-    files_.post([this, ssid = settings.ssid, pass = settings.pass] { hal.wifiConnect(ssid, pass); });
-}
 void System::wifi(bool on) {
-  settings.wifiOn = on, retries_ = 0;
-  radioUsed_ |= on;
+  settings.wifiOn = on;
   settings.save(hal);
-  files_.post([this, on] {
-    if (!hal.wifiPower(on) && on) events.post(Ev::Note, 3, L("El módulo de Wi-Fi (ESP32-C6) no responde.", "The Wi-Fi module (ESP32-C6) does not answer."));
-    events.post(Ev::NetChanged);
-  });
-  if (on) connect();
+  if (!on) return net.power(false);
+  if (settings.ssid.empty()) net.power(true);
+  else net.join(settings.ssid, settings.pass);
 }
 void System::wifiJoin(const char* ssid, const char* pass) {
-  settings.ssid = ssid, settings.pass = pass, settings.wifiOn = true, retries_ = 0;
+  settings.wifiOn = true;
+  net.join(ssid, pass);
+}
+void System::wifiForget() {
+  settings.ssid = "", settings.pass = "";
   settings.save(hal);
-  connect();
+  net.leave();
 }
 std::string System::storeUrl() const { return settings.storeUrl.empty() ? kDefaultStoreUrl : (const char*)settings.storeUrl; }
 
@@ -136,25 +134,36 @@ bool System::startSystemDownload(int slot) {
   });
   return true;
 }
+bool System::startModuleUpdate(int slot, const std::string& path) {
+  if (working) return false;
+  working = true, jobError.clear();
+  job.step = JobState::Checking, jobTitle = "ESP32-C6";
+  net.updateCoprocessor([this, slot, path](Radio& r) {
+    const std::string e = updater.installModule(slot, path, job, r);
+    events.post(e.empty() ? Ev::JobDone : Ev::JobFailed, 0, e.empty() ? L("Módulo Wi-Fi actualizado. Vuelve a conectarte.", "Wi-Fi module updated. Connect again.") : e);
+    return e.empty();
+  });
+  return true;
+}
 std::string System::play(const Game& g) {
   if (host.active()) return L("Ya hay un juego abierto.", "A game is already open.");
   if (working) return L("Espera a que termine la instalación en curso.", "Wait for the current install to finish.");
   if (g.slot >= 0 && !library.verify(g, false).empty()) return L("Faltan archivos del juego. Vuelve a instalarlo.", "Game files are missing. Install it again.");
-  // La radio gasta decenas de KB de memoria interna, que el juego necesita: se apaga y se espera a que acabe.
-  const bool radio = settings.wifiOn;
-  for (int i = 0; i < 300 && !files_.idle(); ++i) sleepMs(10);
-  if (radio) hal.wifiPower(false), online_ = false;
+  // La radio se calla: gasta memoria y tiempo que son del juego. La apaga su tarea; aqui solo se espera
+  // un poco, y si el C6 no contesta el juego se abre igual.
+  net.suspend(), online_ = false;
+  for (int i = 0; i < 400 && !(files_.idle() && net.idle()); ++i) sleepMs(10);
   Recovery::gameStarted(hal, g.man.id);
   std::string e = host.launch(g, settings, profiles.active());
   if (!e.empty()) {
     Recovery::gameEnded(hal);
     // La pila de red deja ocupada parte de la memoria interna aunque se apague: con la consola recien
     // arrancada si hay sitio. Se reinicia y el juego se abre solo.
-    if (host.shortOfMemory() && radioUsed_ && !working) {
+    if (host.shortOfMemory() && net.used() && !working) {
       hal.kvSet("abrir_juego", (const char*)g.man.id, strlen(g.man.id));
       restart();
     }
-    if (radio) wifi(true);
+    net.resume();
     return e;
   }
   profiles.played(g.man.id, hal.now(), 0, true), saveProfiles();
@@ -174,7 +183,7 @@ bool System::gameClosed() {
   files_.post([this, g, who, v] {
     if (v) saves.snapshot(*v, who, g.man.id);
   });
-  if (settings.wifiOn) wifi(true);
+  net.resume();
   return true;
 }
 void System::settingsChanged() {
@@ -190,9 +199,8 @@ void System::profileChanged() {
   saveProfiles();
 }
 void System::closeAll() {
-  job.cancel = true;
-  for (int i = 0; i < 500 && (!work_.idle() || !files_.idle()); ++i) sleepMs(10);
-  if (settings.wifiOn) hal.wifiPower(false);
+  job.cancel = true, net.suspend();
+  for (int i = 0; i < 500 && (!work_.idle() || !files_.idle() || !net.idle()); ++i) sleepMs(10);
   for (int i = 0; i < Volumes::kMax; ++i) vols.eject(i);
 }
 void System::restart() {
@@ -245,7 +253,9 @@ void System::handle(Event& e) {
         profiles.load();
         profileChanged();
         drivesReady = true;
-        if (settings.wifiOn && pending_.empty() && bootReport.mode == Recovery::Mode::Normal) wifi(true);
+        // Conexion automatica: solo si una hecha a mano ya funciono, con fusible (os/net/connect.h)
+        if (net.tripped()) note(2, net.status().note.s);
+        else if (settings.wifiOn && pending_.empty() && bootReport.mode == Recovery::Mode::Normal) net.autoStart(settings.ssid, settings.pass);
       }
       break;
     case Ev::PackagesChanged:
@@ -258,6 +268,12 @@ void System::handle(Event& e) {
         profileChanged();
       }
       break;
+    case Ev::NetChanged: {
+      Str<33> id;
+      Str<65> pw;
+      if (net.takeProven(id, pw) && (!settings.ssid.is(id) || !settings.pass.is(pw))) settings.ssid = (const char*)id, settings.pass = (const char*)pw, settings.save(hal);
+      break;
+    }
     case Ev::JobDone:
     case Ev::JobFailed:
       working = false;
@@ -289,21 +305,16 @@ void System::tick() {
     monitor.batteryMv = mv < 0 ? -1 : batteryAvg_;
   } else
     monitor.batteryMv = -1, batteryAvg_ = 0;
-  const WifiStatus w = hal.wifi();
-  const bool on = w.state == WifiState::Online;
-  if (w.state != monitor.wifi.state) events.post(Ev::NetChanged);
-  monitor.wifi = w;
+  monitor.wifi = net.status();  // una copia: la interfaz no habla con la radio
+  const bool on = monitor.wifi.state == WifiState::Online;
   if (on != online_ && !host.active()) {
     online_ = on;
     if (on) {
-      retries_ = 0;
-      note(1, format(L("Conectado a %s", "Connected to %s"), (const char*)w.ssid));
+      note(1, format(L("Conectado a %s", "Connected to %s"), (const char*)monitor.wifi.ssid));
       later([this, u = storeUrl()] { store.refresh(u, true); });
     } else if (settings.wifiOn)
       note(2, L("Se ha perdido la conexión Wi-Fi.", "The Wi-Fi connection was lost."));
   }
-  if (settings.wifiOn && !host.active() && w.state == WifiState::Failed && now > retryAt_ && retries_ < 6)
-    retryAt_ = now + (uint64_t)5000000 * (1u << retries_++), connect();
   // Diez segundos con el menu en pantalla y sin fallos: este arranque ha ido bien.
   if (drivesReady && monitor.uptime > 10 && !host.active()) recovery.stable(hal);
 }

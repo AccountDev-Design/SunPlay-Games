@@ -99,26 +99,16 @@ void Ui::inputPage(lv_obj_t* b) {
 }
 void Ui::wifiPage(lv_obj_t* b) {
   lv_obj_t* z = scroller(b, 20, 44, 760, 366);
-  toggle(z, 6, "Wi-Fi", sys.settings.wifiOn, [this](bool v) { nets_.clear(), sys.wifi(v), rebuild(); });
-  const WifiStatus& w = sys.monitor.wifi;
+  toggle(z, 6, "Wi-Fi", sys.settings.wifiOn, [this](bool v) { sys.wifi(v), rebuild(); });
+  const WifiStatus w = sys.net.status();
   int y = 56;
-  auto scan = [this] {
-    if (scanning_) return;
-    scanning_ = true, rebuild();
-    sys.later([this] {
-      std::vector<WifiNet> n;
-      sys.hal.wifiScan(n);
-      std::sort(n.begin(), n.end(), [](const WifiNet& a, const WifiNet& b) { return a.rssi > b.rssi; });
-      auto* r = new std::vector<WifiNet>(std::move(n));  // se recoge en el hilo de la interfaz
-      sys.events.post(Ev::NetChanged, 1, format("%llu", (unsigned long long)(uintptr_t)r));
-    });
-  };
   if (sys.settings.wifiOn) {
-    const char* s = w.state == WifiState::Online ? L("Conectado", "Connected") : w.state == WifiState::Connecting ? L("Conectando...", "Connecting...") : w.state == WifiState::Absent ? L("El módulo ESP32-C6 no responde", "The ESP32-C6 module does not answer") : w.state == WifiState::Failed ? w.note.empty() ? L("No se ha podido conectar", "Could not connect") : (const char*)w.note : L("Sin conexión", "Not connected");
-    lv_obj_set_x(row(z, y, 736, sys.settings.ssid.empty() ? L("Red", "Network") : (const char*)sys.settings.ssid, (std::string(s) + (w.state == WifiState::Online ? "  ·  " + std::string(w.ip) + "  ·  " + std::to_string(w.rssi) + " dBm" : "")).c_str(), nullptr, &img_ico_wifi_18), 8), y += 44;
-    if (!sys.settings.ssid.empty()) lv_obj_set_x(row(z, y, 736, L("Olvidar esta red", "Forget this network"), nullptr, [this] { CLICK, sys.settings.ssid = "", sys.settings.pass = "", sys.settingsChanged(), sys.later([this] { sys.hal.wifiDisconnect(); }), rebuild(); }, &img_ico_cerrar_18), 8), y += 44;
-    lv_obj_set_x(row(z, y, 736, scanning_ ? L("Buscando redes...", "Scanning...") : L("Buscar redes", "Scan for networks"), nullptr, [this, scan] { CLICK, scan(); }, &img_ico_girar_18), 8), y += 50;
-    for (const WifiNet& n : nets_) {
+    const char* s = w.state == WifiState::Online ? L("Conectado", "Connected") : w.state == WifiState::Connecting ? L("Conectando...", "Connecting...") : w.state == WifiState::Absent ? L("El módulo no responde", "The module does not answer") : w.state == WifiState::Failed ? L("No se ha podido conectar", "Could not connect") : L("Sin conexión", "Not connected");
+    lv_obj_set_x(row(z, y, 736, !w.ssid.empty() ? (const char*)w.ssid : sys.settings.ssid.empty() ? L("Red", "Network") : (const char*)sys.settings.ssid, (std::string(s) + (w.state == WifiState::Online ? "  ·  " + std::string(w.ip) + "  ·  " + std::to_string(w.rssi) + " dBm" : "")).c_str(), nullptr, &img_ico_wifi_18), 8), y += 44;
+    if (!w.note.empty() && w.state != WifiState::Online) wrapped(z, 14, y, 720, w.note, f12, c::Amber), y += 40;
+    if (!sys.settings.ssid.empty()) lv_obj_set_x(row(z, y, 736, L("Olvidar esta red", "Forget this network"), nullptr, [this] { CLICK, sys.wifiForget(), rebuild(); }, &img_ico_cerrar_18), 8), y += 44;
+    lv_obj_set_x(row(z, y, 736, sys.net.scanning() ? L("Buscando redes...", "Scanning...") : L("Buscar redes", "Scan for networks"), nullptr, [this] { CLICK, sys.net.scan(), rebuild(); }, &img_ico_girar_18), 8), y += 50;
+    for (const WifiNet& n : sys.net.networks()) {
       lv_obj_set_x(row(z, y, 736, n.ssid, format("%s  ·  %d dBm", n.open ? L("Abierta", "Open") : L("Protegida", "Secured"), n.rssi).c_str(), [this, n] {
         CLICK;
         if (n.open) return sys.wifiJoin(n.ssid, "");
@@ -126,6 +116,7 @@ void Ui::wifiPage(lv_obj_t* b) {
       }, &img_ico_wifi_18), 8), y += 44;
     }
   }
+  if (!w.module.empty()) lv_obj_set_x(row(z, y, 736, L("Módulo Wi-Fi (ESP32-C6)", "Wi-Fi module (ESP32-C6)"), format("%s %s%s", L("firmware", "firmware"), (const char*)w.module, w.moduleOld ? L("  ·  conviene actualizarlo", "  ·  update recommended") : "").c_str(), nullptr), 8), y += 44;
   lv_obj_set_x(row(z, y, 736, L("Servidor de la tienda", "Store server"), sys.storeUrl().empty() ? L("Sin configurar", "Not set") : sys.storeUrl().substr(0, 48).c_str(), [this] {
     CLICK, prompt(L("Dirección del catálogo (vacía: la de fábrica)", "Catalog address (empty: factory one)"), sys.settings.storeUrl.empty() ? "https://" : (const char*)sys.settings.storeUrl, false, 199, [this](const char* v) {
       if (!*v || !strcmp(v, "https://")) sys.settings.storeUrl = "";
@@ -224,6 +215,7 @@ void Ui::updatePage(lv_obj_t* b) {
     lv_obj_set_x(row(z, y, 736, format(L("Instalar %s %s", "Install %s %s"), (const char*)p.man.name, (const char*)p.man.version).c_str(), format("%s  ·  %s", (const char*)sys.vols.at(p.slot).info().name, trustText(p.trust)).c_str(), [this, p] {
       CLICK;
       if (!p.problem.empty()) return inform(L("Actualizar", "Update"), p.problem);
+      if (p.man.id.is("sunplay-c6")) return ask(L("Actualizar el módulo Wi-Fi", "Update the Wi-Fi module"), L("Cambia el firmware del ESP32-C6. Hazlo solo si el Wi-Fi falla: si saliera mal, habría que abrir la consola para arreglarlo. No quites la corriente.", "This changes the ESP32-C6 firmware. Do it only if Wi-Fi fails: if it went wrong, the console would have to be opened to fix it. Keep the power on."), L("Actualizar", "Update"), [this, p] { if (sys.startModuleUpdate(p.slot, p.path)) jobDialog(); }, true);
       ask(L("Actualizar el sistema", "Update the system"), format(L("Se instalará SunPlay OS %s. No quites la corriente. Si algo falla, se vuelve solo a la versión actual.", "SunPlay OS %s will be installed. Keep the power on. If anything fails, the current version comes back by itself."), (const char*)p.man.version).c_str(), L("Instalar", "Install"), [this, p] { if (sys.startUpdate(p.slot, p.path)) jobDialog(); });
     }, &img_ico_usb_18), 8), y += 44;
   }

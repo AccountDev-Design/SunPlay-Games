@@ -3,12 +3,14 @@
 //
 //   hilo de la interfaz   tick(), menus, pausa y cierre de juegos
 //   tarea "archivos"      buscar juegos, portadas, partidas, red: trabajos cortos
+//   tarea "red"           la unica que toca la radio (os/net/connect)
 //   tarea "trabajos"      instalar, descargar, actualizar: uno cada vez
 //   tareas del hardware   USB, tarjeta, sonido: avisan por Events, Volumes e InputManager
 #include <functional>
 #include <set>
 #include "os/games/host.h"
 #include "os/input/input.h"
+#include "os/net/connect.h"
 #include "os/net/store.h"
 #include "os/system/update.h"
 namespace sp {
@@ -63,7 +65,9 @@ class System {
   void settingsChanged();
   void profileChanged();
   void wifi(bool on);
-  void wifiJoin(const char* ssid, const char* pass);
+  void wifiJoin(const char* ssid, const char* pass);  // se guarda si funciona
+  void wifiForget();
+  bool startModuleUpdate(int slot, const std::string& path);  // firmware del ESP32-C6
   std::string storeUrl() const;
   // Energia
   void restart();
@@ -83,6 +87,7 @@ class System {
   Library library;
   Installer installer;
   Saves saves;
+  Connect net;
   Store store;
   Downloader downloader;
   Updater updater;
@@ -97,16 +102,15 @@ class System {
 
  private:
   void handle(Event& e);
-  void connect();
   void saveProfiles();
   void closeAll();
   Jobs files_, work_;
   std::deque<Event> out_;
   std::vector<Notice> notices_;
-  uint64_t second_ = 0, started_ = 0, retryAt_ = 0;
+  uint64_t second_ = 0, started_ = 0;
   uint32_t lastFrames_ = 0;
-  int retries_ = 0, batteryAvg_ = 0;
-  bool online_ = false, needHub_ = false, radioUsed_ = false;
+  int batteryAvg_ = 0;
+  bool online_ = false, needHub_ = false;
   std::string pending_;
   uint64_t hubAt_ = 0;             // reinicio pendiente para cambiar de modo USB
   std::set<uint32_t> warned_;      // discos de los que ya se ha avisado de la alimentacion

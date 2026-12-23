@@ -52,7 +52,34 @@ struct WifiStatus {
   Str<33> ssid;
   Str<16> ip;
   int rssi = 0;
-  Str<64> note;            // motivo del fallo, o version del coprocesador
+  Str<176> note;           // motivo del fallo
+  Str<24> module;       // firmware del ESP32-C6; vacio si aun no se sabe
+  bool moduleOld = false;
+};
+// La radio (ESP32-C6). Todas las funciones pueden tardar segundos: solo las llama la tarea de
+// SunPlay Connect (os/net/connect.*). event() no espera nunca.
+class Radio {
+ public:
+  struct Event {
+    enum Type : uint8_t { GotIp, Disconnected, ModuleReset, LinkLost } type;
+    bool badPassword = false, noNetwork = false;
+    Str<16> ip;
+  };
+  virtual ~Radio() = default;
+  virtual bool up(std::string& why) = 0;       // enlace y radio en marcha. false: el C6 no contesta
+  virtual void down() = 0;                     // deshace up() aunque el enlace ya no responda
+  virtual bool sleep() = 0;                    // apaga la radio y conserva el enlace
+  virtual bool wake() = 0;
+  virtual bool join(const char* ssid, const char* pass) = 0;
+  virtual void leave() = 0;                    // el corte que provoca no se avisa
+  virtual bool scan(std::vector<WifiNet>& out) = 0;
+  virtual int rssi() = 0;                      // 0 si no se sabe
+  virtual bool event(Event& e) = 0;
+  virtual Str<24> moduleVersion() = 0;         // firmware del C6, o "" si no se conoce
+  virtual bool moduleOld() { return false; }   // anterior a lo recomendado para esta version del sistema
+  virtual bool flashBegin() { return false; }  // actualizar el C6 por el propio enlace
+  virtual bool flashWrite(const void*, uint32_t) { return false; }
+  virtual bool flashEnd() { return false; }    // comprueba y activa
 };
 // Una descarga en marcha.
 class HttpBody {
@@ -91,6 +118,8 @@ class Hal {
   virtual void kvErase(const char* key) = 0;
   // Unidades
   virtual bool space(const char* root, uint64_t& total, uint64_t& free) = 0;
+  virtual void ioError(const char*) {}            // una lectura o escritura ha fallado: comprobar si la unidad sigue ahi
+  virtual void probeCard() {}                     // buscar tarjeta, solo cuando el usuario mira el almacenamiento
   virtual bool unmount(const char* root) = 0;     // expulsar: vacia lo pendiente y desmonta
   virtual bool formatInternal() { return false; }  // borra y vuelve a montar la memoria del chip; lo pide el usuario
   virtual UsbStatus usb() = 0;
@@ -105,11 +134,7 @@ class Hal {
   virtual int64_t now() = 0;                      // segundos Unix; 0 si no esta en hora
   virtual void setTime(int64_t unixSeconds) = 0;
   // Red
-  virtual bool wifiPower(bool on) = 0;
-  virtual WifiStatus wifi() = 0;
-  virtual bool wifiScan(std::vector<WifiNet>& out) = 0;       // tarda unos segundos
-  virtual bool wifiConnect(const char* ssid, const char* pass) = 0;
-  virtual void wifiDisconnect() = 0;
+  virtual Radio& radio() = 0;
   virtual HttpBody* httpGet(const char* url, uint64_t offset, std::string& error) = 0;  // nullptr si falla
   // Actualizacion del sistema: siempre en la copia que no esta en marcha.
   virtual uint32_t updateRoom() = 0;                          // tamano maximo; 0 si no se puede

@@ -7,7 +7,9 @@
 #include <fstream>
 #include <functional>
 #include <map>
+#include <deque>
 #include <mutex>
+#include <thread>
 #include "os/system/system.h"
 #include "sunplay/spx.h"
 namespace sim {
@@ -109,39 +111,74 @@ class SimHal : public Hal {
   int64_t now() override { return time; }
   void setTime(int64_t t) override { time = t; }
   // Red
-  bool radio = true;
-  WifiStatus net;
-  std::map<std::string, std::string> aps = {{"Casa", "secreta123"}, {"Cafe", ""}};
-  std::recursive_mutex netLock;
-  bool wifiPower(bool on) override {
-    std::lock_guard l(netLock);
-    if (!radio) return net.state = WifiState::Absent, false;
-    return net = {}, net.state = on ? WifiState::Idle : WifiState::Off, true;
-  }
-  WifiStatus wifi() override {
-    std::lock_guard l(netLock);
-    return net;
-  }
-  bool wifiScan(std::vector<WifiNet>& o) override {
-    o.clear();
-    int r = -48;
-    for (auto& a : aps) o.push_back({a.first.c_str(), r, a.second.empty()}), r -= 14;
-    return net.state != WifiState::Off;
-  }
-  bool wifiConnect(const char* s, const char* p) override {
-    std::lock_guard l(netLock);
-    net.ssid = s;
-    if (!aps.count(s) || aps[s] != p) return net.state = WifiState::Failed, net.note = L("Contraseña incorrecta.", "Wrong password."), false;
-    return net.state = WifiState::Online, net.ip = "192.168.1.40", net.rssi = -52, true;
-  }
-  void wifiDisconnect() override { net.state = WifiState::Idle; }
+  class SimRadio : public Radio {  // un C6 con todas las averias que se quiera
+   public:
+    std::map<std::string, std::string> aps = {{"Casa", "secreta123"}, {"Cafe", ""}};
+    std::atomic<bool> present{true}, answers{true}, resetsOnJoin{false};  // answers: la red contesta
+    std::atomic<int> upMs{5}, ups{0}, downs{0}, calls{0}, wrongThread{0};
+    std::atomic<bool> linked{false}, awake{false}, joined{false};
+    std::string version = "2.13.1", flashed;
+    std::mutex m;
+    std::deque<Event> q;
+    std::thread::id owner;
+    void own() {  // todas las llamadas, desde la misma tarea
+      ++calls;
+      std::lock_guard l(m);
+      if (owner == std::thread::id()) owner = std::this_thread::get_id();
+      if (owner != std::this_thread::get_id()) ++wrongThread;
+    }
+    void push(Event e) {
+      std::lock_guard l(m);
+      q.push_back(e);
+    }
+    bool up(std::string& why) override {
+      own(), sleepMs((uint32_t)upMs);
+      if (!present) return why = L("El módulo Wi-Fi no contesta.", "The Wi-Fi module does not answer."), false;
+      return ++ups, linked = awake = true;
+    }
+    void down() override { own(), ++downs, linked = awake = joined = false; }
+    bool sleep() override { return own(), awake = joined = false, true; }
+    bool wake() override { return own(), awake = true; }
+    bool join(const char* s, const char* p) override {
+      own();
+      if (!awake) return false;
+      if (resetsOnJoin) return push({Event::ModuleReset}), true;
+      if (!answers) return true;
+      auto i = aps.find(s);
+      if (i == aps.end()) push({Event::Disconnected, false, true});
+      else if (i->second != p) push({Event::Disconnected, true, false});
+      else joined = true, push({Event::GotIp, false, false, "192.168.1.40"});
+      return true;
+    }
+    void leave() override { own(), joined = false; }
+    bool scan(std::vector<WifiNet>& o) override {
+      own(), sleepMs(20);
+      int r = -48;
+      for (auto& a : aps) o.push_back({a.first.c_str(), r, a.second.empty()}), o.push_back({a.first.c_str(), r - 20, false}), r -= 14;
+      return o.push_back({"", -40, true}), true;
+    }
+    std::atomic<bool> mute{false};
+    int rssi() override { return own(), mute ? 0 : -52; }
+    bool event(Event& e) override {
+      std::lock_guard l(m);
+      if (q.empty()) return false;
+      return e = q.front(), q.pop_front(), true;
+    }
+    std::atomic<bool> old{false};
+    Str<24> moduleVersion() override { return version.c_str(); }
+    bool moduleOld() override { return old; }
+    bool flashBegin() override { return own(), flashed.clear(), true; }
+    bool flashWrite(const void* p, uint32_t n) override { return flashed.append((const char*)p, n), true; }
+    bool flashEnd() override { return true; }
+  } wifi;
+  Radio& radio() override { return wifi; }
   std::map<std::string, WebFile> web;
   std::atomic<int> requests{0};
   std::atomic<uint64_t> served{0};
   uint32_t webDelayMs = 0;
   HttpBody* httpGet(const char* url, uint64_t ofs, std::string& e) override {
     ++requests;
-    if (wifi().state != WifiState::Online) return e = L("No hay conexión.", "No connection."), nullptr;
+    if (!wifi.joined) return e = L("No hay conexión.", "No connection."), nullptr;
     struct Body : HttpBody {
       SimHal* h;
       WebFile* f;

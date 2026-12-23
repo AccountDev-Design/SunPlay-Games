@@ -48,7 +48,7 @@ $(OUT)/t/juego.spg: $(R)/tests/preparar.py $(R)/tools/spg.py $(R)/tests/spx/modu
 	@mkdir -p $(OUT)/t
 	$(R)/sdk/compilar.sh $(OUT)/t/m.spx $(OUT)/t/o $(R)/tests/spx/modulo.cpp
 	python3 $(R)/tests/preparar.py $(OUT)/t $(OUT)/t/m.spx
-TODAS := base paquetes instalacion cortes unidades partidas formatos mandos juego estabilidad recuperacion actualizacion tienda arranque teclado raton recorrido colgado seguro memoria
+TODAS := base paquetes instalacion cortes unidades partidas formatos mandos juego estabilidad recuperacion actualizacion tienda red arranque teclado raton recorrido colgado seguro memoria
 pruebas: $(OUT)/pruebas $(OUT)/interfaz $(OUT)/t/juego.spg
 	@cd $(OUT)/t && echo $(or $(GRUPOS),$(TODAS)) | tr ' ' '\n' | xargs -P 4 -I{} sh -c \
 	  'case {} in arranque|teclado|raton|recorrido|colgado|seguro|memoria) p=interfaz;; *) p=pruebas;; esac; ../$$p {} > {}.txt 2>&1; r=$$?; grep -vE "el sistema devuelve|^[0-9]+ bien" {}.txt | tail -30; exit $$r'

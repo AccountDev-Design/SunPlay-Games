@@ -85,7 +85,7 @@ def read(path):
     """Devuelve (manifiesto, {ruta: contenido}, estado de la firma); lanza ValueError si algo no cuadra."""
     with open(path, "rb") as f:
         h = f.read(64)
-        magic, ver, hl, ml, il, n, sl, total, *_ = struct.unpack(HEAD, h)
+        magic, ver, hl, ml, il, n, sl, total, *_ = struct.unpack(HEAD, h.ljust(60, b"\0")[:60])
         if magic != b"SPG1" or zlib.crc32(h[:60]) != struct.unpack("<I", h[60:])[0] or ver != 1:
             raise ValueError("no es un paquete valido")
         if total != os.path.getsize(path):

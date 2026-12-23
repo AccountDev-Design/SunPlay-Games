@@ -543,11 +543,6 @@ void Ui::onEvent(const Event& e) {
     case Ev::PackagesChanged:
     case Ev::StoreChanged:
     case Ev::NetChanged:
-      if (e.type == Ev::NetChanged && e.a == 1) {  // redes encontradas por la tarea de archivos
-        auto* n = (std::vector<WifiNet>*)(uintptr_t)strtoull(e.text.c_str(), nullptr, 10);
-        nets_ = std::move(*n), scanning_ = false;
-        delete n;
-      }
       reducedMotion = sys.profiles.active().reducedMotion;
       rebuild();
       break;

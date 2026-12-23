@@ -324,14 +324,14 @@ void Ui::jobDialog() {
     static const char* const E[] = {"", "Comprobando el paquete...", "Descargando...", "Copiando...", "Comprobando la copia...", "Terminando..."}, *const I[] = {"", "Checking the package...", "Downloading...", "Copying...", "Verifying the copy...", "Finishing..."};
     if (!sys.working) {  // resultado en la misma ventana
       lv_obj_clean(o);
-      const bool ok = sys.jobError.empty(), upd = sys.jobTitle.is("SunPlay OS");
+      const bool ok = sys.jobError.empty(), upd = sys.jobTitle.is("SunPlay OS"), mod = sys.jobTitle.is("ESP32-C6");
       text(o, 22, 18, sys.jobTitle, f16);
       icon(o, 22, 56, ok ? &img_ico_ok_34 : &img_ico_aviso_34, ok ? c::Green : c::Red);
-      wrapped(o, 70, 58, 388, ok ? upd ? L("Actualización lista. Al reiniciar arrancará la versión nueva.", "Update ready. The new version starts after a restart.") : L("Instalado y listo para jugar.", "Installed and ready to play.") : sys.jobError.c_str(), f14, c::Text);
+      wrapped(o, 70, 58, 388, ok ? upd ? L("Actualización lista. Al reiniciar arrancará la versión nueva.", "Update ready. The new version starts after a restart.") : mod ? L("Módulo Wi-Fi actualizado. Vuelve a conectarte a tu red.", "Wi-Fi module updated. Connect to your network again.") : L("Instalado y listo para jugar.", "Installed and ready to play.") : sys.jobError.c_str(), f14, c::Text);
       if (ok && upd) button(o, 158, 160, 146, L("Reiniciar ahora", "Restart now"), [this] { CLICK, sys.restart(); });
-      lv_obj_t* k = button(o, 318, 160, 140, L("Aceptar", "OK"), [this, ok, upd] {
+      lv_obj_t* k = button(o, 318, 160, 140, L("Aceptar", "OK"), [this, ok, upd, mod] {
         CLICK, popLayer();
-        if (ok && !upd && page_ == Page::Home) go(Page::Library);
+        if (ok && !upd && !mod && page_ == Page::Home) go(Page::Library);
       }, nullptr, true);
       focus_ = nullptr, live_ = {}, setFocus(k);
       return;
@@ -418,7 +418,7 @@ void Ui::store(lv_obj_t* b) {
 void Ui::storage(lv_obj_t* b) {
   text(b, 28, 4, L("Almacenamiento", "Storage"), f22);
   button(b, 502, 3, 130, L("Partidas", "Saves"), [this] { CLICK, sub(L("Partidas", "Saves"), &Ui::savesPage); }, &img_ico_guardar_18);
-  button(b, 642, 3, 130, L("Buscar", "Rescan"), [this] { CLICK, toast(0, L("Buscando juegos y paquetes...", "Looking for games and packages...")), sys.later([this] { sys.library.rescan(); }); }, &img_ico_girar_18);
+  button(b, 642, 3, 130, L("Buscar", "Rescan"), [this] { CLICK, toast(0, L("Buscando juegos y paquetes...", "Looking for games and packages...")), sys.later([this] { sys.hal.probeCard(), sys.library.rescan(); }); }, &img_ico_girar_18);
   lv_obj_t* z = scroller(b, 20, 40, 760, 370);
   int y = 6, n = 0;
   for (int i = 0; i < Volumes::kMax; ++i) {

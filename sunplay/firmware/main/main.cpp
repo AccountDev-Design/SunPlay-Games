@@ -37,7 +37,10 @@ extern "C" void app_main() {
   // La interfaz ya anima el logotipo mientras se buscan unidades y mandos
   taskStart([](void*) {
     esp_task_wdt_add(nullptr);
-    for (;;) ui->frame(), esp_task_wdt_reset();
+    for (;;) {
+      ui->frame();
+      if (esp_task_wdt_reset() == ESP_ERR_NOT_FOUND) esp_task_wdt_add(nullptr);  // por si otra pieza reinicia el vigilante
+    }
   }, nullptr, {"interfaz", 16384, 6, 0, true});
   uint8_t hub = 0;
   hal.kvGet("modo_usb", &hub, 1);

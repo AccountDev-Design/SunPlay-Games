@@ -4,6 +4,7 @@
     pip install esptool pyserial
     python tools/grabar.py                     copia de seguridad + grabar el juego
     python tools/grabar.py --sin-copia         volver a grabar sin repetir la copia (tiene que existir una)
+    python tools/grabar.py --sunplay           grabar SunPlay OS (sunplay/bin/sunplay-os.bin) en vez del juego
     python tools/grabar.py --benchmark         grabar el medidor grafico de la fase 2 en vez del juego
     python tools/grabar.py --ver               solo mostrar lo que dice la placa
     python tools/grabar.py --restaurar F.bin   volver al firmware anterior
@@ -79,6 +80,7 @@ a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDes
 a.add_argument("--puerto")
 a.add_argument("--ver", action="store_true")
 a.add_argument("--benchmark", action="store_true")
+a.add_argument("--sunplay", action="store_true")
 a.add_argument("--sin-copia", action="store_true")
 a.add_argument("--si", action="store_true", help="no pregunta: solo si el dueno de la placa ya ha dicho que si")
 a.add_argument("--segundos", type=float, help="deja de escuchar pasado este tiempo")
@@ -94,7 +96,7 @@ elif o.restaurar:
     confirmar(f"Se va a sustituir TODO lo que hay en la placa por {o.restaurar.name}.")
     esptool(puerto, "write_flash", "0x0", str(o.restaurar))
 else:
-    binario = BIN / ("gta-retro-p4-fase2.bin" if o.benchmark else "gta-retro-p4.bin")
+    binario = RAIZ / "sunplay" / "bin" / "sunplay-os.bin" if o.sunplay else BIN / ("gta-retro-p4-fase2.bin" if o.benchmark else "gta-retro-p4.bin")
     if not binario.is_file():
         sys.exit(f"Falta {binario}")
     copias = RAIZ / "copias"

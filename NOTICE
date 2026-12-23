@@ -38,3 +38,15 @@ Fotografias de referencia (docs/img/refs/)
     curva.jpg          Thomson200, CC0
     tunel.jpg          Florian Pépellin, CC BY-SA 3.0
     costa2.jpg         Pietro, CC BY-SA 3.0
+
+SunPlay OS (sunplay/)
+  sunplay/tools/dependencias.py descarga las bibliotecas; las correcciones propias
+  estan en la tabla FIXES de ese archivo. Van compiladas en sunplay/bin/.
+    LVGL 9.3.0            MIT          https://github.com/lvgl/lvgl  (corregido)
+    ESP-Hosted 2.13.1     Apache-2.0   https://github.com/espressif/esp-hosted-mcu  (corregido)
+    esp_wifi_remote       Apache-2.0   https://github.com/espressif/esp-wifi-remote
+    protobuf-c 1.4.1      BSD-2-Clause https://github.com/protobuf-c/protobuf-c
+    ESP-IDF 5.5.5         Apache-2.0   https://github.com/espressif/esp-idf
+  Tipografia Figtree: SIL Open Font License 1.1 (sunplay/assets/fonts/OFL.txt).
+  sunplay/bin/esp32-c6-2.13.1.spg contiene el firmware de ESP-Hosted para el
+  ESP32-C6, sin cambios.

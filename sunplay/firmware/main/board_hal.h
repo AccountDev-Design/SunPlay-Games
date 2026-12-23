@@ -28,6 +28,8 @@ class BoardHal : public Hal {
   void kvErase(const char* k) override;
   bool space(const char* root, uint64_t& t, uint64_t& f) override;
   bool unmount(const char* root) override;
+  void ioError(const char* root) override;
+  void probeCard() override;
   bool formatInternal() override;
   UsbStatus usb() override;
   bool setHubMode(bool on) override;
@@ -38,11 +40,7 @@ class BoardHal : public Hal {
   int batteryMillivolts() override;
   int64_t now() override;
   void setTime(int64_t t) override;
-  bool wifiPower(bool on) override;
-  WifiStatus wifi() override;
-  bool wifiScan(std::vector<WifiNet>& o) override;
-  bool wifiConnect(const char* ssid, const char* pass) override;
-  void wifiDisconnect() override;
+  Radio& radio() override;
   HttpBody* httpGet(const char* url, uint64_t offset, std::string& e) override;
   uint32_t updateRoom() override;
   bool updateBegin(uint32_t n) override;
@@ -56,6 +54,8 @@ class BoardHal : public Hal {
 };
 // Arranca unidades y mandos y, cuando ya se ha visto lo que habia conectado, avisa al sistema.
 void startDrives(System& s, bool hubMode);
+// Arrancar o cerrar el controlador SDMMC, que comparten la MicroSD y el ESP32-C6. No hace falta para leer.
+Mutex& sdmmcLock();
 void stopUsb();                                // antes de reiniciar: devuelve el conector lento al PC
 // Ejecuta algo en una tarea con pila interna y espera: hay operaciones de Flash que no admiten pila en PSRAM.
 void onInternalStack(const std::function<void()>& f);

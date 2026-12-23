@@ -10,6 +10,9 @@ fotogramas por segundo son una estimación, no una medida.
 
 ![Capturas del simulador, a la resolución real de 320×180](docs/img/juego.png)
 
+> **Novedad:** [SunPlay OS](sunplay/README.md), un sistema de consola para la misma placa que instala este
+> juego como paquete. Lo de aquí debajo sigue valiendo para el juego solo.
+
 ## Llevarlo a la placa
 
 ```
@@ -72,6 +75,7 @@ pantalla.
 | `core/` | Motor de dibujo, modelos y paquetes de recursos |
 | `game/` | El juego. No depende de la placa |
 | `firmware/` | Proyecto ESP-IDF: `main/` el juego, `benchmark/` el medidor de la fase 2, `components/placa/` pantalla, táctil y sonido |
+| `sunplay/` | [SunPlay OS](sunplay/README.md): el sistema de consola |
 | `datos/` | El contenido del juego, comprimido |
 | `tools/` | Simulador, generadores del mundo y del sonido, herramientas de PC |
 | `tests/`, `bench/` | Pruebas automáticas y escena de medida |

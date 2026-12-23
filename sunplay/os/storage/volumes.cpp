@@ -39,7 +39,7 @@ int32_t Volume::read(int h, uint64_t ofs, void* p, uint32_t n) {
   uint32_t got = 0;
   while (got < n && on_) {
     const ssize_t k = ::read(f, (char*)p + got, n - got);
-    if (k < 0) return -1;
+    if (k < 0) return hal_->ioError(info_.root), -1;
     if (!k) break;
     got += (uint32_t)k;
   }
@@ -51,7 +51,10 @@ bool Volume::write(int h, const void* p, uint32_t n) {
   uint32_t put = 0;
   while (put < n && on_) {
     const ssize_t k = ::write(fd_[h & 255], (const char*)p + put, n - put);
-    if (k <= 0) return false;
+    if (k <= 0) {
+      if (errno != ENOSPC) hal_->ioError(info_.root);
+      return false;
+    }
     put += (uint32_t)k;
   }
   return on_;
@@ -104,7 +107,10 @@ bool Volume::list(const char* p, std::vector<Entry>& out, int max) {
   if (!on_) return false;
   const std::string base = full(p);
   DIR* d = opendir(base.c_str());
-  if (!d) return false;
+  if (!d) {
+    if (errno == EIO || !*p) hal_->ioError(info_.root);
+    return false;
+  }
   while (dirent* e = readdir(d)) {
     if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..")) continue;
     if ((int)out.size() >= max) break;

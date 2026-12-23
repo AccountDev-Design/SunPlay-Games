@@ -1,6 +1,6 @@
 // Simulador de SunPlay OS en el PC, sin ventana: ordenes por la linea de comandos y capturas PNG.
 //   simulador CARPETA orden...        CARPETA/int, usb0 y usb1 hacen de unidades
-//   espera MS | tecla NOMBRE | texto T | raton X Y | clic X Y | rueda N | foto ARCHIVO.png | elige TEXTO | quitar N | poner N | lento
+//   espera MS | c6 ausente|viejo | tecla NOMBRE | texto T | raton X Y | clic X Y | rueda N | foto ARCHIVO.png | elige TEXTO | quitar N | poner N | lento
 #include <fcntl.h>
 #include <zlib.h>
 #include "os/ui/ui.h"
@@ -71,6 +71,10 @@ int main(int c, char** v) {
     if (o == "espera") run(atoi(a)), ++i;
     else if (o == "tecla") press(0, K.count(a) ? K.at(a) : a[0] - 'a' + 4), ++i;
     else if (o == "menu") press(3, 0x29);
+    else if (o == "c6") {  // ausente | viejo
+      hal.wifi.present = strcmp(a, "ausente"), ++i;
+      if (!strcmp(a, "viejo")) hal.wifi.version = "2.3.0", hal.wifi.old = true;
+    }
     else if (o == "texto") { for (const char* q = a; *q; ++q) press(*q >= 'A' && *q <= 'Z' ? 2 : 0, *q == ' ' ? 0x2C : *q >= '1' && *q <= '9' ? *q - '1' + 0x1E : *q == '0' ? 0x27 : (*q | 32) - 'a' + 4); ++i; }
     else if (o == "raton") go(atoi(a), atoi(v[i + 2])), i += 2;
     else if (o == "clic") go(atoi(a), atoi(v[i + 2])), mouse(1, 0, 0, 0), run(40), mouse(0, 0, 0, 0), run(80), i += 2;
@@ -81,7 +85,7 @@ int main(int c, char** v) {
     else if (o == "quitar") sys.vols.lost(drives[atoi(a)].root), sys.vols.detach(drives[atoi(a)].root), run(60), ++i;
     else if (o == "poner") plug(drives[atoi(a)]), run(60), ++i;
     else if (o == "fps") { const uint32_t f = hal.frames; const uint64_t t = micros(); run(1000); printf("%.0f imagenes por segundo\n", (hal.frames - f) * 1e6 / (double)(micros() - t)), ++i, --i; }
-    else if (o == "wifi") sys.wifi(true), sys.wifiJoin("Casa", "secreta123"), run(1500);
+    else if (o == "wifi") sys.wifiJoin("Casa", "secreta123"), run(1500);
     else if (o == "tienda") { for (auto& f : fs::directory_iterator(a)) { std::ifstream s(f.path(), std::ios::binary); hal.web["https://sim.test/" + f.path().filename().string()].body.assign(std::istreambuf_iterator<char>(s), {}); } sys.settings.storeUrl = "https://sim.test/catalogo.json", ++i; }
     else if (o == "estado") printf("pagina %d, capas %d, elegido \"%s\", juego %d, imagenes %u, mal uso %d\n", (int)ui.page(), ui.layers(), ui.focusText(), (int)sys.host.state(), (unsigned)hal.frames, (int)hal.misuse);
     else printf("orden desconocida: %s\n", o.c_str()), ++bad;

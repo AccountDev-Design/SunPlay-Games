@@ -37,7 +37,7 @@ std::atomic<bool> viaHub{false}, tooSlow{false};
 bool swapped = false, installed = false;
 
 struct Event {
-  enum Type : uint8_t { HidIn, HidOut, DiskIn, DiskOut } type;
+  enum Type : uint8_t { HidIn, DiskIn, DiskOut, CardDoubt } type;
   uint8_t addr;
   void* handle;
 };
@@ -51,6 +51,7 @@ struct Disk {
   msc_host_vfs_handle_t vfs = nullptr;
   char root[8];
 } disk[4] = {{nullptr, nullptr, "/usb0"}, {nullptr, nullptr, "/usb1"}, {nullptr, nullptr, "/usb2"}, {nullptr, nullptr, "/usb3"}};
+std::atomic<bool> cardDoubt{false};  // ya hay un aviso de la tarjeta en la cola
 Mutex diskLock;               // montar y desmontar: gestor y "expulsar" de la interfaz
 
 template <size_t N>
@@ -182,6 +183,7 @@ void onDisk(const msc_host_event_t* e, void*) {
     return;
   xQueueSend(events, &v, 0);
 }
+void checkCard();
 void manager(void*) {
   for (;;) {
     Event e;
@@ -189,6 +191,11 @@ void manager(void*) {
     if (e.type == Event::HidIn) openHid((hid_host_device_handle_t)e.handle);
     if (e.type == Event::DiskIn) openDisk(e.addr);
     if (e.type == Event::DiskOut) closeDisk(e.handle);
+    if (e.type == Event::CardDoubt) {
+      cardDoubt = false;
+      Lock l(diskLock);
+      checkCard();
+    }
   }
 }
 void daemon(void*) {
@@ -246,9 +253,8 @@ const char* startUsb(bool hub) {
   return nullptr;
 }
 
-// ---- Tarjeta TF: sin patilla que avise de que esta puesta, se pregunta cada pocos segundos -----------
+// ---- Tarjeta TF: sin patilla que avise. Se busca al arrancar y cuando lo pide el usuario -----------------
 sdmmc_card_t* card = nullptr;
-std::atomic<bool> cardOut{false};  // expulsada por el usuario: no volver a montarla hasta que la quite
 constexpr char kSd[] = "/sd";
 sdmmc_host_t sdHost() {
   sdmmc_host_t h = SDMMC_HOST_DEFAULT();
@@ -263,6 +269,7 @@ sdmmc_host_t sdHost() {
   return h;
 }
 void tryCard() {
+  Lock l(sdmmcLock());
   static const sdmmc_host_t h = sdHost();
   sdmmc_slot_config_t s = SDMMC_SLOT_CONFIG_DEFAULT();
   s.clk = GPIO_NUM_43, s.cmd = GPIO_NUM_44, s.d0 = GPIO_NUM_39, s.d1 = GPIO_NUM_40, s.d2 = GPIO_NUM_41, s.d3 = GPIO_NUM_42, s.width = 4;
@@ -289,18 +296,14 @@ void tryCard() {
   if (!d.serial) d.serial = (uint32_t)card->cid.serial;
   sys->vols.attach(d);
 }
-void cardTask(void*) {
-  for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(card ? 700 : 3000));
-    Lock l(diskLock);
-    if (card) {
-      if (sdmmc_get_status(card) == ESP_OK || sdmmc_get_status(card) == ESP_OK) continue;
-      sys->vols.lost(kSd), sys->vols.detach(kSd);
-      esp_vfs_fat_sdcard_unmount(kSd, card);
-      card = nullptr, cardOut = false;
-    } else if (!sys->host.active() && !cardOut)  // con un juego en marcha no se busca: gasta memoria y tiempo
-      tryCard();
-  }
+// Sigue ahi? Solo se pregunta cuando algo ha fallado o el usuario busca unidades: sondearla por
+// temporizador chocaba con el arranque del ESP32-C6 (docs/CONECTIVIDAD_C6.md).
+void checkCard() {
+  if (!card || sdmmc_get_status(card) == ESP_OK || sdmmc_get_status(card) == ESP_OK) return;
+  Lock l(sdmmcLock());
+  sys->vols.lost(kSd), sys->vols.detach(kSd);
+  esp_vfs_fat_sdcard_unmount(kSd, card);
+  card = nullptr;
 }
 }  // namespace
 
@@ -344,7 +347,6 @@ void startDrives(System& s, bool hub) {
     tryCard();
   }
   if (const char* e = startUsb(hub)) s.note(3, format(L("El USB no se ha podido iniciar: %s", "USB could not start: %s"), e));
-  taskStart(cardTask, nullptr, {"tarjeta", 5120, 3, 0, true});
   if (board::initTouch())
     taskStart([](void*) {
       bool was = false;
@@ -386,6 +388,19 @@ bool BoardHal::setHubMode(bool on) {
   const uint8_t v = on;
   return kvSet("modo_usb", &v, 1);
 }
+Mutex& sdmmcLock() {
+  static Mutex m;
+  return m;
+}
+void BoardHal::ioError(const char* root) {  // en la tarea que leia: solo se deja el recado
+  const Event e = {Event::CardDoubt, 0, nullptr};
+  if (events && !strcmp(root, kSd) && !cardDoubt.exchange(true) && !xQueueSend(events, &e, 0)) cardDoubt = false;
+}
+void BoardHal::probeCard() {
+  Lock l(diskLock);
+  checkCard();
+  if (!card && sys && !sys->host.active()) tryCard();
+}
 bool BoardHal::unmount(const char* root) {
   Lock l(diskLock);
   for (Disk& s : disk)
@@ -394,8 +409,9 @@ bool BoardHal::unmount(const char* root) {
       return s.vfs = nullptr, e == ESP_OK;
     }
   if (card && !strcmp(root, kSd)) {
+    Lock h(sdmmcLock());
     const esp_err_t e = esp_vfs_fat_sdcard_unmount(kSd, card);
-    return card = nullptr, cardOut = true, e == ESP_OK;
+    return card = nullptr, e == ESP_OK;
   }
   return false;
 }
