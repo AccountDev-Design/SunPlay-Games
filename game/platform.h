@@ -61,6 +61,7 @@ class Platform {
   virtual void brightness(int) {}                     // 0..10
   virtual void restart() {}                           // volver al launcher
   virtual const char* driveNote() { return nullptr; } // por que no se puede usar la unidad conectada
+  virtual int usbAdvice() { return 0; }               // 1: hay mandos que solo funcionan en modo hub; -1: el modo hub sobra
   virtual const char* crash() { return nullptr; }     // motivo si el ultimo arranque acabo en error (hasta 52 letras)
   virtual void inspect(char* out, size_t n) { if (n) *out = 0; }   // inventario de memoria, para el PC
   virtual void diagnose(char* out, size_t n) { if (n) *out = 0; }  // lineas para la pantalla de prueba de la placa

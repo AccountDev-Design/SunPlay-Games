@@ -88,10 +88,9 @@ El conector lento se necesita para el teclado, así que el PC se desconecta.
 4. *Jugar*: la primera vez se ve la introducción (Espacio la salta) y después el
    menú.
 
-**Si no funcionan los dos a la vez**, prueba el plan B: en *Prueba de la placa*
-cambia *Modo* a *hub* y conecta memoria y teclado a un concentrador **con
-alimentación propia**, en el conector rápido. La memoria irá a 1 MB/s como mucho y
-los edificios tardarán más en aparecer.
+**Con un concentrador** (memoria, teclado y ratón en el conector rápido) la placa cambia
+sola a modo hub y se reinicia una vez. La memoria irá a 1 MB/s como mucho y los edificios
+tardarán más en aparecer. Más en [09](09_usb_hub.md).
 
 ## Paso 5. Lista de comprobación
 

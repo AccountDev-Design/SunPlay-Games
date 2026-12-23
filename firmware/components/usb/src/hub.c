@@ -128,6 +128,13 @@ typedef struct {
 
 static hub_driver_t *p_hub_driver_obj = NULL;
 
+// GP4: tells the application what is plugged into each port of an external hub, also when it is rejected.
+// speed: usb_speed_t, or -1 when the device is gone. The game overrides it (firmware/main/usb.cpp).
+__attribute__((weak)) void gp4_hub_port_report(bool hub_is_high_speed, int port, int speed, bool rejected)
+{
+    (void)hub_is_high_speed, (void)port, (void)speed, (void)rejected;
+}
+
 const char *HUB_DRIVER_TAG = "HUB";
 
 DEFINE_CRIT_SECTION_LOCK_STATIC(hub_driver_lock);
@@ -412,10 +419,12 @@ static void ext_port_event_callback(ext_port_hdl_t port_hdl, ext_port_event_t ev
                 (const char *[]) {
                     "LS", "FS", "HS"
                 }[port_speed]);
+                gp4_hub_port_report(true, port_num, port_speed, true);
                 goto new_ds_dev_err;
             }
         }
 
+        gp4_hub_port_report(parent_speed == USB_SPEED_HIGH, port_num, port_speed, false);
         if (dev_tree_node_new(ext_hub_hdl, port_num, port_speed) != ESP_OK) {
             ESP_LOGE(HUB_DRIVER_TAG, "Failed to add new downstream device");
             goto new_ds_dev_err;
@@ -425,9 +434,13 @@ new_ds_dev_err:
         ext_hub_port_disable(ext_hub_hdl, port_num);
         break;
     case EXT_PORT_RESET_COMPLETED:
-        ESP_ERROR_CHECK(dev_tree_node_reset_completed(ext_hub_hdl, port_num));
+        // GP4: not fatal. If the device left while its port was being reset, its disconnection is handled apart
+        if (dev_tree_node_reset_completed(ext_hub_hdl, port_num) != ESP_OK) {
+            ESP_LOGW(HUB_DRIVER_TAG, "Port %d reset completed without a device", port_num);
+        }
         break;
     case EXT_PORT_DISCONNECTED:
+        gp4_hub_port_report(false, port_num, -1, false);
         // The node could be freed by now, no need to verify the result here
         dev_tree_node_dev_gone(ext_hub_hdl, port_num);
         break;
@@ -449,7 +462,15 @@ static void root_port_handle_events(root_hub_port_t *root_hub_port)
         // Nothing to do
         break;
     case HCD_PORT_EVENT_CONNECTION: {
-        if (hcd_port_command(root_port_hdl, HCD_PORT_CMD_RESET) != ESP_OK) {
+        // GP4: a contact that bounces while plugging can spoil the first reset. Without a retry the device stays
+        // connected but ignored until it is unplugged. If it is really gone, a disconnection event is on its way.
+        esp_err_t reset_ret = hcd_port_command(root_port_hdl, HCD_PORT_CMD_RESET);
+        for (int i = 0; i < 3 && reset_ret != ESP_OK && hcd_port_get_state(root_port_hdl) == HCD_PORT_STATE_DISABLED; i++) {
+            ESP_LOGW(HUB_DRIVER_TAG, "Root port reset failed, retrying");
+            vTaskDelay(pdMS_TO_TICKS(100));
+            reset_ret = hcd_port_command(root_port_hdl, HCD_PORT_CMD_RESET);
+        }
+        if (reset_ret != ESP_OK) {
             ESP_LOGE(HUB_DRIVER_TAG, "Root port reset failed");
             goto reset_err;
         }

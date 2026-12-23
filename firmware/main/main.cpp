@@ -86,17 +86,20 @@ class BoardPlatform : public Platform {
     ::usb.stop();
     esp_restart();
   }
+  int usbAdvice() override { return ::usb.status.advice(); }
   const char* driveNote() override { return ::usb.status.note; }
   const char* crash() override { return crash_[0] ? crash_ : nullptr; }
   void diagnose(char* out, size_t n) override {
     const UsbStatus& s = ::usb.status;
     const board::DisplayStats d = board::displayStats();
     const MemoryInfo m = memory();
+    char ports[40] = "directo";
+    if (s.viaHub) s.ports(ports, sizeof ports);
     snprintf(out, n,
-             "USB: %s\nConector lento: %s\nTeclado: %s\nRatón: %s\nUnidad: %s, %lu MB\nTáctil: %s\nSonido: %s\n"
+             "USB %s: %s\nConector lento: %s\nTeclado: %s\nRatón: %s\nUnidad: %s, %lu MB\nTáctil: %s\nSonido: %s\n"
              "Imágenes: %lu, errores: %lu\nPPA: %d us por imagen\nCPU: %d MHz\n"
              "Interna: %lu KB (mín. %lu)\nPSRAM: %lu KB (mín. %lu)",
-             s.hub ? "concentrador a 12 Mbit/s" : "directo", s.console ? "consola del PC" : "mandos", s.keyboards ? s.keyboardName : "no",
+             s.hub ? "hub" : "480", s.viaHub ? ports : s.hub ? "sin concentrador" : ports, s.console ? "consola del PC" : "mandos", s.keyboards ? s.keyboardName : "no",
              s.mice ? s.mouseName : "no", s.drives ? s.driveName : "no", (unsigned long)s.driveMB, touch ? "sí" : "no", sound ? sound : "sí", (unsigned long)d.shown,
              (unsigned long)d.errors, (int)d.ppaUs, esp_clk_cpu_freq() / 1000000, (unsigned long)(m.fastFree >> 10),
              (unsigned long)(m.fastMin >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10));

@@ -1,4 +1,5 @@
 #include "usb.h"
+#include <cstdio>
 #include <cstring>
 #include <iterator>
 #include "driver/gpio.h"
@@ -13,8 +14,23 @@
 #include "usb/hid_host.h"
 #include "usb/msc_host_vfs.h"
 #include "usb/usb_host.h"
+// La llama hub.c desde la tarea "usb" con lo que hay en cada puerto del concentrador, tambien si no puede usarlo.
+static gp4::UsbStatus* hubStatus = nullptr;
+extern "C" void gp4_hub_port_report(bool highSpeedHub, int port, int speed, bool rejected) {
+  gp4::UsbStatus* s = hubStatus;
+  if (!s) return;
+  if (port >= 1 && port <= 4 && !(speed < 0 && !s->hub && s->tooSlow)) s->port[port - 1] = (int8_t)speed;
+  if (speed < 0) return;
+  s->viaHub = true;
+  if (rejected) s->tooSlow = true;
+  ESP_LOGI("usb", "concentrador a %d Mbit/s, puerto %d: aparato a %s Mbit/s%s", highSpeedHub ? 480 : 12, port, speed == 0 ? "1,5" : speed == 1 ? "12" : "480", rejected ? ". Necesita el modo hub" : "");
+}
 namespace gp4 {
 static const char* TAG = "usb";
+void UsbStatus::ports(char* o, size_t n) const {
+  static const char* const V[] = {"-", "1,5", "12", "480"};
+  snprintf(o, n, "1:%s 2:%s 3:%s 4:%s", V[port[0] + 1], V[port[1] + 1], V[port[2] + 1], V[port[3] + 1]);
+}
 
 // ---- Archivos ---------------------------------------------------------------------------
 struct UsbFs::Lock {
@@ -280,6 +296,7 @@ bool swapped = false;
 }  // namespace
 
 const char* UsbSystem::begin(int mode, Controls* c, UsbFs* const* d, int n) {
+  hubStatus = &status;
   ctl = c, st = &status, drives = d, nDrives = n < 2 ? n : 2;
   events = xQueueCreate(16, sizeof(Event));
   if (!events) return "memoria para USB";

@@ -58,6 +58,7 @@ class Game {
   void toMenu();
   void toast(const char* t, uint16_t c = 0xFFFF);
   bool openShop(int poi, bool car);
+  float usbSwitch() const { return usbT2_; }     // cuenta atras del cambio de modo USB
 
  private:
   friend struct GameTest;
@@ -77,6 +78,7 @@ class Game {
   void play(float dt, const Input& in);
   void sounds(float dt);
   void autosave(const char* why);
+  void usbMode(float dt);
   void applySettings();
   void saveSettings();
   void startLoading();
@@ -123,7 +125,8 @@ class Game {
   int src_ = -1;                                 // origen del paquete encontrado
   std::atomic<int> found_{-2};                   // -2 buscando, -1 nada, 0.. origen
   bool usbHere_ = false, checked_ = false, replay_ = false;
-  float usbT_ = 0;
+  float usbT_ = 0, usbT2_ = 0;
+  bool usbAsked_ = false;
   uint64_t spTotal_ = 0, spFree_ = 0;
   // carga
   uint8_t* common_ = nullptr;

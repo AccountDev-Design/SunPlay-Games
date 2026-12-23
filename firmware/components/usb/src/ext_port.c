@@ -22,7 +22,7 @@
 #if (CONFIG_USB_HOST_EXT_PORT_RESET_ATTEMPTS)
 #define EXT_PORT_RESET_ATTEMPTS     CONFIG_USB_HOST_EXT_PORT_RESET_ATTEMPTS
 #else
-#define EXT_PORT_RESET_ATTEMPTS     1
+#define EXT_PORT_RESET_ATTEMPTS     3   // GP4: 1 upstream. With one, a bounce during the first reset leaves the port dead
 #endif
 // Delay in ms after sending the SetFeature() class specific request
 #define EXT_PORT_RESET_RECOVERY_DELAY_MS       CONFIG_USB_HOST_EXT_PORT_RESET_RECOVERY_DELAY_MS
@@ -547,6 +547,11 @@ static void handle_port_connection(ext_port_t *ext_port)
                 // New device connected, flush reset attempts
                 ext_port->dev_reset_attempts = 0;
                 ext_port->state = USB_PORT_STATE_RESETTING;
+                // GP4: a device rejected before enumeration never gets recycled. If it is replaced before the port is
+                // handled again, the flag stayed set and broke the assert in handle_complete().
+                if (!ext_port->flags.has_enum_device) {
+                    ext_port->flags.waiting_recycle = 0;
+                }
                 // New device has not been enumerated yet, reset the flag
                 ext_port->flags.has_enum_device = 0;
             }
@@ -560,6 +565,8 @@ static void handle_port_connection(ext_port_t *ext_port)
             } else {
                 ext_port->state = USB_PORT_STATE_DISCONNECTED;
             }
+        } else if (ext_port->dev_state != PORT_DEV_PRESENT) {
+            ext_port->dev_reset_attempts = 0;   // GP4: plugged again before the reset ended: a new device
         }
         break;
     case USB_PORT_STATE_ENABLED:
@@ -668,11 +675,25 @@ static void handle_port_state(ext_port_t *ext_port)
         if (port_has_connection(ext_port)) {
             // Port in resetting state and has connection
             if (ext_port->dev_state == PORT_DEV_NOT_PRESENT) {
-                assert(ext_port->dev_reset_attempts == 0); // First reset, attempts always should be 0
+                // GP4: upstream asserted that this is always the first attempt. It is not when the port is switched
+                // off and on during that reset: the hub reports the new connection, but never the end of the reset.
+                if (ext_port->dev_reset_attempts >= EXT_PORT_RESET_ATTEMPTS) {
+                    ESP_LOGE(EXT_PORT_TAG, "Port%d unable to reset the device", ext_port->constant.port_num);
+                    new_state = USB_PORT_STATE_DISCONNECTED;
+                    break;
+                }
                 ext_port->dev_reset_attempts++;
                 port_set_feature(ext_port, USB_FEATURE_PORT_RESET);
             } else {
-                assert(port_is_enabled(ext_port)); // Port should be enabled
+                // GP4: this was an assert. A port switched off and on during the reset gets here not enabled:
+                // drop the device and start over, as in USB_PORT_STATE_ENABLED below, instead of rebooting.
+                if (!port_is_enabled(ext_port)) {
+                    ESP_LOGW(EXT_PORT_TAG, "Port%d not enabled after reset, recover port", ext_port->constant.port_num);
+                    ext_port->dev_state = PORT_DEV_NOT_PRESENT;
+                    port_event(ext_port, EXT_PORT_DISCONNECTED);
+                    ext_port->flags.waiting_recycle = 1;
+                    break;
+                }
                 port_event(ext_port, EXT_PORT_RESET_COMPLETED);
                 new_state = USB_PORT_STATE_ENABLED;
             }
@@ -718,6 +739,13 @@ static void handle_port_state(ext_port_t *ext_port)
                 // Error state
                 ESP_LOGE(EXT_PORT_TAG, "Port%d enabled, but doesn't have a device", ext_port->constant.port_num);
                 new_state = USB_PORT_STATE_DISCONNECTED;
+                // GP4: the reset ended but the port is not enabled. Try again: otherwise the device stays plugged
+                // and ignored, as no other change will be reported.
+                if (port_has_connection(ext_port) && ext_port->dev_reset_attempts < EXT_PORT_RESET_ATTEMPTS) {
+                    ext_port->dev_reset_attempts++;
+                    port_set_feature(ext_port, USB_FEATURE_PORT_RESET);
+                    need_handling = true;
+                }
             }
         }
         break;
@@ -785,6 +813,7 @@ static void handle_recycle(ext_port_t *ext_port)
              ext_port->dev_state);
 
     ext_port->flags.waiting_recycle = 0;
+    ext_port->flags.has_enum_device = 0;    // GP4: it belonged to the device that has just been recycled
 
     if (ext_port->flags.status_lock) {
         // Port is awaiting the status
@@ -929,6 +958,10 @@ static esp_err_t port_recycle(void *port_hdl)
     EXT_PORT_CHECK(ext_port->flags.is_gone == 0, ESP_ERR_INVALID_STATE);
     ESP_LOGD(EXT_PORT_TAG, "Port %d request recycle, state=%d", ext_port->constant.port_num, ext_port->state);
 
+    if (!ext_port->flags.waiting_recycle) {
+        // GP4: the port has already moved on to another device, there is nothing left to recycle
+        return ESP_OK;
+    }
     port_set_actions(ext_port, PORT_ACTION_RECYCLE);
     return ESP_OK;
 }

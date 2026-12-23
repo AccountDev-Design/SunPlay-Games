@@ -1434,6 +1434,9 @@ static esp_err_t _port_cmd_reset(port_t *port)
     if (port->state != HCD_PORT_STATE_ENABLED || !port->flags.conn_dev_ena) {
         // The port state has unexpectedly changed
         ret = ESP_ERR_INVALID_RESPONSE;
+        if (port->state == HCD_PORT_STATE_RESETTING) {
+            port->state = HCD_PORT_STATE_DISABLED;  // GP4: never got enabled. Leave it ready for another reset
+        }
         goto bailout;
     }
 

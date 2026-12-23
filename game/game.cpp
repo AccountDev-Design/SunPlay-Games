@@ -645,12 +645,44 @@ void Game::play(float dt, const Input& in) {
   if (in.hit(A_PERF)) cfg.showFps = (uint8_t)((cfg.showFps + 1) % 3);
 }
 
+// Elige solo el modo USB. Un teclado o raton detras de un concentrador rapido solo funciona con todo a
+// 12 Mbit/s, y eso se decide al arrancar: fuera de la partida se reinicia sin preguntar.
+void Game::usbMode(float dt) {
+  const int a = plat->usbAdvice();
+  const bool change = a > 0 ? !cfg.usbMode : a < 0 && cfg.usbMode && screen == Screen::Launcher;
+  if (!change) {
+    usbT2_ = 0;
+    return;
+  }
+  if (screen == Screen::Play && !usbAsked_ && !s->moving() && !mis->failed()) {
+    usbAsked_ = true;
+    autosave("usb");
+    ask("Hay un teclado o ratón en un concentrador. Para usarlo hay que reiniciar en modo hub. Se pierde lo que no esté guardado.", "Reiniciar", ACT_USBMODE);
+    return;
+  }
+  if ((screen != Screen::Launcher && screen != Screen::Main && screen != Screen::Intro) || playing || saves.busy()) {
+    usbT2_ = 0;
+    return;
+  }
+  if ((usbT2_ += dt) < 2.5f) return;
+  usbT2_ = 0;
+  const uint8_t was = cfg.usbMode;
+  cfg.usbMode = a > 0;
+  cfg.seal();
+  if (!plat->saveConfig(&cfg, sizeof cfg)) {  // sin poder guardarlo se reiniciaria una y otra vez
+    cfg.usbMode = was, cfg.seal(), usbT2_ = -1e9f;
+    return;
+  }
+  plat->restart();
+  go(Screen::Launcher);
+}
 void Game::update(float dt, const Input& in) {
   in_ = in;
   time_ += dt, t_ += dt;
   toastT_ = fmaxf(0, toastT_ - dt);
   scene_ = false;
   saves.poll();
+  usbMode(dt);
   // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.
   if (loaded_ && screen != Screen::Lost && screen != Screen::Fatal && screen != Screen::Launcher && screen != Screen::Install && (!plat->usb()->present() || s->stream.failed())) {
     lostIntro_ = screen == Screen::Intro, lostStep_ = 0, readErr_ = plat->usb()->present();
@@ -780,6 +812,11 @@ void Game::overlay(float dt) {
     const int y = screen == Screen::Play ? (s->crime.wanted.stars() ? 42 : 27) : screen == Screen::Shop ? 0 : 167;  // en los menus, fuera de los paneles
     h_.blend(x, y, w, 13, Night, a);
     if (toastT_ > .3f) h_.textC(h_.w / 2, y + 3, toast_, toastC_);
+  }
+  if (usbT2_ > 0) {
+    h_.blend(20, 66, 280, 44, Night, 30), h_.frame(20, 66, 280, 44, Teal);
+    h_.textC(160, 74, cfg.usbMode ? "Memoria USB sin concentrador" : "Concentrador con teclado o ratón", Sand);
+    h_.textC(160, 90, cfg.usbMode ? "Reiniciando en modo directo..." : "Reiniciando en modo hub...", White);
   }
   ui.end();
   if (cfg.showFps && screen != Screen::Intro) perfPanel();

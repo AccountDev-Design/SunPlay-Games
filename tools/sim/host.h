@@ -42,6 +42,7 @@ class HostPlatform : public Platform {
     return ok;
   }
   bool saveConfig(const void* p, size_t n) override {
+    if (noSave) return false;
     FILE* f = fopen(cfg_.c_str(), "wb");
     if (!f) return false;
     const bool ok = fwrite(p, 1, n, f) == n;
@@ -54,7 +55,9 @@ class HostPlatform : public Platform {
   }
   bool fixed = true;       // reloj simulado: las pruebas salen siempre igual
   uint64_t clock = 0;
-  int restarts = 0;
+  int restarts = 0, advice = 0;
+  bool noSave = false;     // la memoria interna no deja guardar
+  int usbAdvice() override { return advice; }
   const char* driveNote() override { return getenv("NOTE"); }
   const char* crash() override { return getenv("CRASH"); }
   void diagnose(char* o, size_t n) override {  // mismo formato que la placa, con datos inventados para ver la pantalla

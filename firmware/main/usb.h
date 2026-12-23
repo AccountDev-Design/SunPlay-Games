@@ -49,6 +49,12 @@ struct UsbStatus {
   std::atomic<uint32_t> reports{0};
   bool console = false;           // el conector lento se queda como consola para el PC
   bool hub = false;               // modo concentrador
+  // Lo que hay en cada puerto del concentrador: -1 nada, 0 a 1,5, 1 a 12 y 2 a 480 Mbit/s
+  std::atomic<int8_t> port[4] = {-1, -1, -1, -1};
+  std::atomic<bool> viaHub{false};    // ha aparecido algo detras de un concentrador
+  std::atomic<bool> tooSlow{false};   // y era un mando, rechazado por ir el concentrador a 480
+  int advice() const { return !hub && tooSlow ? 1 : hub && drives > 0 && !viaHub ? -1 : 0; }
+  void ports(char* out, size_t n) const;  // "1:12 2:480 3:-"
   const char* note = nullptr;     // por que no sirve la unidad conectada
   char keyboardName[40] = "", mouseName[40] = "", driveName[40] = "";
   uint32_t driveMB = 0;

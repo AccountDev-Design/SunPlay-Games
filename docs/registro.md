@@ -44,6 +44,8 @@ launcher.
 | El tampón de 225 KB podía no caber | Pantalla y USB trocean la memoria interna al arrancar | Se reserva lo primero de todo en `app_main` |
 | Contadores compartidos en PSRAM | Allí no funcionan las operaciones atómicas compuestas | `Game` y `Controls` en memoria interna |
 | Carreras entre la tarea de archivos y el juego | Variables compartidas sin protección | Atómicas o copiadas; comprobado con ThreadSanitizer |
+| Teclado y ratón invisibles en un concentrador | Modo directo: no se traducen velocidades | El modo hub se activa solo ([09](09_usb_hub.md)) |
+| Un puerto quedaba muerto, o la placa se reiniciaba, al accionar un interruptor | Reintentos y comprobaciones del controlador de Espressif | Se reintenta y se recupera; probado en PC, no en placa |
 
 ### Guardado e instalación
 
