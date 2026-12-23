@@ -1,0 +1,7 @@
+# Git no debe tocar los finales de linea: en Windows estropearia el firmware
+*.bin binary
+*.spg binary
+*.spx binary
+*.xz binary
+# Los guiones de Linux tienen que seguir con LF
+*.sh text eol=lf
