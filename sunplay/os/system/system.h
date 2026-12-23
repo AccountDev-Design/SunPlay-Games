@@ -4,7 +4,7 @@
 //   hilo de la interfaz   tick(), menus, pausa y cierre de juegos
 //   tarea "archivos"      buscar juegos, portadas, partidas, red: trabajos cortos
 //   tarea "red"           la unica que toca la radio (os/net/connect)
-//   tarea "trabajos"      instalar, descargar, actualizar: uno cada vez
+//   tarea "trabajos"      instalar y descargar juegos: uno cada vez
 //   tareas del hardware   USB, tarjeta, sonido: avisan por Events, Volumes e InputManager
 #include <functional>
 #include <set>
@@ -12,7 +12,7 @@
 #include "os/input/input.h"
 #include "os/net/connect.h"
 #include "os/net/store.h"
-#include "os/system/update.h"
+#include "os/system/recovery.h"
 namespace sp {
 class Jobs {
  public:
@@ -43,7 +43,7 @@ struct Monitor {                   // se actualiza una vez por segundo
 };
 class System {
  public:
-  explicit System(Hal& h) : hal(h), installer(vols, library), saves(vols), store(h, events), downloader(h, vols), updater(h, vols) {}
+  explicit System(Hal& h) : hal(h), installer(vols, library), saves(vols), store(h, events), downloader(h, vols) {}
   void begin();                    // servicios que hacen falta para la primera pantalla
   void startDrivesDone();          // el hardware ya ha buscado unidades: cargar perfiles y biblioteca
   void tick();                     // hilo de la interfaz, varias veces por segundo
@@ -54,8 +54,6 @@ class System {
   std::string jobError;            // del ultimo, si fallo
   bool startInstall(const Package& p, int slot);
   bool startDownload(const StoreItem& i, int slot);
-  bool startUpdate(int slot, const std::string& path);
-  bool startSystemDownload(int slot);
   void later(std::function<void()> f) { files_.post(std::move(f)); }   // tarea de archivos
   // Juegos
   std::string play(const Game& g); // "" si ha arrancado; la interfaz debe apartarse antes
@@ -67,7 +65,6 @@ class System {
   void wifi(bool on);
   void wifiJoin(const char* ssid, const char* pass);  // se guarda si funciona
   void wifiForget();
-  bool startModuleUpdate(int slot, const std::string& path);  // firmware del ESP32-C6
   std::string storeUrl() const;
   // Energia
   void restart();
@@ -90,7 +87,6 @@ class System {
   Connect net;
   Store store;
   Downloader downloader;
-  Updater updater;
   Screen screen;
   AudioManager audio;
   GameHost host;

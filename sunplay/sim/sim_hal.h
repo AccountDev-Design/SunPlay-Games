@@ -117,7 +117,7 @@ class SimHal : public Hal {
     std::atomic<bool> present{true}, answers{true}, resetsOnJoin{false};  // answers: la red contesta
     std::atomic<int> upMs{5}, ups{0}, downs{0}, calls{0}, wrongThread{0};
     std::atomic<bool> linked{false}, awake{false}, joined{false};
-    std::string version = "2.13.1", flashed;
+    std::string version = "2.13.1";
     std::mutex m;
     std::deque<Event> q;
     std::thread::id owner;
@@ -167,9 +167,6 @@ class SimHal : public Hal {
     std::atomic<bool> old{false};
     Str<24> moduleVersion() override { return version.c_str(); }
     bool moduleOld() override { return old; }
-    bool flashBegin() override { return own(), flashed.clear(), true; }
-    bool flashWrite(const void* p, uint32_t n) override { return flashed.append((const char*)p, n), true; }
-    bool flashEnd() override { return true; }
   } wifi;
   Radio& radio() override { return wifi; }
   std::map<std::string, WebFile> web;
@@ -201,23 +198,6 @@ class SimHal : public Hal {
     if (ofs && i->second.ranges && b->status == 200) b->status = 206, b->at = ofs;
     return b->length = (int64_t)(i->second.body.size() - b->at), b;
   }
-  // Actualizacion
-  std::string slotB;
-  uint32_t updSize = 0;
-  bool updOpen = false, chosen = false, confirmed = false, pending = false;
-  uint32_t updateRoom() override { return 5u << 20; }
-  bool updateBegin(uint32_t n) override { return slotB.clear(), chosen = false, updSize = n, updOpen = true; }
-  bool updateWrite(const void* p, uint32_t n) override { return slotB.append((const char*)p, n), true; }
-  bool updateFinish(std::string& e) override {
-    updOpen = false;
-    if (slotB.size() != updSize || slotB[0] != (char)0xE9) return e = L("El firmware no es válido.", "Invalid firmware."), false;
-    return chosen = true;
-  }
-  void updateAbort() override { updOpen = false; }
-  bool pendingConfirm() override { return pending && !confirmed; }
-  void confirm() override { confirmed = true; }
-  bool canRollback() override { return false; }
-  bool rollback() override { return false; }
 };
 inline DriveInfo drive(const char* root, DriveKind k, const char* name, uint32_t serial, uint64_t bytes = 8000000000ull) {
   DriveInfo d;

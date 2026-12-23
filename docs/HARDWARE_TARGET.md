@@ -121,7 +121,7 @@ interfaz normal de Wi-Fi de ESP-IDF a través de `esp_wifi_remote`.
 
 - La placa sale de fábrica con el firmware **2.3.0** en el C6. Con un sistema más nuevo en el P4,
   la conexión se cae en bucle hasta actualizarlo a 2.12 o posterior; allí se hizo por el puerto
-  serie del conector `JP1` [C1]. SunPlay OS enseña la versión del C6 y puede actualizarlo por SDIO.
+  serie del conector `JP1` [C1]. SunPlay OS enseña la versión del C6; cambiarla se hace desde un PC.
 - TF y C6 usan las dos ranuras del **mismo** controlador SDMMC: iniciarlo o cerrarlo desde los dos
   sitios a la vez acaba en PANIC. Detalles y solución en [CONECTIVIDAD_C6.md](CONECTIVIDAD_C6.md).
 - Bluetooth LE: SunPlay OS 1.0 no lo necesita (los mandos son USB) y no se activa.
@@ -142,8 +142,9 @@ Reparto de los 16 MB de Flash para SunPlay OS:
 
 | Partición | Tamaño | Para |
 |---|---|---|
-| `nvs`, `otadata`, `phy_init` | 72 KB | Ajustes y firmware activo |
-| `ota_0`, `ota_1` | 5 MB cada una | Dos copias del sistema: actualizar sin pisar la activa |
+| `nvs`, `phy_init` | 68 KB | Ajustes |
+| `sistema` | 5 MB | SunPlay OS. Una sola copia: se graba desde un PC |
+| Sin asignar | 5 MB | Libre |
 | `coredump` | 256 KB | Motivo del último fallo |
 | `interno` | El resto, unos 5,6 MB | Almacenamiento interno: partidas y juegos pequeños |
 

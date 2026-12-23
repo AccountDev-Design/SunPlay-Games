@@ -33,18 +33,10 @@ m, x = struct.unpack_from("<II", b, 8)
 struct.pack_into("<I", b, 36, zlib.crc32(b[64:64 + m + x]))
 struct.pack_into("<I", b, 60, zlib.crc32(b[:60]))
 (T / "ruta.spg").write_bytes(b)
-s = {"format": 1, "type": "system", "id": "sunplay-os", "name": "SunPlay OS", "version": "1.1.0", "arch": "esp32p4", "firmware": "sunplay-os.bin"}
-spg.create(folder("sistema", s, {"sunplay-os.bin": b"\xe9" + R.randbytes(400000)}), T / "sistema.spg")
-spg.create(folder("s2", s, {"sunplay-os.bin": b"\x00" * 1000}), T / "sistema_malo.spg")
-spg.create(folder("s3", {**s, "version": "0.9.0"}, {"sunplay-os.bin": b"\xe9" * 1000}), T / "sistema_viejo.spg")
-c6 = {**s, "id": "sunplay-c6", "name": "ESP32-C6", "version": "2.13.1", "firmware": "network_adapter.bin"}
-img = bytearray(b"\xe9" + R.randbytes(200000))
-img[12:14] = b"\x0d\x00"
-spg.create(folder("c6", c6, {"network_adapter.bin": bytes(img)}), T / "c6.spg")
-img[12] = 18  # imagen del P4
-spg.create(folder("c6b", c6, {"network_adapter.bin": bytes(img)}), T / "c6_malo.spg")
+# Un paquete de sistema, bien formado y con lo que pide un juego: tiene que rechazarse igual
+spg.create(folder("sistema", {**man, "type": "system", "id": "sunplay-os", "version": "9.0.0"}, files), T / "sistema.spg")
 g = (T / "grande.spg").read_bytes()
-(T / "catalogo.json").write_text(json.dumps({"format": 1, "games": [{**{k: man[k] for k in ("id", "name", "version", "developer", "description", "min_os", "arch")}, "url": "grande.spg", "size": len(g), "unpacked": 9400000, "sha256": hashlib.sha256(g).hexdigest()},
+(T / "catalogo.json").write_text(json.dumps({"format": 1, "system": {"id": "sunplay-os", "name": "SunPlay OS", "version": "9.0.0", "arch": "esp32p4", "url": "sistema.spg", "size": 1000, "sha256": "11" * 32}, "games": [{**{k: man[k] for k in ("id", "name", "version", "developer", "description", "min_os", "arch")}, "url": "grande.spg", "size": len(g), "unpacked": 9400000, "sha256": hashlib.sha256(g).hexdigest()},
     {"id": "malo", "name": "x", "version": "1", "url": "file:///etc/passwd", "size": 100, "sha256": "00" * 32}]}))
 
 # ---- Imagenes de disco minimas: solo lo que mira el sistema para reconocerlas ----
@@ -89,8 +81,8 @@ except ValueError:
 pub = T / "publicar"
 shutil.rmtree(pub, ignore_errors=True)
 pub.mkdir()
-for n in ("juego.spg", "sistema.spg", "c6.spg"):
+for n in ("juego.spg", "sistema.spg"):
     shutil.copy(T / n, pub)
 subprocess.run([sys.executable, str(pathlib.Path(spg.__file__).with_name("catalogo.py")), str(pub)], check=True, stdout=subprocess.DEVNULL)
 cat = json.loads((pub / "catalogo.json").read_text("utf-8"))
-assert [g["id"] for g in cat["games"]] == ["prueba"] and cat["system"]["id"] == "sunplay-os" and cat["system"]["version"] == "1.1.0", cat
+assert [g["id"] for g in cat["games"]] == ["prueba"] and "system" not in cat, cat

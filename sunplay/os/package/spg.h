@@ -1,5 +1,5 @@
 #pragma once
-// SunPlay Game Package (.spg): un juego, o una version del sistema, en un solo archivo.
+// SunPlay Game Package (.spg): un juego en un solo archivo.
 //
 //   cabecera (64) | manifiesto JSON | indice (160 por archivo) | firma (136, opcional) | datos
 //
@@ -30,8 +30,7 @@ struct Manifest {
   Str<24> version, minOs;
   Str<48> developer;
   std::string description;
-  Str<64> exec, icon, cover, firmware;
-  bool system = false;     // actualizacion de SunPlay OS, no un juego
+  Str<64> exec, icon, cover;
   uint32_t psramKb = 0, fastKb = 0;
   int videoW = 0, videoH = 0;
   bool videoSync = false;  // admite usar la resolucion del sistema

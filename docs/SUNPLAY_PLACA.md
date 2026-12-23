@@ -15,12 +15,25 @@ sistema actual, por ejemplo Flex OS, y sus ajustes.** Para volver atrás:
 
 Si no conecta: mantén BOOT, pulsa RESET, suelta BOOT y repite.
 
+## Actualizar desde el PC
+
+Es la única forma de cambiar el firmware. Conecta el PC al conector USB lento y repite la grabación con
+el `sunplay-os.bin` nuevo:
+
+```
+python tools/grabar.py --sunplay
+```
+
+Se conservan los juegos, los perfiles y las partidas. **Se borran los ajustes de la consola, incluida la
+red Wi-Fi**, y hay que volver a ponerlos. El firmware del ESP32-C6 va aparte y normalmente no hace falta
+tocarlo: [cuándo y cómo](CONECTIVIDAD_C6.md#el-firmware-del-c6).
+
 ## Compilar
 
 No compila con Arduino IDE. Con **ESP-IDF 5.5** activado, en Linux o WSL:
 
 ```
-sunplay/tools/construir.sh           # firmware, actualización y juego, en sunplay/bin
+sunplay/tools/construir.sh           # firmware y juego, en sunplay/bin
 ```
 
 En Windows, con la extensión de ESP-IDF para VS Code: ejecuta `python sunplay/tools/dependencias.py` y
@@ -29,13 +42,13 @@ abre la carpeta `sunplay/firmware`.
 | Opción | Para qué |
 |---|---|
 | `-DSUNPLAY_STORE_URL=https://…` | Servidor de la tienda de fábrica |
-| `-DSUNPLAY_PUBLIC_KEY=<128 hex>` | Exigir actualizaciones firmadas |
+| `-DSUNPLAY_PUBLIC_KEY=<128 hex>` | Reconocer como oficiales los paquetes firmados |
 | `--clave privada.pem` (la primera) | Firmar los paquetes. `tools/spg.py clave` crea la clave |
 
 ## Probar en el PC
 
 ```
-make -C sunplay -j4 && make -C sunplay pruebas     # 21 grupos, medio minuto
+make -C sunplay -j4 && make -C sunplay pruebas     # 20 grupos, medio minuto
 make -C sunplay SAN=1 pruebas                      # con detector de errores de memoria
 sunplay/tests/spx/juego.sh                         # el módulo real del juego, en QEMU
 ```
@@ -95,15 +108,14 @@ Hazlo con la MicroSD **sin** poner. Después repite todo con ella puesta.
 Un reinicio al abrir el juego después de usar la red puede ser normal: la consola lo hace si falta
 memoria interna, y el juego se abre solo.
 
-### 5. Actualizar
+### 5. Actualizar y recuperar
 
 | Prueba | Bien si |
 |---|---|
-| Instalar `sunplay-os-1.0.0.spg` desde una memoria | Se reinicia y arranca |
-| Quitar la corriente mientras escribe | Arranca la versión anterior |
+| Volver a grabar desde el PC con juegos y partidas dentro | Arranca, y juegos y partidas siguen ahí |
 | Provocar tres arranques fallidos | Entra en recuperación |
 
-Actualiza el C6 solo si el Wi-Fi falla: [cómo y riesgos](CONECTIVIDAD_C6.md#el-firmware-del-c6).
+Graba el C6 solo si el Wi-Fi falla: [cómo y riesgos](CONECTIVIDAD_C6.md#el-firmware-del-c6).
 
 ## Qué mandarme
 

@@ -11,7 +11,6 @@
 #include "esp_core_dump.h"
 #include "esp_flash.h"
 #include "esp_heap_caps.h"
-#include "esp_ota_ops.h"
 #include "esp_private/esp_clk.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -194,51 +193,5 @@ int BoardHal::batteryMillivolts() {
   int mv = 0;
   if (state < 0 || adc_oneshot_get_calibrated_result(u, cal, kCh, &mv) != ESP_OK) return -1;
   return mv * 168 / 100;
-}
-
-// ---- Actualizaciones: siempre en la particion que no esta en marcha ------------------------------
-static esp_ota_handle_t ota = 0;
-static const esp_partition_t* target = nullptr;
-uint32_t BoardHal::updateRoom() {
-  target = esp_ota_get_next_update_partition(nullptr);
-  return target ? target->size : 0;
-}
-bool BoardHal::updateBegin(uint32_t n) { return updateRoom() >= n && esp_ota_begin(target, OTA_WITH_SEQUENTIAL_WRITES, &ota) == ESP_OK; }
-bool BoardHal::updateWrite(const void* p, uint32_t n) { return esp_ota_write(ota, p, n) == ESP_OK; }
-bool BoardHal::updateFinish(std::string& e) {
-  esp_err_t r = ESP_FAIL;
-  onInternalStack([&] {
-    r = esp_ota_end(ota);  // comprueba la imagen entera
-    esp_app_desc_t d;
-    if (r == ESP_OK) r = esp_ota_get_partition_description(target, &d);
-    if (r == ESP_OK && strcmp(d.project_name, "sunplay_os")) r = ESP_ERR_INVALID_VERSION;
-    if (r == ESP_OK) r = esp_ota_set_boot_partition(target);
-  });
-  ota = 0;
-  if (r != ESP_OK) e = format(L("El firmware no es válido (%s). Sigue la versión actual.", "Invalid firmware (%s). The current version stays."), esp_err_to_name(r));
-  return r == ESP_OK;
-}
-void BoardHal::updateAbort() {
-  if (ota) esp_ota_abort(ota);
-  ota = 0;
-}
-bool BoardHal::pendingConfirm() {
-  esp_ota_img_states_t s;
-  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &s) == ESP_OK && s == ESP_OTA_IMG_PENDING_VERIFY;
-}
-void BoardHal::confirm() {
-  onInternalStack([] { esp_ota_mark_app_valid_cancel_rollback(); });
-}
-bool BoardHal::canRollback() {
-  const esp_partition_t* o = esp_ota_get_next_update_partition(nullptr);
-  esp_app_desc_t d;
-  esp_ota_img_states_t s;
-  return o && esp_ota_get_partition_description(o, &d) == ESP_OK && !strcmp(d.project_name, "sunplay_os") && (esp_ota_get_state_partition(o, &s) != ESP_OK || (s != ESP_OTA_IMG_INVALID && s != ESP_OTA_IMG_ABORTED));
-}
-bool BoardHal::rollback() {
-  esp_err_t r = ESP_FAIL;
-  onInternalStack([&] { r = esp_ota_set_boot_partition(esp_ota_get_next_update_partition(nullptr)); });
-  if (r == ESP_OK) restart();
-  return false;
 }
 }  // namespace board_os

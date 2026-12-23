@@ -25,7 +25,6 @@ std::string Installer::install(const Package& p, int slot, JobState& s) {
   Volume &from = vols_.at(p.slot), &to = vols_.at(slot);
   SpgReader r;
   if (const char* e = r.open(from, p.path)) return fail(e);  // otra vez: la unidad puede haber cambiado
-  if (r.man.system) return fail(L("Es una actualización del sistema, no un juego.", "It is a system update, not a game."));
   if (const char* e = compatible(r.man)) return fail(e);
   const std::string dir = std::string(kGames) + "/" + (const char*)r.man.id, tmp = dir + ".new", old = dir + ".old";
   Library::repair(to);

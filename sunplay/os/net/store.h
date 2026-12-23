@@ -14,7 +14,6 @@ struct Catalog {
   State state = State::NoServer;
   std::string error, from;
   std::vector<StoreItem> games;
-  StoreItem system;              // version mas nueva de SunPlay OS, si el servidor la ofrece
 };
 class Downloader {
  public:

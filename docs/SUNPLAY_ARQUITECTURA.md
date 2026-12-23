@@ -7,7 +7,7 @@
            │                         │  tabla SpApi
       System ── GameHost ────────────┘
            │
-  Unidades · Biblioteca · Instalador · Partidas · Tienda · Connect · Actualizador
+  Unidades · Biblioteca · Instalador · Partidas · Tienda · Connect
            │
           Hal ── placa (firmware/main)  o  PC (sim)
 ```
@@ -19,7 +19,7 @@ por eso se puede probar sin hardware.
 |---|---|---|
 | `interfaz` | Pantalla, menús y mandos. Nunca espera a un disco ni a la red | 0 |
 | `archivos` | Buscar juegos, catálogo, copias de partidas | 1 |
-| `trabajos` | Instalar, descargar y actualizar: uno cada vez | 1 |
+| `trabajos` | Instalar y descargar juegos: uno cada vez | 1 |
 | `red` | La única que habla con el ESP32-C6 | 1 |
 | Controladores | USB, táctil, sonido | 0 y 1 |
 | Las del juego | Las que pida; se apuntan y se liberan al salir | 0 y 1 |
@@ -33,7 +33,7 @@ Las tareas avisan a la interfaz con una cola de eventos (`os/base/events.h`).
 | `os/base` | Texto, JSON, tareas, registro, eventos |
 | `os/storage` | Unidades y escritura segura |
 | `os/package`, `os/games` | Formatos `.spg` y `.spx`, biblioteca, instalador y ejecución |
-| `os/saves`, `os/net`, `os/input`, `os/system` | Partidas; red y tienda; mandos; ajustes, monitor y actualizaciones |
+| `os/saves`, `os/net`, `os/input`, `os/system` | Partidas; red y tienda; mandos; ajustes, monitor y recuperación |
 | `os/ui` | Interfaz |
 | `sdk` | Lo que necesita un juego: `api.h`, arranque y compilación |
 | `firmware` | Proyecto ESP-IDF |
@@ -53,7 +53,6 @@ Un archivo con todo: cabecera, manifiesto JSON, índice con el SHA-256 de cada a
 | `exec`, `icon`, `cover` | Módulo e imágenes |
 | `requires` | `psram_kb`, `fast_kb`, `keyboard`, `mouse` |
 | `video` | Tamaño de imagen y si admite la resolución del sistema |
-| `type: "system"`, `firmware` | Solo en actualizaciones |
 
 Límites: 2 GB por paquete, y rutas de hasta 95 bytes sin `..` ni nombres reservados.
 
@@ -62,8 +61,9 @@ python sunplay/tools/spg.py crear CARPETA juego.spg [--clave privada.pem]
 python sunplay/tools/spg.py ver juego.spg
 ```
 
-Un paquete sin firma se instala con un aviso. Una actualización del sistema sin la firma correcta se
-rechaza si el firmware se compiló con clave pública. La versión de `bin/` **no lleva clave**.
+Un paquete sin firma se instala con un aviso. Con una clave pública al compilar, los paquetes firmados
+con ella salen como oficiales. La versión de `bin/` **no lleva clave**. Un `.spg` solo puede ser un
+juego: cualquier otro tipo se rechaza.
 
 ## Crear un juego
 
@@ -102,9 +102,16 @@ Lee un `catalogo.json` de un servidor HTTPS. **No hay ninguno configurado**: la 
 finge descargas. Para publicar, `tools/catalogo.py CARPETA` crea el catálogo; la dirección se pone en
 *Configuración → Red*.
 
-## Actualizaciones y recuperación
+## Actualizar el firmware
 
-- El sistema nuevo se escribe en la otra copia de 5 MB. Si no arranca bien, vuelve la anterior.
+SunPlay OS 1.0 **no se actualiza solo**: ni por Wi-Fi, ni desde la tienda, ni desde una memoria USB. El
+firmware de la consola y el del ESP32-C6 se graban desde un PC ([cómo](SUNPLAY_PLACA.md#actualizar-desde-el-pc)).
+La tienda descarga juegos y nada más.
+
+Hay una sola copia del sistema, de 5 MB. Si la grabación se corta, se vuelve a grabar desde el PC.
+
+## Recuperación
+
 - Tres arranques fallidos seguidos abren el **modo de recuperación**, sin red ni juegos.
 - No se activan Secure Boot ni cifrado de Flash: son irreversibles y no se han autorizado.
 

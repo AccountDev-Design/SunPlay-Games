@@ -547,9 +547,6 @@ void Ui::onEvent(const Event& e) {
       rebuild();
       break;
     case Ev::JobDone:
-      if (e.a == 100) wantRestart_ = true;
-      rebuild();
-      break;
     case Ev::JobFailed: rebuild(); break;
     case Ev::QuickMenu:
       if (inGame_ && !quick_) quickMenu();

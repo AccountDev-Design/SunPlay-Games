@@ -8,7 +8,7 @@ enum class Ev : uint8_t {
   DriveIn, DriveOut, DriveBad,        // a: ranura (DriveBad: texto)
   LibraryChanged, PackagesChanged,
   JobDone, JobFailed,                 // texto
-  Input, NetChanged, StoreChanged, UpdateFound,
+  Input, NetChanged, StoreChanged,
   GameEnded, GameFrozen, QuickMenu,
   Note,                               // texto para el usuario; a: 0 informa, 1 bien, 2 aviso, 3 error
   NeedHubMode

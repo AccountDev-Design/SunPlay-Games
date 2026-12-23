@@ -26,16 +26,15 @@ void Connect::post(Request r) {
   }
   semGive(wake_);
 }
-void Connect::autoStart(const char* s, const char* p) { post({Cmd::AutoStart, s, p, {}}); }
-void Connect::power(bool on) { post({on ? Cmd::PowerOn : Cmd::PowerOff, {}, {}, {}}); }
-void Connect::join(const char* s, const char* p) { post({Cmd::Join, s, p, {}}); }
-void Connect::leave() { post({Cmd::Leave, {}, {}, {}}); }
+void Connect::autoStart(const char* s, const char* p) { post({Cmd::AutoStart, s, p}); }
+void Connect::power(bool on) { post({on ? Cmd::PowerOn : Cmd::PowerOff, {}, {}}); }
+void Connect::join(const char* s, const char* p) { post({Cmd::Join, s, p}); }
+void Connect::leave() { post({Cmd::Leave, {}, {}}); }
 void Connect::scan() {
-  if (!scanning_.exchange(true)) post({Cmd::Scan, {}, {}, {}});
+  if (!scanning_.exchange(true)) post({Cmd::Scan, {}, {}});
 }
-void Connect::suspend() { post({Cmd::Suspend, {}, {}, {}}); }
-void Connect::resume() { post({Cmd::Resume, {}, {}, {}}); }
-void Connect::updateCoprocessor(std::function<bool(Radio&)> f) { post({Cmd::Update, {}, {}, std::move(f)}); }
+void Connect::suspend() { post({Cmd::Suspend, {}, {}}); }
+void Connect::resume() { post({Cmd::Resume, {}, {}}); }
 WifiStatus Connect::status() const {
   Lock l(m_);
   return st_;
@@ -124,7 +123,7 @@ void Connect::retry(uint32_t ms, const char* why) {
   ++tries_;
   // Si ya habia funcionado, se insiste sin limite y cada vez mas despacio; si no, cuatro veces
   if (!want_ || (!wasOnline_ && tries_ >= 4)) {
-    if (radio_->moduleOld()) why = L("El firmware del módulo Wi-Fi es antiguo y puede impedir la conexión. Actualízalo desde Configuración.", "The Wi-Fi module firmware is old and may prevent connecting. Update it in Settings.");
+    if (radio_->moduleOld()) why = L("El firmware del módulo Wi-Fi es antiguo y puede impedir la conexión. Actualízalo desde un PC.", "The Wi-Fi module firmware is old and may prevent connecting. Update it from a PC.");
     return want_ = false, set(WifiState::Failed, why);
   }
   const uint32_t wait = std::min<uint32_t>(ms << std::min(tries_ - 1, 5), 60000);
@@ -210,14 +209,6 @@ void Connect::handle(Request& r) {
       tries_ = 0;
       if (bring()) dial();
       break;
-    case Cmd::Update: {
-      want_ = false, retryAt_ = deadline_ = 0;
-      if (bring()) r.f(*radio_);
-      // El C6 arranca con otra version: el enlace se rehace entero
-      if (link_) link_ = false, radio_->down();
-      set(WifiState::Off);
-      break;
-    }
   }
 }
 void Connect::onRadio(const Radio::Event& e) {

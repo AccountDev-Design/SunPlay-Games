@@ -59,7 +59,7 @@ class Ui {
   void installPackage(const Package& p);
   void jobDialog();
   void savesPage(lv_obj_t* b), monitorPage(lv_obj_t* b), noticesPage(lv_obj_t* b), wifiPage(lv_obj_t* b), filesPage(lv_obj_t* b);
-  void displayPage(lv_obj_t* b), soundPage(lv_obj_t* b), inputPage(lv_obj_t* b), timePage(lv_obj_t* b), profilesPage(lv_obj_t* b), gamesPage(lv_obj_t* b), updatePage(lv_obj_t* b), systemPage(lv_obj_t* b), powerPage(lv_obj_t* b);
+  void displayPage(lv_obj_t* b), soundPage(lv_obj_t* b), inputPage(lv_obj_t* b), timePage(lv_obj_t* b), profilesPage(lv_obj_t* b), gamesPage(lv_obj_t* b), systemPage(lv_obj_t* b), powerPage(lv_obj_t* b);
   void stepper(lv_obj_t* p, int y, const char* title, std::function<std::string()> value, std::function<void(int)> change);
   void toggle(lv_obj_t* p, int y, const char* title, bool on, std::function<void(bool)> change);
   void diagnosis();
@@ -102,7 +102,7 @@ class Ui {
   std::vector<Fn> liveStack_;
   uint64_t liveAt_ = 0, bootAt_ = 0, toastAt_ = 0, repeatAt_ = 0, cursorAt_ = 0, warned_ = 0;
   KeyPress repeat_{};
-  bool pressed_ = false, right_ = false, inGame_ = false, lost_ = false, wantRestart_ = false, bootDone_ = false;
+  bool pressed_ = false, right_ = false, inGame_ = false, lost_ = false, bootDone_ = false;
   int px_ = 400, py_ = 240;
   Str<41> chosen_;             // juego elegido en la biblioteca
   std::map<std::string, Art*> art_;

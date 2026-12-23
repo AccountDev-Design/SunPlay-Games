@@ -107,44 +107,6 @@ bool System::startDownload(const StoreItem& i, int slot) {
   });
   return true;
 }
-bool System::startUpdate(int slot, const std::string& path) {
-  if (working) return false;
-  working = true, jobError.clear();
-  job.step = JobState::Checking, jobTitle = "SunPlay OS";
-  work_.post([this, slot, path] {
-    std::string error = updater.install(slot, path, job, false);
-    events.post(error.empty() ? Ev::JobDone : Ev::JobFailed, error.empty() ? 100 : (int)job.step, error.empty() ? L("Actualización lista. Reinicia para usarla.", "Update ready. Restart to use it.") : error);
-  });
-  return true;
-}
-bool System::startSystemDownload(int slot) {
-  const StoreItem i = store.catalog().system;
-  if (i.url.empty()) return false;
-  if (working) return false;
-  working = true, jobError.clear();
-  job.step = JobState::Checking, job.pause = false, jobTitle = "SunPlay OS";
-  work_.post([this, i, slot] {
-    std::string path, error;
-    error = downloader.fetch(i, slot, job, path);
-    if (error.empty()) {
-      error = updater.install(slot, path, job, false);
-      vols.at(slot).remove(path.c_str());
-    }
-    events.post(error.empty() ? Ev::JobDone : Ev::JobFailed, error.empty() ? 100 : (int)job.step, error.empty() ? L("Actualización lista. Reinicia para usarla.", "Update ready. Restart to use it.") : error);
-  });
-  return true;
-}
-bool System::startModuleUpdate(int slot, const std::string& path) {
-  if (working) return false;
-  working = true, jobError.clear();
-  job.step = JobState::Checking, jobTitle = "ESP32-C6";
-  net.updateCoprocessor([this, slot, path](Radio& r) {
-    const std::string e = updater.installModule(slot, path, job, r);
-    events.post(e.empty() ? Ev::JobDone : Ev::JobFailed, 0, e.empty() ? L("Módulo Wi-Fi actualizado. Vuelve a conectarte.", "Wi-Fi module updated. Connect again.") : e);
-    return e.empty();
-  });
-  return true;
-}
 std::string System::play(const Game& g) {
   if (host.active()) return L("Ya hay un juego abierto.", "A game is already open.");
   if (working) return L("Espera a que termine la instalación en curso.", "Wait for the current install to finish.");
@@ -279,7 +241,6 @@ void System::handle(Event& e) {
       working = false;
       if (e.type == Ev::JobFailed) jobError = e.text;
       note(e.type == Ev::JobDone ? 1 : 3, e.text); break;
-    case Ev::UpdateFound: note(0, format(L("Hay una versión nueva de SunPlay OS: %s", "New SunPlay OS version: %s"), e.text.c_str())); break;
     case Ev::Note:
       if (e.a < 0) break;  // resultado para una ventana, no un aviso
       notices_.push_back({e.a, e.text, hal.now()});

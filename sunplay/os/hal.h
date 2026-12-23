@@ -77,9 +77,6 @@ class Radio {
   virtual bool event(Event& e) = 0;
   virtual Str<24> moduleVersion() = 0;         // firmware del C6, o "" si no se conoce
   virtual bool moduleOld() { return false; }   // anterior a lo recomendado para esta version del sistema
-  virtual bool flashBegin() { return false; }  // actualizar el C6 por el propio enlace
-  virtual bool flashWrite(const void*, uint32_t) { return false; }
-  virtual bool flashEnd() { return false; }    // comprueba y activa
 };
 // Una descarga en marcha.
 class HttpBody {
@@ -136,15 +133,5 @@ class Hal {
   // Red
   virtual Radio& radio() = 0;
   virtual HttpBody* httpGet(const char* url, uint64_t offset, std::string& error) = 0;  // nullptr si falla
-  // Actualizacion del sistema: siempre en la copia que no esta en marcha.
-  virtual uint32_t updateRoom() = 0;                          // tamano maximo; 0 si no se puede
-  virtual bool updateBegin(uint32_t size) = 0;
-  virtual bool updateWrite(const void* p, uint32_t n) = 0;
-  virtual bool updateFinish(std::string& error) = 0;          // comprueba la imagen y la deja elegida
-  virtual void updateAbort() = 0;
-  virtual bool pendingConfirm() = 0;                          // primer arranque de una version recien instalada
-  virtual void confirm() = 0;                                 // funciona: no volver a la anterior
-  virtual bool canRollback() = 0;
-  virtual bool rollback() = 0;                                // volver a la anterior y reiniciar
 };
 }  // namespace sp

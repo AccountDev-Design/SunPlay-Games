@@ -1,8 +1,7 @@
 # Nombre,   Tipo, Subtipo,  Inicio,    Tamano       (16 MB; ver docs/HARDWARE_TARGET.md)
+# Una sola copia del sistema: se graba desde un PC. De 0x520000 a 0xa20000 no hay nada asignado.
 nvs,        data, nvs,      0x9000,    0x10000
-otadata,    data, ota,      0x19000,   0x2000
 phy_init,   data, phy,      0x1b000,   0x1000
-ota_0,      app,  ota_0,    0x20000,   5M
-ota_1,      app,  ota_1,    0x520000,  5M
+sistema,    app,  factory,  0x20000,   5M
 coredump,   data, coredump, 0xa20000,  256K
 interno,    data, fat,      0xa60000,  0x5a0000

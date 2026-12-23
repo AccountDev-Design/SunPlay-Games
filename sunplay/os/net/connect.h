@@ -10,7 +10,6 @@
 // Anade lo que alli faltaba: tratar los reinicios del C6 y las caidas del enlace.
 #include <atomic>
 #include <deque>
-#include <functional>
 #include "os/base/events.h"
 #include "os/hal.h"
 namespace sp {
@@ -40,15 +39,13 @@ class Connect {
     uint32_t joins = 0, drops = 0, resets = 0, linkFailures = 0;
   };
   Stats stats() const;
-  void updateCoprocessor(std::function<bool(Radio&)> f);  // con la radio para uno mismo; f en la tarea de red
 
  private:
-  enum class Cmd : uint8_t { AutoStart, PowerOn, PowerOff, Join, Leave, Scan, Suspend, Resume, Update };
+  enum class Cmd : uint8_t { AutoStart, PowerOn, PowerOff, Join, Leave, Scan, Suspend, Resume };
   struct Request {
     Cmd cmd;
     Str<33> ssid;
     Str<65> pass;
-    std::function<bool(Radio&)> f;
   };
   void post(Request r);
   void run();

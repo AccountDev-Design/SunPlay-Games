@@ -2,7 +2,6 @@ third_party/
 firmware/build*/
 *.spg
 *.spx
-!bin/*.spg
 !bin/*.spx
 *.pem
 __pycache__/

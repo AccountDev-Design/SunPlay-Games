@@ -105,7 +105,7 @@ static void keyboard() {
   c.key(0x3A), c.key(0x2B), CHECK(c.is("Ver biblioteca") || !c.is("Instalar o agregar juego"));
   c.key(0x2B, 2), CHECK(c.is("Instalar o agregar juego"));  // Mayus + Tab
   // Todas las subpaginas de Configuracion abren y vuelven
-  for (const char* t : {"Pantalla", "Sonido", "Teclado y ratón", "Red", "Perfiles", "Juegos", "Fecha y hora", "Actualizaciones", "Sistema", "Avisos", "Energía"}) {
+  for (const char* t : {"Pantalla", "Sonido", "Teclado y ratón", "Red", "Perfiles", "Juegos", "Fecha y hora", "Sistema", "Avisos", "Energía"}) {
     c.key(0x3E);
     CHECK(c.pick(t));
     c.run(60), CHECK(c.u.layers() == 1);

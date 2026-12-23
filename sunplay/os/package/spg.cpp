@@ -17,15 +17,15 @@ const char* Manifest::parse(const std::string& text) {
   id = j["id"].str(), name = j["name"].str(), version = j["version"].str(), minOs = j["min_os"].str("1.0.0");
   developer = j["developer"].str(), description = j["description"].str();
   if (description.size() > 2000) description.resize(2000);
-  system = !strcmp(j["type"].str("game"), "system");
-  exec = j["exec"].str(), icon = j["icon"].str(), cover = j["cover"].str(), firmware = j["firmware"].str();
+  if (strcmp(j["type"].str("game"), "game")) return L("No es un juego. SunPlay OS se actualiza desde un PC.", "Not a game. SunPlay OS is updated from a PC.");
+  exec = j["exec"].str(), icon = j["icon"].str(), cover = j["cover"].str();
   const Json &r = j["requires"], &v = j["video"];
   psramKb = (uint32_t)std::clamp<int64_t>(r["psram_kb"].integer(), 0, 1 << 20), fastKb = (uint32_t)std::clamp<int64_t>(r["fast_kb"].integer(), 0, 1 << 20);
   keyboard = r["keyboard"].boolean(), mouse = r["mouse"].boolean();
   videoW = (int)v["w"].integer(), videoH = (int)v["h"].integer(), videoSync = v["system_resolution"].boolean();
   if (!safeId(id) || name.empty() || version.empty() || strlen(j["id"].str()) > 40) return BAD_PACKAGE;
   if (strcmp(j["arch"].str(), "esp32p4") && strcmp(j["arch"].str(), "any")) return L("El paquete es para otro procesador.", "The package is for another processor.");
-  if (system ? !safePath(firmware) : !safePath(exec) || !safePath(icon) || !safePath(cover)) return BAD_PACKAGE;
+  if (!safePath(exec) || !safePath(icon) || !safePath(cover)) return BAD_PACKAGE;
   return nullptr;
 }
 const char* compatible(const Manifest& m) {
@@ -82,8 +82,8 @@ const char* SpgReader::open(Volume& v, const std::string& path) {
     unpacked += e.size;
   }
   if (const char* w = man.parse(manifestText)) return w;
-  for (const char* p : {man.system ? (const char*)man.firmware : (const char*)man.exec, man.system ? "" : (const char*)man.icon, man.system ? "" : (const char*)man.cover})
-    if (*p && !find(p)) return BAD_PACKAGE;
+  for (const char* p : {(const char*)man.exec, (const char*)man.icon, (const char*)man.cover})
+    if (!find(p)) return BAD_PACKAGE;
   return nullptr;
 }
 SpgReader::Result SpgReader::extract(const SpgEntry& e, const std::function<bool(const uint8_t*, uint32_t)>& sink) {

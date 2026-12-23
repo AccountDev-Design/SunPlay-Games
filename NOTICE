@@ -48,5 +48,5 @@ SunPlay OS (sunplay/)
     protobuf-c 1.4.1      BSD-2-Clause https://github.com/protobuf-c/protobuf-c
     ESP-IDF 5.5.5         Apache-2.0   https://github.com/espressif/esp-idf
   Tipografia Figtree: SIL Open Font License 1.1 (sunplay/assets/fonts/OFL.txt).
-  sunplay/bin/esp32-c6-2.13.1.spg contiene el firmware de ESP-Hosted para el
+  sunplay/bin/esp32-c6-2.13.1.bin contiene el firmware de ESP-Hosted para el
   ESP32-C6, sin cambios.

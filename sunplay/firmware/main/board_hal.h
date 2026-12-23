@@ -1,6 +1,6 @@
 #pragma once
 // SunPlay OS en la placa GUITION JC4880P443C_I_W_Y. Reparto:
-//   hal.cpp     pantalla, sonido, memoria, ajustes, energia, actualizaciones
+//   hal.cpp     pantalla, sonido, memoria, ajustes, energia
 //   drives.cpp  USB (mandos y discos), tarjeta TF y almacenamiento interno
 //   wifi.cpp    ESP32-C6, HTTP y hora
 #include "os/system/system.h"
@@ -42,15 +42,6 @@ class BoardHal : public Hal {
   void setTime(int64_t t) override;
   Radio& radio() override;
   HttpBody* httpGet(const char* url, uint64_t offset, std::string& e) override;
-  uint32_t updateRoom() override;
-  bool updateBegin(uint32_t n) override;
-  bool updateWrite(const void* p, uint32_t n) override;
-  bool updateFinish(std::string& e) override;
-  void updateAbort() override;
-  bool pendingConfirm() override;
-  void confirm() override;
-  bool canRollback() override;
-  bool rollback() override;
 };
 // Arranca unidades y mandos y, cuando ya se ha visto lo que habia conectado, avisa al sistema.
 void startDrives(System& s, bool hubMode);

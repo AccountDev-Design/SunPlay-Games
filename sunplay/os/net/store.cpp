@@ -15,11 +15,11 @@ std::string Store::resolve(const std::string& base, const std::string& r) {
   const size_t q = base.find('?'), last = base.rfind('/', q);
   return (last < host ? base + "/" : base.substr(0, last + 1)) + r;
 }
-static bool item(const Json& g, const std::string& base, StoreItem& o, bool system) {
+static bool item(const Json& g, const std::string& base, StoreItem& o) {
   JsonWriter w;  // el catalogo repite los datos del manifiesto: se validan igual que los de un paquete
-  w.open().put("format", (int64_t)1).put("type", system ? "system" : "game").put("id", g["id"].str("sunplay-os")).put("name", g["name"].str("SunPlay OS")).put("version", g["version"].str());
+  w.open().put("format", (int64_t)1).put("id", g["id"].str()).put("name", g["name"].str()).put("version", g["version"].str());
   w.put("developer", g["developer"].str()).put("description", g["description"].str()).put("min_os", g["min_os"].str("1.0.0")).put("arch", g["arch"].str("esp32p4"));
-  w.put("exec", "x").put("icon", "x").put("cover", "x").put("firmware", "x").close();
+  w.put("exec", "x").put("icon", "x").put("cover", "x").close();
   uint8_t d[32];
   o.sha = g["sha256"].str(), o.size = (uint64_t)std::max<int64_t>(0, g["size"].integer()), o.unpacked = (uint64_t)std::max<int64_t>(0, g["unpacked"].integer());
   o.url = Store::resolve(base, g["url"].str()), o.cover = Store::resolve(base, g["cover"].str());
@@ -28,14 +28,10 @@ static bool item(const Json& g, const std::string& base, StoreItem& o, bool syst
 bool Store::parse(const std::string& t, const std::string& base, Catalog& c) {
   Json j;
   if (!Json::parse(t.data(), t.size(), j) || j["format"].integer() != 1) return false;
-  c.games.clear(), c.system = StoreItem{};
+  c.games.clear();
   for (const Json& g : j["games"].items()) {
     StoreItem i;
-    if (c.games.size() < 100 && item(g, base, i, false)) c.games.push_back(std::move(i));
-  }
-  if (j["system"].isObject()) {
-    StoreItem i;
-    if (item(j["system"], base, i, true)) c.system = std::move(i);
+    if (c.games.size() < 100 && item(g, base, i)) c.games.push_back(std::move(i));
   }
   return true;
 }
@@ -72,11 +68,9 @@ void Store::refresh(const std::string& url, bool online) {
   if (!parse(body, url, c)) return set(Catalog::State::Failed, L("El catálogo del servidor no es válido.", "The server catalog is not valid."));
   {
     Lock l(m_);
-    c_.games = std::move(c.games), c_.system = std::move(c.system);
+    c_.games = std::move(c.games);
   }
   set(Catalog::State::Ready);
-  Lock l(m_);
-  if (!c_.system.url.empty() && compareVersions(c_.system.man.version, kOsVersion) > 0) ev_.post(Ev::UpdateFound, 0, (const char*)c_.system.man.version);
 }
 
 static std::string part(const StoreItem& i) { return format("%s/%s-%.10s.part", kDir, (const char*)i.man.id, (const char*)i.sha); }  // otra version tiene otra suma: no se mezclan

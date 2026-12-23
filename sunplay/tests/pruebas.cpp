@@ -582,8 +582,8 @@ static void recoveryTest() {
   auto rep = Recovery().boot(h);
   CHECK(rep.mode == Recovery::Mode::Safe && !rep.note.empty());
   Recovery ok;
-  ok.boot(h), h.pending = true, ok.stable(h);
-  CHECK(h.confirmed && Recovery().boot(h).mode == Recovery::Mode::Normal);
+  ok.boot(h), ok.stable(h);
+  CHECK(Recovery().boot(h).mode == Recovery::Mode::Normal);
   // Un juego que falla siempre no bloquea la consola
   for (int i = 0; i < 6; ++i) {
     Recovery::gameStarted(h, "prueba");
@@ -601,29 +601,21 @@ static void recoveryTest() {
   Rig g;
   CHECK(g.s->profiles.all().size() == 1 && g.s->library.games().size() == 1 && g.s->library.games()[0].state == Game::State::Damaged);
 }
-static void updateTest() {
-  clean();
-  for (const char* f : {"sistema.spg", "sistema_malo.spg", "sistema_viejo.spg", "juego.spg"}) fs::copy(std::string("../") + f, std::string("usb0/") + f);
-  Rig g;
+// El firmware solo se cambia desde un PC: un paquete de sistema no es instalable ni desde una unidad ni desde la tienda
+static void noFirmware(Rig& g) {
+  System& s = *g.s;
+  fs::copy("../sistema.spg", "usb0/sistema.spg"), s.library.scan(1);
+  SpgReader r;
+  const char* why = r.open(g.usb(), "sistema.spg");
+  CHECK(why && strstr(why, "desde un PC"));
+  for (auto& p : s.library.packages()) CHECK(p.path != "sistema.spg" || !p.problem.empty());
   JobState j;
-  Updater& u = g.s->updater;
-  CHECK(u.install(1, "sistema.spg", j, false).empty() && g.hal.chosen && g.hal.slotB == slurp("../sistema/sunplay-os.bin"));
-  g.hal.chosen = false;
-  CHECK(!u.install(1, "sistema_malo.spg", j, false).empty() && !g.hal.chosen);
-  CHECK(!u.install(1, "sistema_viejo.spg", j, false).empty() && !u.install(1, "juego.spg", j, false).empty());
-  CHECK(!g.s->installer.install(g.pkg("sistema.spg"), 2, j).empty());
-  std::string b = slurp("../sistema.spg");
-  b[b.size() - 9] ^= 1, spill("usb0/sistema.spg", b), g.hal.slotB = "intacta";
-  CHECK(!u.install(1, "sistema.spg", j, false).empty() && g.hal.slotB == "intacta");  // se comprueba antes de borrar nada
-  uint8_t key[64] = {1};
-  officialKey = key;
-  fs::copy_file("../sistema.spg", "usb0/sistema.spg", fs::copy_options::overwrite_existing);
-  CHECK(!u.install(1, "sistema.spg", j, false).empty());  // con clave configurada, hace falta la firma
-  officialKey = nullptr;
+  CHECK(!s.installer.install(g.pkg("sistema.spg"), 2, j).empty() && !fs::exists("usb1/SunPlay/juegos/sunplay-os"));
 }
 static void storeTest() {
   clean();
   Rig g;
+  noFirmware(g);
   System& s = *g.s;
   const std::string B = "https://ejemplo.test/sp/";
   g.hal.web[B + "catalogo.json"].body = slurp("../catalogo.json"), g.hal.web[B + "grande.spg"].body = slurp("../grande.spg");
@@ -777,19 +769,13 @@ static void network() {
   g.hal.mem.fastFree = 300 << 10;
   g.leave(), g.boot();
   CHECK(g.s->pendingGame() == "prueba" && g.s->pendingGame().empty() && !g.hal.kv.count("abrir_juego"));
-  // Firmware del C6
-  fs::copy("../c6.spg", "usb0/c6.spg"), fs::copy("../c6_malo.spg", "usb0/c6_malo.spg");
-  System& s2 = *g.s;
-  CHECK(s2.startModuleUpdate(1, "c6.spg") && g.until([&] { return !s2.working; }) && s2.jobError.empty() && r.flashed == slurp("../c6/network_adapter.bin") && !r.linked);
-  r.flashed.clear();
-  CHECK(s2.startModuleUpdate(1, "c6_malo.spg") && g.until([&] { return !s2.working; }) && !s2.jobError.empty() && r.flashed.empty());
   CHECK(!r.wrongThread);  // todo desde la tarea de red
 }
 int main(int c, char** v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   if (c > 1) fs::create_directories(v[1]), fs::current_path(v[1]);  // cada grupo, en su carpeta: se pueden lanzar a la vez
   static const struct { const char* name; void (*f)(); } T[] = {{"base", base}, {"paquetes", packages}, {"instalacion", install}, {"cortes", powerCuts}, {"unidades", drives}, {"partidas", savesTest}, {"formatos", formats},
-                                                               {"mandos", hidTest}, {"juego", hostTest}, {"estabilidad", stability}, {"recuperacion", recoveryTest}, {"actualizacion", updateTest}, {"tienda", storeTest}, {"red", network}};
+                                                               {"mandos", hidTest}, {"juego", hostTest}, {"estabilidad", stability}, {"recuperacion", recoveryTest}, {"tienda", storeTest}, {"red", network}};
   for (auto& t : T) {
     if (c > 1 && strcmp(v[1], t.name)) continue;
     const int b = bad, g = good;

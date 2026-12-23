@@ -6,7 +6,7 @@ idf_component_register(
   SRCS main.cpp hal.cpp port.cpp drives.cpp wifi.cpp ${OS} ${GEN} ${SP}/os/ui/gen/recursos.S
   LDFRAGMENTS linker.lf
   INCLUDE_DIRS . ${SP} ${SP}/sdk/include
-  PRIV_REQUIRES placa lvgl usb usb_host_hid usb_host_msc fatfs vfs wear_levelling nvs_flash app_update esp_partition spi_flash esp_psram esp_timer esp_system
+  PRIV_REQUIRES placa lvgl usb usb_host_hid usb_host_msc fatfs vfs wear_levelling nvs_flash esp_partition spi_flash esp_psram esp_timer esp_system
                 espcoredump esp_mm esp_driver_gpio esp_driver_sdmmc sdmmc esp_adc esp_app_format esp_rom hal mbedtls esp_http_client esp-tls esp_netif esp_event esp_wifi
                 esp_wifi_remote esp_hosted lwip)
 # Servidor de la tienda y clave de firma: opcionales, al compilar.

@@ -3,7 +3,6 @@
 #include <ctime>
 #include "os/ui/ui.h"
 namespace sp::ui {
-static const char* trustText(Trust t) { return t == Trust::Official ? L("Oficial", "Official") : t == Trust::Unknown ? L("Firmado por otro autor", "Signed by another author") : L("Sin firmar", "Unsigned"); }
 #define CLICK sys.audio.play(Sound::Select)
 void Ui::stepper(lv_obj_t* p, int y, const char* title, std::function<std::string()> value, std::function<void(int)> change) {
   lv_obj_t* o = panel(p, 8, y, 736, 44);
@@ -47,7 +46,6 @@ void Ui::settings(lv_obj_t* b) {
       {&img_ico_mando_34, L("Juegos", "Games"), L("Resolución y partidas", "Resolution and saves"), &Ui::gamesPage},
       {&img_ico_reloj_34, L("Fecha y hora", "Date & time"), t < 0 ? std::string(L("Sin ajustar", "Not set")) : format("%d:%02d", t / 60, t % 60), &Ui::timePage},
       {&img_ico_idioma_34, L("Idioma", "Language"), L("Español", "English"), nullptr},
-      {&img_ico_girar_34, L("Actualizaciones", "Updates"), std::string("SunPlay OS ") + kOsVersion, &Ui::updatePage},
       {&img_ico_info_34, L("Sistema", "System"), L("Información y estado", "Information and status"), &Ui::systemPage},
       {&img_ico_aviso_34, L("Avisos", "Notifications"), format(L("%d recientes", "%d recent"), (int)sys.notices().size()), &Ui::noticesPage},
       {&img_ico_energia_34, L("Energía", "Power"), L("Reiniciar o apagar", "Restart or shut down"), &Ui::powerPage}};
@@ -183,44 +181,6 @@ void Ui::gamesPage(lv_obj_t* b) {
   });
   toggle(z, 56, L("Guardar las partidas en la unidad de cada juego", "Keep saves on each game's drive"), sys.settings.savesOn == 1, [this](bool v) { sys.settings.savesOn = v, sys.settingsChanged(); });
   wrapped(z, 14, 110, 720, L("Lo normal es guardarlas en la memoria de la consola: así puedes guardar aunque se desconecte la unidad del juego. Al cambiar esta opción, las partidas que ya tienes no se mueven; cópialas desde Almacenamiento, Partidas.", "By default they stay in the console's memory, so you can save even if the game's drive is unplugged. Changing this does not move existing saves; copy them from Storage, Saves."), f12, c::Faint);
-}
-void Ui::updatePage(lv_obj_t* b) {
-  lv_obj_t* z = scroller(b, 20, 44, 760, 366);
-  lv_obj_set_x(row(z, 6, 736, L("Versión instalada", "Installed version"), (std::string("SunPlay OS ") + kOsVersion).c_str(), nullptr, &img_ico_info_18), 8);
-  int y = 50;
-  if (wantRestart_) lv_obj_set_x(row(z, y, 736, L("Reiniciar para usar la versión nueva", "Restart to use the new version"), nullptr, [this] { CLICK, sys.restart(); }, &img_ico_girar_18), 8), y += 44;
-  const Catalog k = sys.store.catalog();
-  if (!k.system.url.empty()) {
-    const bool newer = compareVersions(k.system.man.version, kOsVersion) > 0;
-    lv_obj_set_x(row(z, y, 736, newer ? format(L("Descargar SunPlay OS %s", "Download SunPlay OS %s"), (const char*)k.system.man.version).c_str() : L("Ya tienes la última versión", "You have the latest version"), newer ? sizeText(k.system.size).c_str() : "", newer ? Fn([this] {
-      CLICK;
-      // Un sitio donde dejar el paquete mientras se instala: el primero con espacio
-      const uint64_t need = sys.store.catalog().system.size + (4 << 20);
-      for (int i = Volumes::kMax; i--;) {
-        uint64_t t, f;
-        if (sys.vols.at(i).ready() && sys.vols.at(i).space(t, f) && f > need) return sys.startSystemDownload(i) ? jobDialog() : void();
-      }
-      inform(L("Actualizar", "Update"), L("No hay espacio en ninguna unidad para la descarga.", "No drive has room for the download."));
-    }) : Fn{}, &img_ico_bajar_18), 8), y += 44;
-  } else
-    lv_obj_set_x(row(z, y, 736, L("Buscar por Wi-Fi", "Check over Wi-Fi"), sys.storeUrl().empty() ? L("Sin servidor configurado", "No server set") : k.state == Catalog::State::Ready ? L("Sin novedades", "Nothing new") : "", [this] {
-      CLICK;
-      if (sys.storeUrl().empty()) return inform(L("Actualizaciones", "Updates"), L("Las actualizaciones vienen del mismo servidor que la tienda, y aún no hay ninguno configurado (Red, Servidor de la tienda). También puedes actualizar desde USB.", "Updates come from the store server, and none is set yet (Network, Store server). You can also update from USB."));
-      sys.later([this, u = sys.storeUrl(), on = sys.monitor.wifi.state == WifiState::Online] { sys.store.refresh(u, on); });
-    }, &img_ico_wifi_18), 8), y += 44;
-  bool any = false;
-  for (const Package& p : sys.library.packages()) {
-    if (!p.man.system) continue;
-    any = true;
-    lv_obj_set_x(row(z, y, 736, format(L("Instalar %s %s", "Install %s %s"), (const char*)p.man.name, (const char*)p.man.version).c_str(), format("%s  ·  %s", (const char*)sys.vols.at(p.slot).info().name, trustText(p.trust)).c_str(), [this, p] {
-      CLICK;
-      if (!p.problem.empty()) return inform(L("Actualizar", "Update"), p.problem);
-      if (p.man.id.is("sunplay-c6")) return ask(L("Actualizar el módulo Wi-Fi", "Update the Wi-Fi module"), L("Cambia el firmware del ESP32-C6. Hazlo solo si el Wi-Fi falla: si saliera mal, habría que abrir la consola para arreglarlo. No quites la corriente.", "This changes the ESP32-C6 firmware. Do it only if Wi-Fi fails: if it went wrong, the console would have to be opened to fix it. Keep the power on."), L("Actualizar", "Update"), [this, p] { if (sys.startModuleUpdate(p.slot, p.path)) jobDialog(); }, true);
-      ask(L("Actualizar el sistema", "Update the system"), format(L("Se instalará SunPlay OS %s. No quites la corriente. Si algo falla, se vuelve solo a la versión actual.", "SunPlay OS %s will be installed. Keep the power on. If anything fails, the current version comes back by itself."), (const char*)p.man.version).c_str(), L("Instalar", "Install"), [this, p] { if (sys.startUpdate(p.slot, p.path)) jobDialog(); });
-    }, &img_ico_usb_18), 8), y += 44;
-  }
-  if (!any) lv_obj_set_x(row(z, y, 736, L("Desde USB", "From USB"), L("Copia el paquete .spg del sistema en la raíz de una memoria", "Copy the system .spg to the root of a drive"), nullptr, &img_ico_usb_18), 8), y += 44;
-  if (sys.hal.canRollback()) lv_obj_set_x(row(z, y, 736, L("Volver a la versión anterior", "Go back to the previous version"), nullptr, [this] { CLICK, ask(L("Versión anterior", "Previous version"), L("La consola se reiniciará con la versión anterior del sistema. Tus juegos y partidas no cambian.", "The console will restart with the previous system version. Your games and saves do not change."), L("Volver", "Go back"), [this] { sys.hal.rollback(); }); }, &img_ico_ant_18), 8);
 }
 void Ui::systemPage(lv_obj_t* b) {
   lv_obj_t* z = scroller(b, 20, 44, 760, 366);

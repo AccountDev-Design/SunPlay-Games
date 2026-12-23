@@ -14,7 +14,6 @@
 #include "esp_heap_caps.h"
 #include "esp_hosted.h"
 #include "esp_hosted_os_abstraction.h"
-#include "esp_hosted_ota.h"
 #include "esp_http_client.h"
 #include "esp_netif.h"
 #include "esp_netif_sntp.h"
@@ -166,13 +165,6 @@ class C6 : public Radio {
   }
   Str<24> moduleVersion() override { return version_; }
   bool moduleOld() override { return number_ && number_ < 2012; }
-  bool flashBegin() override { return esp_hosted_slave_ota_begin() == ESP_OK; }
-  bool flashWrite(const void* p, uint32_t n) override { return esp_hosted_slave_ota_write((uint8_t*)p, n) == ESP_OK; }
-  bool flashEnd() override {
-    if (esp_hosted_slave_ota_end() != ESP_OK) return false;
-    // Los firmwares anteriores al 2.6 se activan solos al terminar y no conocen esta orden
-    return esp_hosted_slave_ota_activate() == ESP_OK || !number_ || number_ < 2006;
-  }
 
  private:
   bool prepare() {  // una vez por arranque: esto no se deshace

@@ -56,7 +56,7 @@ def create(folder, out, key=None):
     names = sorted(p.relative_to(folder).as_posix() for p in folder.rglob("*") if p.is_file() and p.name != "manifest.json")
     for n in names:
         check_path(n)
-    need = [man["firmware"]] if man.get("type") == "system" else [man["exec"], man["icon"], man["cover"]]
+    need = [man["exec"], man["icon"], man["cover"]]
     if miss := [n for n in need if n not in names]:
         raise ValueError(f"faltan archivos: {', '.join(miss)}")
     names.sort(key=lambda n: (n not in need, n))  # portada y ejecutable, delante: se leen enseguida

@@ -69,7 +69,8 @@ sondea, y un cerrojo impide iniciar o cerrar el controlador desde dos sitios a l
 | Patillas SDIO y reset, 4 bits, ranura 1 | Reutilizado | Idénticas |
 | Fusible, conexión validada, memoria mínima, plazos de 15 s, sin ahorro de energía | Adaptado a `os/net/connect.*` | La lógica vale; el código dependía de `WiFi.*` y `Preferences` |
 | Búsqueda de redes: sin duplicados ni nombres vacíos | Adaptado | Igual |
-| Descarga con `Range`, comprobación y OTA sin tocar la copia activa | Ya existía en SunPlay OS con las mismas garantías | — |
+| Descarga de juegos con `Range` y comprobación | Ya existía en SunPlay OS con las mismas garantías | — |
+| OTA | No se integra | SunPlay OS 1.0 se actualiza solo desde un PC |
 | Tareas sueltas de Wi-Fi (buscar, conectar, apagar) | Reescrito: una sola tarea | Tres tareas que tocan la misma radio necesitan un orden |
 | Eventos del enlace, reinicio del C6, recuperación | Escrito nuevo | Flex OS no los trataba |
 | Bluetooth LE | No se integra | No hay nada probado y SunPlay OS 1.0 no lo necesita |
@@ -102,12 +103,16 @@ puede cortarse en bucle ([fuentes](HARDWARE_TARGET.md#fuentes)). La consola ense
 
 **Prueba primero con el firmware que trae.** Solo si falla:
 
-1. Copia `sunplay/bin/esp32-c6-2.13.1.spg` a la raíz de una memoria USB.
-2. *Configuración → Actualizaciones* y elige ese paquete. No cortes la corriente.
+1. Conecta un adaptador USB-serie de **3,3 V** al puerto serie del C6, en el conector `JP1`. Está en la
+   placa: hay que abrir la carcasa.
+2. Pon el C6 en modo de descarga y **guarda antes el firmware que trae**:
+   `esptool --chip esp32c6 --port COMx read_flash 0 0x400000 c6_original.bin`
+3. Graba el nuevo:
+   `esptool --chip esp32c6 --port COMx write_flash 0 sunplay/bin/esp32-c6-2.13.1.bin`
 
-El C6 escribe en su copia inactiva y la comprueba antes de usarla. Aun así, si saliera mal habría que
-grabarlo por su puerto serie (conector `JP1`, abriendo la consola). El paquete es ESP-Hosted sin
-cambios, compilado con `tools/modulo_c6.sh`. **No se ha probado en la placa.**
+La consola no puede cambiar este firmware por su cuenta. El archivo es ESP-Hosted sin cambios, compilado
+con `tools/modulo_c6.sh`. **No se ha probado en la placa**, y las patillas de `JP1` no las he verificado:
+confírmalas en el esquema antes de conectar nada.
 
 ## Qué se ha comprobado
 
@@ -118,7 +123,6 @@ cambios, compilado con `tools/modulo_c6.sh`. **No se ha probado en la placa.**
 | Clave mala, router que corta, avisos atrasados, poca memoria, fusible | Simulado | Bien |
 | La interfaz no espera a la radio | 20 vueltas en menos de 50 ms con un C6 que tarda 400 ms | Bien |
 | Jugar con la red encendida, y C6 que cae en plena partida | Simulado | Bien |
-| Actualizar el C6 y rechazar un firmware de otro chip | Simulado | Bien |
 | Memoria (ASAN) y carreras entre tareas (TSAN) | Grupo `red` | Sin avisos |
 | **Wi-Fi, SDIO y C6 reales** | — | **Pendiente: hace falta la placa** |
 

@@ -250,9 +250,7 @@ void Ui::gameOptions(const Game& g) {
 // ---- Instalar ---------------------------------------------------------------------------------------
 void Ui::installFlow() {
   if (sys.working) return jobDialog();
-  std::vector<Package> l;
-  for (const Package& p : sys.library.packages())
-    if (!p.man.system) l.push_back(p);
+  const std::vector<Package> l = sys.library.packages();
   if (l.empty()) return inform(L("Instalar desde USB", "Install from USB"), L("No se ha encontrado ningún paquete .spg.\n\nCopia el archivo .spg del juego en una memoria con formato FAT32 y conéctala: aparecerá aquí sola.", "No .spg package was found.\n\nCopy the game's .spg file to a FAT32 drive and connect it: it will show up here."));
   if (l.size() == 1) return installPackage(l[0]);
   lv_obj_t* o = dialog(520, 340, L("Paquetes encontrados", "Packages found"));
@@ -324,14 +322,13 @@ void Ui::jobDialog() {
     static const char* const E[] = {"", "Comprobando el paquete...", "Descargando...", "Copiando...", "Comprobando la copia...", "Terminando..."}, *const I[] = {"", "Checking the package...", "Downloading...", "Copying...", "Verifying the copy...", "Finishing..."};
     if (!sys.working) {  // resultado en la misma ventana
       lv_obj_clean(o);
-      const bool ok = sys.jobError.empty(), upd = sys.jobTitle.is("SunPlay OS"), mod = sys.jobTitle.is("ESP32-C6");
+      const bool ok = sys.jobError.empty();
       text(o, 22, 18, sys.jobTitle, f16);
       icon(o, 22, 56, ok ? &img_ico_ok_34 : &img_ico_aviso_34, ok ? c::Green : c::Red);
-      wrapped(o, 70, 58, 388, ok ? upd ? L("Actualización lista. Al reiniciar arrancará la versión nueva.", "Update ready. The new version starts after a restart.") : mod ? L("Módulo Wi-Fi actualizado. Vuelve a conectarte a tu red.", "Wi-Fi module updated. Connect to your network again.") : L("Instalado y listo para jugar.", "Installed and ready to play.") : sys.jobError.c_str(), f14, c::Text);
-      if (ok && upd) button(o, 158, 160, 146, L("Reiniciar ahora", "Restart now"), [this] { CLICK, sys.restart(); });
-      lv_obj_t* k = button(o, 318, 160, 140, L("Aceptar", "OK"), [this, ok, upd, mod] {
+      wrapped(o, 70, 58, 388, ok ? L("Instalado y listo para jugar.", "Installed and ready to play.") : sys.jobError.c_str(), f14, c::Text);
+      lv_obj_t* k = button(o, 318, 160, 140, L("Aceptar", "OK"), [this, ok] {
         CLICK, popLayer();
-        if (ok && !upd && !mod && page_ == Page::Home) go(Page::Library);
+        if (ok && page_ == Page::Home) go(Page::Library);
       }, nullptr, true);
       focus_ = nullptr, live_ = {}, setFocus(k);
       return;
@@ -475,7 +472,7 @@ void Ui::fileMenu(int slot, const std::string& path, const Entry& e) {
   enable(row(z, 0, 376, L("Instalar", "Install"), nullptr, [this, slot, path] {
     CLICK, popLayer();
     for (const Package& p : sys.library.packages())
-      if (p.slot == slot && p.path == path) return p.man.system ? (void)(page_ = Page::Settings, sub(L("Actualizaciones", "Updates"), &Ui::updatePage)) : installPackage(p);
+      if (p.slot == slot && p.path == path) return installPackage(p);
     inform(L("Instalar", "Install"), L("Mueve el paquete a la raíz de la unidad y pulsa Buscar en Almacenamiento.", "Move the package to the drive's root folder and press Rescan in Storage."));
   }, &img_ico_mando_18), pkg);
   row(z, 46, 376, L("Copiar a otra unidad", "Copy to another drive"), nullptr, [this, slot, path, e] {
