@@ -78,7 +78,8 @@ int main(int c, char** v) {
     else if (o == "rotulo") { const int x = (int)num(10); Probe::title(g, x, (int)num(10)); }
     else if (o == "guarda") printf("guardar: %d\n", g.saveNow());
     else if (o == "estado") {
-      const World& w = g.world;
+      World& w = g.world;
+      if (const int q = w.a_[0].car; q >= 0) { Vehicle k = w.car_[q]; V3 n{}; const float m = w.carWorld(q, &n); w.car_[q] = k; printf("  coche %d (%.2f %.2f) rumbo %.3f a %.2f m/s, ultima buena (%.2f %.2f %.3f), metido %.3f hacia %.2f %.2f", q, (double)k.p.x, (double)k.p.z, (double)k.yaw, (double)k.speed, (double)k.okP.x, (double)k.okP.z, (double)k.okYaw, (double)m, (double)n.x, (double)n.z); for (int o2 = 0; o2 < w.nCars; ++o2) { V3 z; float d; if (o2 != q && w.car_[o2].state != Traffic::Free && World::overlap(k, w.car_[o2], .3f, z, d)) printf(", toca el %d", o2); } puts(""); }
       const Actor& a = w.a_[0];
       printf("pantalla %d, t %.0f, jugador (%.0f %.1f %.0f) vida %.0f, vivos %d, equipos %d, zona %.0f, NC %lu+%d, %.2f ms por imagen (peor %.1f), IA %.2f ms, construidos %d, no caben %d\n", (int)g.screen, (double)w.now, (double)a.p.x, (double)a.p.y, (double)a.p.z, (double)a.hp, w.operatorsLeft, w.teamsLeft, (double)w.zone.r, (unsigned long)g.profile.credits, w.earned, frames ? busy / (double)frames / 1e3 : 0, worst / 1e3, (double)w.cost(), g.scene3d.stats.built, g.scene3d.stats.late);
     } else printf("orden desconocida: %s\n", o.c_str()), ++bad;

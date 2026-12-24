@@ -445,7 +445,7 @@ float World::carWorld(int i, V3* nn) {  // paredes, roca, agua, barandillas y mo
     const V3 d{q.x - o.x, 0, q.z - o.z};
     const float m = sqrtf(d.x * d.x + d.z * d.z);
     if (m < 1e-4f) continue;
-    c.p = c.p + d, twist += (d.x * l.x + d.z * l.z) * z / (hl * hl) * .5f;
+    c.p = c.p + d, twist += ((d.x * l.x + d.z * l.z) * z * .5f - (d.x * f.x + d.z * f.z) * (corner ? x : 0) * 1.6f) / (hl * hl);   // el golpe descentrado gira el coche y lo saca de la esquina
     if (m > most) { most = m; if (nn) *nn = d * (1 / m); }
   }
   if (most > 0) c.yaw = wrap(c.yaw + clampf(twist, -.05f, .05f));   // la esquina que toca hace girar el coche

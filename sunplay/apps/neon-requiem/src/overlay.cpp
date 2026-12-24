@@ -142,10 +142,10 @@ void Game::hud() {
   if (a.car >= 0) {
     const Vehicle& c = w.car_[a.car];
     const CarInfo& I = kCar[(int)c.kind];
-    panel(kW - 92, kH - 34, 89, 31, c.fuse > 0 ? C_RED : C_CYAN);
+    panel(kW - 107, kH - 34, 104, 31, c.fuse > 0 ? C_RED : C_CYAN);
     snprintf(t, sizeof t, "%d", (int)(fabsf(c.speed) * 3.6f));
     h_.text(kW - 8 - textLen(t) * 12 - 24, kH - 30, t, 0xFFFF, 2), h_.text(kW - 30, kH - 24, "km/h", C_DIM);
-    h_.text(kW - 88, kH - 14, I.name, C_TEXT), bar(kW - 88, kH - 30, 26, 4, c.hp / I.hp, c.hp < I.hp * .35f ? C_RED : C_GREEN);
+    h_.text(kW - 103, kH - 14, I.name, C_TEXT), bar(kW - 103, kH - 30, 26, 4, c.hp / I.hp, c.hp < I.hp * .35f ? C_RED : C_GREEN);
     if (c.fuse > 0 && (int)(w.now * 6) & 1) h_.textC(kW / 2, 62, "¡VEHÍCULO EN LLAMAS!", C_RED);
   } else {
     const GunInfo& g = kGun[(int)a.bag.held()];
