@@ -12,6 +12,9 @@ fotogramas por segundo son una estimación, no una medida.
 
 > **Novedad:** [SunPlay OS](sunplay/README.md), un sistema de consola para la misma placa que instala este
 > juego como paquete. Lo de aquí debajo sigue valiendo para el juego solo.
+>
+> **Segundo juego:** [NEON REQUIEM](docs/11_neon_requiem.md), supervivencia cyberpunk. Copia
+> `sunplay/bin/neon-requiem-1.0.0.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
 
 ## Llevarlo a la placa
 
@@ -62,6 +65,7 @@ pantalla.
 |---|---|
 | [Grabar y probar](docs/grabar_en_la_placa.md) | Guía para la primera vez y lista de pruebas físicas |
 | [06 Informe del juego](docs/06_informe_juego.md) | Fases 3 a 10: hecho, probado, estimado y pendiente |
+| [11 NEON REQUIEM](docs/11_neon_requiem.md) | El segundo juego: controles, estado real, coste estimado y pruebas físicas |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

@@ -263,7 +263,7 @@ void Game::backdrop(float dt) {  // la ciudad viva detras de los menus
 }
 // ---- Cinematicas: la ciudad del juego, no un video ------------------------------------------------------------------
 struct Shot2 { V3 a, b; float ya, yb, pa, pb, sec; uint8_t sky; const char *t1, *t2; };
-static const Shot2 INTRO[6] = {{{1100, 230, 1980}, {1090, 200, 1800}, 186, 183, -14, -11, 6.5f, 0, "NEO CENTRAL, 02:47", "Diez millones de luces. Ninguna es para ti."}, {{985, 27, 1120}, {930, 30, 1090}, 300, 285, 2, 6, 6.5f, 1, "Hace un año, el Protocolo Réquiem", "convirtió a los operadores en mercancía."},
+static const Shot2 INTRO[6] = {{{1010, 175, 1690}, {985, 150, 1540}, 189, 184, -9, -7, 6.5f, 0, "NEO CENTRAL, 02:47", "Diez millones de luces. Ninguna es para ti."}, {{985, 27, 1120}, {930, 30, 1090}, 300, 285, 2, 6, 6.5f, 1, "Hace un año, el Protocolo Réquiem", "convirtió a los operadores en mercancía."},
                                {{1660, 40, 590}, {1570, 34, 700}, 225, 215, -6, -4, 6, 2, "Arriba, quienes apuestan.", ""}, {{420, 3, 1262}, {380, 3, 1240}, 250, 236, 10, 14, 6, 0, "Abajo, quienes pelean.", ""},
                                {{1690, 104, 240}, {1650, 110, 262}, 190, 178, -7, -9, 6, 0, "Un solo escuadrón sale con vida.", "Los demás son estadística."}, {{850, 90, 1290}, {850, 160, 1500}, 182, 180, -2, -10, 6, 0, "", ""}};
 static const Shot2 ENDING[5] = {{{860, 60, 1120}, {840, 95, 1240}, 190, 184, 4, -3, 7, 1, "REQUIEM-0 se apaga.", "Y por primera vez, la red calla."}, {{420, 3, 1300}, {470, 4, 1290}, 80, 70, 8, 10, 7, 0, "En el Distrito Rojo alguien sube el volumen.", "Nadie mira al cielo buscando drones."},

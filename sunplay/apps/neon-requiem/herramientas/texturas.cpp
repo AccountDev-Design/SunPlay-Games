@@ -239,7 +239,7 @@ void buildNeonTextures(Texture t[T_COUNT]) {
     float g = 0;
     bool in = false;
     switch (k) {
-      case 0: in = r + n * .5f < 1.05f, g = 190 - 90 * r + 60 * n; break;                                               // humo
+      case 0: in = h01(x, y, K + 171) > .34f + .72f * r * r - .35f * n, g = 190 - 90 * r + 60 * n; break;                                               // humo
       case 1: { const float q = fabsf(a) * 2.4f + n * .55f - (b + .5f) * .9f; in = q < .32f && b < .5f, g = 255 - 260 * fmaxf(q, 0); break; }  // llama
       case 2: in = fabsf(a * b) < .006f && r < .95f, g = 255 * (1 - r * .7f); break;                                     // chispa
       case 3: in = r < .35f + .6f * powf(fabsf(cosf(w * 2.5f)), 5), g = 255 - 90 * r; break;                             // fogonazo

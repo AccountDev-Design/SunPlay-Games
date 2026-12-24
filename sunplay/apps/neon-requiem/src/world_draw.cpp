@@ -136,6 +136,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     const Puff& p = fx_[i];
     if (p.life <= 0) continue;
     const float k = p.t / p.life;
+    if (p.pal <= FP_DARK && dist2(p.p, eye) < 3.2f * 3.2f) continue;  // el humo no tapa la camara
     s.sprite(p.cell, p.pal, p.p - V3{0, p.size, 0}, p.size, p.size * 2, p.light * (p.pal <= FP_DARK ? .55f + .3f * (1 - k) : 1 - k * k));
     if (p.cell == FX_BLAST && k < .4f) s.light(p.p, 22, 1);
   }

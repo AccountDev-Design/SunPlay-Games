@@ -209,7 +209,7 @@ void World::burn(int i, float dt) {
   c.fuse -= dt;
   const float k = 1 - c.fuse / c.fuse0;  // 0..1: humo, chispas, fuego y explosion
   if (dist2(c.p, a_[follow].p) < 100 * 100) {
-    if (rng.f() < dt * (10 + 14 * k)) puff(FX_SMOKE, k > .4f ? FP_DARK : FP_SMOKE, hood + V3{rng.r(-.4f, .4f), 0, rng.r(-.4f, .4f)}, {rng.r(-.5f, .5f), 1.7f + k, rng.r(-.5f, .5f)}, 2.2f, .45f, 1.0f, .7f);
+    if (rng.f() < dt * (10 + 14 * k)) puff(FX_SMOKE, k > .4f ? FP_DARK : FP_SMOKE, hood + V3{rng.r(-.4f, .4f), 0, rng.r(-.4f, .4f)}, {rng.r(-.5f, .5f), 1.7f + k, rng.r(-.5f, .5f)}, 2.0f, .35f, .55f, .7f);
     if (k > .28f && rng.f() < dt * 16) puff(FX_SPARK, FP_SPARK, hood, {rng.r(-3, 3), rng.r(2, 5), rng.r(-3, 3)}, .5f, .10f, 0, 1, 12);
     if (k > .52f) for (int n = 0; n < 2; ++n) if (rng.f() < dt * 22 * k) puff(FX_FIRE, n ? FP_FIRE : FP_AMBER, hood + V3{rng.r(-.6f, .6f), -.2f, rng.r(-.6f, .6f)}, {rng.r(-.3f, .3f), 1.6f, rng.r(-.3f, .3f)}, .55f, .42f, .5f, 1);
   }

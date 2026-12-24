@@ -2,7 +2,8 @@
 
 Sistema de consola para la placa **GUITION JC4880P443C_I_W_Y** (ESP32-P4 y ESP32-C6): biblioteca,
 instalador de juegos, tienda, partidas, perfiles, menú rápido y recuperación.
-GTA Retro P4 es su primer juego y va en un paquete aparte.
+GTA Retro P4 es su primer juego y va en un paquete aparte. [NEON REQUIEM](../docs/11_neon_requiem.md) es el
+segundo y ya está construido: `bin/neon-requiem-1.0.0.spg`.
 
 **Estado:** compilado y probado en simulación. **Todavía no se ha encendido en la placa.**
 
