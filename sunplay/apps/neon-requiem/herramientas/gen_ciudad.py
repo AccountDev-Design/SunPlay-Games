@@ -634,14 +634,24 @@ mat, wal = mat[(wal == 1) | (np.abs(cr) > 1e-4)], wal[(wal == 1) | (np.abs(cr) >
 mid = T[:, :, :2].mean(1)
 sec = np.clip(mid[:, 1] // 128, 0, 15).astype(int) * 16 + np.clip(mid[:, 0] // 128, 0, 15).astype(int)
 VB, IB, PB, partof = bytearray(), bytearray(), bytearray(), [0]
+
+
+def compact(idx, most=40., least=24):  # trozos de unos 40 m: lo que queda fuera de la vista o tapado se descarta sin tocar sus vertices
+    lo, hi = T[idx, :, :2].min((0, 1)), T[idx, :, :2].max((0, 1))
+    if len(idx) < least or (hi - lo).max() < most:
+        return [idx]
+    k = int((hi - lo)[1] > (hi - lo)[0])
+    o = idx[np.argsort(mid[idx, k], kind="stable")]
+    h = len(o) // 2
+    return compact(o[:h], most, least) + compact(o[h:], most, least)
+
+
 nparts = nverts = 0
 for s in range(256):
     for m in range(13):
         idx = np.nonzero((sec == s) & (mat == m))[0]
         if not len(idx):
             continue
-        # por franjas dentro del sector, para que cada grupo sea compacto y se descarte solo
-        o = np.lexsort((mid[idx, 0], (mid[idx, 1] // 43)))
         group, gidx = {}, []
 
         def flush():
@@ -658,27 +668,28 @@ for s in range(256):
             nverts += len(v)
             nparts += 1
             group.clear(), gidx.clear()
-        for t in idx[o]:
-            if m >= M_CURB:  # vertices por parejas abajo/arriba: se guardan los dos de cada punto
-                keys = []
-                for x, z, u, vv, top in T[t]:
-                    base = (x, z, round(u, 4), 1.0, 0.0)
-                    keys.append((base, int(top)))
-                if len(group) + 6 > 200:
-                    flush()
-                for base, top in keys:
-                    if base not in group:
-                        n = len(group)
-                        group[base] = n
-                        group[(base[0], base[1], base[2], 0.0, 1.0)] = n + 1
-                    gidx.append(group[base] + top)
-            else:
-                if len(group) + 3 > 200:
-                    flush()
-                for x, z, u, vv, _ in T[t]:
-                    kk = (x, z, round(u, 4), round(vv, 4), 0.0)
-                    gidx.append(group.setdefault(kk, len(group)))
-        flush()
+        for piece in compact(idx):
+          for t in piece:
+              if m >= M_CURB:  # vertices por parejas abajo/arriba: se guardan los dos de cada punto
+                  keys = []
+                  for x, z, u, vv, top in T[t]:
+                      base = (x, z, round(u, 4), 1.0, 0.0)
+                      keys.append((base, int(top)))
+                  if len(group) + 6 > 200:
+                      flush()
+                  for base, top in keys:
+                      if base not in group:
+                          n = len(group)
+                          group[base] = n
+                          group[(base[0], base[1], base[2], 0.0, 1.0)] = n + 1
+                      gidx.append(group[base] + top)
+              else:
+                  if len(group) + 3 > 200:
+                      flush()
+                  for x, z, u, vv, _ in T[t]:
+                      kk = (x, z, round(u, 4), round(vv, 4), 0.0)
+                      gidx.append(group.setdefault(kk, len(group)))
+          flush()
     partof.append(nparts)
 
 # ---- 8. Mobiliario y sitios -----------------------------------------------------------------------------------------------------

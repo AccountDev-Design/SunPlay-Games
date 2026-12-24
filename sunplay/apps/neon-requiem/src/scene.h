@@ -100,6 +100,9 @@ class Scene {
   static constexpr int kCols = 80, kSeen = 700, kWalls = 96;
   struct Seen { float near; int16_t id, slot; } *seen_ = nullptr;   // slot: indice en el sector cercano, o -1
   struct Wall { float far; int16_t c0, c1; int16_t top[kCols]; } *wall_ = nullptr;
+  static constexpr int kShades = 24;
+  gp4::Gfx::Shade* shade_ = nullptr;             // los edificios mas cercanos: tapan lo que queda detras de sus fachadas
+  bool silhouette(V3 base, V3 ax, V3 az, float h, int& c0, int& c1, int16_t* top) const;
   V3 right_, up_;
   float focal_ = 200;
   template <class F> void corners(V3 base, V3 ax, V3 az, float h, F&& f, bool& ok) const;

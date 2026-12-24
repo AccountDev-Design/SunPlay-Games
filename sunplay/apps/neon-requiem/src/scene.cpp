@@ -65,7 +65,7 @@ const char* Scene::begin(void (*progress)(int)) {
   }
   for (int i = 0; i < kNear; ++i) if (!((new (near_ + i) NearSlot)->mem = (uint8_t*)host->big(kNearBytes))) return "no hay memoria para los sectores";
   for (int i = 0; i < kDetail; ++i) if (!((new (detail_ + i) DetailSlot)->mem = (uint8_t*)host->big(kDetailBytes))) return "no hay memoria para el detalle";
-  seen_ = bigNew<Seen>(kSeen), wall_ = bigNew<Wall>(kWalls);
+  seen_ = bigNew<Seen>(kSeen), wall_ = bigNew<Wall>(kWalls), shade_ = bigNew<Gfx::Shade>(kShades);
   if (!seen_ || !wall_) return "no hay memoria para la escena";
   for (Batch& q : batch_) if (!(q.s = bigNew<Sprite>(kBatchSprites))) return "no hay memoria para los efectos";
   // Siluetas de toda la ciudad: quedan siempre en memoria
@@ -267,6 +267,49 @@ void Scene::corners(V3 base, V3 ax, V3 az, float h, F&& f, bool& ok) const {
     f(k, kW * .5f + (x + t[0]) * hi, kH * .5f - (y + t[1]) * hi), f(k + 4, kW * .5f + x * lo, kH * .5f - y * lo);
   }
 }
+// Hasta que fila tapa una caja en cada columna de 4 pixeles. Si parte de ella queda detras de la camara, se recorta: el
+// edificio que se tiene al lado es el que mas tapa.
+bool Scene::silhouette(V3 base, V3 ax, V3 az, float h, int& c0, int& c1, int16_t* top) const {
+  constexpr float NEAR = .6f;
+  const V3 d = base - cam_.eye;
+  const float c[3] = {dot(d, right_), dot(d, up_), dot(d, look_)}, u[3] = {dot(ax, right_), dot(ax, up_), dot(ax, look_)}, v[3] = {dot(az, right_), dot(az, up_), dot(az, look_)}, t[3] = {right_.y * h, up_.y * h, look_.y * h};
+  static const float SU[4] = {-1, 1, 1, -1}, SV[4] = {-1, -1, 1, 1};
+  float X[2][6], Y[2][6];
+  int n[2] = {0, 0};
+  for (int f = 0; f < 2; ++f) {  // 0 tejado, 1 suelo
+    float P[4][3];
+    for (int k = 0; k < 4; ++k) for (int q = 0; q < 3; ++q) P[k][q] = c[q] + SU[k] * u[q] + SV[k] * v[q] + (f ? 0 : t[q]);
+    for (int k = 0; k < 4; ++k) {
+      const float *a = P[k], *b = P[(k + 1) & 3];
+      if (a[2] >= NEAR) { const float w = focal_ / a[2]; X[f][n[f]] = kW * .5f + a[0] * w, Y[f][n[f]++] = kH * .5f - a[1] * w; }
+      if ((a[2] >= NEAR) != (b[2] >= NEAR)) { const float m = (NEAR - a[2]) / (b[2] - a[2]), w = focal_ / NEAR; X[f][n[f]] = kW * .5f + (a[0] + (b[0] - a[0]) * m) * w, Y[f][n[f]++] = kH * .5f - (a[1] + (b[1] - a[1]) * m) * w; }
+    }
+    if (n[f] < 3) return false;
+  }
+  float lo = -1e9f, hi = 1e9f;
+  for (int f = 0; f < 2; ++f) {
+    float l = 1e9f, r = -1e9f;
+    for (int k = 0; k < n[f]; ++k) l = minF2(l, X[f][k]), r = maxF2(r, X[f][k]);
+    lo = maxF2(lo, l), hi = minF2(hi, r);
+  }
+  c0 = (int)clampf(ceilf(lo * .25f), 0, kCols), c1 = (int)clampf(floorf(hi * .25f), 0, kCols) - 1;
+  for (int k = c0; k <= c1; ++k) {
+    float low = -1e9f;
+    for (int q = 0; q < 2; ++q) {  // en cada orilla de la columna, la arista mas alta; de las dos orillas, la mas baja
+      const float at = (float)(k + q) * 4;
+      float y = 1e9f;
+      for (int i = 0; i < n[0]; ++i) {
+        const int j = i + 1 < n[0] ? i + 1 : 0;
+        const float p = minF2(X[0][i], X[0][j]), r = maxF2(X[0][i], X[0][j]);
+        if (at < p || at > r || r - p < .01f) continue;
+        y = minF2(y, Y[0][i] + (Y[0][j] - Y[0][i]) * (at - X[0][i]) / (X[0][j] - X[0][i]));
+      }
+      low = maxF2(low, y);
+    }
+    top[k] = low > 30000 ? (int16_t)32767 : (int16_t)ceilf(maxF2(low, -30000));
+  }
+  return c0 <= c1;
+}
 void Scene::drawBuildings(const int16_t* sector, int n) {
   Gfx& g = *gfx_;
   const V3 e = cam_.eye;
@@ -286,7 +329,8 @@ void Scene::drawBuildings(const int16_t* sector, int n) {
   std::sort(seen_, seen_ + m, [](const Seen& a, const Seen& b) { return a.near < b.near; });
   int16_t horizon[kCols];
   for (int16_t& h : horizon) h = 32767;
-  int waiting = 0, engine = 0;
+  int waiting = 0, shades = 0;
+  const float level = sqrtf(look_.x * look_.x + look_.z * look_.z);
   float next = 1e9f;                             // el muro en espera que antes queda por delante
   for (int i = 0; i < m; ++i) {
     const Seen& a = seen_[i];
@@ -302,56 +346,73 @@ void Scene::drawBuildings(const int16_t* sector, int n) {
     }
     const float H = buildingHeight(b), R = b.radius(), hw = b.w() * .5f + 1.6f, hd = b.d() * .5f + 1.6f;
     int bottom = 32767;
-    if (a.near > 4 && occlude) {  // su caja, con margen para rotulos y cornisas
+    if (occlude) {
+      int8_t known[kShades];                       // de cada edificio cercano: 1 lo tiene detras, 0 no, -1 sin mirar
+      memset(known, -1, sizeof known);
+      auto behind = [&](int k) {
+        if (known[k] < 0) {
+          const Gfx::Shade& q = shade_[k];
+          const float cu = fabsf(b.c * q.ux - b.s * q.uz), cv = fabsf(b.s * q.ux + b.c * q.uz);
+          known[k] = q.behind(b.x, b.z, hw * cu + hd * cv, hw * cv + hd * cu);
+        }
+        return known[k] == 1;
+      };
+      // Primero, una prueba barata con el cilindro que lo contiene: casi todos los tapados caen aqui
+      const float r2 = R + 2.3f, dx = b.x - e.x, dz = b.z - e.z, yt = b.y + H + 2.5f - e.y, yb = b.y - 2 - e.y, f = dx * look_.x + dz * look_.z, s = dx * right_.x + dz * right_.z;
+      const float u0 = f - r2 * level, u1 = f + r2 * level, w0 = u0 + minF2(yt * look_.y, yb * look_.y), w1 = u1 + maxF2(yt * look_.y, yb * look_.y);
+      if (level > .3f && w0 > 1) {
+        const float lo = s - r2, hi = s + r2, g0 = (level * yt - look_.y / level * u0) / (u0 + yt * look_.y), g1 = (level * yt - look_.y / level * u1) / (u1 + yt * look_.y);
+        const int c0 = std::max(0, (int)floorf((kW * .5f + lo * focal_ / (lo < 0 ? w0 : w1)) * .25f)), c1 = std::min(kCols - 1, (int)floorf((kW * .5f + hi * focal_ / (hi > 0 ? w0 : w1)) * .25f)), t = (int)(kH * .5f - maxF2(g0, g1) * focal_) - 2;
+        int c = c0;
+        for (; c <= c1; ++c) {
+          if (horizon[c] <= t) continue;
+          int k = 0;
+          while (k < shades && !(shade_[k].top[c] <= t && behind(k))) ++k;
+          if (k == shades) break;
+        }
+        if (c > c1) { ++stats.hidden; continue; }
+      }
+      // Despues, su caja exacta, con margen para rotulos y cornisas
       float x0 = 1e9f, x1 = -1e9f, top = 1e9f;
       bool ok = true;
       corners({b.x, b.y - 2, b.z}, {b.c * hw, 0, -b.s * hw}, {b.s * hd, 0, b.c * hd}, H + 4.5f, [&](int, float x, float y) { x0 = minF2(x0, x), x1 = maxF2(x1, x), top = minF2(top, y); }, ok);
       if (ok) {
         const int c0 = std::max(0, (int)floorf(x0 * .25f)), c1 = std::min(kCols - 1, (int)floorf(x1 * .25f)), t = (int)top - 1;
         bottom = -1;  // la columna menos tapada decide desde que fila no se ve nada
-        for (int c = c0; c <= c1; ++c) bottom = std::max<int>(bottom, horizon[c]);
+        for (int c = c0; c <= c1; ++c) { int h = horizon[c]; for (int k = 0; k < shades; ++k) if (shade_[k].top[c] < h && behind(k)) h = shade_[k].top[c]; bottom = std::max(bottom, h); }
         if (bottom <= t) { ++stats.hidden; continue; }
       }
     }
     drawBuilding(a.id, a.slot >= 0 ? near_[nearOf_[sectorOf(b)]].bld + a.slot : nullptr, maxF2(0, a.near), bottom);
-    // Y ahora tapa el: su volumen mayor
-    if (a.near < 1 || a.near > 330 || H < 6 || e.y > b.y + H) continue;
-    int nb, best = 0;
+    // Y ahora tapa el. De cerca, cada uno de sus volumenes; de lejos basta el mayor
+    if (a.near > 330 || H < 6 || e.y > b.y + H || !occlude) continue;
+    int nb;
     const Box* x = city->boxes(a.id, nb);
     float area = 0;
-    for (int k = 0; k < nb; ++k) { const float s = (x[k].x1 - x[k].x0 + x[k].z1 - x[k].z0) * (x[k].y1 - maxF2(x[k].y0, b.y)); if (x[k].y0 < b.y + .3f && s > area) area = s, best = k; }  // macizo desde el suelo: por un soportal se ve lo de detras
-    const Box& o = x[best];
-    if (area <= 0 || o.y1 < e.y + .5f) continue;
-    if (area > 200 && a.near < 230 && engine < 24) { const V3 c0 = b.world({(o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2}); g.occluder({{c0.x, b.y - 1, c0.z}, (o.x1 - o.x0) / 2 - .2f, (o.z1 - o.z0) / 2 - .2f, o.y1 - b.y + 1, b.c, -b.s}), ++engine; }
-    if (waiting >= kWalls) continue;
-    float X[8], Y[4];
-    bool ok = true;
-    {
+    Wall* w = nullptr;
+    for (int k = 0; k < nb; ++k) {
+      const Box& o = x[k];
+      const float s = (o.x1 - o.x0 + o.z1 - o.z0) * (o.y1 - maxF2(o.y0, b.y));
+      if (o.y0 >= b.y + .3f || o.y1 < e.y + .5f || s < 60) continue;  // macizo desde el suelo: por un soportal se ve lo de detras
+      const bool front = shades < kShades && a.near < 120, best = s > area;
+      if (!front && !best) continue;
       const float w2 = (o.x1 - o.x0) * .5f - .1f, d2 = (o.z1 - o.z0) * .5f - .1f, base = b.y - 3;
       const V3 mid = b.world({(o.x0 + o.x1) * .5f, base, (o.z0 + o.z1) * .5f});
-      corners(mid, {b.c * w2, 0, -b.s * w2}, {b.s * d2, 0, b.c * d2}, o.y1 - .1f - base, [&](int k, float x, float y) { X[k] = x; if (k < 4) Y[k] = y; }, ok);
+      Gfx::Shade sh;
+      sh.x = mid.x, sh.z = mid.z, sh.ux = b.c, sh.uz = -b.s, sh.hx = w2, sh.hz = d2, sh.look(e);
+      if (!sh.sx && !sh.sz) continue;              // la camara esta dentro de su planta
+      int c0, c1;
+      if (!silhouette(mid, {b.c * w2, 0, -b.s * w2}, {b.s * d2, 0, b.c * d2}, o.y1 - .1f - base, c0, c1, sh.top)) continue;
+      if (best && waiting < kWalls) area = s, w = wall_ + waiting, w->c0 = (int16_t)c0, w->c1 = (int16_t)c1, memcpy(w->top + c0, sh.top + c0, (size_t)(c1 - c0 + 1) * 2);
+      if (!front) continue;
+      Gfx::Shade& q = shade_[shades++];
+      q = sh;
+      for (int c = 0; c < kCols; ++c) if (c < c0 || c > c1) q.top[c] = 32767;
+      g.occluder(q);
     }
-    if (!ok) continue;
-    const float lo = maxF2(minF2(minF2(X[0], X[1]), minF2(X[2], X[3])), minF2(minF2(X[4], X[5]), minF2(X[6], X[7]))), hi = minF2(maxF2(maxF2(X[0], X[1]), maxF2(X[2], X[3])), maxF2(maxF2(X[4], X[5]), maxF2(X[6], X[7])));
-    Wall& w = wall_[waiting];
-    w.c0 = (int16_t)std::max(0, (int)ceilf(lo * .25f)), w.c1 = (int16_t)(std::min((float)kCols, floorf(hi * .25f)) - 1), w.far = a.near + 2 * R;
-    if (w.c1 < w.c0) continue;
-    for (int c = w.c0; c <= w.c1; ++c) {
-      float low = -1e9f;
-      for (int q = 0; q < 2; ++q) {  // en cada orilla de la columna, la arista mas alta; de las dos orillas, la mas baja
-        const float at = (float)(c + q) * 4;
-        float t = 1e9f;
-        for (int k = 0; k < 4; ++k) {
-          const int j = (k + 1) & 3;
-          const float p = minF2(X[k], X[j]), r = maxF2(X[k], X[j]);
-          if (at < p || at > r || r - p < .01f) continue;
-          t = minF2(t, Y[k] + (Y[j] - Y[k]) * (at - X[k]) / (X[j] - X[k]));
-        }
-        low = maxF2(low, t);
-      }
-      w.top[c] = low > 30000 ? (int16_t)32767 : (int16_t)ceilf(maxF2(low, -30000));
-    }
-    next = minF2(next, w.far), ++waiting;
+    if (!w) continue;
+    w->far = a.near + 2 * R;
+    next = minF2(next, w->far), ++waiting;
   }
 }
 void Scene::drawBuilding(int id, const Mesh* close, float dist, int bottom) {

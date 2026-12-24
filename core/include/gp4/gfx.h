@@ -121,6 +121,23 @@ class Gfx {
   // Lote de imagenes con una misma textura. `s` debe vivir hasta terminar geometry().
   void sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist);
   void occluder(const Occluder& o);  // antes de endScene()
+#ifdef GP4_NEON
+  // Edificio cuya silueta ya esta calculada: por columna de 4 pixeles, desde que fila tapa. Tapa lo que queda detras de
+  // todas sus caras visibles, aunque este pegado a el; por eso sirve tambien el edificio que se tiene al lado.
+  struct Shade {
+    int16_t top[80];
+    float x, z, ux, uz, hx, hz;   // caja en planta: centro, eje X y medidas a cada lado
+    int8_t sx, sz;                // cara visible en cada eje: 1, -1 o 0
+    void look(V3 eye) { const float a = (eye.x - x) * ux + (eye.z - z) * uz, b = (eye.z - z) * ux - (eye.x - x) * uz; sx = a > hx ? 1 : a < -hx ? -1 : 0, sz = b > hz ? 1 : b < -hz ? -1 : 0; }
+    // Un objeto de centro (px, pz) que ocupa ra y rb a cada lado en los ejes de la caja
+    bool behind(float px, float pz, float ra, float rb) const {
+      const float a = (px - x) * ux + (pz - z) * uz, b = (pz - z) * ux - (px - x) * uz;
+      if ((sx && (float)sx * a + ra > hx) || (sz && (float)sz * b + rb > hz)) return false;
+      return a > hx || a < -hx || b > hz || b < -hz;   // y no esta dentro
+    }
+  };
+  void occluder(const Shade& s) { if (nshade_ < kMaxOcc) shade_[nshade_++] = &s; }   // `s` debe vivir hasta endScene()
+#endif
   void setScroll(float u, float v) { scrollU_ = (int)(u * kUvOne), scrollV_ = (int)(v * kUvOne); }
   // Tablas de luz de las paletas propias de un sector: kColors*kLevels por paleta.
   void lightPalettes(const Palette* p, int n, uint16_t* lut) const;
@@ -174,6 +191,9 @@ class Gfx {
   void processObject(const Object& o, Core& c, uint8_t* scratch);
   void processSprites(const Object& o, Core& c);
   bool hidden(const Object& o) const;
+#ifdef GP4_NEON
+  bool covered(V3 c, float r, float up, float half) const;   // cilindro de radio r, que sube `up` y baja `half` desde c
+#endif
   void addOccluder(const Occluder& o);
   void skySprites(int y0, int y1);
   void prepareSky();
@@ -218,6 +238,10 @@ class Gfx {
     int16_t top[kOccW];
   } occ_[kMaxOcc];
   int nocc_ = 0;
+#ifdef GP4_NEON
+  const Shade* shade_[kMaxOcc];
+  int nshade_ = 0;
+#endif
   struct Dot {
     int16_t x, y, r;
     uint16_t color;

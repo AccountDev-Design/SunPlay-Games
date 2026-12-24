@@ -144,7 +144,9 @@ class World {
  public:
   const char* create();                     // reserva todo: durante la partida no se pide memoria
   void start(const Rules& r, const Loadout& kit, const Outfit& look);
-  void update(float dt, const Pad& pad, float camYaw, float camPitch, V3 camEye, V3 camDir);
+  void update(float dt, const Pad& pad, float camYaw, float camPitch, V3 camEye, V3 camDir);   // lead() y rest()
+  void lead(float dt, const Pad& pad, float camYaw, float camPitch, V3 camEye, V3 camDir);
+  void rest();
   void draw(Scene& s, V3 eye, bool firstCar);
   // Consultas
   Actor& me() { return a_[0]; }
@@ -324,6 +326,10 @@ class World {
   struct AnimMem { Joints j; uint8_t ready; } *anims_ = nullptr;         // ultima postura de los que se dibujan: transiciones suaves
   int16_t animOwner_[48];
   bool deckWalk_ = false;
+  float owed_ = 0;                          // segundos que faltan por simular en rest()
+  Pad owedPad_;
+  V3 owedEye_{0, 0, 0};
+  bool drove_ = false;                      // los vehiculos de esta imagen ya se han movido en lead()
   // Frentes: donde ha sido el ultimo contacto que alguien de la faccion ha contado por radio
   struct Front { V3 p; float t; } front_[kFactions]{};
   int troops_[kFactions]{}, soldiers_ = 0;  // vivos por faccion y efectivos con los que empezo la guerra

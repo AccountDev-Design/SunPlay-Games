@@ -413,6 +413,9 @@ void Gfx::continueRelight(int budget) {
 void Gfx::beginFrame(const Camera& c) {
   cam_ = c;
   view_ = c.view();
+#ifdef GP4_NEON
+  nshade_ = 0;
+#endif
   nobj_ = nrun_ = nocc_ = 0;
   total_ = GfxStats{};
   const float ty = tanf(c.fovY * PI / 360);
@@ -611,7 +614,11 @@ void Gfx::addOccluder(const Occluder& o) {
 }
 bool Gfx::hidden(const Object& o) const {
   const V3 c = o.world.point(o.m->bound.c);
+#ifdef GP4_NEON
+  const float *W = o.world.m, r = o.m->bound.r * sqrtf(maxF(W[0] * W[0] + W[1] * W[1] + W[2] * W[2], maxF(W[4] * W[4] + W[5] * W[5] + W[6] * W[6], W[8] * W[8] + W[9] * W[9] + W[10] * W[10])));
+#else
   const float r = o.m->bound.r;  // los objetos escalados no usan oclusion
+#endif
   const V3 d = c - cam_.eye;
   const float dist = sqrtf(d.x * d.x + d.z * d.z) - r;
   const float w = vp_[8] * c.x + vp_[9] * c.y + vp_[10] * c.z + vp_[11];
@@ -622,6 +629,20 @@ bool Gfx::hidden(const Object& o) const {
   if (c0 < 0) c0 = 0;
   if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
   const int top = (int)(sy - sr);
+#ifdef GP4_NEON
+  if (nshade_) {  // los edificios que lo tienen detras; entre varios, cada columna puede taparla uno distinto
+    const Shade* s[kMaxOcc];
+    int n = 0;
+    for (int i = 0; i < nshade_; ++i) if (shade_[i]->behind(c.x, c.z, r, r)) s[n++] = shade_[i];
+    if (!n) return false;
+    for (int k = c0; k <= c1; ++k) {
+      int i = 0;
+      while (i < n && s[i]->top[k] >= top) ++i;
+      if (i == n) return false;
+    }
+    return c0 <= c1;
+  }
+#endif
   for (int i = 0; i < nocc_; ++i) {
     if (occ_[i].dist > dist) continue;
     int k = c0;
@@ -637,8 +658,42 @@ bool Gfx::hidden(const Object& o) const {
   return nocc_ > 0;
 }
 
+#ifdef GP4_NEON
+// Un trozo de suelo es ancho y bajo: con su esfera nunca quedaria tapado. Aqui cuenta lo que ocupa a lo ancho y lo que sube
+bool Gfx::covered(V3 c, float r, float up, float down) const {
+  const V3 look{vp_[8], vp_[9], vp_[10]}, d = c - cam_.eye;
+  const float flat = sqrtf(look.x * look.x + look.z * look.z), w = dot(d, look), y0 = -down * look.y, y1 = up * look.y, w0 = w - r * flat + minF(y0, y1), w1 = w + r * flat + maxF(y0, y1);
+  if (w0 < 1) return false;
+  const float s = (vp_[0] * c.x + vp_[1] * c.y + vp_[2] * c.z + vp_[3]) / 16 - w * halfW_, rx = r * focal_, lo = s - rx, hi = s + rx;
+  int c0 = floorI((halfW_ + lo / (lo < 0 ? w0 : w1)) / kOccStep), c1 = floorI((halfW_ + hi / (hi > 0 ? w0 : w1)) / kOccStep);
+  if (c0 < 0) c0 = 0;
+  if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
+  if (c0 > c1) return false;
+  // Fila mas alta del borde superior, en la orilla cercana o en la lejana
+  const V3 p{c.x, c.y + up, c.z};
+  const float sy = (vp_[4] * p.x + vp_[5] * p.y + vp_[6] * p.z + vp_[7]) / 16 - (w + y1) * halfH_, lean = look.y * focal_, a = w + y1;
+  const float t0 = (sy - r * lean) / (a - r * flat), t1 = (sy + r * lean) / (a + r * flat);
+  const int top = floorI(halfH_ + minF(t0, t1)) - 1;
+  int8_t back[kMaxOcc];
+  for (int i = 0; i < nshade_; ++i) back[i] = -1;
+  for (int k = c0; k <= c1; ++k) {
+    int i = 0;
+    for (; i < nshade_; ++i) {
+      if (shade_[i]->top[k] >= top) continue;
+      if (back[i] < 0) back[i] = shade_[i]->behind(c.x, c.z, r, r);
+      if (back[i]) break;
+    }
+    if (i == nshade_) return false;
+  }
+  return true;
+}
+#endif
 void Gfx::endScene() {
+#ifdef GP4_NEON
+  if (nocc_ || nshade_) {
+#else
   if (nocc_) {  // quita lo que queda detras de los edificios
+#endif
     int k = 0;
     for (int i = 0; i < nobj_; ++i) {
       const Object& o = obj_[order_[i]];
@@ -734,7 +789,11 @@ GP4_HOT void Gfx::processSprites(const Object& o, Core& core) {
   run.tri = first;
   run.n = (uint16_t)n;
   run.flags = o.flags;
+#ifdef GP4_NEON
+  run.alpha = tx ? 24 | 0x80 : 24;  // la marca dice que son rectangulos: se rellenan por otro camino mas corto
+#else
   run.alpha = 24;
+#endif
   run.tex = tx;
   run.texels = bank_.texels;
   run.lut = buf_.lut + (size_t)o.pal * kLevels * kColors;
@@ -768,6 +827,9 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
   const V3 eye{dot(rel, {w.m[0], w.m[1], w.m[2]}) / s0, dot(rel, {w.m[4], w.m[5], w.m[6]}) / s1,
                dot(rel, {w.m[8], w.m[9], w.m[10]}) / s2};
   const bool uniform = fabsf(s0 - s1) < .02f * s0 && fabsf(s0 - s2) < .02f * s0;
+#ifdef GP4_NEON
+  const bool ground = nshade_ && o.dist >= 1e9f, part = o.bottom < H_;
+#endif
   Xf bx[16];
   if (o.bones)
     for (int i = 0; i < 16; ++i) makeXf(bx[i], vp_, w * o.bones[i], m.scale, env_.sunDir);
@@ -803,6 +865,20 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
         continue;
       }
     }
+#ifdef GP4_NEON
+    if (ground && covered(w.point({c.cx, c.cy, c.cz}), c.r, c.r * .35f + 1, c.r * .35f + 1)) {
+      ++core.st.clustersCulled;
+      continue;
+    }
+    if (part) {  // de un edificio medio tapado, los grupos que quedan enteros por debajo de lo visible
+      const V3 q = w.point({c.cx, c.cy, c.cz});
+      const float z = vp_[8] * q.x + vp_[9] * q.y + vp_[10] * q.z + vp_[11], r = c.r * smax;
+      if (z - r > 1 && (vp_[4] * q.x + vp_[5] * q.y + vp_[6] * q.z + vp_[7]) / (16 * z) - r * focal_ * 1.12f / (z - r) - 1 > (float)o.bottom) {
+        ++core.st.clustersCulled;
+        continue;
+      }
+    }
+#endif
     const PVtx* v = m.v + c.vofs;
     const uint8_t* id = m.idx + c.iofs;
     const bool two = c.flags & CF_TWOSIDED;

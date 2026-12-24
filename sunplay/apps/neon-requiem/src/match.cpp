@@ -40,7 +40,7 @@ void World::finish(bool won) {
   if (snd) snd->ui(won ? SFX_WIN : SFX_LOSE);
 }
 void World::start(const Rules& r, const Loadout& kit, const Outfit& look) {
-  rules = r, rng = Rng(r.seed ? r.seed : 1);
+  rules = r, rng = Rng(r.seed ? r.seed : 1), owed_ = 0;
   now = 1, endT = 0, outcome = Outcome::Playing, follow = 0, attract = false;
   score = streak = wave = earned = step = 0, boss = -1, bossPhase = 0, arenaT = bonus = 0, goal = {}, nfeed = 0, subT = -99, subtitle[0] = prompt[0] = 0;
   hitMark = headMark = hurtFlash = 0, nNoise_ = 0, tick_ = 0, tierT_ = spawnT_ = chatT_ = 0, farAt_ = squadAt_ = 0, stats = {}, nNear = 0, nearBag = nearCar = nearSpot = -1;
@@ -264,20 +264,32 @@ void World::judge(float dt) {
   }
 }
 // ---- Un paso de simulacion ---------------------------------------------------------------------------------------------------
-void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 dir) {
-  const uint64_t t0 = host->micros();
+// En dos partes. lead(): lo del jugador, antes de colocar la camara, para que responda en la misma imagen. rest(): los demas,
+// que se puede hacer mientras el otro nucleo ya esta dibujando, porque el dibujo no lee nada del mundo
+void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 dir) { lead(dt, pad, yaw, pitch, eye, dir), rest(); }
+void World::lead(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 dir) {
+  rest();   // lo que quedara de la imagen anterior
+  owed_ = dt, owedPad_ = pad, owedEye_ = eye, drove_ = false;
   ++tick_, now += dt;
   rayBudget_ = 64, pathBudget_ = 1, stats.rays = stats.thinks = 0;
   hitMark = maxF2(0, hitMark - dt), headMark = maxF2(0, headMark - dt), hurtFlash = maxF2(0, hurtFlash - dt);
   while (nNoise_ && now - noise_[nNoise_ - 1].t > 1.6f) --nNoise_;
-  if ((tick_ & 3) == 0) bins();
-  if (now >= tierT_) tierT_ = now + .25f, tiers(attract ? eye : a_[follow].p), populate(attract ? eye : a_[follow].p);
   if (!attract) {
     if (a_[0].alive && outcome == Outcome::Playing) playerUpdate(dt, pad, yaw, pitch, eye, dir);
     else if (a_[0].alive) { const Pad none; playerUpdate(dt, none, yaw, pitch, eye, dir); }
     if (goal.active && goal.kind == OB_HACK && nearSpot >= 0 && pad.is(Action::Use)) { bonus += dt * 28; goal.have = std::min(100, (int)bonus); if (snd && (tick_ % 12) == 0) snd->ui(SFX_HACK, .5f, .8f + bonus * .005f); }
     if (a_[0].alive && a_[0].car < 0) propCollide(a_[0].p, kBody);
+    if (a_[0].car >= 0) { const uint64_t t = host->micros(); drove_ = true, cars(dt, pad, a_[follow].p), stats.carUs = (uint32_t)(host->micros() - t); }   // conduciendo, la camara va con el coche
   }
+}
+void World::rest() {
+  const float dt = owed_;
+  if (dt <= 0) return;
+  owed_ = 0;
+  const V3 eye = owedEye_;
+  const uint64_t t0 = host->micros();
+  if ((tick_ & 3) == 0) bins();
+  if (now >= tierT_) tierT_ = now + .25f, tiers(attract ? eye : a_[follow].p), populate(attract ? eye : a_[follow].p);
   for (int k = 0; k < nNear; ++k) if (near_[k] && a_[near_[k]].alive) { updateNear(near_[k], dt); if (a_[near_[k]].car < 0 && ((tick_ + (uint32_t)k) & 1)) propCollide(a_[near_[k]].p, kBody); }
   // Un tercio de los intermedios en cada imagen; los lejanos, todos cada dos segundos y medio
   for (int k = (int)(tick_ % 3); k < nMid; k += 3) if (const int i = mid_[k]; a_[i].alive && a_[i].tier == Tier::Mid) updateMid(i, dt * 3);
@@ -285,14 +297,15 @@ void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 
   for (int k = 0; k < batch; ++k) { if (++farAt_ >= nActors) farAt_ = 1; if (a_[farAt_].alive && a_[farAt_].tier == Tier::Far) updateFar(farAt_, dt * (float)nActors / (float)batch); }
   for (int k = 0; k < nSquads / 40 + 1; ++k) { if (++squadAt_ >= nSquads) squadAt_ = 0; if (sq_[squadAt_].n) { squadPlan(squadAt_); if ((tick_ / 40 & 1) == 0 && rules.mode == Mode::LastSquad) squadFight(squadAt_); } }
   const uint64_t t1 = host->micros();
-  cars(dt, pad, attract ? eye : a_[follow].p);
+  if (!drove_) cars(dt, owedPad_, attract ? eye : a_[follow].p);
   separate();
   if ((tick_ & 7) == 0) reinforce(dt);
   projectiles(dt);
   moveZone(dt);
   judge(dt);
   if (follow && !a_[follow].alive) { follow = 0; for (int i = 1; i < nActors; ++i) if (a_[i].alive && a_[i].squad == a_[0].squad) { follow = i; break; } }
-  stats.aiUs = (uint32_t)(t1 - t0), stats.carUs = (uint32_t)(host->micros() - t1);
+  stats.aiUs = (uint32_t)(t1 - t0);
+  if (!drove_) stats.carUs = (uint32_t)(host->micros() - t1);
   stats.active = stats.near + stats.mid + stats.drivers;
 }
 // ---- Foto de la partida ---------------------------------------------------------------------------------------------------------
@@ -314,6 +327,7 @@ bool World::restore(const uint8_t* in, uint32_t n) {
   if (n < sizeof h) return false;
   memcpy(&h, in, sizeof h);
   if (h.magic != 0x5353524E || h.version != 3 || h.size != n || h.actors > (uint32_t)kMaxActors || h.squads > (uint32_t)kMaxSquads || h.cars > (uint32_t)kMaxCars || h.rules.mode >= Mode::Count || h.rules.level >= Level::Count) return false;
+  owed_ = 0;
   const uint32_t k[4] = {h.actors * (uint32_t)sizeof(Actor), h.squads * (uint32_t)sizeof(Squad), h.cars * (uint32_t)sizeof(Vehicle), kMaxBags * (uint32_t)sizeof(Bag)};
   if (sizeof h + k[0] + k[1] + k[2] + k[3] != n) return false;
   Loadout kit{};

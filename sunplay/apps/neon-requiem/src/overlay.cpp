@@ -124,7 +124,13 @@ void Game::hud() {
     const int X = kW / 2 - (int)(sinF(d) * 52), Y = kH / 2 - (int)(cosF(d) * 52);
     h_.fill(X - 3, Y - 3, 7, 7, C_RED);
   }
-  if (a.alive && a.hp < 28 && w.follow == 0) h_.blend(0, 0, kW, kH, C_RED, 2 + (int)(2 * sinF(w.now * 5)));
+  if (a.alive && a.hp < 28 && w.follow == 0) {  // malherido: los bordes laten en rojo, mas cuanto menos vida. Tenir la pantalla entera costaba 5 ms por imagen
+    const float beat = (.55f + .45f * sinF(w.now * 5)) * (1.35f - a.hp * .02f);
+    for (int k = 0, m = 0; k < 6; ++k, m += 3) {
+      const int q = (int)((15 - 2.4f * (float)k) * beat);
+      if (q > 0) h_.blend(m, m, kW - 2 * m, 3, C_RED, q), h_.blend(m, kH - m - 3, kW - 2 * m, 3, C_RED, q), h_.blend(m, m + 3, 3, kH - 2 * m - 6, C_RED, q), h_.blend(kW - m - 3, m + 3, 3, kH - 2 * m - 6, C_RED, q);
+    }
+  }
   crosshair();
   miniMap(27, 27, 24);
   // Vida y armadura

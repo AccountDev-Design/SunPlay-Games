@@ -222,7 +222,7 @@ void Game::play(float dt) {
     if (pad.hit(Action::Shoulder)) side_ = -side_;
   }
   if (pad.hit(Action::Meter)) settings.meter = !settings.meter;
-  w.update(dt, live ? pad : none, yaw_, pitch_ + recoil_, cam_.eye, dir_);
+  w.lead(dt, live ? pad : none, yaw_, pitch_ + recoil_, cam_.eye, dir_);
   const Actor& a = w.me();
   if (a.kick >= .99f && a.shotT == w.now && w.follow == 0) {  // retroceso: levanta la vista y no la devuelve del todo
     const GunInfo& g = kGun[(int)a.bag.held()];
@@ -256,7 +256,7 @@ void Game::backdrop(float dt) {  // la ciudad viva detras de los menus
   cam_.at = cam_.eye + V3{sinF(yaw) * cosF(p), sinF(p), cosF(yaw) * cosF(p)} * 10, cam_.fovY = 50, cam_.zNear = .3f, cam_.zFar = 640;
   world.rules.sky = (Sky)s.sky;
   static const Pad none;
-  world.update(dt, none, 0, 0, cam_.eye, {0, 0, 1});
+  world.lead(dt, none, 0, 0, cam_.eye, {0, 0, 1});
   audio.listener(cam_.eye, yaw, false);
   audio.music(MUS_MENU);
   audio.loop(SFX_CITY, 1000, .12f, 1);
@@ -291,7 +291,7 @@ void Game::cinema(float dt) {
   scene3d.haze = cam_.eye.y > 90 ? 1.35f : 1;
   world.rules.sky = (Sky)s.sky;
   static const Pad none;
-  world.update(dt, none, 0, 0, cam_.eye, {0, 0, 1});
+  world.lead(dt, none, 0, 0, cam_.eye, {0, 0, 1});
   audio.music(end ? MUS_END : MUS_MENU);
   sel_ = k, music_ = t;
 }
@@ -335,8 +335,9 @@ void Game::update(float dt) {
   // Detalle automatico: primero, los 30 FPS
   if (!settings.detail && ran > 90) {
     const float b = perf.busy();
-    if (b > 30.5f) scene3d.detail = maxF2(.55f, scene3d.detail - .012f);
-    else if (b < 25.5f) scene3d.detail = minF2(1.12f, scene3d.detail + .003f);
+    const float peak = perf.recent;                // la mas cara de las ultimas: baja en cuanto asoma el problema y sube despacio
+    if (peak > 30.5f || b > 29) scene3d.detail = maxF2(.55f, scene3d.detail - clampf((peak - 29.5f) * .012f, .008f, .06f));
+    else if (b < 25.5f && peak < 28) scene3d.detail = minF2(1.12f, scene3d.detail + .003f);
   }
   if ((logT_ += dt) > 10) logT_ = 0, logPerf();
 }
@@ -389,7 +390,7 @@ void Game::bench(float dt) {
   cam_.eye = {880 + 22 * sinF(a), 0, 1090 + 22 * cosF(a)}, cam_.eye.y = city->terrain(cam_.eye.x, cam_.eye.z) + 2;
   cam_.at = cam_.eye + V3{sinF(a * 1.3f), .06f, cosF(a * 1.3f)} * 10, cam_.fovY = 54, cam_.zNear = .3f, cam_.zFar = 640;
   static const Pad none;
-  world.update(dt, none, 0, 0, cam_.eye, {0, 0, 1});
+  world.lead(dt, none, 0, 0, cam_.eye, {0, 0, 1});
   audio.listener(cam_.eye, a, false), audio.music(MUS_FIGHT);
 }
 }  // namespace nr

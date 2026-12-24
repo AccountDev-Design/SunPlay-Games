@@ -299,6 +299,7 @@ Model personModel(int v, int lod) {
   else box(B_CHEST, vest, {0, 1.25f, -.15f * f}, {.24f, .30f, .09f});
   if (lod == 2) {
     if (v < 6) box(B_HEAD, v == 1 ? dark : v == 4 ? vest : plate, {0, v == 3 ? 1.60f : 1.70f, v == 3 ? .07f : -.01f}, {.19f, v == 3 ? .06f : .13f, v == 3 ? .09f : .22f});
+    for (int k = 0; k < 2; ++k) box(k ? B_SHIN_R : B_SHIN_L, plate, {(k ? -1.f : 1.f) * .101f, .485f, .058f}, {.115f, .14f, .045f});
     merge(m, b.finish(40));
     return m;
   }

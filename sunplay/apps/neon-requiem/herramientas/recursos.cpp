@@ -78,7 +78,8 @@ int main(int c, char** v) {
   for (int i = 0; i < 8; ++i) { Mat m; m.tex = T_PALM_FX, m.color = FP[i].c, m.em = FP[i].em; x.fxPal[i] = k.palette(m); }
   // ---- Mallas ----
   auto lods = [](int n, auto f) { std::vector<Model> m; for (int l = 0; l < n; ++l) m.push_back(f(l)); return m; };
-  for (int i = 0; i < kPeople; ++i) addSet("n" + std::to_string(i), lods(3, [&](int l) { return personModel(i, l); }), 5.5f, 13);
+  for (int i = 0; i < kPeople; ++i) addSet("n" + std::to_string(i), lods(3, [&](int l) { return personModel(i, l); }), 5.5f, 9.5f);   // a 9,5 m una persona mide 28 pixeles
+
   addSet("lejos", {farPersonModel()}, 0, 0, false);
   for (int i = 0; i < kCars; ++i) addSet("c" + std::to_string(i), lods(3, [&](int l) { return carModel((Car)i, l); }), 14, 34);
   for (int i = 0; i < 3; ++i) addSet("w" + std::to_string(i), lods(2, [&](int l) { return wheelModel(i, l); }), 12, 0);

@@ -86,6 +86,7 @@ void helper(void*) {
 }
 void both(int j) {
   job = j, A->sem_give(go);
+  if (j == JOB_RASTER) game->later();  // el otro nucleo ya dibuja: aqui se piensa la IA y luego se le ayuda con las franjas que queden
   if (j == JOB_GEOMETRY) game->scene3d.gfx().geometry(0);
   if (j == JOB_RASTER) game->scene3d.gfx().raster(0);
   A->sem_take(done, UINT32_MAX);
@@ -179,7 +180,7 @@ int sp_main(const SpApi* api) {
       t4 = A->micros();
       perf.add(Phase::Geometry, (uint32_t)(t2 - t1)), perf.add(Phase::Raster, (uint32_t)(t4 - t3));
     } else {
-      A->video_wait();
+      game->later(), A->video_wait();
       t4 = A->micros(), wait = t4 - t1;
     }
     game->overlay();

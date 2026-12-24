@@ -222,6 +222,13 @@ void interior(Mesher& m, const Building& b, const Box* q, int n, const Look& l) 
   if (b.room != ROOM_GARAGE) {
     wall({-W + t, y, D - t}, {-W + t, y, -D + t}, b.d()), wall({W - t, y, -D + t}, {W - t, y, D - t}, b.d());
     if (b.room != ROOM_WAREHOUSE) wall({-W + t, y, -D + t}, {W - t, y, -D + t}, b.w());
+    // A los lados de cada puerta: por dentro tambien son pared, igual que para las balas y para la vista
+    for (int i = 1; i < std::min(n, 7); ++i) {
+      const Box& k = q[i];
+      if (k.y1 < h - .1f || k.z1 - k.z0 > t + .1f) continue;
+      if (k.z1 > D - .1f) wall({k.x1, y, k.z0}, {k.x0, y, k.z0}, k.x1 - k.x0);
+      else if (k.z0 < -D + .1f && b.room == ROOM_WAREHOUSE) wall({k.x0, y, k.z1}, {k.x1, y, k.z1}, k.x1 - k.x0);
+    }
   }
   const int rows = std::max(1, (int)(b.d() / 6));
   const Mt lamp = b.room == ROOM_BAR ? l.neon : b.room == ROOM_CLINIC ? MT_GREEN : b.room == ROOM_ARMORY ? MT_AMBER : MT_WHITE;
@@ -261,7 +268,7 @@ void buildBuilding(Mesher& m, int index, int lod) {
       for (int s = 0; s < 4; ++s) {
         const Face f = faceOf(m, k, s);
         const float px = f.at(f.w / 2, 0, .1f).x, pz = f.at(f.w / 2, 0, .1f).z;
-        if (fabsf(px) < b.w() / 2 && fabsf(pz) < b.d() / 2 && !(near && f.w < .6f)) continue;  // la cara de dentro va con el interior
+        if (fabsf(px) < b.w() / 2 && fabsf(pz) < b.d() / 2 && !(near && f.w < .6f) && near && b.room != ROOM_GARAGE) continue;  // de cerca, la cara de dentro va con el interior; el garaje esta abierto y se ve siempre
         if (s == 0 && k.z1 > b.d() / 2 - .1f && b.room != ROOM_WAREHOUSE && b.room != ROOM_GARAGE && f.w > 2) shopfront(f, b, l, y, 3.9f, false, (uint32_t)i);
         else f.plain(b.room == ROOM_WAREHOUSE ? l.wall : MT_WALL0, 0, y - 3, f.w, k.y1, 0, b.room == ROOM_WAREHOUSE ? 9 : 4);
       }

@@ -1159,12 +1159,59 @@ static void pies() {
   ok(off / nOff < .12, "las piernas apuntan hacia donde andan: %.1f grados de error medio", off / nOff * 57.3);
   ok(side > aim * .05, "y de lado mientras apuntan, el %.0f %% del tiempo que van apuntando", 100 * side / std::max(1., aim));
 }
+// ---- Ocultacion: quitar lo tapado no puede quitar nada visible -----------------------------------------------------------
+static void ocultacion() {
+  World& w = world();
+  static Scene s;
+  static uint16_t px[kW * kH], ref[kW * kH];
+  s.color = px;
+  if (const char* e = s.begin()) return void(ok(false, "%s", e));
+  w.start(rules(Mode::Endless, 800, 12), kit(), {}), w.attract = true;
+  Rng r(77);
+  const int views = getenv("VISTAS") ? atoi(getenv("VISTAS")) : 160;
+  long wrong = 0, objects[2] = {}, tris[2] = {};
+  int bad_ = 0, worst = 0, done = 0;
+  for (int v = 0; v < views; ++v) {
+    // Pegado a una fachada, en una esquina o en mitad de la calle
+    V3 p;
+    for (int t = 0;; ++t) {
+      const Building& b = city->bld_[r.i(city->nBld)];
+      p = b.world({r.r(-1, 1) * (b.w() / 2 + 3), 0, (b.d() / 2 + r.r(.6f, v % 3 ? 4 : 16)) * (r.f() < .7f ? 1 : -1)});
+      p.y = city->terrain(p.x, p.z);
+      if ((city->inside(p.x, p.z) && !city->blocked(p.x, p.z, p.y + .1f, .45f) && city->cell(p.x, p.z) != G_WATER) || t > 200) break;
+    }
+    if (v % 6 == 5) for (int t = 0; t < 4000; ++t) if (const Building& b = city->bld_[r.i(city->nBld)]; b.room) {  // y desde dentro de un local
+      p = b.world({r.r(-.35f, .35f) * b.w(), 0, r.r(-.35f, .35f) * b.d()}), p.y = city->ground(p.x, p.z, b.y + .5f);
+      if (!city->blocked(p.x, p.z, p.y + .1f, .45f)) break;
+    }
+    w.a_[0].p = p, w.bins(), w.tiers(p);
+    Camera c;
+    const float yaw = r.f() * 2 * PI, pitch = r.r(-.35f, .25f);
+    c.eye = p + V3{0, r.r(1.2f, v % 5 ? 2.4f : 14), 0}, c.at = c.eye + V3{sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)} * 10, c.fovY = r.r(30, 62), c.zNear = .22f, c.zFar = 700;
+    if (city->blocked(c.eye.x, c.eye.z, c.eye.y - 1, .25f)) continue;
+    ++done;
+    auto shot = [&](bool cull) {
+      s.occlude = cull;
+      for (int k = 0; k < 3; ++k) s.environment(Sky::Night, 5, 99), s.frame(c, 0), w.draw(s, c.eye, false), s.endFrame(), s.gfx().geometry(0), s.gfx().raster(0), s.warm(c.eye, 400);
+      objects[cull] += s.gfx().nobj_, tris[cull] += s.gfx().stats().trisOut;
+    };
+    shot(false), memcpy(ref, px, sizeof ref), shot(true);
+    int d = 0;
+    for (int i = 0; i < kW * kH; ++i) d += px[i] != ref[i];
+    wrong += d, bad_ += d > 60, worst = std::max(worst, d);
+    if (d > 60 && getenv("VER")) { printf("      vista %d: %d pixeles; ojo %.1f %.1f %.1f rumbo %.0f inclinacion %.0f campo %.0f\n", v, d, (double)c.eye.x, (double)c.eye.y, (double)c.eye.z, (double)yaw * 57.3, (double)pitch * 57.3, (double)c.fovY); for (int q = 0; q < 2; ++q) { FILE* f = fopen((pc.save + "/v" + std::to_string(v) + (q ? "b" : "a") + ".565").c_str(), "wb"); if (f) fwrite(q ? px : ref, 2, kW * kH, f), fclose(f); } }
+  }
+  s.occlude = true;
+  ok(done > views / 2 && wrong * 2000 < (long)done * kW * kH, "con y sin ocultacion, la misma imagen: %.3f %% de pixeles distintos en %d vistas (la peor, %d pixeles)", 100.0 * (double)wrong / ((double)done * kW * kH), done, worst);
+  ok(bad_ * 50 <= done, "vistas con algo visible que falte: %d de %d", bad_, done);
+  ok(tris[1] * 10 < tris[0] * 7, "y ahorra trabajo: %.0f objetos y %.0f triangulos de media, en vez de %.0f y %.0f", (double)objects[1] / done, (double)tris[1] / done, (double)objects[0] / done, (double)tris[0] / done);
+}
 int main(int c, char** v) {
   if (c < 3) return puts("uso: pruebas DATOS CARPETA [grupo...]"), 2;
   setvbuf(stdout, nullptr, _IOLBF, 0);
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   std::filesystem::create_directories(pc.save);
-  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}, {"tacticas", tacticas}, {"rutas", rutas}, {"atropellos", atropellos}, {"pies", pies}};
+  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}, {"tacticas", tacticas}, {"rutas", rutas}, {"atropellos", atropellos}, {"pies", pies}, {"ocultacion", ocultacion}};
   for (auto& g : G) {
     bool run = c == 3;
     for (int i = 3; i < c; ++i) run |= g.first == v[i];

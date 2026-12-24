@@ -11,7 +11,14 @@ struct Perf {
   float ms[(int)Phase::Count] = {}, frame = 33, fps = 30, worst = 0;
   uint32_t frames = 0, late = 0;
   float last = 33;                // duracion de la ultima imagen, en ms
-  void add(Phase p, uint32_t us) { ms[(int)p] += ((float)us * 1e-3f - ms[(int)p]) * .08f; }
+  float now = 0, recent = 0;      // trabajo de la imagen en curso, y el mayor de las ultimas (se olvida en medio segundo)
+  void add(Phase p, uint32_t us) {
+    const float v = (float)us * 1e-3f;
+    ms[(int)p] += (v - ms[(int)p]) * .08f;
+    if (p == Phase::Logic) now = 0;
+    if (p < Phase::Wait) now += v;
+    if (p == Phase::Overlay) recent = now > recent ? now : recent + (now - recent) * .06f;
+  }
   float busy() const { return ms[0] + ms[1] + ms[2] + ms[3] + ms[4]; }
 };
 struct Shot2Text { const char *a, *b; float sec; };
@@ -21,6 +28,7 @@ class Game {
   // Reserva lo minimo y ensena la pantalla de carga. Todo lo demas, en update()
   bool begin();
   void update(float dt);          // una imagen de logica; deja la escena lista para geometry()/raster()
+  void later() { world.rest(); }  // la IA de esta imagen: se puede hacer mientras el otro nucleo dibuja
   bool scene() const { return scene_; }
   void overlay();                 // HUD y menus sobre la imagen
   uint16_t* pixels() { return px_; }

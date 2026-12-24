@@ -1,4 +1,4 @@
-// NEON REQUIEM con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en doce
+// NEON REQUIEM con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en catorce
 // situaciones. El tiempo es una ESTIMACION (instrucciones x 1,7 / 360 MHz; dibujo entre dos nucleos).
 #include <cstdio>
 #include <cstdlib>
@@ -15,7 +15,7 @@ static void profStop(const char*) {}
 #endif
 namespace nr { struct Probe { static void view(Game& g, float y, float p) { g.yaw_ = y, g.pitch_ = p; } static float yaw(Game& g) { return g.yaw_; } }; }
 namespace {
-struct Arg { uint32_t scene, frames, shots, npcs; };
+struct Arg { uint32_t scene, frames, shots, npcs, hp, from; };   // hp: vida del jugador, 0 = entera; from: imagenes de mas antes de medir
 const Arg& arg = *(const Arg*)0x9FF00000;
 struct File { const char* name; uint32_t at; };
 const File files[] = {{"ciudad.bin", 0x90000000}, {"comun.gp4", 0x91000000}, {"audio.bin", 0x92000000}};  // antes de cada uno, su tamano
@@ -46,10 +46,27 @@ class Emu : public Host {
   uint64_t clock = 0;
 } emu;
 Game* g;
+// Se planta en el combate mas cercano al barrio de la escena, mira hacia el enemigo y dispara; en la segunda, ademas, explota algo
+void front(float x, float z, bool blasts, int f) {
+  World& w = g->world;
+  Actor& a = w.me();
+  static int who = -1;
+  if (f % 90 == 0) {
+    who = -1;
+    float bd = 1e18f;
+    for (int i = 1; i < w.nActors; ++i) { const Actor& b = w.a_[i]; if (!b.alive || b.car >= 0 || b.target < 0 || w.sq_[b.squad].team == 1) continue; const float d = dist2(b.p, {x, 0, z}) + (w.now - b.shotT < 2 ? 0 : 1e4f); if (d < bd) bd = d, who = i; }
+    if (who >= 0) { V3 p = w.a_[who].p; w.freeSpot(p, 9, 16), a.p = p, a.v = {}, w.tierT_ = 0; }
+  }
+  if (who >= 0) nr::Probe::view(*g, yawTo(a.p, w.a_[who].p) + .25f * sinF((float)f * .05f), -.05f);
+  a.bag.mag[0] = 30, a.bag.cur = 0, a.stun = 0;
+  g->input.button(0, f % 24 < 14, (uint64_t)f * 33333);
+  if (blasts && f % 45 == 20) w.explode(a.p + fwd(Probe::yaw(*g)) * 11, 3, 1, -1);
+  if (blasts && f % 90 == 1) { int k = -1; float bd = 1e18f; for (int i = 0; i < w.nCars; ++i) if (w.car_[i].state == Traffic::Parked) { const float d = dist2(w.car_[i].p, a.p); if (d < bd) bd = d, k = i; } if (k >= 0) { Vehicle& c = w.car_[k]; c.p = a.p + fwd(Probe::yaw(*g) + .35f) * 10, c.p.y = city->ground(c.p.x, c.p.z, c.p.y + 1), c.fuse = 5, c.fuse0 = 12; } }
+}
 void mark(int k) { ((volatile uint32_t*)0x9FF01000)[k] = 0; }
 struct Scene_ { const char* name; float x, z, yaw, turn; uint8_t mode, sky, car; };
-const Scene_ S[12] = {{"Neo Central, giro", 880, 1090, 200, 25, 0, 0, 0}, {"Neo Central, lluvia", 880, 1090, 20, 25, 0, 1, 0}, {"Red District, giro", 480, 1300, 40, 25, 0, 0, 0}, {"Industrial-09, giro", 1500, 1500, 0, 25, 0, 0, 0}, {"Crystal Heights, giro", 1560, 640, 200, 25, 0, 2, 0}, {"Black Mountains, mirador", 1100, 330, 180, 20, 0, 0, 0},
-                      {"Corporate Zone, giro", 560, 720, 90, 25, 0, 0, 0}, {"en deportivo por el centro", 880, 1090, 0, 0, 0, 0, 2}, {"Endless Survival, tiroteo", 880, 1090, 0, 25, 1, 0, 0}, {"Arena, tiroteo", 880, 1090, 0, 25, 4, 1, 0}, {"menu principal", 0, 0, 0, 0, 9, 0, 0}, {"introduccion, vista aerea", 0, 0, 0, 0, 8, 0, 0}};
+const Scene_ S[14] = {{"Neo Central, giro", 880, 1090, 200, 25, 0, 0, 0}, {"Neo Central, lluvia", 880, 1090, 20, 25, 0, 1, 0}, {"Red District, giro", 480, 1300, 40, 25, 0, 0, 0}, {"Industrial-09, giro", 1500, 1500, 0, 25, 0, 0, 0}, {"Crystal Heights, giro", 1560, 640, 200, 25, 0, 2, 0}, {"Black Mountains, mirador", 1100, 330, 180, 20, 0, 0, 0},
+                      {"Corporate Zone, giro", 560, 720, 90, 25, 0, 0, 0}, {"en deportivo por el centro", 880, 1090, 0, 0, 0, 0, 2}, {"Endless Survival, tiroteo", 880, 1090, 0, 25, 1, 0, 0}, {"Arena, tiroteo", 880, 1090, 0, 25, 4, 1, 0}, {"menu principal", 0, 0, 0, 0, 9, 0, 0}, {"introduccion, vista aerea", 0, 0, 0, 0, 8, 0, 0}, {"frente en Neo Central", 880, 1090, 0, 0, 5, 0, 0}, {"frente en Red District, explosiones", 480, 1300, 0, 0, 6, 0, 0}};
 }  // namespace
 // Pila: se pinta antes de empezar y al final se mira hasta donde ha llegado
 __attribute__((noinline)) void paint() { volatile char a[49152]; for (int i = 0; i < 49152; ++i) a[i] = (char)0xA5; }
@@ -62,28 +79,30 @@ int main() {
   const uint64_t t0 = instret();
   while (g->screen == Screen::Load) g->update(kFrame), g->overlay();
   if (g->screen == Screen::Error) return printf("error: %s\n", g->error), 2;
-  const Scene_& s = S[arg.scene % 12];
+  const Scene_& s = S[arg.scene % 14];
   printf("%s: carga %.2f s estimados; PSRAM %u KB, interna %u KB\n", s.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
   if (s.mode < 8) {
     Rules r;
     r.mode = (Mode)s.mode, r.sky = (Sky)s.sky, r.level = Level::Veteran, r.squad = 3, r.district = 0;
     g->settings.npcs = (uint16_t)arg.npcs;
+    if (s.mode > 4) r.mode = Mode::Endless;
     g->startMatch(r);
     Actor& a = g->world.me();
-    if (s.x > 0 && s.mode == 0) a.p = {s.x, g->map.terrain(s.x, s.z) + .3f, s.z};
+    if (s.x > 0 && (s.mode == 0 || s.mode > 4)) a.p = {s.x, g->map.terrain(s.x, s.z) + .3f, s.z};
     if (s.car) for (int i = 0; i < g->world.nCars; ++i) if (g->world.car_[i].state == Traffic::Parked && dist2(g->world.car_[i].p, a.p) < 250 * 250) { g->world.enterCar(0, i, 0); break; }
     Probe::view(*g, s.yaw * PI / 180, -.04f);
   } else g->open(s.mode == 8 ? Screen::Intro : Screen::Main);
-  const int warm = s.mode == 1 || s.mode == 4 ? 240 : 60, all = warm + (int)arg.frames;
+  const int warm = (s.mode == 1 || s.mode == 4 ? 240 : s.mode > 4 ? 450 : 60) + (int)arg.from, all = warm + (int)arg.frames;
   double sum[5] = {}, worst = 0, ai = 0;
   int n = 0, tri = 0, late = 0;
   for (int f = 0; f < all; ++f) {
     const bool on = f >= warm;
     if (s.mode < 8) {
-      g->world.me().hp = 100;
-      if (!s.car) Probe::view(*g, Probe::yaw(*g) + s.turn * PI / 180 / 30, -.04f);
+      g->world.me().hp = arg.hp ? (float)arg.hp : 100;
+      if (s.mode > 4) front(s.x, s.z, s.mode == 6, f);
+      else if (!s.car) Probe::view(*g, Probe::yaw(*g) + s.turn * PI / 180 / 30, -.04f);
       if (s.car && f == 1) g->input.key(0x1A, true, 1);
-      if (s.mode && f % 20 == 0) g->input.key(KEY_MOUSE, f % 40 == 0, 1);
+      if (s.mode && s.mode < 5 && f % 20 == 0) g->input.key(KEY_MOUSE, f % 40 == 0, 1);
     }
     while (g->background()) {}
     if (f == warm) profStart();
@@ -92,10 +111,12 @@ int main() {
     g->update(kFrame);
     const uint64_t b = instret();
     if (on) mark(2);
-    uint64_t c = b, d = b;
+    uint64_t c = b, d = b, rest = b;
     if (g->scene()) {
       g->scene3d.gfx().geometry(0), g->scene3d.gfx().geometry(1), c = instret();
       if (on) mark(3);
+      g->later(), rest = instret();   // en la consola, a la vez que el otro nucleo dibuja
+      ai += on ? (double)(rest - c) * 1.7 / 360e3 : 0;
       g->scene3d.gfx().raster(0), g->scene3d.gfx().raster(1), d = instret();
     }
     if (on) mark(4);
@@ -104,14 +125,15 @@ int main() {
     mark(7);
     const double q = 1.7 / 360e3, p[5] = {(double)(b - a) * q, 0, (double)(c - b) * q / 1.75, (double)(d - c) * q / 1.75, (double)(e - d) * q};
     const double w = p[0] + p[2] + p[3] + p[4];
-    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g->scene3d.gfx().stats().trisOut > tri ? g->scene3d.gfx().stats().trisOut : tri, late += w > 33.3, ai += 0; }
+    if (on) printf("IMG;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%d\n", f, w, p[0], p[2], p[3], p[4], g->scene3d.gfx().stats().trisOut, 0);
+    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g->scene3d.gfx().stats().trisOut > tri ? g->scene3d.gfx().stats().trisOut : tri, late += w > 33.3; }
     g->perf.add(Phase::Logic, (uint32_t)(p[0] * 1000)), g->perf.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), g->perf.add(Phase::Raster, (uint32_t)(p[3] * 1000)), g->perf.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
     emu.clock += 33333;
   }
   profStop("prof.bin");
   if (arg.shots) hostWrite("foto.565", g->pixels(), kW * kH * 2);
   const auto& st = g->world.stats;
-  printf("pila: %d bytes como mucho\n", depth());
+  printf("pila: %d bytes como mucho; IA %.1f ms en un nucleo; jugador en %.1f %.1f; %ld disparos suyos y %ld de NPC\n", depth(), ai / n, g->world.me().p.x, g->world.me().p.z, (long)g->world.stats.shots, (long)g->world.stats.npcShots);
   printf("FILA;%s;%d;%.1f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%d;%d/%d/%d;%.2f\n", s.name, (int)g->world.rules.npcs, (sum[0] + sum[2] + sum[3] + sum[4]) / n, worst, late, sum[0] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, st.near, st.mid, st.far, (double)g->scene3d.detail);
   return 0;
 }

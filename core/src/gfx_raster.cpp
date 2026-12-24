@@ -143,6 +143,7 @@ GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, ui
 
 inline int32_t fix16(float v) { return roundI(v * 65536.f); }
 
+
 template <int TX, int OP>
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
@@ -312,7 +313,58 @@ const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>,
                             {fill<TX_FLAT, OP_LIGHT>, fill<TX_AFFINE, OP_LIGHT>, fill<TX_PERSP, OP_LIGHT>}};
 }  // namespace
 
+#ifdef GP4_NEON
+namespace {
+// Halos, fogonazos y humo son imagenes de frente: misma profundidad, misma luz y la textura avanza solo en horizontal.
+// Lo que no cambia se saca del bucle, no se lee la textura de lo tapado y no hay que recorrer los bordes de dos triangulos.
+template <int OP>
+GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32_t u0, uint32_t du, uint32_t v, uint32_t dv, const uint8_t* texels,
+                       int wl, uint32_t um, uint32_t vm, const uint8_t* lut, uint32_t alpha, const uint16_t* sky, int skyStride) {
+  const uint32_t zt = OP == OP_LIGHT ? zi + (zi >> 7) + 1 : zi;
+  for (; n > 0; --n, row += ROW, v += dv, sky += skyStride) {
+    const uint8_t* const t = texels + ((v >> 8 & vm) << wl);
+    uint32_t u = u0;
+    for (uint16_t *c = row + x0, *const e = row + x1; c != e; ++c, u += du) {
+      const uint32_t zd = c[P];
+      if (zt <= zd) continue;
+      const uint32_t x = t[u >> 8 & um];
+      if (x == kHole) continue;
+      const uint32_t s = *(const uint16_t*)(lut + x);
+      if (OP == OP_HOLES) {
+        c[P] = (uint16_t)zi, c[0] = (uint16_t)s;
+        continue;
+      }
+      uint32_t dst = c[0];
+      if (!zd) dst = *sky, c[P] = (uint16_t)zi;
+      if (OP == OP_LIGHT) {
+        const uint32_t q = spread(dst) + spread(s), ov = q & 0x08010020u;
+        c[0] = packed(q | (ov - ((ov >> 5) & 0x00400801u) - ((ov >> 6) & 0x00200000u)));
+      } else
+        c[0] = packed((spread(s) * alpha + spread(dst) * (32 - alpha)) >> 5);
+    }
+  }
+}
+}  // namespace
+#endif
+
 GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
+#ifdef GP4_NEON
+  if (r.alpha & 0x80) {  // lote de imagenes: cada par de triangulos es un rectangulo
+    for (const STri *t = r.tri, *e = t + r.n; t < e; t += 2) {
+      const int X0 = t->x[0], X1 = t->x[2], Y0 = t->y[0], Y1 = t->y[2], top = (Y0 + 7) >> 4, xa = (X0 + 7) >> 4;
+      const int a = top < y0 ? y0 : top, b = (Y1 + 7) >> 4, bot = b > y1 ? y1 : b, x0 = xa < 0 ? 0 : xa, xb = (X1 + 7) >> 4, x1 = xb > W_ ? W_ : xb;
+      if (a >= bot || x0 >= x1) continue;
+      const int lv = t->info & 7, wl = r.tex->wlog > lv ? r.tex->wlog - lv : 0, hl = r.tex->hlog > lv ? r.tex->hlog - lv : 0;
+      const float ku = (float)(1 << wl) * .25f, kv = (float)(1 << hl) * .25f, du = (float)(t->uv[2][0] - t->uv[0][0]) * ku * 16 / (float)(X1 - X0), dv = (float)(t->uv[2][1] - t->uv[0][1]) * kv * 16 / (float)(Y1 - Y0);
+      const uint32_t u = (uint32_t)roundI((float)t->uv[0][0] * ku + du * ((float)(x0 * 16 + 8 - X0) * (1 / 16.f))), v = (uint32_t)roundI((float)t->uv[0][1] * kv + dv * ((float)(a * 16 + 8 - Y0) * (1 / 16.f)));
+      const uint32_t zi = (uint32_t)roundI(t->iw[0] * zScale_ * 16384.f) >> 14;
+      const uint8_t* lut = (const uint8_t*)r.lut + (((uint32_t)t->l[0] << 4) & 0xF80);
+      const auto rows = (r.flags & CF_LIGHT) == CF_LIGHT ? imageRows<OP_LIGHT> : r.flags & CF_BLEND ? imageRows<OP_BLEND> : imageRows<OP_HOLES>;
+      rows(buf_.work + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2));
+    }
+    return;
+  }
+#endif
   const Target T{
       buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
   const int op = (r.flags & CF_LIGHT) == CF_LIGHT ? OP_LIGHT
