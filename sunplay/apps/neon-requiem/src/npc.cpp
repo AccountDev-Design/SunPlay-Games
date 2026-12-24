@@ -22,7 +22,8 @@ bool see(V3 a, V3 b) { return city->sees(a, b); }
 bool World::enemies(int a, int b) const {
   const Actor &x = a_[a], &y = a_[b];
   if (friends(a, b) || !x.alive || !y.alive || (attract && (!a || !b))) return false;
-  const bool ha = x.squad >= 0 && sq_[x.squad].hostile, hb = y.squad >= 0 && sq_[y.squad].hostile;
+  if (x.squad < 0 || y.squad < 0) return false;  // sin escuadron no hay bando
+  const bool ha = sq_[x.squad].hostile, hb = sq_[y.squad].hostile;
   if (rules.mode != Mode::LastSquad && a && b && (sq_[x.squad].color == sq_[y.squad].color)) return false;  // en los demas modos, dos bandos
   return ha && hb;
 }
@@ -111,6 +112,7 @@ int World::spawnSquad(V3 at, float r0, float r1, int size, int quality, bool hos
     a.role = Role::Operator, a.mind = (Mind)(s % 8), a.skill = (uint8_t)(30 + rng.i(60)), a.hp = 100, a.alive = 1, a.squad = (int16_t)si, a.car = a.target = a.talk = a.path = a.prop = -1;
     for (Bond& b : a.bond) b.who = -1;
     outfit(a, s), equip(a, s, quality);
+    for (int m = 0; m < q.n; ++m) if (a_[q.m[m]].name == a.name) a.name = (uint8_t)((a.name + 17) % 96), m = -1;  // en un equipo, cada uno con su nombre
     V3 v = p;
     if (k) freeSpot(v, 1.5f, 5);
     a.p = a.was = a.way = v, a.yaw = rng.f() * 6;

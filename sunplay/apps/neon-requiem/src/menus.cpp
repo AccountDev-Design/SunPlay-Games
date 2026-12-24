@@ -79,6 +79,30 @@ void Game::gunStats(Gun g, int x, int y) {
   snprintf(t, sizeof t, "%d", I.mag), stat(4, "Cargador", I.mag, 50, t);
   h_.text(x, y + 66, "Munición", C_DIM), h_.text(x + 124 - textLen(kAmmo[(int)I.ammo].name) * 6, y + 66, kAmmo[(int)I.ammo].name, C_TEXT);
 }
+void Game::benchTable() {
+  const bool done = benchAt_ >= 6;
+  if (!done) {
+    h_.blend(0, 0, kW, 20, rgb(8, 6, 24), 24), h_.printf(10, 6, C_CYAN, "Midiendo con %d NPC", kBenchCount(std::max(0, benchAt_))), bar(200, 8, 110, 4, ((float)std::max(0, benchAt_) + clampf(benchT_ / 18, 0, 1)) / 6, C_PINK);
+    return footer("No toques nada   Esc: cancelar");
+  }
+  h_.dim(0, 0, kW, kH), title("RENDIMIENTO EN ESTA CONSOLA");
+  static const char* const H[7] = {"NPC", "FPS", "ms", "peor", "IA ms", "tarde", "RAM KB"};
+  panel(6, 26, 308, 100, C_CYAN);
+  for (int c = 0; c < 7; ++c) h_.text(14 + c * 43, 31, H[c], C_DIM);
+  int best = 0;
+  for (int i = 0; i < 6; ++i) {
+    const BenchRow& r = bench_[i];
+    const bool ok = r.fps > 29.3f && r.late < 5;
+    const int y = 44 + i * 13;
+    const uint16_t k = ok ? C_GREEN : r.fps > 27 ? C_GOLD : C_RED;
+    if (ok) best = r.npcs;
+    h_.printf(14, y, C_TEXT, "%d", r.npcs), h_.printf(57, y, k, "%.1f", (double)r.fps), h_.printf(100, y, C_TEXT, "%.1f", (double)r.busy), h_.printf(143, y, C_TEXT, "%.0f", (double)r.worst), h_.printf(186, y, C_TEXT, "%.2f", (double)r.ai), h_.printf(229, y, k, "%.0f%%", (double)r.late), h_.printf(272, y, C_TEXT, "%lu", (unsigned long)(r.fastMin >> 10));
+  }
+  if (best) h_.printf(12, 132, C_GREEN, "Aguanta %d NPC a 30 imágenes por segundo", best);
+  else h_.text(12, 132, "No llega a 30 imágenes con ninguna cantidad", C_RED);
+  h_.text(12, 144, "Guardado en medicion.csv, con tus partidas", C_DIM);
+  footer("Esc: volver");
+}
 static const char* onOff(bool b) { return b ? "Sí" : "No"; }
 void Game::menus() {
   char t[128], v[24];
@@ -240,7 +264,7 @@ void Game::menus() {
       row("Invertir eje vertical", onOff(S.binds.invertY)), row("Invertir eje horizontal", onOff(S.binds.invertX)), row("Apuntar: alternar", onOff(S.binds.toggleAim)), row("Agacharse: alternar", onOff(S.binds.toggleCrouch)), row("Correr: alternar", onOff(S.binds.toggleSprint));
       snprintf(v, sizeof v, "%d", S.music), row("Música", v), snprintf(v, sizeof v, "%d", S.sfx), row("Efectos", v), row("Altavoz", S.speaker ? "Consola" : "Externo");
       static const char* const DT[4] = {"Automático", "Bajo", "Medio", "Alto"};
-      row("Detalle", DT[S.detail & 3]), snprintf(v, sizeof v, "%d", S.npcs), row("Población", v), row("Diálogos en pantalla", onOff(S.subtitles)), row("Sacudida de cámara", onOff(S.shake)), row("Medidor de rendimiento", onOff(S.meter)), row("Ver la introducción"), row("Restablecer controles", "", C_GOLD);
+      row("Detalle", DT[S.detail & 3]), snprintf(v, sizeof v, "%d", S.npcs), row("Población", v), row("Diálogos en pantalla", onOff(S.subtitles)), row("Sacudida de cámara", onOff(S.shake)), row("Medidor de rendimiento", onOff(S.meter)), row("Ver la introducción"), row("Medir rendimiento (2 min)"), row("Restablecer controles", "", C_GOLD);
       panel(30, 26, 260, 11 * 12 + 4, C_CYAN);
       const int n = list(34, 28, 246, 11, 12);
       auto num = [&](uint8_t& x, int a, int b) { if (delta_) x = (uint8_t)std::clamp(x + delta_, a, b), audio.ui(SFX_MOVE, .4f), applySettings(); };
@@ -255,7 +279,8 @@ void Game::menus() {
         case 13: { static const uint16_t N[7] = {50, 100, 200, 400, 700, 800, 900}; if (delta_) { int k = 0; while (k < 6 && N[k] < S.npcs) ++k; S.npcs = N[std::clamp(k + delta_, 0, 6)]; } break; }
         case 14: flip(S.subtitles); break; case 15: flip(S.shake); break; case 16: flip(S.meter); break;
         case 17: if (n >= 0) open(Screen::Intro); break;
-        case 18: if (n >= 0) S.binds.defaults(), applySettings(), toast("Controles de fábrica"); break;
+        case 18: if (n >= 0 && !wasPlaying_) open(Screen::Bench); else if (n >= 0) toast("Termina antes la partida"); break;
+        case 19: if (n >= 0) S.binds.defaults(), applySettings(), toast("Controles de fábrica"); break;
         default: break;
       }
       footer("Izq / der: cambiar   Esc: guardar y volver");
@@ -297,6 +322,11 @@ void Game::menus() {
       { float a = 0, b = 0; input.look(a, b, false); }
       footer("Mantén Esc para volver");
       if (input.down(K_ESC)) { if ((shot_ += kFrame) > .5f) shot_ = 0, leave(Screen::Settings); } else shot_ = 0;
+      break;
+    }
+    case Screen::Bench: {
+      benchTable();
+      if (back) world.attract = false, leave(Screen::Settings);
       break;
     }
     case Screen::Credits: {

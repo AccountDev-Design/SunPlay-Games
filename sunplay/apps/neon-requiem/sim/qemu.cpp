@@ -51,7 +51,11 @@ struct Scene_ { const char* name; float x, z, yaw, turn; uint8_t mode, sky, car;
 const Scene_ S[12] = {{"Neo Central, giro", 880, 1090, 200, 25, 0, 0, 0}, {"Neo Central, lluvia", 880, 1090, 20, 25, 0, 1, 0}, {"Red District, giro", 480, 1300, 40, 25, 0, 0, 0}, {"Industrial-09, giro", 1500, 1500, 0, 25, 0, 0, 0}, {"Crystal Heights, giro", 1560, 640, 200, 25, 0, 2, 0}, {"Black Mountains, mirador", 1100, 330, 180, 20, 0, 0, 0},
                       {"Corporate Zone, giro", 560, 720, 90, 25, 0, 0, 0}, {"en deportivo por el centro", 880, 1090, 0, 0, 0, 0, 2}, {"Endless Survival, tiroteo", 880, 1090, 0, 25, 1, 0, 0}, {"Arena, tiroteo", 880, 1090, 0, 25, 4, 1, 0}, {"menu principal", 0, 0, 0, 0, 9, 0, 0}, {"introduccion, vista aerea", 0, 0, 0, 0, 8, 0, 0}};
 }  // namespace
+// Pila: se pinta antes de empezar y al final se mira hasta donde ha llegado
+__attribute__((noinline)) void paint() { volatile char a[49152]; for (int i = 0; i < 49152; ++i) a[i] = (char)0xA5; }
+__attribute__((noinline)) int depth() { volatile char a[49152]; int i = 0; while (i < 49152 && a[i] == (char)0xA5) ++i; return 49152 - i; }
 int main() {
+  paint();
   host = &emu;
   g = new Game;
   if (!g->begin()) return 1;
@@ -107,6 +111,7 @@ int main() {
   profStop("prof.bin");
   if (arg.shots) hostWrite("foto.565", g->pixels(), kW * kH * 2);
   const auto& st = g->world.stats;
+  printf("pila: %d bytes como mucho\n", depth());
   printf("FILA;%s;%d;%.1f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%d;%d/%d/%d;%.2f\n", s.name, (int)g->world.rules.npcs, (sum[0] + sum[2] + sum[3] + sum[4]) / n, worst, late, sum[0] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, st.near, st.mid, st.far, (double)g->scene3d.detail);
   return 0;
 }

@@ -5,11 +5,12 @@
 #include "missions.h"
 #include "profile.h"
 namespace nr {
-enum class Screen : uint8_t { Load, Error, Intro, Main, Mode, Mission, District, Setup, Armory, PickGun, Shop, Operators, Settings, Controls, Test, Credits, Play, Pause, Bag, Map, Results, Ending };
+enum class Screen : uint8_t { Load, Error, Intro, Main, Mode, Mission, Setup, Armory, PickGun, Shop, Operators, Settings, Controls, Test, Bench, Credits, Play, Pause, Bag, Map, Results, Ending };
 enum class Phase : uint8_t { Logic, Prepare, Geometry, Raster, Overlay, Wait, Count };
 struct Perf {
   float ms[(int)Phase::Count] = {}, frame = 33, fps = 30, worst = 0;
-  uint32_t frames = 0, late = 0, relits = 0;
+  uint32_t frames = 0, late = 0;
+  float last = 33;                // duracion de la ultima imagen, en ms
   void add(Phase p, uint32_t us) { ms[(int)p] += ((float)us * 1e-3f - ms[(int)p]) * .08f; }
   float busy() const { return ms[0] + ms[1] + ms[2] + ms[3] + ms[4]; }
 };
@@ -72,6 +73,18 @@ class Game {
   void finishMatch();
   void backdrop(float dt);
   void logPerf();
+  void bench(float dt);
+  void benchTable();
+  static int kBenchCount(int k) { static const int N[6] = {50, 100, 200, 400, 700, 900}; return N[k % 6]; }
+  bool writeCsv();
+  // Medicion en la consola: la misma vuelta por el centro con mas y mas NPC
+  struct BenchRow { int npcs, active; float fps, busy, worst, ai, logic, late; uint32_t fastMin, bigFree; } bench_[6]{};
+  int benchAt_ = 0;
+  float benchT_ = 0, benchWorst_ = 0, benchSum_[3] = {};
+  uint32_t benchF0_ = 0, benchL0_ = 0;
+  uint64_t benchT0_ = 0;
+  char* csv_ = nullptr;           // registro de la partida: se escribe al terminar, nunca jugando
+  uint32_t ncsv_ = 0;
   uint16_t* px_ = nullptr;
   Hud h_{};
   bool ready_ = false, scene_ = false;

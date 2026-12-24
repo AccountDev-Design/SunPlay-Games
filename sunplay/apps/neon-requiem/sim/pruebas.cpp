@@ -662,6 +662,24 @@ static void sonido() {
   a.at(SFX_HORN, {0, 0, 3}, 1), run(30, &near, &d), a.silence(), run(100, &d, &d), a.at(SFX_HORN, {0, 0, 50}, 1), run(30, &far, &d);
   ok(near > far * 4, "lo lejano suena mas bajo");
 }
+static void medicion() {  // la medicion que se lanza desde los ajustes, y el registro de rendimiento
+  Game& g = game();
+  g.open(Screen::Bench);
+  int f = 0;
+  while (g.benchAt_ < 6 && f < 30 * 130) ++g.perf.frames, frame(g, f % 10 == 0), ++f;
+  bool ok6 = g.benchAt_ == 6;
+  for (int i = 0; i < 6; ++i) ok6 &= g.bench_[i].npcs == Game::kBenchCount(i) && g.bench_[i].active >= g.bench_[i].npcs * 9 / 10;
+  ok(ok6, "mide seis poblaciones en %d s de juego", f / 30);
+  ok(pc.size(true, "medicion.csv") > 300, "y guarda medicion.csv (%d bytes)", (int)pc.size(true, "medicion.csv"));
+  g.open(Screen::Main);
+  for (int i = 0; i < 10; ++i) frame(g);
+  g.startMatch(rules(Mode::LastSquad, 300));
+  const int w0 = pc.writes;
+  for (int i = 0; i < 30 * 45; ++i) g.world.me().hp = 100, frame(g, false);
+  ok(pc.writes == w0 && g.ncsv_ > 400, "durante la partida el registro se queda en memoria (%u bytes)", g.ncsv_);
+  g.saveNow();
+  ok(pc.size(true, "rendimiento.csv") > 400, "y se escribe al guardar o al terminar (%d bytes)", (int)pc.size(true, "rendimiento.csv"));
+}
 static void escena() {  // recorrido con imagen: nada sin construir, nada desborda
   Game& g = game();
   Rules r = rules(Mode::LastSquad, 300);
@@ -688,7 +706,7 @@ int main(int c, char** v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   std::filesystem::create_directories(pc.save);
-  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}};
+  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}};
   for (auto& g : G) {
     bool run = c == 3;
     for (int i = 3; i < c; ++i) run |= g.first == v[i];

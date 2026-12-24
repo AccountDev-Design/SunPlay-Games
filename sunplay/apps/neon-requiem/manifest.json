@@ -10,6 +10,6 @@
   "exec": "juego.spx",
   "icon": "icon.png",
   "cover": "cover.png",
-  "requires": { "psram_kb": 19000, "fast_kb": 80, "keyboard": true, "mouse": true },
+  "requires": { "psram_kb": 19500, "fast_kb": 80, "keyboard": true, "mouse": true },
   "video": { "w": 320, "h": 180, "system_resolution": false }
 }

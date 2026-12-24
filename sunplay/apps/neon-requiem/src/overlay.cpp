@@ -228,7 +228,7 @@ void Game::meter() {
   h_.blend(kW - 128, 44, 126, 88, 0, 26);
   int y = 46;
   auto line = [&](uint16_t c, const char* f, auto... v) { char t[48]; snprintf(t, sizeof t, f, v...); h_.text(kW - 125, y, t, c), y += 8; };
-  line(perf.fps > 29 ? C_GREEN : C_RED, "FPS %.1f  %.1f ms", (double)perf.fps, (double)perf.busy());
+  line(perf.fps > 29 ? C_GREEN : C_RED, "FPS %.1f CPU %.0f%%", (double)perf.fps, (double)(perf.busy() * 3));
   line(C_TEXT, "log%.1f geo%.1f ras%.1f", (double)perf.ms[0], (double)perf.ms[2], (double)perf.ms[3]);
   line(C_TEXT, "prep%.1f hud%.1f IA%.2f", (double)perf.ms[1], (double)perf.ms[4], (double)world.cost());
   line(C_TEXT, "tri %d obj %d", g.trisOut, g.objects - g.objectsCulled - g.occluded);

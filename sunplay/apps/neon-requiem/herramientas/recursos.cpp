@@ -104,14 +104,13 @@ int main(int c, char** v) {
         for (int i = 0; i < 3; ++i) { const V3 q = p.v[p.idx[t + i]].p; a[i] = ox + (q.z - z0) * s, b[i] = oy + (y1 - q.y) * s; }
         for (int y = 0; y < kIconH; ++y)
           for (int X = 0; X < kIconW; ++X) {
-            const float px = X + .5f, py = y + .5f;
-            const float e0 = (a[1] - a[0]) * (py - b[0]) - (b[1] - b[0]) * (px - a[0]), e1 = (a[2] - a[1]) * (py - b[1]) - (b[2] - b[1]) * (px - a[1]), e2 = (a[0] - a[2]) * (py - b[2]) - (b[0] - b[2]) * (px - a[2]);
-            const float m2 = .35f * s * .02f;
-            if ((e0 >= -m2 && e1 >= -m2 && e2 >= -m2) || (e0 <= m2 && e1 <= m2 && e2 <= m2)) {
-              if (fabsf(e0) + fabsf(e1) + fabsf(e2) < 1e-6f) continue;
-              if (px < std::min({a[0], a[1], a[2]}) - .3f || px > std::max({a[0], a[1], a[2]}) + .3f || py < std::min({b[0], b[1], b[2]}) - .3f || py > std::max({b[0], b[1], b[2]}) + .3f) continue;
-              x.icon[g][y][X >> 3] |= (uint8_t)(0x80 >> (X & 7));
+            bool on = false;  // nueve muestras por punto: un canon fino tambien se ve
+            for (int k = 0; k < 9 && !on; ++k) {
+              const float px = X + .17f + .33f * (float)(k % 3), py = y + .17f + .33f * (float)(k / 3);
+              const float e0 = (a[1] - a[0]) * (py - b[0]) - (b[1] - b[0]) * (px - a[0]), e1 = (a[2] - a[1]) * (py - b[1]) - (b[2] - b[1]) * (px - a[1]), e2 = (a[0] - a[2]) * (py - b[2]) - (b[0] - b[2]) * (px - a[2]);
+              on = fabsf(e0 + e1 + e2) > 1e-5f && ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0));
             }
+            if (on) x.icon[g][y][X >> 3] |= (uint8_t)(0x80 >> (X & 7));
           }
       }
   }

@@ -37,6 +37,7 @@ int main(int c, char** v) {
   bool clean = false;
   auto frame = [&] {
     const uint64_t t0 = pc.micros();
+    ++g.perf.frames;
     g.update(kFrame);
     if (g.scene()) g.scene3d.gfx().geometry(0), g.scene3d.gfx().geometry(1), g.scene3d.gfx().raster(0);
     if (!clean) g.overlay();

@@ -164,7 +164,7 @@ int sp_main(const SpApi* api) {
     steps = steps < 1 ? 1 : steps > 5 ? 5 : steps;
     const float dt = (float)steps / 60;
     owed = fminf(fmaxf(owed - dt, -.02f), .02f);
-    if (whole) perf.frame += ((float)whole * 1e-3f - perf.frame) * .06f, perf.fps = 1000 / fmaxf(perf.frame, 1), perf.worst = fmaxf(perf.worst * .995f, (float)whole * 1e-3f), ++perf.frames, perf.late += whole > 36000;
+    if (whole) perf.last = (float)whole * 1e-3f, perf.frame += ((float)whole * 1e-3f - perf.frame) * .06f, perf.fps = 1000 / fmaxf(perf.frame, 1), perf.worst = fmaxf(perf.worst * .995f, (float)whole * 1e-3f), ++perf.frames, perf.late += whole > 36000;
     game->update(dt);
     const uint64_t t1 = A->micros();
     perf.add(Phase::Logic, (uint32_t)(t1 - t0));

@@ -3,7 +3,8 @@
 #include <cstdarg>
 #include <cstdio>
 namespace nr {
-static constexpr uint32_t kSnapRoom = 460 << 10;
+static constexpr uint32_t kSnapRoom = 460 << 10, kCsvRoom = 24 << 10;
+static constexpr float kBenchWarm = 4, kBenchTime = 14;
 Camera* gFix = nullptr;                       // simulador: camara fija para la portada y las capturas
 void Game::toast(const char* f, ...) {
   va_list v;
@@ -28,8 +29,8 @@ void Game::load() {
     case 3: e = audio.begin(); if (e) host->log(e), e = nullptr; applySettings(); break;   // sin sonido se puede jugar
     case 4: e = world.create(); break;
     case 5:
-      snap_ = (uint8_t*)host->big(snapRoom_ = kSnapRoom), small_ = (uint8_t*)host->big(512 * 512);
-      if (!snap_ || !small_) { e = "no hay memoria para el mapa"; break; }
+      snap_ = (uint8_t*)host->big(snapRoom_ = kSnapRoom), small_ = (uint8_t*)host->big(512 * 512), csv_ = (char*)host->big(kCsvRoom);
+      if (!snap_ || !small_ || !csv_) { e = "no hay memoria para el mapa"; break; }
       for (int j = 0; j < 512; ++j) for (int i = 0; i < 512; ++i) small_[j * 512 + i] = map.cellAt(i * 2 + 1, j * 2 + 1);
       hasMatch_ = safeExists("partida");
       break;
@@ -61,6 +62,7 @@ void Game::open(Screen s) {
   screen = s, scroll_ = 0, t_ = 0, wait_ = -1, nrow_ = 0, sel_ = 0;
   if (s == Screen::Intro || s == Screen::Ending) shot_ = 0;
   if (s == Screen::Main || s == Screen::Results) pick_ = Rules{};
+  if (s == Screen::Bench) benchAt_ = -1, benchT_ = 1e9f;
   { const int x = m_.x, y = m_.y; input.menu(), m_ = Menu{}, m_.x = x, m_.y = y; }  // una pulsacion no atraviesa dos pantallas
   if (s == Screen::Play) input.pad(), input.releaseAll();
 }
@@ -90,6 +92,7 @@ int Game::saveNow() {
   const bool ok = profile.save() && settings.save();
   const bool live = wasPlaying_ && world.outcome == Outcome::Playing && !world.attract;
   if (!live) return ok ? 1 : -1;
+  writeCsv();
   const uint32_t n = world.snapshot(snap_, snapRoom_);
   if (!n || !safeSave("partida", snap_, n)) return -1;
   hasMatch_ = true;
@@ -114,6 +117,7 @@ void Game::finishMatch() {
   if (world.outcome == Outcome::Won && world.rules.mode == Mode::Boss) p.bossDone = 1;
   safeErase("partida"), hasMatch_ = false;
   if (!p.save()) toast("No se ha podido guardar el progreso");
+  writeCsv();
 }
 
 // ---- Camara --------------------------------------------------------------------------------------------
@@ -303,6 +307,7 @@ void Game::update(float dt) {
   else if (screen == Screen::Bag || screen == Screen::Map) { play(dt); }     // el mundo no se detiene mientras miras la mochila o el mapa
   else if (screen == Screen::Pause || screen == Screen::Results) audio.music(MUS_CALM, .5f);
   else if (screen == Screen::Intro || screen == Screen::Ending) cinema(dt);
+  else if (screen == Screen::Bench) bench(dt);
   else backdrop(dt);
   if (screen == Screen::Load) return;
   // Escena
@@ -335,14 +340,56 @@ void Game::update(float dt) {
   }
   if ((logT_ += dt) > 10) logT_ = 0, logPerf();
 }
+// Registro cada diez segundos: por el puerto serie al momento, y en la memoria al terminar la partida
 void Game::logPerf() {
   if (!wasPlaying_) return;
   const MemoryInfo m = host->memory();
   const auto& s = world.stats;
   const GfxStats g = scene3d.gfx().stats();
-  char t[200];
+  char t[256];
   snprintf(t, sizeof t, "fps %.1f ms %.1f (log %.1f prep %.1f geo %.1f ras %.1f hud %.1f) ia %.2f tri %d ent %d int %lu/%lu psram %lu/%lu tex %lu son %lu lat %.0f det %.2f", (double)perf.fps, (double)perf.busy(), (double)perf.ms[0], (double)perf.ms[1], (double)perf.ms[2], (double)perf.ms[3], (double)perf.ms[4], (double)world.cost(), g.trisOut,
            s.active, (unsigned long)(m.fastFree >> 10), (unsigned long)(m.fastMin >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.bigMin >> 10), (unsigned long)(scene3d.stats.textureBytes >> 10), (unsigned long)(audio.bytes >> 10), (double)input.latency.mean, (double)scene3d.detail);
   host->log(t);
+  if (!csv_) return;
+  if (!ncsv_) ncsv_ = (uint32_t)snprintf(csv_, kCsvRoom, "segundo;distrito;x;z;fps;cpu %%;logica ms;geometria ms;relleno ms;menus ms;ia ms;peor ms;tardias;triangulos;cerca;medio;lejos;RAM libre;RAM minima;PSRAM libre KB;texturas KB;audio KB;latencia ms;detalle\n");
+  if (ncsv_ + 256 > kCsvRoom) return;
+  const V3 p = world.a_[world.follow].p;
+  ncsv_ += (uint32_t)snprintf(csv_ + ncsv_, 256, "%d;%s;%d;%d;%.1f;%.0f;%.1f;%.1f;%.1f;%.1f;%.2f;%.0f;%lu;%d;%d;%d;%d;%lu;%lu;%lu;%lu;%lu;%.0f;%.2f\n", (int)world.now, kDistrictName[(int)city->district(p.x, p.z)], (int)p.x, (int)p.z, (double)perf.fps, (double)(100 * perf.busy() / 33.3f), (double)perf.ms[0], (double)perf.ms[2],
+                              (double)perf.ms[3], (double)perf.ms[4], (double)world.cost(), (double)perf.worst, (unsigned long)perf.late, g.trisOut, s.near, s.mid, s.far, (unsigned long)m.fastFree, (unsigned long)m.fastMin, (unsigned long)(m.bigFree >> 10), (unsigned long)(scene3d.stats.textureBytes >> 10), (unsigned long)(audio.bytes >> 10), (double)input.latency.mean, (double)scene3d.detail);
+}
+bool Game::writeCsv() {
+  const bool ok = !ncsv_ || host->write("rendimiento.csv", csv_, ncsv_);
+  return ncsv_ = 0, ok;
+}
+// ---- Medicion con mas y mas NPC ---------------------------------------------------------------------------------
+void Game::bench(float dt) {
+  if (benchAt_ >= 6) return backdrop(dt);
+  benchT_ += dt;
+  if (benchT_ > kBenchWarm + kBenchTime) {  // el siguiente
+    if (benchAt_ >= 0) {
+      const MemoryInfo m = host->memory();
+      const float sec = (float)(host->micros() - benchT0_) * 1e-6f, n = (float)std::max<uint32_t>(1, perf.frames - benchF0_);
+      bench_[benchAt_] = {kBenchCount(benchAt_), world.nActors - 1, n / maxF2(sec, .1f), benchSum_[0] / n, benchWorst_, benchSum_[1] / n, benchSum_[2] / n, 100 * (float)(perf.late - benchL0_) / n, m.fastMin, m.bigFree};
+    }
+    if (++benchAt_ >= 6) {
+      ncsv_ = (uint32_t)snprintf(csv_, kCsvRoom, "NPC;activos;fps;trabajo ms;peor ms;ia ms;logica ms;imagenes tardias %%;RAM minima;PSRAM libre\n");
+      for (const BenchRow& r : bench_) ncsv_ += (uint32_t)snprintf(csv_ + ncsv_, 160, "%d;%d;%.1f;%.1f;%.1f;%.2f;%.1f;%.1f;%lu;%lu\n", r.npcs, r.active, (double)r.fps, (double)r.busy, (double)r.worst, (double)r.ai, (double)r.logic, (double)r.late, (unsigned long)r.fastMin, (unsigned long)r.bigFree);
+      if (!host->write("medicion.csv", csv_, ncsv_)) toast("No se ha podido guardar medicion.csv");
+      ncsv_ = 0;
+      return;
+    }
+    Rules r;
+    r.npcs = (int16_t)kBenchCount(benchAt_), r.operators = (int16_t)(r.npcs * 45 / 100), r.seed = 4, r.district = 0;
+    Loadout none{};
+    world.start(r, none, {}), world.attract = true, benchT_ = 0;
+  }
+  if (benchT_ - dt <= kBenchWarm) benchF0_ = perf.frames, benchL0_ = perf.late, benchT0_ = host->micros(), benchWorst_ = benchSum_[0] = benchSum_[1] = benchSum_[2] = 0;
+  else benchWorst_ = maxF2(benchWorst_, perf.last), benchSum_[0] += perf.busy(), benchSum_[1] += world.cost(), benchSum_[2] += perf.ms[0];
+  const float a = benchT_ * .44f;  // una vuelta por el parque central mirando alrededor
+  cam_.eye = {880 + 22 * sinF(a), 0, 1090 + 22 * cosF(a)}, cam_.eye.y = city->terrain(cam_.eye.x, cam_.eye.z) + 2;
+  cam_.at = cam_.eye + V3{sinF(a * 1.3f), .06f, cosF(a * 1.3f)} * 10, cam_.fovY = 54, cam_.zNear = .3f, cam_.zFar = 640;
+  static const Pad none;
+  world.update(dt, none, 0, 0, cam_.eye, {0, 0, 1});
+  audio.listener(cam_.eye, a, false), audio.music(MUS_FIGHT);
 }
 }  // namespace nr
