@@ -601,7 +601,7 @@ for it in range(7):  # parte las aristas donde el relieve se separa del triangul
     L = np.hypot(A[..., 0] - B[..., 0], A[..., 1] - B[..., 1])
     ya, yb = gy(A[..., 0], A[..., 1]), gy(B[..., 0], B[..., 1])
     err = np.max([np.abs(gy(A[..., 0] * (1 - k) + B[..., 0] * k, A[..., 1] * (1 - k) + B[..., 1] * k) - ya * (1 - k) - yb * k) for k in (.25, .5, .75)], axis=0)
-    split = ((err > .11) & (L > 6)) | (L > 90)
+    split = ((err > .11) & (L > 6)) | (L > 34)
     if not split.any():
         break
     M = (A + B) / 2
