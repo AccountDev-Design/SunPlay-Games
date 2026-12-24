@@ -53,7 +53,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     if (a.car >= 0) { if (car_[a.car].kind != Car::Moto || d > 60) continue; rider = true; }
     const Gun g = a.bag.held();
     const GunClass c = kGun[(int)g].cls;
-    const bool armed = a.role != Role::Civilian && c != GunClass::Melee && a.alive, long_ = c == GunClass::Smg || c == GunClass::Rifle || c == GunClass::Sniper || c == GunClass::Shotgun || g == Gun::Plasma || g == Gun::Pulse;
+    const bool armed = c != GunClass::Melee && a.alive, long_ = c == GunClass::Smg || c == GunClass::Rifle || c == GunClass::Sniper || c == GunClass::Shotgun || g == Gun::Plasma || g == Gun::Pulse;
     Joints j;
     float speed = 10;  // rapidez de la transicion
     M4 w = translate(a.p) * rotY(a.yaw);
@@ -71,14 +71,17 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
       float hip = a.aiming || now - a.shotT < .6f ? wrap(mv - a.yaw) : 0;
       const bool back = fabsf(hip) > 1.75f;
       if (back) hip = wrap(hip + PI);
-      Joints walk = jointsWalk(back ? -a.phase : a.phase, run), idle = a.act == Act::Talk ? jointsTalk(now + (float)i) : jointsIdle(now + (float)i * .7f);
+      Joints walk = jointsWalk(back ? -a.phase : a.phase, run), idle = a.sayT > now - 2 && !a.aiming ? jointsTalk(now + (float)i) : jointsIdle(now + (float)i * .7f);
       j = go < .02f ? idle : blend(idle, walk, go);
-      hip = clampf(hip, -1.1f, 1.1f) * go;
-      j.r[B_PELVIS].y += hip, j.r[B_SPINE].y -= hip;
-      if (a.act == Act::Cower) j = jointsCower(now);
-      else if (a.act == Act::Sit) j = jointsSeat(now, 0, false);
-      else if (a.act == Act::Interact || (a.act == Act::Heal && now - a.actT > .2f)) { j.r[B_ARM_R] = {-1.0f + .15f * sinF(now * 6), 0, .2f}, j.r[B_FORE_R].x = -1.1f, j.r[B_ARM_L] = {-.8f, 0, -.2f}, j.r[B_FORE_L].x = -1.2f - .2f * sinF(now * 7), j.r[B_HEAD].x = .4f; }
-      else if (a.act == Act::Flee && a.role == Role::Civilian && a.speed > 2) j.r[B_ARM_L].z += .5f, j.r[B_ARM_R].z -= .5f;
+      // La cadera gira hasta donde da; lo que falta lo pone el cuerpo entero y el pecho lo compensa: los pies siempre van
+      // hacia donde se anda y el arma sigue en su sitio
+      const float bend = clampf(hip, -1.1f, 1.1f) * go, rest = hip * go - bend;
+      j.r[B_PELVIS].y += bend, j.r[B_SPINE].y -= bend;
+      if (rest != 0) w = w * rotY(rest), j.r[B_CHEST].y -= rest;
+      if (a.stun > 0) {  // derribado: cae, queda un momento en el suelo y se levanta
+        const float k = minF2(minF2(1, (now - a.actT) / .30f), minF2(1, a.stun / .65f));
+        j = blend(jointsHurt(.5f), jointsFall(k), k), speed = 16;
+      } else if (a.act == Act::Interact || (a.act == Act::Heal && now - a.actT > .2f)) { j.r[B_ARM_R] = {-1.0f + .15f * sinF(now * 6), 0, .2f}, j.r[B_FORE_R].x = -1.1f, j.r[B_ARM_L] = {-.8f, 0, -.2f}, j.r[B_FORE_L].x = -1.2f - .2f * sinF(now * 7), j.r[B_HEAD].x = .4f; }
       else if (armed) {
         const bool up = a.aiming || now - a.shotT < .5f;
         if (a.reload > 0) {  // baja el arma y trabaja con la izquierda
@@ -88,11 +91,11 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
         } else long_ ? holdLong(j, up ? 1 : 0, a.aimPitch, a.kick) : holdPistol(j, up ? 1 : 0, a.aimPitch, a.kick);
         speed = up ? 20 : 11;
       } else if (now - a.animT < .45f && a.shotT > now - .5f) j = g == Gun::Baton ? jointsSwing((now - a.animT) / .45f) : jointsPunch((now - a.animT) / .42f, (int)(a.animT * 7) & 1), speed = 30;
-      if (a.crouch && a.act != Act::Cower) crouchBy(j, 1, a.speed > .5f);
+      if (a.crouch && a.stun <= 0) crouchBy(j, 1, a.speed > .5f);
       if (now - a.hurtT < .28f && a.hurtT > 0) j = blend(j, jointsHurt((now - a.hurtT) / .28f), .45f), speed = 26;
       const float twist = a.aiming || now - a.shotT < .6f ? clampf(wrap(a.aimYaw - a.yaw), -.8f, .8f) : 0;
       j.r[B_CHEST].y += twist * .6f, j.r[B_HEAD].y += twist * .4f;
-      if (a.p.y > groundY(a.p) + .25f) j = blend(j, jointsJump(.5f), .7f);
+      if (a.stun <= 0 && a.p.y > groundY(a.p) + .25f) j = blend(j, jointsJump(.5f), .7f);
     }
     // Memoria de la ultima postura: cualquier cambio se funde en unas centesimas
     int slot = -1;
@@ -102,7 +105,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     if (m.ready && d < 60) j = blend(m.j, j, minF2(1, kFrame * speed));
     m.j = j, m.ready = 1;
     if (i == 0 && d < 1.0f && a.alive) continue;                               // la camara esta pegada: no se tapa la vista
-    s.person(w, j, a.look, armed && a.act != Act::Heal ? (int)g : (a.role != Role::Civilian && a.bag.cur == 2 ? (int)a.bag.melee : 0), a.hurtT > now - .1f && a.hurtT > 0);
+    s.person(w, j, a.look, armed && a.act != Act::Heal ? (int)g : a.bag.cur == 2 ? (int)a.bag.melee : 0, a.hurtT > now - .1f && a.hurtT > 0);
     if (!rider) s.shadow({a.p.x, groundY(a.p), a.p.z}, 0, .42f, .42f);
     if (a.role == Role::Boss && a.alive) for (int q = 0; q < 3; ++q) { const float t = now * 2 + (float)q * 2.1f; s.sprite(FX_GLOW, FP_PINK, a.p + V3{sinF(t) * .9f, .6f + .3f * (float)q, cosF(t) * .9f}, .18f, .36f, .9f); }
   }
@@ -114,7 +117,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     const float d2 = dist2(c.p, eye);
     if (d2 > reach * reach || (firstCar && a_[0].car == i)) continue;
     const CarInfo& I = kCar[(int)c.kind];
-    s.car(translate(c.p + V3{0, c.bounce, 0}) * rotY(c.yaw), {c.kind, c.paint, (uint8_t)(c.state == Traffic::Wreck ? 3 : c.fuse > 0 ? 2 : c.hp < I.hp * .5f), c.lights != 0, c.brakes != 0, c.siren != 0, c.steer, c.spin, c.pitch, c.roll});
+    s.car(translate(c.p + V3{0, c.bounce, 0}) * rotY(c.yaw), {c.kind, c.paint, (uint8_t)(c.state == Traffic::Wreck ? 3 : c.fuse > 0 ? 2 : c.hp < I.hp * .5f), c.lights != 0, c.brakes != 0, c.siren != 0, c.steer, c.spin, c.pitch, c.roll, c.tiltP, c.tiltR});
     s.shadow(c.p, c.yaw, I.width * .62f, I.length * .56f);
     if (c.fuse > 0 && 1 - c.fuse / c.fuse0 > .5f) s.light(c.p + V3{0, 1, 0}, 9, .7f + .2f * sinF(now * 23));
   }

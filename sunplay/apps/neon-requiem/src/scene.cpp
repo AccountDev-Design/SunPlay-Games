@@ -440,9 +440,9 @@ void Scene::person(const M4& w, const Joints& j, const Outfit& o, int gn, bool f
   s = solvePose(j);
   Recolor* r = rc_[npose_++];
   const Extra& x = *extra_;
-  r[0] = {x.skin[0], x.skin[o.skin % 6]}, r[1] = {x.face[0], x.face[o.skin % 6]}, r[2] = {x.top[0], x.top[o.top % 14]}, r[3] = {x.bottom[0], x.bottom[o.bottom % 8]}, r[4] = {x.hair[0], x.hair[o.hair % 8]}, r[5] = {x.shoe[0], x.shoe[o.shoe % 4]};
+  r[0] = {x.skin[0], x.skin[o.skin % 6]}, r[1] = {x.face[0], x.face[o.skin % 6]}, r[2] = {x.top[0], x.top[o.top % 14]}, r[3] = {x.bottom[0], x.bottom[o.bottom % 8]}, r[4] = {x.hair[0], x.hair[o.hair % 8]}, r[5] = {x.shoe[0], x.shoe[o.shoe % 4]}, r[6] = {x.mat[MT_CYAN].pal, x.mat[MT_CYAN + (o.glow & 7)].pal};
   const int boost = 58 + glowAt(p) + (flash ? 90 : 0);
-  gfx_->draw(d > 28 * detail ? *farPerson_->lod[0] : people_[o.body & 7]->pick(d < 4 ? d : d / detail), w, s.bone, false, r, 6, boost);
+  gfx_->draw(d > 28 * detail ? *farPerson_->lod[0] : people_[o.body & 7]->pick(d < 4 ? d : d / detail), w, s.bone, false, r, 7, boost);
   if (gn > 0 && gn < kGuns && d < 32) { static const M4 grip = gunGrip(); gfx_->draw(guns_[gn]->pick(d), w * s.bone[B_HAND_R] * grip, nullptr, false, nullptr, 0, boost); }
 }
 void Scene::car(const M4& w, const CarView& v) {
@@ -466,10 +466,11 @@ void Scene::car(const M4& w, const CarView& v) {
   if (&m != o.lod[2] && v.state != 3) {
     const ObjSet& wh = *wheels_[I.engine == 3 ? 2 : I.engine == 2 ? 1 : 0];
     const Mesh& wm = wh.pick(d);
+    const M4 floor = w * rotX(v.tiltP) * rotZ(v.tiltR);  // las ruedas pisan el suelo aunque la carroceria cabecee
     const M4 sp = rotX(v.spin) * scale({I.engine == 3 ? .5f : .7f, I.wheel, I.wheel});
     for (int i = 0; i < (I.engine == 3 ? 2 : 4); ++i) {
       const bool front = I.engine == 3 ? i == 0 : i < 2, left = i & 1;
-      M4 q = w * translate({I.engine == 3 ? 0 : left ? I.wheelX : -I.wheelX, I.wheel, front ? I.frontZ : I.rearZ});
+      M4 q = floor * translate({I.engine == 3 ? 0 : left ? I.wheelX : -I.wheelX, I.wheel, front ? I.frontZ : I.rearZ});
       if (front) q = q * rotY(v.steer);
       if (I.engine != 3 && !left) q = q * rotY(PI);
       gfx_->draw(wm, q * (I.engine != 3 && !left ? rotX(-2 * v.spin) * sp : sp), nullptr, false, nullptr, 0, boost);
@@ -478,7 +479,7 @@ void Scene::car(const M4& w, const CarView& v) {
   if (v.lights && v.state < 3) {  // faros y pilotos: destello y, si esta cerca, charco de luz delante
     const V3 f = w.dir({0, 0, 1}), side = w.dir({1, 0, 0}), h = w.point({0, I.wheel + .32f, I.length / 2}), t = w.point({0, I.wheel + .42f, -I.length / 2});
     const V3 to = norm(cam_.eye - p);
-    const float a = dot(to, f), s = I.engine == 3 ? 0 : I.width * .34f, k = .5f + d * .008f;
+    const float a = dot(to, f), s = I.engine == 3 ? 0 : I.width * .34f, k = .34f + d * .009f;
     if (a > .05f) for (int i = -1; i <= 1; i += 2) { sprite(FX_GLOW, FP_WHITE, h + side * (s * (float)i) - V3{0, k, 0}, k, 2 * k, minF2(1, a * 1.2f)); if (s == 0) break; }
     if (a < .1f) for (int i = -1; i <= 1; i += 2) { sprite(FX_GLOW, FP_PINK, t + side * (s * (float)i) - V3{0, k * .7f, 0}, k * .7f, 1.4f * k, v.brakes ? .9f : .45f); if (s == 0) break; }
     if (d < 46) gfx_->draw(pool_[1], w * translate({0, .07f, I.length / 2 + 4.4f}) * scale({2.3f, 1, 5.2f}));

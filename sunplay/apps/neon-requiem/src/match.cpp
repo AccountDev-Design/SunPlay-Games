@@ -47,13 +47,16 @@ void World::start(const Rules& r, const Loadout& kit, const Outfit& look) {
   memset((void*)bag_, 0, sizeof(Bag) * kMaxBags), memset((void*)shot_, 0, sizeof shot_), memset((void*)fx_, 0, sizeof(Puff) * kMaxFx), memset((void*)a_, 0, sizeof(Actor) * kMaxActors), memset((void*)sq_, 0, sizeof(Squad) * kMaxSquads);
   for (int k = 0; k < kPaths; ++k) path_[k].n = 0, path_[k].owner = -1;
   for (int16_t& o : animOwner_) o = -1;
+  for (int k = 0; k < city->nEdge; ++k) edgeBad_[k] = 0;
+  for (Front& f : front_) f = {};
+  nDead_ = reAt_ = aimers_ = nNearCar = nMid = nFallen = 0;
   memset(bin_, 0xFF, sizeof bin_);
   // Donde empieza el jugador
   int d = rules.district < 0 ? rng.i((int)District::Count) : rules.district;
   if (rules.mode == Mode::Tactical) d = kMission[rules.mission % kMissions].step[0].where;
   if (rules.mode == Mode::Boss) d = (int)District::NeoCentral;
   Actor& me = a_[0];
-  me.role = Role::Operator, me.mind = Mind::Calm, me.skill = 60, me.hp = 100, me.alive = 1, me.car = me.target = me.talk = me.path = me.prop = -1, me.bag = kit, me.look = look, me.tier = Tier::Near;
+  me.slide = 1, me.role = Role::Operator, me.mind = Mind::Calm, me.skill = 60, me.hp = 100, me.alive = 1, me.car = me.target = me.talk = me.path = me.prop = -1, me.bag = kit, me.look = look, me.tier = Tier::Near;
   for (Bond& b : me.bond) b.who = -1;
   V3 p = HEART[d];
   const float r0 = rules.mode == Mode::Tactical ? 210 : 20, r1 = rules.mode == Mode::Tactical ? 320 : d == (int)District::BlackMountains ? 60 : 230;
@@ -61,9 +64,10 @@ void World::start(const Rules& r, const Loadout& kit, const Outfit& look) {
   me.p = me.was = me.way = p, me.edge = (int16_t)city->nearestEdge(p, &me.s), me.side = 1, me.node = me.dest = (int16_t)city->edge_[me.edge].b;
   { float y; city->at(city->edge_[me.edge], me.s, &y); me.yaw = me.aimYaw = y; }
   spawnPeople();
+  nCars = 0;
   bins(), tiers(me.p);
-  for (int k = 0; k < 60; ++k) populate(me.p), stats.crowd += 2, stats.traffic += k & 1;  // la calle ya tiene vida al empezar
-  spawnCars();
+  spawnCars();   // antes de repartir gente por las calles: las patrullas salen en estos vehiculos
+  for (int k = 0; k < 60; ++k) populate(me.p), stats.crowd += 2, stats.traffic += k & 1;  // el frente ya esta en marcha al empezar
   // Cajas de equipo: mejor en armerias y almacenes
   int crates = 0;
   for (int i = 0; i < city->nSpot; ++i) crates += city->spot_[i].kind == SPOT_CRATE;
@@ -92,11 +96,11 @@ void World::begin() {
     case Mode::Boss: {
       V3 p = a_[0].p;
       freeSpot(p, 45, 70);
-      const int s = spawnSquad(p, 0, 4, 1, 5, true);
+      const int s = spawnSquad(p, 0, 4, 1, 5, (int)Faction::Praxis);
       if (s >= 0) {
         boss = sq_[s].m[0];
         Actor& b = a_[boss];
-        b.role = Role::Boss, b.hp = 900, b.skill = 92, b.mind = Mind::Rival, b.look = {7, 5, 3, 4, 1, 1}, b.boss = 1;
+        b.role = Role::Boss, b.hp = 900, b.skill = 92, b.mind = Mind::Rival, b.look = {7, 5, 3, 4, 1, 1, 2}, b.boss = 1;
         b.bag = Loadout{}, b.bag.gun[0] = (uint8_t)Gun::Plasma, b.bag.gun[1] = (uint8_t)Gun::Pulse, b.bag.mag[0] = 24, b.bag.mag[1] = 40, b.bag.wear[0] = b.bag.wear[1] = 100, b.bag.ammo[(int)Ammo::Cell] = 160, b.bag.melee = (uint8_t)Gun::Baton;
         for (int i = 0; i < SLOT_COUNT; ++i) b.bag.tier[i] = 5, b.bag.plate[i] = kPlate[5];
       }
@@ -142,13 +146,13 @@ void World::moveZone(float dt) {
 void World::spawnWave() {
   ++wave;
   const int teams = 1 + wave / 2, size = std::min(4, 1 + (wave + 1) / 2), q = std::min(5, 1 + wave / 3);
-  for (int i = 0; i < std::min(teams, 7); ++i) spawnSquad(a_[follow].p, 55, 95, size, q, true);
+  for (int i = 0; i < std::min(teams, 7); ++i) spawnSquad(a_[follow].p, 55, 95, size, q, 1 + (wave + i / 3) % (kFactions - 1));
   tell(0xF81F, "Oleada %d", wave);
   if (snd) snd->ui(SFX_ALERT);
   if (wave % 3 == 0) { V3 p = a_[follow].p; if (freeSpot(p, 8, 25)) { Actor t{}; equip(t, rng.u(), std::min(5, 2 + wave / 4)); t.bag.meds = 3; addBag(p, t.bag, 0, -1, 1e8f); tell(0x57F0, "Suministros cerca de ti"); } }
 }
 // ---- Marcha de la partida ------------------------------------------------------------------------------------------------
-static int hostilesAlive(const World& w, V3 p, float r) { int n = 0; for (int i = 1; i < w.nActors; ++i) n += w.a_[i].alive && w.a_[i].squad >= 0 && w.sq_[w.a_[i].squad].color == 2 && (r <= 0 || dist2(w.a_[i].p, p) < r * r); return n; }
+static int hostilesAlive(const World& w, V3 p, float r) { int n = 0; for (int i = 1; i < w.nActors; ++i) n += w.a_[i].alive && w.a_[i].squad >= 0 && w.sq_[w.a_[i].squad].team == 2 && (r <= 0 || dist2(w.a_[i].p, p) < r * r); return n; }
 void World::judge(float dt) {
   Actor& me = a_[0];
   // Fuera de la zona, los implantes fallan
@@ -157,7 +161,7 @@ void World::judge(float dt) {
     const float dmg = rules.mode == Mode::Arena ? 4 : D[std::min(zone.phase, 7)];
     for (int i = 0; i < nActors; ++i) {
       Actor& a = a_[i];
-      if (!a.alive || a.role == Role::Civilian || inZone(a.p) || (rules.mode == Mode::Arena && i)) continue;
+      if (!a.alive || inZone(a.p) || (rules.mode == Mode::Arena ? i != 0 : a.squad < 0 || !sq_[a.squad].rival)) continue;   // las guarniciones no compiten
       a.hp -= dmg * .5f;
       if (i == 0) hurtFlash = maxF2(hurtFlash, .12f);
       if (a.hp <= 0) kill(i, -1, false);
@@ -165,8 +169,8 @@ void World::judge(float dt) {
   }
   if ((tick_ % 10) == 0) {
     static uint8_t team[kMaxSquads / 8 + 1];
-    memset(team, 0, sizeof team), operatorsLeft = teamsLeft = 0;
-    for (int i = 0; i < nActors; ++i) if (a_[i].alive && a_[i].role != Role::Civilian && a_[i].squad >= 0 && sq_[a_[i].squad].hostile) { ++operatorsLeft; const int s = a_[i].squad; if (!(team[s >> 3] >> (s & 7) & 1)) team[s >> 3] = (uint8_t)(team[s >> 3] | 1 << (s & 7)), ++teamsLeft; }
+    memset(team, 0, sizeof team), memset(troops_, 0, sizeof troops_), operatorsLeft = teamsLeft = 0;
+    for (int i = 0; i < nActors; ++i) if (a_[i].alive && a_[i].squad >= 0) { ++troops_[sq_[a_[i].squad].faction % kFactions]; if (!sq_[a_[i].squad].rival) continue; ++operatorsLeft; const int s = a_[i].squad; if (!(team[s >> 3] >> (s & 7) & 1)) team[s >> 3] = (uint8_t)(team[s >> 3] | 1 << (s & 7)), ++teamsLeft; }
   }
   if (outcome != Outcome::Playing) return;
   switch (rules.mode) {
@@ -179,7 +183,7 @@ void World::judge(float dt) {
       break;
     case Mode::Arena:
       arenaT -= dt;
-      if (now > spawnT_) { spawnT_ = now + 3; if (hostilesAlive(*this, {}, 0) < 5 + (int)rules.level * 2) spawnSquad({zone.x, me.p.y, zone.z}, 40, 85, 1 + rng.i(2), 1 + rng.i(3), true); }
+      if (now > spawnT_) { spawnT_ = now + 3; if (hostilesAlive(*this, {}, 0) < 5 + (int)rules.level * 2) spawnSquad({zone.x, me.p.y, zone.z}, 40, 85, 1 + rng.i(2), 1 + rng.i(3), 1 + rng.i(kFactions - 1)); }
       if (arenaT <= 0) arenaT = 0, reward(score / 4, "Bonificación de arena"), finish(true);
       break;
     case Mode::Boss: {
@@ -192,7 +196,7 @@ void World::judge(float dt) {
         tell(0xF800, ph == 1 ? "REQUIEM-0 pide refuerzos" : "REQUIEM-0 libera el protocolo final");
         if (snd) snd->ui(SFX_ALERT);
         say(boss, ph == 1 ? "Unidades, conmigo." : "No sois más que ruido.");
-        for (int i = 0; i <= ph; ++i) spawnSquad(b.p, 6, 24, 2 + ph, 2 + ph, true);
+        for (int i = 0; i <= ph; ++i) spawnSquad(b.p, 6, 24, 2 + ph, 2 + ph, (int)Faction::Praxis);
         b.skill = (uint8_t)(92 + ph * 4), b.bag.ammo[(int)Ammo::Cell] = 160;
         for (int i = 0; i < SLOT_COUNT; ++i) b.bag.plate[i] = kPlate[5];
       }
@@ -202,6 +206,8 @@ void World::judge(float dt) {
     }
     case Mode::Tactical: {
       const Mission& M = kMission[rules.mission % kMissions];
+      static const Faction FOE[(int)District::Count] = {Faction::Praxis, Faction::Vidrio, Faction::Neon, Faction::Acero, Faction::Cresta, Faction::Praxis};  // quien defiende cada distrito
+      const int foe = (int)FOE[M.step[0].where % (int)District::Count];
       if (goal.active) {
         const float d = sqrtf(dist2(me.p, goal.p));
         bool done = false;
@@ -214,7 +220,7 @@ void World::judge(float dt) {
             break;
           case OB_CLEAR: goal.have = goal.need - std::min(goal.need, hostilesAlive(*this, goal.p, 130)); done = goal.have >= goal.need; break;
           case OB_COLLECT: { int left = 0; for (int i = 0; i < kMaxBags; ++i) left += bag_[i].used && bag_[i].owner == -7; goal.have = goal.need - left; done = !left; for (int i = 0; i < kMaxBags; ++i) if (bag_[i].used && bag_[i].owner == -7) { goal.p = bag_[i].p; break; } break; }
-          case OB_HOLD: bonus += dt; goal.have = (int)bonus; if (now > spawnT_) spawnT_ = now + 11, spawnSquad(me.p, 45, 80, 2 + rules.mission / 3, 1 + rules.mission / 2, true); done = goal.have >= goal.need; break;
+          case OB_HOLD: bonus += dt; goal.have = (int)bonus; if (now > spawnT_) spawnT_ = now + 11, spawnSquad(me.p, 45, 80, 2 + rules.mission / 3, 1 + rules.mission / 2, foe); done = goal.have >= goal.need; break;
           case OB_DESTROY: done = goal.have >= goal.need; break;
           case OB_EXTRACT: done = d < 9; break;
           default: break;
@@ -239,9 +245,9 @@ void World::judge(float dt) {
       objective(s.kind, p, s.kind == OB_HACK ? 100 : s.need, "%s", s.text);
       bonus = 0, spawnT_ = now + 3;
       const int q = 1 + rules.mission / 2 + (int)rules.level / 2;
-      if (s.kind == OB_CLEAR) { int left = s.need; while (left > 0) { const int k = std::min(left, 2 + rng.i(3)), t = spawnSquad(p, 6, 55, k, q, true); left -= t < 0 ? 1 : sq_[t].n; } goal.need = std::max(1, hostilesAlive(*this, p, 130)); }
-      if (s.kind == OB_HACK) spawnSquad(p, 18, 45, 2 + rules.mission / 3, q, true);
-      if (s.kind == OB_COLLECT) for (int i = 0; i < s.need; ++i) { V3 v = p; if (!freeSpot(v, 10, 60)) v = p; Loadout l{}; l.credits = 50, l.stims = 1; addBag(v, l, 0, -7, 1e8f); if (i) spawnSquad(v, 3, 12, 1, q, true); }
+      if (s.kind == OB_CLEAR) { int left = s.need; while (left > 0) { const int k = std::min(left, 2 + rng.i(3)), t = spawnSquad(p, 6, 55, k, q, foe); left -= t < 0 ? 1 : sq_[t].n; } goal.need = std::max(1, hostilesAlive(*this, p, 130)); }
+      if (s.kind == OB_HACK) spawnSquad(p, 18, 45, 2 + rules.mission / 3, q, foe);
+      if (s.kind == OB_COLLECT) for (int i = 0; i < s.need; ++i) { V3 v = p; if (!freeSpot(v, 10, 60)) v = p; Loadout l{}; l.credits = 50, l.stims = 1; addBag(v, l, 0, -7, 1e8f); if (i) spawnSquad(v, 3, 12, 1, q, foe); }
       if (s.kind == OB_DESTROY)
         for (int i = 0, c = 0; i < nCars && c < s.need; ++i) {
           Vehicle& k = car_[i];
@@ -249,7 +255,7 @@ void World::judge(float dt) {
           V3 v = p;
           for (int t = 0; t < 20; ++t) { v = p; if (freeSpot(v, 4, 38) && drivable(city->cell(v.x, v.z))) break; }
           k.p = v, k.kind = c ? Car::Luxury : Car::Patrol, k.hp = kCar[(int)k.kind].hp * .7f, k.used = 1, k.siren = 1, k.lights = 1, k.yaw = rng.f() * 6, ++c;
-          spawnSquad(v, 4, 14, 3, q, true);
+          spawnSquad(v, 4, 14, 3, q, foe);
         }
       if (snd) snd->ui(SFX_ALERT, .7f);
       break;
@@ -280,6 +286,8 @@ void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 
   for (int k = 0; k < nSquads / 40 + 1; ++k) { if (++squadAt_ >= nSquads) squadAt_ = 0; if (sq_[squadAt_].n) { squadPlan(squadAt_); if ((tick_ / 40 & 1) == 0 && rules.mode == Mode::LastSquad) squadFight(squadAt_); } }
   const uint64_t t1 = host->micros();
   cars(dt, pad, attract ? eye : a_[follow].p);
+  separate();
+  if ((tick_ & 7) == 0) reinforce(dt);
   projectiles(dt);
   moveZone(dt);
   judge(dt);
@@ -291,7 +299,7 @@ void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 
 struct SnapHead { uint32_t magic, version, actors, squads, cars, size; Rules rules; float now, arenaT, bonus, spawnT; World::Zone zone; World::Objective goal; int score, streak, wave, earned, step, boss, bossPhase, follow; uint32_t rng; };
 uint32_t World::snapshot(uint8_t* o, uint32_t room) const {
   SnapHead h{};
-  h.magic = 0x5353524E, h.version = 2, h.actors = (uint32_t)nActors, h.squads = (uint32_t)nSquads, h.cars = (uint32_t)nCars;
+  h.magic = 0x5353524E, h.version = 3, h.actors = (uint32_t)nActors, h.squads = (uint32_t)nSquads, h.cars = (uint32_t)nCars;
   h.rules = rules, h.now = now, h.arenaT = arenaT, h.bonus = bonus, h.spawnT = spawnT_, h.zone = zone, h.goal = goal, h.score = score, h.streak = streak, h.wave = wave, h.earned = earned, h.step = step, h.boss = boss, h.bossPhase = bossPhase, h.follow = follow, h.rng = rng.s;
   const uint32_t n[4] = {h.actors * (uint32_t)sizeof(Actor), h.squads * (uint32_t)sizeof(Squad), h.cars * (uint32_t)sizeof(Vehicle), kMaxBags * (uint32_t)sizeof(Bag)};
   h.size = (uint32_t)sizeof h + n[0] + n[1] + n[2] + n[3];
@@ -305,7 +313,7 @@ bool World::restore(const uint8_t* in, uint32_t n) {
   SnapHead h;
   if (n < sizeof h) return false;
   memcpy(&h, in, sizeof h);
-  if (h.magic != 0x5353524E || h.version != 2 || h.size != n || h.actors > (uint32_t)kMaxActors || h.squads > (uint32_t)kMaxSquads || h.cars > (uint32_t)kMaxCars || h.rules.mode >= Mode::Count || h.rules.level >= Level::Count) return false;
+  if (h.magic != 0x5353524E || h.version != 3 || h.size != n || h.actors > (uint32_t)kMaxActors || h.squads > (uint32_t)kMaxSquads || h.cars > (uint32_t)kMaxCars || h.rules.mode >= Mode::Count || h.rules.level >= Level::Count) return false;
   const uint32_t k[4] = {h.actors * (uint32_t)sizeof(Actor), h.squads * (uint32_t)sizeof(Squad), h.cars * (uint32_t)sizeof(Vehicle), kMaxBags * (uint32_t)sizeof(Bag)};
   if (sizeof h + k[0] + k[1] + k[2] + k[3] != n) return false;
   Loadout kit{};
@@ -316,7 +324,8 @@ bool World::restore(const uint8_t* in, uint32_t n) {
   in += sizeof h;
   for (int i = 0; i < 4; ++i) memcpy(p[i], in, k[i]), in += k[i];
   rules = h.rules, now = h.now, arenaT = h.arenaT, bonus = h.bonus, spawnT_ = h.spawnT, zone = h.zone, goal = h.goal, score = h.score, streak = h.streak, wave = h.wave, earned = h.earned, step = h.step, boss = h.boss, bossPhase = h.bossPhase, follow = h.follow, rng.s = h.rng ? h.rng : 1;
-  nActors = (int)h.actors, nSquads = (int)h.squads, nCars = (int)h.cars, nfeed = 0, tierT_ = 0;
+  nActors = (int)h.actors, nSquads = (int)h.squads, nCars = (int)h.cars, nfeed = 0, tierT_ = 0, soldiers_ = 0;
+  for (int i = 1; i < nActors; ++i) soldiers_ += a_[i].role == Role::Soldier;
   for (int i = 0; i < nActors; ++i) a_[i].path = -1;
   for (int i = nCars; i < kMaxCars; ++i) car_[i].state = Traffic::Free;
   for (int i = 0; i < kMaxCars; ++i) turn_[i] = Turn{};

@@ -316,14 +316,14 @@ static void percepcion() {
   long hidden = 0, moved = 0, focus = 0, fighters = 0, sees = 0, lies = 0;
   std::vector<V3> was((size_t)w.nActors);
   std::vector<float> seen((size_t)w.nActors);
-  for (int f = 0; f < 30 * 60; ++f) {
+  for (int f = 0; f < 30 * 120; ++f) {
     if (f % 120 == 0) for (int k = 0, i = 1 + w.rng.i(w.nActors - 1); k < w.nActors; ++k, i = i % (w.nActors - 1) + 1) if (w.a_[i].alive && w.a_[i].act == Act::Fight) { w.a_[0].p = w.a_[i].p; break; }  // la camara, donde haya pelea
     step(w);
     std::map<int, int> aim;
     for (int k = 0; k < w.nNear; ++k) {
       const int i = w.near_[k];
       const Actor& a = w.a_[i];
-      if (!a.alive || a.target < 0 || a.role == Role::Civilian) continue;
+      if (!a.alive || a.target < 0) continue;
       ++fighters, ++aim[a.target];
       if (a.seen == w.now) { ++sees; if (!see(a.p + V3{0, a.crouch ? 1.05f : 1.6f, 0}, w.a_[a.target].p + V3{0, w.a_[a.target].crouch ? .8f : 1.25f, 0}) && !see(a.p + V3{0, a.crouch ? 1.05f : 1.6f, 0}, w.a_[a.target].p + V3{0, w.a_[a.target].crouch ? 1.1f : 1.68f, 0})) ++lies; }
       if (w.now - a.seen > 2.5f && w.a_[a.target].alive) {  // hace rato que no lo ve
@@ -485,9 +485,9 @@ static void identidad() {
   ok(b.name == a.name && b.mind == a.mind && b.look.top == a.look.top && b.voice == a.voice && b.skill == a.skill, "al alejarse y volver siguen siendo los mismos");
   int mem = 0, bonds = 0, talk = 0;
   w.attract = true, w.a_[0].p = {880, city->terrain(880, 1090), 1090};
-  for (int f = 0; f < 30 * 60; ++f) { step(w); for (int k = 0; k < w.nNear; ++k) talk += w.a_[w.near_[k]].act == Act::Talk; }
+  for (int f = 0; f < 30 * 60; ++f) { step(w); for (int k = 0; k < w.nNear; ++k) talk += w.a_[w.near_[k]].sayT > w.now - 2.5f && w.a_[w.near_[k]].sayT > 0; }
   for (int i = 1; i < w.nActors; ++i) { for (auto& e : w.a_[i].epi) mem += e.kind != EP_NONE; for (auto& e : w.a_[i].bond) bonds += e.who >= 0 && e.met > 0; }
-  ok(mem > 100 && bonds > 60 && talk > 300, "en un minuto recuerdan %d episodios y %d relaciones; en la calle conversan (%.0f segundos de charla)", mem, bonds, talk / 30.0);
+  ok(mem > 100 && bonds > 60 && talk > 150, "en un minuto recuerdan %d episodios y %d relaciones; se hablan entre ellos (%.0f segundos)", mem, bonds, talk / 30.0);
 }
 static void modos() {
   World& w = world();
@@ -515,7 +515,7 @@ static void modos() {
       rich();
       if (w.step != last) last = w.step, ++steps, trail += " " + std::to_string(w.goal.kind);
       if (w.goal.active && f % 45 == 0) {  // va al objetivo por el camino corto
-        if (w.goal.kind == OB_CLEAR || w.goal.kind == OB_DESTROY) { int t = -1; for (int i = 1; i < w.nActors; ++i) if (w.a_[i].alive && w.a_[i].role != Role::Civilian && w.enemies(0, i) && dist2(w.a_[i].p, w.goal.p) < 130 * 130) { t = i; break; } if (t >= 0) { V3 q = w.a_[t].p; w.freeSpot(q, 6, 14), w.me().p = q; } if (w.goal.kind == OB_DESTROY) for (int i = 0; i < w.nCars; ++i) if (w.car_[i].state == Traffic::Parked && dist2(w.car_[i].p, w.goal.p) < 40 * 40 && w.car_[i].fuse <= 0) w.hitCar(i, 60, 0); }
+        if (w.goal.kind == OB_CLEAR || w.goal.kind == OB_DESTROY) { int t = -1; for (int i = 1; i < w.nActors; ++i) if (w.a_[i].alive && w.sq_[w.a_[i].squad].team == 2 && w.enemies(0, i) && dist2(w.a_[i].p, w.goal.p) < 130 * 130) { t = i; break; } if (t >= 0) { V3 q = w.a_[t].p; w.freeSpot(q, 6, 14), w.me().p = q; } if (w.goal.kind == OB_DESTROY) for (int i = 0; i < w.nCars; ++i) if (w.car_[i].state == Traffic::Parked && dist2(w.car_[i].p, w.goal.p) < 40 * 40 && w.car_[i].fuse <= 0) w.hitCar(i, 60, 0); }
         else if (w.goal.kind != OB_HOLD) w.me().p = w.goal.p, w.me().p.y = w.groundY(w.me().p + V3{0, .5f, 0});
       }
       if (w.goal.kind == OB_HACK || w.goal.kind == OB_COLLECT) { p.held |= 1u << (int)Action::Use; if (f % 20 == 0) p.pressed |= 1u << (int)Action::Use; }
@@ -525,7 +525,7 @@ static void modos() {
     if (const char* e = sane(w)) ok(false, "%s", e);
   }
   { Rules r = rules(Mode::Boss, 200, 3); r.squad = 3, w.start(r, kit(), {}); float yaw = 0; int f = 0, ph = 0; for (; f < 30 * 60 * 14 && w.outcome == Outcome::Playing; ++f) { Pad p; float q = bot(p, yaw); rich(); ph = std::max(ph, w.bossPhase); if (f % 90 == 0 && w.boss >= 0) { V3 z = w.a_[w.boss].p; w.freeSpot(z, 8, 20), w.me().p = z; } step(w, p, yaw, q); } ok(w.outcome == Outcome::Won, "Boss Protocol: REQUIEM-0 cae en %d s, tras %d fases", f / 30, ph + 1); }
-  { w.start(rules(Mode::Endless, 200, 3), kit(), {}); float yaw = 0; for (int f = 0; f < 30 * 60 * 6 && w.wave < 6; ++f) { Pad p; float q = bot(p, yaw); rich(); if (f % 60 == 0) { int t = -1; for (int i = 1; i < w.nActors; ++i) if (w.a_[i].alive && w.enemies(0, i) && w.a_[i].role == Role::Operator) t = i; if (t >= 0) { V3 z = w.a_[t].p; w.freeSpot(z, 6, 14), w.me().p = z; } } step(w, p, yaw, q); } const int wave = w.wave; for (int k = 0; k < 90 && w.me().alive; ++k) w.hurt(0, 20, 0, -1, {0, 0, 1}); for (int f = 0; f < 60; ++f) step(w); ok(wave >= 5 && w.outcome == Outcome::Lost, "Endless Survival: llega a la oleada %d y termina al caer (vivo %d, aliados %d, resultado %d)", wave, w.me().alive, w.alliesAlive(), (int)w.outcome); }
+  { w.start(rules(Mode::Endless, 200, 3), kit(), {}); float yaw = 0; for (int f = 0; f < 30 * 60 * 6 && w.wave < 6; ++f) { Pad p; float q = bot(p, yaw); rich(); if (f % 60 == 0) { int t = -1; for (int i = 1; i < w.nActors; ++i) if (w.a_[i].alive && w.enemies(0, i) && w.sq_[w.a_[i].squad].team == 2) t = i; if (t >= 0) { V3 z = w.a_[t].p; w.freeSpot(z, 6, 14), w.me().p = z; } } step(w, p, yaw, q); } const int wave = w.wave; for (int k = 0; k < 90 && w.me().alive; ++k) w.hurt(0, 20, 0, -1, {0, 0, 1}); for (int f = 0; f < 60; ++f) step(w); ok(wave >= 5 && w.outcome == Outcome::Lost, "Endless Survival: llega a la oleada %d y termina al caer (vivo %d, aliados %d, resultado %d)", wave, w.me().alive, w.alliesAlive(), (int)w.outcome); }
   { w.start(rules(Mode::Arena, 200, 3), kit(), {}); float yaw = 0; int f = 0; for (; f < 30 * 240 && w.outcome == Outcome::Playing; ++f) { Pad p; float q = bot(p, yaw); rich(); step(w, p, yaw, q); } ok(w.outcome != Outcome::Playing && fabs(f / 30.0 - 180) < 15 && w.score > 0, "Arena Challenge: acaba a los %d s con %d puntos", f / 30, w.score); }
   for (uint32_t s = 0; s < 2; ++s) {
     Rules r = rules(Mode::LastSquad, 500, 40 + s);
@@ -879,7 +879,7 @@ static float inWall(const Vehicle& c) {  // cuanto entra la carroceria en un edi
   const CarInfo& I = kCar[(int)c.kind];
   const V3 f = fwd(c.yaw), l{f.z, 0, -f.x};
   float worst = 0;
-  for (int z = -3; z <= 3; ++z) for (int x = -1; x <= 1; ++x) { const V3 o = c.p + f * (I.length / 2 * (float)z / 3) + l * (I.width / 2 * (float)x); V3 q = o; q.y = c.p.y + .1f; const V3 b = q; if (city->collide(q, .02f, 1.3f)) worst = std::max(worst, sqrtf(dist2(q, b))); }
+  for (int z = -3; z <= 3; ++z) for (int x = -1; x <= 1; ++x) { const V3 o = c.p + f * (I.length / 2 * (float)z / 3) + l * (I.width / 2 * (float)x); V3 q = o; const V3 b = q; if (city->collide(q, .02f, std::max(1.3f, I.height))) worst = std::max(worst, sqrtf(dist2(q, b))); }
   return worst;
 }
 static void choques() {
@@ -918,7 +918,7 @@ static void choques() {
     c.kind = (Car)(t % kCars), c.hp = 1e6f;
     if (!w.enterCar(0, b, 0)) continue;
     ++runs;
-    for (int f = 0; f < 30 * 12; ++f) { Pad p; p.held = 1u << (int)Action::Forward | ((f / 40 + t) % 3 == 0 ? 1u << (int)Action::Left : (f / 40 + t) % 3 == 1 ? 1u << (int)Action::Right : 0); if (f % 200 > 160) p.held = 1u << (int)Action::Back; w.me().hp = 100, c.hp = 1e6f, c.fuse = 0; step(w, p); in = std::max(in, inWall(c)); for (int k = 0; k < w.nCars; ++k) if (k != b && w.car_[k].state != Traffic::Free) inC = std::max(inC, overlap(w, b, k)); }
+    for (int f = 0; f < 30 * 12; ++f) { Pad p; p.held = 1u << (int)Action::Forward | ((f / 40 + t) % 3 == 0 ? 1u << (int)Action::Left : (f / 40 + t) % 3 == 1 ? 1u << (int)Action::Right : 0); if (f % 200 > 160) p.held = 1u << (int)Action::Back; w.me().hp = 100, c.hp = 1e6f, c.fuse = 0; step(w, p); { const float q = inWall(c); if (getenv("VER") && q > .3f) printf("      vuelta %d imagen %d: %s en (%.1f %.1f %.1f) terreno %.1f suelo %d rumbo %.2f entra %.2f\n", t, f, kCar[(int)c.kind].name, (double)c.p.x, (double)c.p.y, (double)c.p.z, (double)city->terrain(c.p.x, c.p.z), (int)city->cell(c.p.x, c.p.z), (double)c.yaw, (double)q); in = std::max(in, q); } for (int k = 0; k < w.nCars; ++k) if (k != b && w.car_[k].state != Traffic::Free) inC = std::max(inC, overlap(w, b, k)); }
   }
   ok(runs > 20 && in < .45f, "%d conductores temerarios: contra paredes entran %.2f m como mucho", runs, (double)in);
   ok(inC < .45f, "y contra otros coches, %.2f m", (double)inC);

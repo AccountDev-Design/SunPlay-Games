@@ -199,6 +199,8 @@ Model farPersonModel() {
   auto limb = [&](int bone, Mat m, V3 c, V3 s, unsigned skip = Builder::SKIP_PY | Builder::SKIP_NY) { b.boneA = (uint8_t)bone, b.mat = m, b.box(c, s, 0, skip); };
   const Mat top = tex(T_CLOTH, kTop), low = tex(T_CLOTH, kBottom), skin = flat(kSkin), hair = tex(T_CLOTH, kHair);
   limb(B_CHEST, top, {0, 1.24f, 0}, {.38f, .52f, .21f}, Builder::SKIP_NY);
+  limb(B_CHEST, flat(rgb(46, 52, 64)), {0, 1.25f, 0}, {.40f, .30f, .27f}, Builder::SKIP_NY);
+  limb(B_HEAD, flat(rgb(78, 86, 102)), {0, 1.71f, -.01f}, {.20f, .13f, .22f}, Builder::SKIP_NY);
   limb(B_HEAD, skin, {0, 1.60f, .02f}, {.15f, .20f, .15f}, Builder::SKIP_NY | Builder::SKIP_PY | Builder::SKIP_NZ);
   limb(B_HEAD, hair, {0, 1.66f, -.02f}, {.18f, .18f, .17f}, Builder::SKIP_NY);
   for (int k = 0; k < 2; ++k) {
@@ -280,35 +282,71 @@ Model gunModel(Gun g, int lod) {
   return b.finish(40);
 }
 
-// ---- Personas -----------------------------------------------------------------------------------------------------------
+// ---- Combatientes -------------------------------------------------------------------------------------------------------
+// En esta ciudad no hay civiles: los ocho cuerpos llevan chaleco, portacargadores, cinturon con pistolera, rodilleras y
+// algo en la cabeza. Lo luminoso es siempre CYAN: al dibujar se cambia por el color de la faccion.
 Model personModel(int v, int lod) {
-  static const struct { float build; uint8_t hair; bool sleeve, cap; uint8_t uniform; } S[kPeople] = {{1.02f, 0, true, false, 0}, {.90f, 1, false, false, 0}, {1.16f, 2, true, true, 0}, {.94f, 2, true, false, 0}, {1.06f, 0, false, false, 0}, {.92f, 1, true, false, 0}, {1.05f, 0, true, false, 2}, {.95f, 0, true, false, 2}};
+  static const struct { float build; uint8_t hair; bool sleeve, cap; uint8_t uniform; } S[kPeople] = {{1.02f, 0, true, false, 0}, {.92f, 1, false, false, 0}, {1.16f, 0, true, false, 0}, {.96f, 0, true, false, 0}, {1.06f, 0, true, true, 0}, {.95f, 0, true, false, 0}, {1.05f, 0, true, false, 2}, {.97f, 0, true, false, 2}};
   HumanSpec s{kSkin, kHair, kTop, kBottom, kShoe, S[v].build, S[v].hair, S[v].sleeve, S[v].cap, S[v].uniform};
   Model m = buildHuman(s, lod);
   Builder b;
   const float f = s.build;
-  const uint16_t N[kPeople] = {CYAN, PINK, AMBER, VIOLET, rgb(90, 255, 170), rgb(110, 160, 255), CYAN, PINK};
-  if (lod < 2) {
-    b.boneA = B_CHEST;
-    b.mat = lit(N[v]);
-    if (v == 0 || v == 3 || v == 5) {  // chaqueta con ribete luminoso y cuello alto
-      b.box({.05f, 1.30f, .118f * f}, {.012f, .26f, .012f}), b.box({-.05f, 1.30f, .118f * f}, {.012f, .26f, .012f});
-      b.mat = tex(T_CLOTH, kTop);
-      for (int i = 0; i < 6; ++i) { const float a = .9f + i * .72f, c = a + .72f; const V3 p{sinf(a) * .088f, 1.47f, cosf(a) * .084f}, q{sinf(c) * .088f, 1.47f, cosf(c) * .084f}, u{0, .075f, 0}; quad2(b, p, q, q + u, p + u); }
-    }
-    if (v == 1 || v == 4) { b.boneA = B_ARM_L; b.box({.206f, 1.28f, .0f}, {.10f * sqrtf(f), .03f, .115f}); b.boneA = B_FORE_R; b.mat = gloss(rgb(150, 158, 176)); b.box({-.220f, 1.04f, -.002f}, {.084f, .20f, .084f}); }  // brazo protesico
-    if (v == 2) { b.mat = flat(rgb(52, 56, 70)); b.box({0, 1.26f, -.17f * f}, {.27f, .36f, .13f}); b.mat = lit(N[v]); b.box({0, 1.36f, -.24f * f}, {.16f, .02f, .01f}); }  // mochila
-    b.boneA = B_HEAD;
-    if (v == 3 || v == 4) { b.mat = lit(N[v]); b.box({0, 1.655f, .092f}, {.135f, .030f, .024f}); }  // visor
-    if (v == 1) { b.mat = lit(PINK); for (int i = 0; i < 4; ++i) b.box({0, 1.795f - i * i * .008f, .05f - i * .05f}, {.022f, .075f, .055f}); }  // cresta
-    if (v >= 6) {  // placas de hombro y rodilla
-      b.mat = flat(rgb(70, 78, 92));
-      for (int k = 0; k < 2; ++k) { const float x = k ? -1.f : 1.f; b.boneA = k ? B_ARM_R : B_ARM_L; b.box({x * .215f, 1.40f, -.01f}, {.11f, .13f, .15f}); b.boneA = k ? B_SHIN_R : B_SHIN_L; b.box({x * .101f, .47f, .052f}, {.11f, .15f, .05f}); }
-      b.boneA = B_CHEST, b.mat = flat(rgb(46, 52, 64)), b.box({0, 1.25f, -.15f * f}, {.24f, .30f, .09f});
-      b.mat = lit(N[v]), b.box({0, 1.36f, -.20f * f}, {.14f, .02f, .012f});
-    }
+  static const uint16_t VEST[kPeople] = {rgb(46, 52, 64), rgb(66, 44, 52), rgb(92, 84, 66), rgb(38, 40, 56), rgb(70, 78, 58), rgb(214, 220, 232), rgb(46, 52, 64), rgb(60, 48, 70)};
+  const Mat vest = flat(VEST[v]), dark = flat(rgb(26, 28, 36)), plate = flat(v == 5 ? rgb(230, 236, 246) : rgb(78, 86, 102)), glow = lit(CYAN);
+  auto box = [&](int bone, Mat q, V3 c, V3 z) { b.boneA = (uint8_t)bone, b.mat = q, b.box(c, z); };
+  // Chaleco: es lo que se reconoce de lejos
+  if (v < 6 || lod == 2) box(B_CHEST, vest, {0, 1.27f, .006f}, {.345f * f, lod == 2 ? .34f : .30f, .262f * f});
+  else box(B_CHEST, vest, {0, 1.25f, -.15f * f}, {.24f, .30f, .09f});
+  if (lod == 2) {
+    if (v < 6) box(B_HEAD, v == 1 ? dark : v == 4 ? vest : plate, {0, v == 3 ? 1.60f : 1.70f, v == 3 ? .07f : -.01f}, {.19f, v == 3 ? .06f : .13f, v == 3 ? .09f : .22f});
     merge(m, b.finish(40));
+    return m;
   }
+  // Portacargadores, hombreras del arnes, cinturon, pistolera y rodilleras
+  box(B_CHEST, dark, {0, 1.165f, .150f * f}, {.25f, .10f, .055f});
+  if (lod == 0) for (float x : {-.082f, 0.f, .082f}) box(B_CHEST, vest, {x, 1.215f, .158f * f}, {.055f, .05f, .045f});
+  box(B_CHEST, glow, {.095f, 1.375f, .137f * f}, {.075f, .022f, .012f});
+  box(B_PELVIS, dark, {0, .955f, 0}, {.345f * f, .055f, .245f * f});
+  box(B_THIGH_R, dark, {-.185f * f, .80f, .01f}, {.055f, .17f, .10f});
+  for (int k = 0; k < 2; ++k) { const float x = k ? -1.f : 1.f; box(k ? B_SHIN_R : B_SHIN_L, plate, {x * .101f, .485f, .058f}, {.115f, .14f, .045f}); }
+  switch (v) {
+    case 0:  // infiltrado: pasamontanas y auriculares
+      box(B_HEAD, dark, {0, 1.578f, .052f}, {.135f, .085f, .105f}), box(B_HEAD, plate, {.093f, 1.645f, 0}, {.030f, .07f, .06f}), box(B_HEAD, glow, {.110f, 1.645f, 0}, {.006f, .03f, .03f});
+      box(B_CHEST, plate, {0, 1.29f, -.155f * f}, {.22f, .24f, .06f});
+      break;
+    case 1:  // asaltante: cresta, mascara de gas, hombrera de chapa, brazo protesico y bandolera
+      for (int i = 0; i < 4; ++i) box(B_HEAD, glow, {0, 1.795f - (float)(i * i) * .008f, .05f - (float)i * .05f}, {.022f, .075f, .055f});
+      box(B_HEAD, dark, {0, 1.572f, .070f}, {.105f, .075f, .085f});
+      for (float x : {-.05f, .05f}) box(B_HEAD, plate, {x, 1.556f, .118f}, {.045f, .045f, .035f});
+      box(B_ARM_L, plate, {.222f, 1.41f, -.01f}, {.13f, .11f, .16f}), box(B_FORE_R, plate, {-.220f, 1.04f, -.002f}, {.084f, .20f, .084f}), box(B_FORE_R, glow, {-.264f, 1.06f, 0}, {.006f, .12f, .02f});
+      b.boneA = B_CHEST, b.mat = flat(rgb(150, 120, 70)), b.xf = translate({0, 1.28f, .148f * f}) * rotZ(.78f), b.box({0, 0, 0}, {.40f, .045f, .02f}), b.xf = M4{};
+      break;
+    case 2:  // pesado: casco de obra blindado, mochila de municion y hombreras
+      box(B_HEAD, plate, {0, 1.715f, -.008f}, {.195f, .105f, .235f}), box(B_HEAD, plate, {0, 1.672f, .118f}, {.175f, .018f, .06f}), box(B_HEAD, glow, {0, 1.742f, .112f}, {.05f, .035f, .02f});
+      box(B_CHEST, dark, {0, 1.26f, -.195f * f}, {.29f, .40f, .14f}), box(B_CHEST, glow, {0, 1.40f, -.268f * f}, {.16f, .02f, .01f});
+      for (int k = 0; k < 2; ++k) { const float x = k ? -1.f : 1.f; box(k ? B_ARM_R : B_ARM_L, plate, {x * .235f, 1.41f, -.01f}, {.13f, .13f, .17f}); }
+      break;
+    case 3:  // explorador: visor de lado a lado y capucha
+      box(B_HEAD, glow, {0, 1.655f, .092f}, {.150f, .034f, .026f}), box(B_HEAD, dark, {0, 1.69f, -.045f}, {.205f, .17f, .17f});
+      b.boneA = B_CHEST, b.mat = tex(T_CLOTH, kTop);
+      for (int i = 0; i < 6; ++i) { const float a = .9f + i * .72f, c = a + .72f; const V3 p{sinf(a) * .098f, 1.47f, cosf(a) * .094f}, q{sinf(c) * .098f, 1.47f, cosf(c) * .094f}, u{0, .085f, 0}; quad2(b, p, q, q + u, p + u); }
+      box(B_CHEST, dark, {-.10f, 1.30f, -.16f * f}, {.07f, .34f, .06f});
+      break;
+    case 4:  // mercenario: gorra, panuelo, gafas y radio con antena
+      box(B_HEAD, vest, {0, 1.560f, .040f}, {.145f, .06f, .120f}), box(B_HEAD, dark, {0, 1.655f, .092f}, {.142f, .036f, .024f});
+      box(B_CHEST, plate, {.13f, 1.30f, -.150f * f}, {.07f, .16f, .05f}), box(B_CHEST, dark, {.15f, 1.50f, -.150f * f}, {.010f, .30f, .010f}), box(B_ARM_L, glow, {.206f, 1.30f, 0}, {.118f * sqrtf(f), .028f, .125f});
+      break;
+    case 5:  // guardia: casco liso con visor y armadura clara
+      box(B_HEAD, plate, {0, 1.695f, -.012f}, {.190f, .150f, .230f}), box(B_HEAD, glow, {0, 1.655f, .100f}, {.155f, .040f, .020f}), box(B_HEAD, plate, {0, 1.575f, .060f}, {.130f, .070f, .095f});
+      for (int k = 0; k < 2; ++k) { const float x = k ? -1.f : 1.f; box(k ? B_ARM_R : B_ARM_L, plate, {x * .222f, 1.40f, -.01f}, {.11f, .12f, .15f}), box(k ? B_FORE_R : B_FORE_L, plate, {x * .222f, 1.04f, 0}, {.088f, .17f, .088f}); }
+      break;
+    default:  // asalto: casco y placas de hombro
+      for (int k = 0; k < 2; ++k) { const float x = k ? -1.f : 1.f; box(k ? B_ARM_R : B_ARM_L, plate, {x * .215f, 1.40f, -.01f}, {.11f, .13f, .15f}); }
+      box(B_CHEST, glow, {0, 1.36f, -.20f * f}, {.14f, .02f, .012f});
+      if (v == 7) box(B_HEAD, glow, {0, 1.655f, .108f}, {.13f, .030f, .020f});
+      break;
+  }
+  merge(m, b.finish(40));
   return m;
 }
 
@@ -392,7 +430,7 @@ Model propModel(PropKind k, int lod, int variant) {
     case PropKind::Crates: B(tex(T_TILES, rgb(150, 160, 190)), 0, .45f, 0, .9f, .9f, .9f, NY), B(tex(T_TILES, rgb(190, 160, 130)), .3f, 1.2f, .05f, .62f, .6f, .62f, NY), B(tex(T_TILES, rgb(120, 140, 170)), -.75f, .3f, .35f, .6f, .6f, .6f, NY); break;
     case PropKind::Bollard: b.mat = metal; b.tube({0, 0, 0}, {0, .85f, 0}, .11f, .11f, lod ? 3 : 5, false, true); B(lit(AMBER), 0, .74f, 0, .24f, .06f, .24f); break;
     case PropKind::Rock: b.mat = tex(T_ROCK, rgb(120, 112, 134)); b.tube({0, -.5f, 0}, {.2f, .7f, .1f}, 1.5f, 1.0f, lod ? 4 : 6, false, false), b.tube({.2f, .7f, .1f}, {.1f, 1.4f, 0}, 1.0f, .35f, lod ? 4 : 6, false, true); break;
-    case PropKind::Fountain: b.mat = flat(rgb(110, 114, 136)); b.tube({0, 0, 0}, {0, .55f, 0}, 2.5f, 2.5f, lod ? 6 : 10, false, false); b.mat = lit(rgb(40, 150, 210)); b.tube({0, .40f, 0}, {0, .42f, 0}, 2.3f, 2.3f, lod ? 6 : 10, false, true); B(light, 0, 1.0f, 0, .4f, 2.0f, .4f); { Mat m = add(CYAN); m.twoSided = true; b.mat = m; for (int i = 0; i < 2; ++i) { const V3 s = i ? V3{.9f, 0, 0} : V3{0, 0, .9f}; b.quad(V3{0, 1.6f, 0} - s, V3{0, 1.6f, 0} + s, V3{0, 4.2f, 0} + s * .4f, V3{0, 4.2f, 0} - s * .4f, {.7f, 1}, {.7f, 1}, {.05f, 0}, {.05f, 0}); } } break;
+    case PropKind::Fountain: b.mat = flat(rgb(110, 114, 136)); b.mat.twoSided = true; b.tube({0, 0, 0}, {0, .55f, 0}, 2.5f, 2.5f, lod ? 6 : 10, false, false); b.mat = lit(rgb(40, 150, 210)); b.tube({0, .40f, 0}, {0, .42f, 0}, 2.3f, 2.3f, lod ? 6 : 10, false, true); B(light, 0, 1.0f, 0, .4f, 2.0f, .4f); { Mat m = add(CYAN); m.twoSided = true; b.mat = m; for (int i = 0; i < 2; ++i) { const V3 s = i ? V3{.9f, 0, 0} : V3{0, 0, .9f}; b.quad(V3{0, 1.6f, 0} - s, V3{0, 1.6f, 0} + s, V3{0, 4.2f, 0} + s * .4f, V3{0, 4.2f, 0} - s * .4f, {.7f, 1}, {.7f, 1}, {.05f, 0}, {.05f, 0}); } } break;
     case PropKind::Dish: b.mat = metal; b.tube({0, -.3f, 0}, {0, 2.4f, 0}, .22f, .16f, 4, false, false); b.mat = flat(rgb(170, 176, 196)); b.mat.twoSided = true; b.tube({0, 2.5f, .1f}, {0, 3.0f, .8f}, .3f, 1.6f, lod ? 6 : 9, true, false); B(lit(RED), 0, 3.2f, 1.2f, .12f, .12f, .12f); break;
     case PropKind::Drum: { const uint16_t c[4] = {rgb(60, 110, 150), rgb(170, 90, 50), rgb(90, 130, 70), rgb(120, 60, 110)}; b.mat = tex(T_METAL, c[variant & 3]); b.tube({0, 0, 0}, {0, 1, 0}, .36f, .36f, lod ? 5 : 8, false, true); b.tube({.75f, 0, .2f}, {.75f, 1, .2f}, .36f, .36f, lod ? 5 : 8, false, true); break; }
     case PropKind::Sign: { b.mat = metal; b.tube({0, 0, 0}, {0, 2.9f, 0}, .05f, .05f, 3, false, false); const float v = (3 + (variant & 3) * 4) / 16.f; Mat m = tex(variant & 1 ? T_SIGN1 : T_SIGN0, 0xFFFF, true); m.twoSided = true; b.mat = m; b.quad({-.75f, 2.4f, .06f}, {.75f, 2.4f, .06f}, {.75f, 2.9f, .06f}, {-.75f, 2.9f, .06f}, {0, v + .06f}, {1, v + .06f}, {1, v}, {0, v}); break; }

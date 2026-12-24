@@ -8,12 +8,13 @@
 namespace nr {
 enum class Sky : uint8_t { Night, Rain, Dusk, Fog, Count };
 extern const char* const kSkyName[(int)Sky::Count];
-struct Outfit { uint8_t body, skin, hair, top, bottom, shoe; };
+struct Outfit { uint8_t body, skin, hair, top, bottom, shoe, glow; };  // glow: color luminoso de la faccion, desde MT_CYAN
 struct CarView {
   Car kind;
   uint8_t paint, state;          // state: 0 bien, 1 tocado, 2 ardiendo, 3 restos
   bool lights, brakes, siren;
   float steer, spin, pitch, roll;
+  float tiltP = 0, tiltR = 0;     // inclinacion del suelo, para las ruedas
 };
 class Scene {
  public:

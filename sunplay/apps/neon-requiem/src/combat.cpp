@@ -4,6 +4,7 @@
 #include <cstdio>
 #include "world.h"
 #include "sfx.h"
+#include "mind.h"
 namespace nr {
 void World::tell(uint16_t color, const char* fmt, ...) {
   if (attract) return;
@@ -52,8 +53,7 @@ void World::hurt(int who, float dmg, int part, int by, V3 dir, float pierce) {
     if (who && a.target < 0) {  // nota de donde viene el golpe: una direccion, no una posicion
       const float d = sqrtf(dist2(a.p, a_[by].p)), e = 3 + d * .15f;
       a.known = a_[by].p + V3{rng.r(-e, e), 0, rng.r(-e, e)}, a.target = (int16_t)by, a.seen = now - 1.3f, a.sureness = 50;
-      if (a.role != Role::Civilian) a.act = Act::Search, a.actT = now, a.way = a.known;
-      else a.fear = 255;
+      if (a.act != Act::Stun && a.car < 0) a.act = Act::Search, a.actT = now, a.way = a.known;
     }
     // Un companero lo ve y lo recuerda
     if (a.squad >= 0) for (int k = 0; k < sq_[a.squad].n; ++k) if (sq_[a.squad].m[k] != who) bond(sq_[a.squad].m[k], by, -4);
@@ -79,7 +79,7 @@ void World::drop(int who) {  // deja exactamente lo que llevaba
 void World::kill(int who, int by, bool head) {
   Actor& a = a_[who];
   if (a.car >= 0) leaveCar(who);
-  a.hp = 0, a.alive = 0, a.act = Act::Down, a.actT = now, a.target = a.talk = -1;
+  a.hp = 0, a.alive = 0, a.act = Act::Down, a.actT = now, a.target = a.talk = -1, a.stun = 0, a.tactic = Tactic::None;
   if (nFallen < 64) fallen_[nFallen++] = (int16_t)who;
   drop(who);
   if (snd && a.tier != Tier::Far) snd->at(SFX_FALL, a.p, .8f);
@@ -88,17 +88,17 @@ void World::kill(int who, int by, bool head) {
     Actor& b = a_[by];
     ++b.kills, episode(by, EP_WON, who), b.joy = (uint8_t)std::min(255, b.joy + 30);
     if (by == 0) {
-      if (a.role == Role::Civilian) reward(-60, "Civil abatido");
-      else { ++streak, reward(a.role == Role::Boss ? 1500 : 40 + (head ? 20 : 0) + std::min(streak, 10) * 2, head ? "Eliminación precisa" : "Eliminación"); if (snd) snd->ui(SFX_KILL, .7f); }
+      { ++streak, reward(a.role == Role::Boss ? 1500 : 40 + (head ? 20 : 0) + std::min(streak, 10) * 2, head ? "Eliminación precisa" : "Eliminación"); if (snd) snd->ui(SFX_KILL, .7f); }
     }
   }
   // Quien estaba delante lo recuerda
   around(a.p, 40, [&](int k) {
     if (k == who) return;
     if (friends(k, who)) episode(k, EP_LOST_FRIEND, who), a_[k].stress = 200, a_[k].anger = (uint8_t)std::min(255, a_[k].anger + 80);
-    else if (a_[k].role == Role::Civilian) episode(k, EP_SAW_FIGHT, who), a_[k].fear = 255, a_[k].known = a.p;
+    else if (k) episode(k, EP_SAW_FIGHT, who);
   });
-  if (a.role == Role::Operator && (rules.mode == Mode::LastSquad || by == 0 || mate || who == 0)) {
+  const bool rival = a.squad >= 0 && sq_[a.squad].rival;
+  if (rival || by == 0 || mate || who == 0) {
     const bool close = by == 0 || who == 0 || mate || dist2(a.p, a_[follow].p) < 300 * 300;
     if (close) tell(by == 0 ? 0x57F0 : who == 0 || mate ? 0xF9A6 : 0x9CF3, by >= 0 && by != who ? "%s > %s" : "%s%s", by >= 0 && by != who ? nameOf(by) : "", by >= 0 && by != who ? nameOf(who) : nameOf(who));
   }
@@ -194,8 +194,8 @@ bool World::fire(int i, V3 from, V3 dir, float spread, bool tracer) {
     const float fall = t < g.range ? 1 : maxF2(.5f, 1 - (t - g.range) / g.range * .5f), worn = .82f + .18f * (float)a.bag.wear[a.bag.cur & 1] / 100, dmg = g.damage * fall * worn;
     if (car >= 0) hitCar(car, dmg * 1.5f, i), puff(FX_SPARK, FP_SPARK, end, {rng.r(-2, 2), 2, rng.r(-2, 2)}, .25f, .16f, .3f, 1, 6), snd && p == 0 ? snd->at(SFX_HIT_METAL, end, .7f, rng.r(.9f, 1.2f)) : void();
     else if (who >= 0) {
-      if (!friends(i, who) || i) {  // a los companeros no les hace dano el fuego del jugador
-        if (!friends(i, who)) hurt(who, dmg * (part == 1 ? (g.cls == GunClass::Sniper ? kHeadSniper : kHead) : 1), part, i, d, g.pierce), any = true;
+      {  // entre los del mismo bando no hay fuego amigo
+        if (enemies(i, who)) hurt(who, dmg * (part == 1 ? (g.cls == GunClass::Sniper ? kHeadSniper : kHead) : 1), part, i, d, g.pierce), any = true;
       }
     } else if (wall && p < 4) {
       const V3 n = h.n;
@@ -254,17 +254,18 @@ void World::combat(int i, float dt) {
   Actor& a = a_[i];
   a.cool -= dt, a.kick = maxF2(0, a.kick - dt * 6);
   if (a.reload > 0 && (a.reload -= dt) <= 0) finishReload(i);
-  if ((a.act != Act::Fight && a.act != Act::Search && a.act != Act::Regroup) || a.target < 0 || a.car >= 0) return;
+  const bool peek = a.act == Act::Cover && a.phase2;
+  if ((a.act != Act::Fight && a.act != Act::Search && !peek) || a.target < 0 || a.car >= 0) return;
   const Actor& t = a_[a.target];
   a.aimYaw = turn(a.aimYaw, yawTo(a.p, a.known), dt * (4 + (float)a.skill * .05f));
-  if (a.act == Act::Fight) a.yaw = turn(a.yaw, a.aimYaw, dt * 9);
+  if (a.aiming) a.yaw = turn(a.yaw, a.aimYaw, dt * 10);
   a.aimPitch = clampf(atan2f(a.known.y - a.p.y, sqrtf(maxF2(dist2(a.known, a.p), .5f))), -.7f, .7f);
   const bool visible = now - a.seen < .55f;
-  if (!visible || !t.alive || now < a.react || a.reload > 0) return;
+  if (!visible || !t.alive || now < a.react || a.reload > 0 || (!a.aiming && a.bag.cur < 2)) return;   // corriendo no dispara
   if (a.bag.cur == 2) { if (dist2(a.p, t.p) < 3.4f && a.cool <= 0) a.yaw = yawTo(a.p, t.p), swing(i); return; }
   const GunInfo& g = kGun[a.bag.gun[a.bag.cur]];
   if (!a.bag.mag[a.bag.cur]) { if (a.bag.ammo[(int)g.ammo]) startReload(i); else bestGun(a); return; }
-  if (a.cool > 0 || fabsf(wrap(a.aimYaw - yawTo(a.p, a.known))) > .10f) return;
+  if (a.cool > 0 || fabsf(wrap(a.aimYaw - yawTo(a.p, a.known))) > .10f || fabsf(wrap(a.yaw - a.aimYaw)) > .55f) return;   // ni sin tener el cuerpo hacia el
   const Tuning& T = kTuning[(int)rules.level];
   const float d = sqrtf(dist2(a.p, t.p));
   if (d > g.range * 1.7f) return;
@@ -276,7 +277,7 @@ void World::combat(int i, float dt) {
   --a.bag.mag[a.bag.cur], ++stats.npcShots;
   static const float SKY[(int)Sky::Count] = {0, .04f, -.01f, .08f};
   static const float MISS[(int)Mind::Count] = {-.02f, .04f, -.04f, .01f, 0, 0, -.01f, -.02f};
-  const float miss = clampf(T.miss + MISS[(int)a.mind] + SKY[(int)rules.sky] - ((float)a.skill - 50) * .0014f + maxF2(0, d / g.range - .5f) * .12f + (t.speed > 3.2f ? .07f : 0) + (t.crouch ? .04f : 0) + (a.speed > 1.5f ? .03f : 0) + (a.hp < 35 ? .04f : 0) - (a.role == Role::Boss ? .06f : 0), .16f, .80f);
+  const float miss = clampf(T.miss + MISS[(int)a.mind] + SKY[(int)rules.sky] - ((float)a.skill - 50) * .0014f + maxF2(0, d / g.range - .5f) * .12f + (t.speed > 3.2f ? .07f : 0) + (t.crouch ? .04f : 0) + (a.speed > 1.5f ? .03f : a.tactic == Tactic::Hold ? -.03f : 0) + (a.hp < 35 ? .04f : 0) - (a.role == Role::Boss ? .06f : 0), .16f, .80f);
   const bool show = a.tier == Tier::Near || dist2(a.p, a_[follow].p) < 150 * 150;
   bool clear = true;
   if (rayBudget_ > 0) --rayBudget_, ++stats.rays, clear = see(from, body);
@@ -377,6 +378,15 @@ void World::playerUpdate(float dt, const Pad& pad, float yaw, float pitch, V3 ey
       if (d < r * r && d < best) best = d, nearCar = k;
     }
   }
+  if (a.stun > 0) {  // arrollado: rueda un momento y recupera el control
+    a.stun -= dt, a.aiming = a.crouch = 0, a.act = Act::Stun;
+    const float k = maxF2(0, 1 - dt * 5);
+    a.v.x *= k, a.v.z *= k, a.p.x += a.v.x * dt, a.p.z += a.v.z * dt;
+    city->collide(a.p, kBody, 1.2f), carHit(a.p, kBody);
+    a.p.y += (city->ground(a.p.x, a.p.z, a.p.y + .3f) - a.p.y) * minF2(1, dt * 14), a.speed = 0;
+    if (a.stun <= 0) a.stun = 0, a.act = Act::Idle;
+    return;
+  }
   const bool busy = a.act == Act::Heal;
   if (pad.hit(Action::Vehicle)) { if (a.car >= 0) { if (fabsf(car_[a.car].speed) < 9) leaveCar(0); } else if (nearCar >= 0 && !busy) enterCar(0, nearCar, 0); }
   if (pad.hit(Action::Use)) useThing();
@@ -408,6 +418,7 @@ void World::playerUpdate(float dt, const Pad& pad, float yaw, float pitch, V3 ey
   a.p.x += a.v.x * dt, a.p.z += a.v.z * dt;
   V3 n{0, 0, 0};
   if (city->collide(a.p, kBody, a.crouch ? 1.2f : 1.75f, &n)) { const float k = a.v.x * n.x + a.v.z * n.z; if (k < 0) a.v.x -= n.x * k, a.v.z -= n.z * k; }
+  if (carHit(a.p, kBody, -1, &n)) { const float k = a.v.x * n.x + a.v.z * n.z; if (k < 0) a.v.x -= n.x * k, a.v.z -= n.z * k; }
   a.v.y -= 14 * dt, a.p.y += a.v.y * dt;
   const float g = city->ground(a.p.x, a.p.z, a.p.y + .3f);
   if (a.p.y <= g || (a.v.y <= 0 && a.p.y - g < .30f)) {
@@ -417,7 +428,7 @@ void World::playerUpdate(float dt, const Pad& pad, float yaw, float pitch, V3 ey
     a.v.y = 0;
   }
   const float sp = sqrtf(dist2(a.p, old)) / maxF2(dt, .001f), before = a.phase;
-  a.speed += (sp - a.speed) * minF2(1, dt * 12), a.phase += a.speed * dt * (a.speed > 4.4f ? 2.0f : a.speed > 2.4f ? 2.55f : 3.5f);
+  a.speed += (sp - a.speed) * minF2(1, dt * 12), a.phase += a.speed * dt * stride(a.speed);
   if ((int)(a.phase / PI) != (int)(before / PI) && !air && a.speed > .6f) {  // un paso por zancada, con el sonido del suelo que pisa
     const uint8_t c = city->cell(a.p.x, a.p.z);
     const float q = (a.crouch ? .35f : a.speed > 4.4f ? 1.2f : .8f) * kQuiet[a.bag.tier[SLOT_BOOTS] % 6];
