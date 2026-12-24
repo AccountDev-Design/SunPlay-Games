@@ -1159,6 +1159,41 @@ static void pies() {
   ok(off / nOff < .12, "las piernas apuntan hacia donde andan: %.1f grados de error medio", off / nOff * 57.3);
   ok(side > aim * .05, "y de lado mientras apuntan, el %.0f %% del tiempo que van apuntando", 100 * side / std::max(1., aim));
 }
+// ---- Con poca vida: avisar sin repintar la pantalla, y dibujar igual se repartan como se repartan las franjas -------------------
+static void malherido() {
+  Game& g = game();
+  Rules r = rules(Mode::Endless, 100, 8);
+  g.startMatch(r);
+  for (int f = 0; f < 40; ++f) g.world.me().hp = 100, frame(g);
+  static uint16_t clean[kW * kH], base[kW * kH];
+  double us[2] = {};
+  long touched = 0, red = 0;
+  for (int f = 0; f < 400; ++f) {
+    const int low = f & 1;
+    g.world.me().hp = low ? 14 : 100;
+    g.update(kFrame), g.scene3d.gfx().geometry(0), g.scene3d.gfx().raster(0);
+    memcpy(clean, g.pixels(), sizeof clean);
+    const uint64_t t = pc.micros();
+    g.overlay();
+    us[low] += (double)(pc.micros() - t);
+    if (!low) continue;
+    for (int y = 62; y < 82; ++y) for (int x = 100; x < 140; ++x) touched += g.pixels()[y * kW + x] != clean[y * kW + x];
+    for (int x = 100; x < 200; ++x) red += (g.pixels()[(kH - 1) * kW + x] >> 11) > (clean[(kH - 1) * kW + x] >> 11);
+  }
+  ok(red > 8000, "malherido, los bordes se ponen rojos (%ld puntos)", red);
+  ok(!touched, "y el centro de la imagen queda limpio (%ld pixeles tocados)", touched);
+  ok(us[1] < us[0] * 3.2 + 2000, "el marcador herido cuesta %.0f us por imagen y sano %.0f, en el PC", us[1] / 200, us[0] / 200);
+  long diff = 0;
+  Gfx& G = g.scene3d.gfx();
+  for (int k = 0; k < 24; ++k) {
+    g.update(kFrame), G.geometry(0);
+    for (float half : {.5f, .15f, .33f, .62f, .85f}) {
+      G.half_ = half, G.cut(), G.taken_ = 0, G.fromTop_ = 0, G.fromBottom_ = 0, G.raster(half > .5f ? 1 : 0);
+      if (half == .5f) memcpy(base, g.pixels(), sizeof base); else for (int i = 0; i < kW * kH; ++i) diff += base[i] != g.pixels()[i];
+    }
+  }
+  ok(!diff, "la imagen no depende de como se repartan las franjas entre los nucleos (%ld pixeles)", diff);
+}
 // ---- Ocultacion: quitar lo tapado no puede quitar nada visible -----------------------------------------------------------
 static void ocultacion() {
   World& w = world();
@@ -1211,7 +1246,7 @@ int main(int c, char** v) {
   setvbuf(stdout, nullptr, _IOLBF, 0);
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   std::filesystem::create_directories(pc.save);
-  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}, {"tacticas", tacticas}, {"rutas", rutas}, {"atropellos", atropellos}, {"pies", pies}, {"ocultacion", ocultacion}};
+  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}, {"tacticas", tacticas}, {"rutas", rutas}, {"atropellos", atropellos}, {"pies", pies}, {"ocultacion", ocultacion}, {"malherido", malherido}};
   for (auto& g : G) {
     bool run = c == 3;
     for (int i = 3; i < c; ++i) run |= g.first == v[i];

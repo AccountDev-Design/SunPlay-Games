@@ -319,12 +319,26 @@ namespace {
 // Lo que no cambia se saca del bucle, no se lee la textura de lo tapado y no hay que recorrer los bordes de dos triangulos.
 template <int OP>
 GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32_t u0, uint32_t du, uint32_t v, uint32_t dv, const uint8_t* texels,
-                       int wl, uint32_t um, uint32_t vm, const uint8_t* lut, uint32_t alpha, const uint16_t* sky, int skyStride) {
-  const uint32_t zt = OP == OP_LIGHT ? zi + (zi >> 7) + 1 : zi;
+                       int wl, uint32_t um, uint32_t vm, const uint8_t* lut, uint32_t alpha, const uint16_t* sky, int skyStride, const uint8_t* trim, int cells) {
+  const uint32_t zt = OP == OP_LIGHT ? zi + (zi >> 7) + 1 : zi, cell = (u0 >> 8 & um) & ~(((um + 1) / (uint32_t)cells) - 1);   // primera columna de la celda
+  const float inv = du ? 1.f / (float)(int32_t)du : 0;
+  uint32_t last = ~0u;
+  int xa = x0, xb = x1;
   for (; n > 0; --n, row += ROW, v += dv, sky += skyStride) {
-    const uint8_t* const t = texels + ((v >> 8 & vm) << wl);
-    uint32_t u = u0;
-    for (uint16_t *c = row + x0, *const e = row + x1; c != e; ++c, u += du) {
+    const uint32_t line = v >> 8 & vm;
+    if (trim && line != last) {  // solo lo que tiene algo pintado en esta fila
+      last = line;
+      const uint8_t* q = trim + line * (uint32_t)cells * 2;   // `trim` ya apunta a la celda
+      const float base = (float)(int32_t)u0;
+      xa = x0 + (int)(((float)((cell + q[0]) << 8) - base) * inv), xb = x0 + (int)(((float)((cell + q[1]) << 8) - base) * inv) + 1;
+      if (xa < x0) xa = x0;
+      if (xb > x1) xb = x1;
+      if (q[0] >= q[1]) xb = xa;
+    }
+    if (xa >= xb) continue;
+    const uint8_t* const t = texels + (line << wl);
+    uint32_t u = u0 + du * (uint32_t)(xa - x0);
+    for (uint16_t *c = row + xa, *const e = row + xb; c != e; ++c, u += du) {
       const uint32_t zd = c[P];
       if (zt <= zd) continue;
       const uint32_t x = t[u >> 8 & um];
@@ -356,11 +370,12 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
       if (a >= bot || x0 >= x1) continue;
       const int lv = t->info & 7, wl = r.tex->wlog > lv ? r.tex->wlog - lv : 0, hl = r.tex->hlog > lv ? r.tex->hlog - lv : 0;
       const float ku = (float)(1 << wl) * .25f, kv = (float)(1 << hl) * .25f, du = (float)(t->uv[2][0] - t->uv[0][0]) * ku * 16 / (float)(X1 - X0), dv = (float)(t->uv[2][1] - t->uv[0][1]) * kv * 16 / (float)(Y1 - Y0);
-      const uint32_t u = (uint32_t)roundI((float)t->uv[0][0] * ku + du * ((float)(x0 * 16 + 8 - X0) * (1 / 16.f))), v = (uint32_t)roundI((float)t->uv[0][1] * kv + dv * ((float)(a * 16 + 8 - Y0) * (1 / 16.f)));
+      const uint32_t u = (uint32_t)roundI((float)t->uv[0][0] * ku + du * ((float)(x0 * 16 + 8 - X0) * (1 / 16.f))), v = (uint32_t)roundI((float)t->uv[0][1] * kv + dv * ((float)(top * 16 + 8 - Y0) * (1 / 16.f))) + (uint32_t)roundI(dv) * (uint32_t)(a - top);   // desde su primera fila: igual sea cual sea la franja
       const uint32_t zi = (uint32_t)roundI(t->iw[0] * zScale_ * 16384.f) >> 14;
       const uint8_t* lut = (const uint8_t*)r.lut + (((uint32_t)t->l[0] << 4) & 0xF80);
       const auto rows = (r.flags & CF_LIGHT) == CF_LIGHT ? imageRows<OP_LIGHT> : r.flags & CF_BLEND ? imageRows<OP_BLEND> : imageRows<OP_HOLES>;
-      rows(buf_.work + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2));
+      rows(buf_.work + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2),
+           r.tex == trimTex_ && lv < 5 && trimAt_[lv] >= 0 && (1 << wl) >= trimCells_ && du > 1 ? trim_ + trimAt_[lv] + ((u >> 8 & ((1u << wl) - 1)) / (uint32_t)((1 << wl) / trimCells_)) * 2 : nullptr, trimCells_);
     }
     return;
   }
@@ -386,7 +401,11 @@ GP4_HOT void Gfx::raster(int core) {
     if (taken_.fetch_add(1, std::memory_order_relaxed) >= strips_) return;
     const int s = core == 0 ? fromTop_.fetch_add(1, std::memory_order_relaxed)
                             : strips_ - 1 - fromBottom_.fetch_add(1, std::memory_order_relaxed);
+#ifdef GP4_NEON
+    const int y0 = cut_[s], y1 = cut_[s + 1];
+#else
     const int y0 = H_ * s / strips_, y1 = H_ * (s + 1) / strips_;
+#endif
     auto pass = [&](const Run& r, int want) {
       if (r.n && r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want)
 #ifdef GP4_NEON

@@ -33,7 +33,8 @@ const char* Scene::begin(void (*progress)(int)) {
   b.color = color ? color : (uint16_t*)host->big(kW * kH * 2);
   if (!g || !b.work || !b.scratch || !b.lut || !b.tris || !b.tables || !b.color) return "no hay memoria para el motor";
   gfx_ = new (g) Gfx;
-  if (!gfx_->begin(kW, kH, assets.bank(), b)) return "el motor no arranca";
+  if (!gfx_->begin(kW, kH, assets.bank(), b, 4)) return "el motor no arranca";
+  if (uint8_t* m = (uint8_t*)host->big(4 << 10)) gfx_->trim(extra_->fxTex, FX_COUNT, m);
   // Modelos
   char s[24];
   bool ok = true;

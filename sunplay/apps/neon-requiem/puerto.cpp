@@ -15,6 +15,7 @@ Game* game = nullptr;
 // Interna: contienen operaciones atomicas compuestas
 std::atomic<bool> stop{false}, lost{false};
 std::atomic<int> job{0};
+uint64_t ended = 0;                   // cuando acabo de dibujar el nucleo 1; se lee despues de su semaforo
 void *go = nullptr, *done = nullptr, *mesh = nullptr;
 
 class Console : public Host {
@@ -79,17 +80,20 @@ void helper(void*) {
     A->sem_take(go, UINT32_MAX);
     const int j = job;
     if (j == JOB_GEOMETRY) game->scene3d.gfx().geometry(1);
-    if (j == JOB_RASTER) game->scene3d.gfx().raster(1);
+    if (j == JOB_RASTER) game->scene3d.gfx().raster(1), ended = A->micros();
     A->sem_give(done);
     if (j == JOB_END) return;
   }
 }
 void both(int j) {
+  const uint64_t began = A->micros();
   job = j, A->sem_give(go);
   if (j == JOB_RASTER) game->later();  // el otro nucleo ya dibuja: aqui se piensa la IA y luego se le ayuda con las franjas que queden
   if (j == JOB_GEOMETRY) game->scene3d.gfx().geometry(0);
   if (j == JOB_RASTER) game->scene3d.gfx().raster(0);
+  const uint64_t mine = A->micros();
   A->sem_take(done, UINT32_MAX);
+  if (j == JOB_RASTER) { const float late = (float)(int64_t)(mine - ended), all = (float)((mine > ended ? mine : ended) - began); game->scene3d.gfx().balance(all > 1 ? late / all : 0); }
 }
 void builder(void*) { while (!stop) if (!game->background()) A->sleep_ms(3); }
 void sound(void*) {

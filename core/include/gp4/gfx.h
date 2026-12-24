@@ -110,6 +110,10 @@ class Gfx {
   void draw(const Mesh& m, const M4& world, const M4* bones = nullptr, bool last = false, const Recolor* rc = nullptr,
             int nrc = 0, int boost = 0);
 #ifdef GP4_NEON  // opciones que solo usa NEON REQUIEM; sin definirla, el motor es el de siempre
+  void trim(int tex, int cells, uint8_t* mem);   // `mem`: 4 * filas * celdas bytes, y debe durar
+  // Tras cada imagen: cuanto acabo el nucleo 0 despues del 1, respecto a lo que duro el dibujo (-1..1). Cada nucleo tiene
+  // una franja grande, que apenas repite triangulos, y entre medias hay unas finas para el que acabe antes
+  void balance(float late) { half_ -= late * .22f, half_ = half_ < .15f ? .15f : half_ > .85f ? .85f : half_, cut(); }
   // Como draw(), con la distancia para ordenar ya calculada. `bottom`: desde esa fila hacia abajo el objeto
   // esta tapado por otros que se dibujan antes, y no se rellena.
   void drawAbove(const Mesh& m, const M4& world, float dist, int bottom) {
@@ -201,6 +205,14 @@ class Gfx {
   void rasterRun(const Run& r, int y0, int y1);
 
   int W_ = 0, H_ = 0, strips_ = 6;
+#ifdef GP4_NEON
+  int16_t cut_[17];              // donde empieza cada franja
+  float half_ = .5f;             // reparto entre los dos nucleos: parte de la imagen que toca al 0
+  void cut();
+  uint8_t* trim_ = nullptr;      // recorte de las imagenes sueltas, por nivel, fila y celda
+  const Tex8* trimTex_ = nullptr;
+  int trimCells_ = 1, trimAt_[5] = {-1, -1, -1, -1, -1};
+#endif
   TexBank bank_;
   GfxBuffers buf_;
   Environment env_;

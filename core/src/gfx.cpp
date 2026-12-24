@@ -299,6 +299,15 @@ static void makeTone() {
     gTone[2][i] = (uint16_t)(int)(y * 31 + .5f);
   }
 }
+#ifdef GP4_NEON
+void Gfx::cut() {
+  const int thin = H_ / 30, n = strips_ / 2;
+  int m = (int)((float)H_ * half_ + .5f);
+  const int lo = thin * (n - 1) + 4, hi = H_ - lo;
+  m = m < lo ? lo : m > hi ? hi : m;
+  for (int i = 0; i <= strips_; ++i) cut_[i] = (int16_t)(i == 0 ? 0 : i == strips_ ? H_ : m + (i - n) * thin);
+}
+#endif
 bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips) {
   if (w > kMaxW || h > kMaxH || !b.color || !b.work || !b.lut || !b.tris || !b.scratch || !b.tables || !bank.sky)
     return false;
@@ -307,6 +316,9 @@ bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int stri
   bank_ = bank;
   buf_ = b;
   strips_ = strips < 1 ? 1 : strips > 16 ? 16 : strips;
+#ifdef GP4_NEON
+  cut();
+#endif
   obj_ = (Object*)b.tables;
   run_ = (Run*)(obj_ + kMaxObjects);
   order_ = (uint16_t*)(run_ + kMaxRuns);
@@ -545,6 +557,26 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
   nrun_ += m.ncl;
 }
 
+#ifdef GP4_NEON
+// Primera y ultima columna con algo pintado en cada fila de cada celda del atlas: las esquinas de humo y halos estan vacias
+void Gfx::trim(int tex, int cells, uint8_t* mem) {
+  trim_ = mem, trimTex_ = bank_.tex + tex, trimCells_ = cells;
+  const Tex8& t = *trimTex_;
+  for (int lv = 0; lv < t.levels && lv < 5; ++lv) {
+    const int wl = t.wlog - lv, hl = t.hlog - lv, w = (1 << wl) / cells;
+    trimAt_[lv] = (int)(mem - trim_);
+    if (w < 1 || hl < 0) { trimAt_[lv] = -1; continue; }
+    const uint8_t* d = bank_.texels + t.ofs[lv];
+    for (int y = 0; y < 1 << hl; ++y)
+      for (int c = 0; c < cells; ++c) {
+        int a = 0, b = w - 1;
+        while (a < w && d[(y << wl) + c * w + a] == kHole) ++a;
+        while (b >= a && d[(y << wl) + c * w + b] == kHole) --b;
+        *mem++ = (uint8_t)a, *mem++ = (uint8_t)(b + 1);
+      }
+  }
+}
+#endif
 void Gfx::sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist) {
   if (n <= 0) return;
   if (nobj_ == kMaxObjects || nrun_ >= kMaxRuns) {

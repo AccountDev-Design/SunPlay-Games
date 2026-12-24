@@ -9,7 +9,7 @@
 set -e; U=$(realpath "$1"); O=$(realpath -m "$2"); cd "$(dirname "$0")/.."; A=$PWD; R=$(realpath ../../..); mkdir -p "$O"
 X=$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf
 P=""; [ "$3" = perfil ] && P="-DPROFILE"; D=$O/o$P; mkdir -p "$D"
-F="-DQEMU -DGP4_NEON -march=rv32imafc_zicsr_zifencei -mabi=ilp32f -std=gnu++2b -O2 -g -fno-rtti -fno-exceptions -fno-threadsafe-statics -ffunction-sections -fdata-sections $P -w -I$R/core/include -Isrc -I."
+F="$MAS -fno-access-control -DQEMU -DGP4_NEON -march=rv32imafc_zicsr_zifencei -mabi=ilp32f -std=gnu++2b -O2 -g -fno-rtti -fno-exceptions -fno-threadsafe-statics -ffunction-sections -fdata-sections $P -w -I$R/core/include -Isrc -I."
 { echo "all: $D/juego"; L=""
   for f in "$R"/core/src/{gfx,gfx_raster,pack,hud,pose}.cpp src/*.cpp sim/qemu.cpp "$R/tools/qemu/rt.cpp" "$R/tools/qemu/start.S"; do b=$D/$(basename "$f").o; L="$L $b"; printf '%s: %s\n\t%s-g++ %s -MMD -c $< -o $@\n' "$b" "$f" "$X" "$F"; done
   printf '%s/juego: %s\n\t%s-g++ %s -nostartfiles -T %s/tools/qemu/virt.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments %s -o $@ 2>&1 | { grep -v "is not implemented\|gthr\|does not take\|in function" || true; }\n' "$D" "$L" "$X" "$F" "$R" "$L"

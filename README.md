@@ -14,7 +14,7 @@ fotogramas por segundo son una estimación, no una medida.
 > juego como paquete. Lo de aquí debajo sigue valiendo para el juego solo.
 >
 > **Segundo juego:** [NEON REQUIEM](docs/11_neon_requiem.md), supervivencia cyberpunk. Copia
-> `sunplay/bin/neon-requiem-1.1.0.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
+> `sunplay/bin/neon-requiem-1.1.1.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
 
 ## Llevarlo a la placa
 

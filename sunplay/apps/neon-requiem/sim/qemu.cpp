@@ -1,7 +1,9 @@
 // NEON REQUIEM con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en catorce
-// situaciones. El tiempo es una ESTIMACION (instrucciones x 1,7 / 360 MHz; dibujo entre dos nucleos).
+// situaciones. El tiempo es una ESTIMACION (instrucciones x 1,7 / 360 MHz; dibujo entre dos nucleos,
+// franja a franja, y un 14 % mas lentos cuando trabajan a la vez).
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include "game.h"
 using namespace nr;
 uint64_t instret();
@@ -46,6 +48,7 @@ class Emu : public Host {
   uint64_t clock = 0;
 } emu;
 Game* g;
+int strips = 0;
 // Se planta en el combate mas cercano al barrio de la escena, mira hacia el enemigo y dispara; en la segunda, ademas, explota algo
 void front(float x, float z, bool blasts, int f) {
   World& w = g->world;
@@ -76,10 +79,14 @@ int main() {
   host = &emu;
   g = new Game;
   if (!g->begin()) return 1;
+#ifdef STRIPS
+  strips = STRIPS;
+#endif
   const uint64_t t0 = instret();
   while (g->screen == Screen::Load) g->update(kFrame), g->overlay();
   if (g->screen == Screen::Error) return printf("error: %s\n", g->error), 2;
   const Scene_& s = S[arg.scene % 14];
+  if (strips) g->scene3d.gfx().strips_ = strips, g->scene3d.gfx().cut();
   printf("%s: carga %.2f s estimados; PSRAM %u KB, interna %u KB\n", s.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
   if (s.mode < 8) {
     Rules r;
@@ -92,14 +99,14 @@ int main() {
     if (s.car) for (int i = 0; i < g->world.nCars; ++i) if (g->world.car_[i].state == Traffic::Parked && dist2(g->world.car_[i].p, a.p) < 250 * 250) { g->world.enterCar(0, i, 0); break; }
     Probe::view(*g, s.yaw * PI / 180, -.04f);
   } else g->open(s.mode == 8 ? Screen::Intro : Screen::Main);
-  const int warm = (s.mode == 1 || s.mode == 4 ? 240 : s.mode > 4 ? 450 : 60) + (int)arg.from, all = warm + (int)arg.frames;
-  double sum[5] = {}, worst = 0, ai = 0;
+  const int warm = (s.mode == 1 || s.mode == 4 ? 240 : s.mode == 5 || s.mode == 6 ? 450 : 60) + (int)arg.from, all = warm + (int)arg.frames;
+  double sum[5] = {}, worst = 0, ai = 0, idle = 0;
   int n = 0, tri = 0, late = 0;
   for (int f = 0; f < all; ++f) {
     const bool on = f >= warm;
     if (s.mode < 8) {
       g->world.me().hp = arg.hp ? (float)arg.hp : 100;
-      if (s.mode > 4) front(s.x, s.z, s.mode == 6, f);
+      if (s.mode == 5 || s.mode == 6) front(s.x, s.z, s.mode == 6, f);
       else if (!s.car) Probe::view(*g, Probe::yaw(*g) + s.turn * PI / 180 / 30, -.04f);
       if (s.car && f == 1) g->input.key(0x1A, true, 1);
       if (s.mode && s.mode < 5 && f % 20 == 0) g->input.key(KEY_MOUSE, f % 40 == 0, 1);
@@ -112,18 +119,31 @@ int main() {
     const uint64_t b = instret();
     if (on) mark(2);
     uint64_t c = b, d = b, rest = b;
+    double fill = 0;
     if (g->scene()) {
       g->scene3d.gfx().geometry(0), g->scene3d.gfx().geometry(1), c = instret();
       if (on) mark(3);
       g->later(), rest = instret();   // en la consola, a la vez que el otro nucleo dibuja
       ai += on ? (double)(rest - c) * 1.7 / 360e3 : 0;
-      g->scene3d.gfx().raster(0), g->scene3d.gfx().raster(1), d = instret();
+      // Cada franja por separado, para repartirlas como en la consola: el nucleo 0 llega tarde (viene de la IA) y toma desde
+      // arriba; el 1, desde abajo; la que queda, para el que antes acabe
+      Gfx& G = g->scene3d.gfx();
+      double at[2] = {(double)(rest - c), 0};
+      for (int t = 0, top = 0, low = G.strips_ - 1; t < G.strips_; ++t) {
+        const int core = at[1] <= at[0] ? 1 : 0, k = core ? low-- : top++;
+        G.taken_ = G.strips_ - 1, G.fromTop_ = k;
+        const uint64_t u = instret();
+        G.raster(0), at[core] += (double)(instret() - u);
+      }
+      d = instret(), fill = at[0] > at[1] ? at[0] : at[1];
+      idle += on ? fabs(at[0] - at[1]) * 1.7 / 360e3 : 0;
+      G.balance((float)((at[0] - at[1]) / fill));
     }
     if (on) mark(4);
     g->overlay();
     const uint64_t e = instret();
     mark(7);
-    const double q = 1.7 / 360e3, p[5] = {(double)(b - a) * q, 0, (double)(c - b) * q / 1.75, (double)(d - c) * q / 1.75, (double)(e - d) * q};
+    const double q = 1.7 / 360e3, p[5] = {(double)(b - a) * q, 0, (double)(c - b) * q / 1.75, fill * q * 2 / 1.75, (double)(e - d) * q};
     const double w = p[0] + p[2] + p[3] + p[4];
     if (on) printf("IMG;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%d\n", f, w, p[0], p[2], p[3], p[4], g->scene3d.gfx().stats().trisOut, 0);
     if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g->scene3d.gfx().stats().trisOut > tri ? g->scene3d.gfx().stats().trisOut : tri, late += w > 33.3; }
@@ -133,7 +153,7 @@ int main() {
   profStop("prof.bin");
   if (arg.shots) hostWrite("foto.565", g->pixels(), kW * kH * 2);
   const auto& st = g->world.stats;
-  printf("pila: %d bytes como mucho; IA %.1f ms en un nucleo; jugador en %.1f %.1f; %ld disparos suyos y %ld de NPC\n", depth(), ai / n, g->world.me().p.x, g->world.me().p.z, (long)g->world.stats.shots, (long)g->world.stats.npcShots);
+  printf("pila: %d bytes como mucho; IA %.1f ms en un nucleo; un nucleo espera al otro %.1f ms; jugador en %.1f %.1f; %ld disparos suyos y %ld de NPC\n", depth(), ai / n, idle / n, g->world.me().p.x, g->world.me().p.z, (long)g->world.stats.shots, (long)g->world.stats.npcShots);
   printf("FILA;%s;%d;%.1f;%.1f;%d;%.1f;%.1f;%.1f;%.1f;%d;%d/%d/%d;%.2f\n", s.name, (int)g->world.rules.npcs, (sum[0] + sum[2] + sum[3] + sum[4]) / n, worst, late, sum[0] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, st.near, st.mid, st.far, (double)g->scene3d.detail);
   return 0;
 }

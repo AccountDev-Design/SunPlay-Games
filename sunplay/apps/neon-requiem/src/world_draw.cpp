@@ -115,7 +115,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     AnimMem& m = anims_[slot];
     if (m.ready && d < 60) j = blend(m.j, j, minF2(1, kFrame * speed));
     m.j = j, m.ready = 1;
-    if (i == 0 && d < 1.0f && a.alive) continue;                               // la camara esta pegada: no se tapa la vista
+    if (d < (i ? 1.25f : 1.0f) && a.alive) continue;                               // la camara esta pegada: no se tapa la vista
     s.person(w, j, a.look, armed && a.act != Act::Heal ? (int)g : a.bag.cur == 2 ? (int)a.bag.melee : 0, a.hurtT > now - .1f && a.hurtT > 0);
     if (!rider) s.shadow({a.p.x, groundY(a.p), a.p.z}, 0, .42f, .42f);
     if (a.role == Role::Boss && a.alive) for (int q = 0; q < 3; ++q) { const float t = now * 2 + (float)q * 2.1f; s.sprite(FX_GLOW, FP_PINK, a.p + V3{sinF(t) * .9f, .6f + .3f * (float)q, cosF(t) * .9f}, .18f, .36f, .9f); }

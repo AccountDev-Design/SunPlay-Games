@@ -10,10 +10,10 @@ USB. Vive en `sunplay/apps/neon-requiem/` y no comparte código con GTA Retro P4
 
 ## Jugar
 
-1. Copia `sunplay/bin/neon-requiem-1.1.0.spg` (3,2 MB) a una memoria USB en FAT32.
+1. Copia `sunplay/bin/neon-requiem-1.1.1.spg` (3,3 MB) a una memoria USB en FAT32.
 2. Conéctala, elige *Instalar o agregar juego* y después *Jugar*.
 
-Si tienes la 1.0.0 en el almacenamiento interno, desinstálala antes: las dos no caben juntas. Las partidas se
+Si tienes otra versión en el almacenamiento interno, desinstálala antes: las dos no caben juntas. Las partidas se
 conservan. Una partida a medias de la 1.0.0 no se puede retomar; créditos, armas y campaña, sí.
 
 Cabe también en el almacenamiento interno. Pide teclado y ratón. No hace falta volver a grabar SunPlay OS.
@@ -70,7 +70,7 @@ desorden total. El 42 % de los tramos son curvos.
 | Memoria USB, K400+ y ratón en un concentrador | Es de SunPlay OS | Sus pruebas siguen pasando | No con este juego | No |
 | 30 fotogramas por segundo | — | Solo estimado | No | No |
 
-Las pruebas automáticas son 187 comprobaciones en 28 grupos, pasadas también con el detector de errores de
+Las pruebas automáticas son 194 comprobaciones en 30 grupos, casi todas pasadas también con el detector de errores de
 memoria. Las de SunPlay OS y las del concentrador siguen pasando. El motor compilado para GTA Retro P4 es idéntico
 byte a byte al de antes.
 
@@ -116,32 +116,56 @@ de inmunidad. A los compañeros solo los apartan.
 y dos minutos y medio; antes, más de cuatro. Hay un límite de enemigos a la vez contra ti (1, 2, 3, 5 u 8
 según el nivel).
 
+## Qué cambia en la 1.1.1
+
+**El tirón con poca vida.** Con menos de 28 de vida se teñía de rojo la pantalla entera, píxel a píxel, y eso
+costaba 5 ms por imagen. El juego va al compás de la pantalla: la imagen que pasa de 33,3 ms espera a la
+siguiente vuelta y dura 50. Por eso iba bien sano, se trababa herido y se soltaba al morir. Ahora laten en rojo
+solo los bordes, y cuesta 0,6 ms.
+
+**Los tiroteos y Red District.** El tiempo no se iba en la IA ni en los disparos:
+
+| Qué sobraba | Qué se ha hecho |
+|---|---|
+| Pegado a un edificio, ese edificio dejaba de tapar y se dibujaban hasta 100 que no se ven | Su silueta se recorta por delante de la cámara y tapa edificios, objetos, personas y suelo |
+| El pavimento iba en grupos de 140 m: 12.000 vértices para 800 triángulos visibles | Grupos de unos 40 m. La ciudad es la misma, triángulo a triángulo |
+| El segundo núcleo esperaba mientras se calculaba la IA | La IA se calcula a la vez que se dibuja. Lo tuyo va antes: respondes en la misma imagen |
+| Un núcleo acababa el dibujo antes que el otro | El reparto se ajusta solo en cada imagen |
+| Humo y halos se rellenaban como triángulos, con sus esquinas vacías | Rectángulos que solo recorren lo pintado |
+
+De paso, las paredes de la entrada de los locales y las laterales de los garajes ya se ven desde dentro: antes
+eran invisibles, aunque paraban las balas. Y los compañeros ya no tapan la cámara al pasar pegados a ella.
+
 ## Coste estimado
 
 Código máquina del P4 ejecutado en QEMU con 800 NPC. La cuenta fija (1,7 ciclos por instrucción) puede
-fallar un 30 %. El presupuesto es 33,3 ms.
+fallar un 30 %. El presupuesto es 33,3 ms. Las dos versiones se han medido con el mismo modelo, más estricto
+que el de antes: reparte cada franja entre los dos núcleos, en vez de suponer un reparto perfecto. *Lentas* son
+las imágenes que se pasan, de 240.
 
-| Escena | Media, ms | Peor, ms | Media en la 1.0.0 |
-|---|---|---|---|
-| Neo Central | 25,3 | 32,5 | 24,3 |
-| Neo Central con lluvia | 27,1 | 30,9 | 25,8 |
-| Red District | 28,8 | **35,1** | 28,8 |
-| Industrial-09 | 23,7 | 28,9 | 22,7 |
-| Crystal Heights | 22,7 | 29,1 | 21,3 |
-| Black Mountains | 22,1 | 29,7 | 22,1 |
-| Corporate Zone | 24,1 | 28,4 | 24,8 |
-| En deportivo | 23,4 | 27,1 | 23,3 |
-| Tiroteo, Endless | 29,1 | **38,3** | 29,5 |
-| Tiroteo, Arena | 28,4 | **36,7** | 28,5 |
-| Introducción, vista aérea | 31,0 | **40,5** | 31,0 |
+| Escena | 1.1.0: media · peor · lentas | 1.1.1: media · peor · lentas |
+|---|---|---|
+| Neo Central | 27,1 · 35,5 · 39 | 24,0 · 31,2 · 0 |
+| Neo Central con lluvia | 29,8 · 33,5 · 2 | 25,9 · 30,4 · 0 |
+| Red District | 29,4 · 37,8 · 14 | 27,2 · 30,5 · 0 |
+| Industrial-09 | 25,7 · 31,8 · 0 | 21,4 · 26,6 · 0 |
+| Crystal Heights | 24,5 · 30,5 · 0 | 21,7 · 27,8 · 0 |
+| Black Mountains | 24,2 · 33,6 · 2 | 22,1 · 31,7 · 0 |
+| Corporate Zone | 26,2 · 31,5 · 0 | 22,6 · 28,1 · 0 |
+| En deportivo | 25,1 · 29,2 · 0 | 23,0 · 27,8 · 0 |
+| Endless | 32,3 · 44,3 · 98 | 22,5 · 31,0 · 0 |
+| Arena | 30,9 · 42,3 · 95 | 23,0 · 31,7 · 0 |
+| Frente en Neo Central | 33,5 · 40,9 · 116 | 22,7 · 30,9 · 0 |
+| Frente en Red District, con explosiones | 30,4 · 39,7 · 56 | 26,0 · 32,8 · 0 |
+| Los dos frentes con 20 de vida | sin medir | 28,2 · 34,4 · 3 de 480 |
+| Introducción, vista aérea | 35,8 · 46,6 · 135 | 31,3 · **40,3** · 135 |
 
-En negrita, lo que se pasa: ahí puede haber tirones. La misma cuenta daba de 16 a 27 ms a GTA Retro P4.
-
-Pasar de 50 a 900 NPC cuesta 3,4 ms (de 22,3 a 25,7); en la 1.0.0 eran 1,5. El límite sigue siendo el dibujo.
+El detalle automático, además, sube: en los tiroteos pasa de 0,55, su mínimo, a entre 0,99 y 1,12, salvo en el
+frente con explosiones. Pasar de 50 a 900 NPC cuesta 2,1 ms. La introducción sigue pasándose.
 
 | Memoria | Uso |
 |---|---|
-| PSRAM que pide el juego | 18,8 MB, más 0,4 de programa |
+| PSRAM que pide el juego | 19,0 MB, más 0,4 de programa |
 | Interna | 31 KB de programa, 25 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Texturas · Sonido | 1,5 MB · 1,7 MB |
 | Flash | Nada: el programa va en PSRAM y jugando no se escribe |
@@ -171,6 +195,7 @@ partidas se guarden en la unidad del juego e instálalo en la memoria USB.
 | 13 | Mirar vehículos de cerca, de lejos y desde los cuatro lados | Carrocería, cristales, luces y ruedas completos; en las cuestas, las cuatro ruedas en el suelo |
 | 14 | Conducir contra una pared, otro coche, un grupo enemigo y tus compañeros | No atraviesas nada. Los enemigos caen y se levantan; los compañeros solo se apartan |
 | 15 | Seguir un tiroteo entre facciones sin intervenir | Se mueven, se cubren y no se amontonan. Anota los FPS con F3 |
+| 16 | Dejarse herir por debajo de 28 de vida en pleno tiroteo, con F3 | Los FPS no caen; los bordes laten en rojo |
 
 Si va justo: *Detalle* en *Bajo* y *Población* a 400.
 
@@ -189,11 +214,13 @@ Si va justo: *Detalle* en *Bajo* y *Población* a 400.
 | Guardado | `src/profile.*` | Escribe aparte, comprueba y sustituye; conserva la copia anterior |
 | Consola | `puerto.cpp` | Lo único que conoce SunPlay OS |
 
-Dos reglas que conviene no romper:
+Tres reglas que conviene no romper:
 
 - **Las tropas lejanas «toman el metro».** Para que siempre haya frente cerca, los escuadrones sin contacto a
   más de 420 m salen por una calle cercana que no estás viendo. Son los mismos, con su memoria. Los rivales no
   lo hacen.
+- **El dibujo no lee el mundo.** `World::rest()` mueve a los NPC mientras se rellenan los triángulos. Si algo del
+  relleno mirase a un NPC, los dos núcleos se pisarían.
 - **Las opciones de compilación cambian la carpeta de objetos.** Mezclar objetos de opciones distintas dio un
   módulo que se colgaba al arrancar.
 
@@ -204,7 +231,7 @@ El motor `core/` tiene añadidos dentro de `#ifdef GP4_NEON`; sin esa opción es
 Con las herramientas de ESP-IDF 5.5, Python 3 (numpy, scipy, pillow, shapely 2.1) y g++:
 
 ```
-sunplay/apps/neon-requiem/construir.sh                       # build/neon-requiem-1.1.0.spg
+sunplay/apps/neon-requiem/construir.sh                       # build/neon-requiem-1.1.1.spg
 make -C sunplay/apps/neon-requiem/sim -j4                    # simulador y pruebas
 sunplay/apps/neon-requiem/sim/probar.sh DATOS TEMPORAL       # todas las pruebas; DATOS: build/apps/neon-requiem/datos
 sunplay/apps/neon-requiem/sim/spx.sh                         # el módulo real, en QEMU
@@ -213,7 +240,7 @@ sunplay/apps/neon-requiem/sim/qemu.sh DATOS SALIDA           # coste estimado
 
 ## Límites conocidos
 
-- Los tiroteos cerrados y la vista aérea pueden bajar de 30 imágenes por segundo.
+- La vista aérea de la introducción baja de 30 imágenes por segundo. Los tiroteos con explosiones quedan justos.
 - Uno de cada cuarenta NPC no encuentra en 45 segundos el camino alrededor de un edificio.
 - Los pies aún resbalan algo al cambiar de dirección de golpe.
 - La cobertura detrás de contenedores y jardineras se decide por tamaño, no por la silueta exacta.
