@@ -1,0 +1,52 @@
+#pragma once
+// NEON REQUIEM: tipos comunes. El juego no sabe en que maquina esta: la memoria, los archivos, el reloj
+// y los mandos le llegan por Host (puerto.cpp en la consola, sim/ en el PC). Motor: core/ (gp4::Gfx).
+#include <atomic>
+#include <cstdint>
+#include <cstring>
+#include "gp4/gfx.h"
+#include "gp4/hud.h"
+#include "gp4/pack.h"
+namespace nr {
+using namespace gp4;
+constexpr int kW = 320, kH = 180;          // resolucion fija del proyecto
+constexpr float kFrame = 1.f / 30;
+struct MemoryInfo { uint32_t fastFree, fastMin, bigFree, bigMin; };
+class Host {
+ public:
+  virtual ~Host() = default;
+  virtual void* big(size_t n) = 0;         // PSRAM, a cero
+  virtual void* fast(size_t n) = 0;        // interna: poca, y la unica con operaciones atomicas compuestas
+  virtual uint16_t* work() = 0;            // bloque interno unico de 230 400 bytes: color y profundidad
+  virtual uint64_t micros() = 0;
+  virtual MemoryInfo memory() = 0;
+  virtual void log(const char* t) = 0;
+  // Archivos: `save` false = recursos del paquete (solo lectura); true = carpeta de partidas del perfil
+  virtual int64_t size(bool save, const char* path) = 0;
+  virtual bool read(bool save, const char* path, uint32_t ofs, void* p, uint32_t n) = 0;
+  virtual bool write(const char* path, const void* p, uint32_t n) = 0;  // atomica: nunca queda a medias
+  virtual bool remove(const char* path) = 0;
+};
+extern Host* host;
+template <class T> T* bigNew(size_t n = 1) { return (T*)host->big(sizeof(T) * n); }  // solo tipos sin constructor propio
+template <class T> T* fastNew(size_t n = 1) { return (T*)host->fast(sizeof(T) * n); }
+
+inline float minF2(float a, float b) { return a < b ? a : b; }
+inline float maxF2(float a, float b) { return a > b ? a : b; }
+// ---- Azar rapido y repetible ----
+inline uint32_t hash(uint32_t a, uint32_t b = 0) {
+  uint32_t h = a * 2654435761u ^ (b + 0x9E3779B9u) * 2246822519u;
+  h = (h ^ h >> 15) * 2246822519u;
+  return h ^ h >> 13;
+}
+inline float hash01(uint32_t a, uint32_t b = 0) { return (float)(hash(a, b) >> 8) * (1.f / 16777216.f); }
+inline float wrap(float a) {  // angulo a -PI..PI
+  a = a * (1 / (2 * PI));
+  return (a - floorf(a + .5f)) * (2 * PI);
+}
+inline float dist2(V3 a, V3 b) { const float x = a.x - b.x, z = a.z - b.z; return x * x + z * z; }
+inline float approach(float v, float to, float step) { return v < to ? (v + step > to ? to : v + step) : (v - step < to ? to : v - step); }
+inline float turn(float a, float to, float step) { const float d = wrap(to - a); return wrap(a + (d > step ? step : d < -step ? -step : d)); }
+inline V3 fwd(float yaw) { const auto [s, c] = sinCos(yaw); return {s, 0, c}; }  // yaw 0 mira a +Z; positivo, a la izquierda
+inline float yawTo(V3 a, V3 b) { return atan2f(b.x - a.x, b.z - a.z); }
+}  // namespace nr
