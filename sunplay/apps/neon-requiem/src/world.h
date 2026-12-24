@@ -10,7 +10,7 @@
 #include "input.h"
 #include "scene.h"
 namespace nr {
-constexpr int kMaxNpc = 900, kMaxActors = kMaxNpc + 1, kMaxSquads = 340, kMaxCars = 150, kMaxBags = 240, kMaxShots = 40, kMaxNoises = 24, kMaxFx = 150, kFeed = 6;
+constexpr int kMaxNpc = 900, kMaxActors = kMaxNpc + 1, kMaxSquads = 460, kMaxCars = 150, kMaxBags = 240, kMaxShots = 40, kMaxNoises = 24, kMaxFx = 150, kFeed = 6;
 constexpr float kWalk = 1.55f, kRun = 5.0f, kSprint = 6.4f, kCrouch = 1.35f, kBody = .34f;
 
 enum class Role : uint8_t { Operator, Soldier, Boss };   // operador que compite, tropa de una faccion o jefe. No hay civiles

@@ -276,19 +276,19 @@ bool World::followLane(Vehicle& c, float dt, bool near) {  // false: ha llegado
   const int i = (int)(&c - car_);
   Turn& t = turn_[i];
   const CarInfo& I = kCar[(int)c.kind];
-  const bool civil = c.state == Traffic::Cruise;                                  // patrulla sin destino fijo
+  const bool roams = c.state == Traffic::Cruise;                                  // patrulla sin destino fijo
   const float base = I.frontZ - I.rearZ;
   const Edge* e = city->edge_ + c.edge;
   static const float TOP[5] = {9, 14, 26, 12, 12};
-  float top = TOP[e->cls] * (civil ? 1 : 1.35f) * (.88f + (float)(i % 7) * .04f) * (rules.sky == Sky::Rain ? .85f : 1);
+  float top = TOP[e->cls] * (roams ? 1 : 1.35f) * (.88f + (float)(i % 7) * .04f) * (rules.sky == Sky::Rain ? .85f : 1);
   const float r = e->cls == R_HIGHWAY ? 4 : minF2(city->node_[c.node].r * .85f + 1, e->len * .42f), left = (c.dir > 0 ? e->len - c.s : c.s) - r;
   bool arrive = false;
   if (!t.on) {
-    if (c.node == c.dest && civil) { if (left < 30) for (int k = 0; k < 4 && c.dest == c.node; ++k) c.dest = (int16_t)rng.i(city->nNode); }  // un vecino siempre tiene otro recado
+    if (c.node == c.dest && roams) { if (left < 30) for (int k = 0; k < 4 && c.dest == c.node; ++k) c.dest = (int16_t)rng.i(city->nNode); }  // una patrulla siempre tiene otro punto que vigilar
     else if (c.node == c.dest) { if (left < 26) top = minF2(top, maxF2(2, left * .5f)); if (left < 5) arrive = true; }
     else if (left < 30) {
       top = minF2(top, 5.5f + left * .32f);
-      if (e->cls != R_HIGHWAY && !greenFor(c.node, c.yaw) && civil) top = minF2(top, maxF2(0, (left - 2.5f) * .8f));
+      if (e->cls != R_HIGHWAY && !greenFor(c.node, c.yaw) && roams) top = minF2(top, maxF2(0, (left - 2.5f) * .8f));
     }
   } else top = minF2(top, 7.5f);
   if (near) top = minF2(top, sqrtf(5.5f * base / maxF2(tanf(fabsf(c.steer)), .02f)));   // en curva, lo que aguantan las ruedas
@@ -355,7 +355,7 @@ bool World::followLane(Vehicle& c, float dt, bool near) {  // false: ha llegado
   } else {
     c.s += move * (float)c.dir;
     if ((c.dir > 0 ? e->len - c.s : c.s) <= r) {
-      if (c.node == c.dest) { if (civil) c.dest = (int16_t)rng.i(city->nNode); else return false; }
+      if (c.node == c.dest) { if (roams) c.dest = (int16_t)rng.i(city->nNode); else return false; }
       int k = city->nextHop(c.node, c.dest);
       const Node& n = city->node_[c.node];
       if (k >= n.narms) { c.dest = (int16_t)rng.i(city->nNode); k = city->nextHop(c.node, c.dest); if (k >= n.narms) k = 0; }

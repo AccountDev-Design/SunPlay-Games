@@ -3,7 +3,7 @@
 #include <cstdarg>
 #include <cstdio>
 namespace nr {
-static constexpr uint32_t kSnapRoom = 460 << 10, kCsvRoom = 24 << 10;
+static constexpr uint32_t kSnapRoom = 520 << 10, kCsvRoom = 24 << 10;
 static constexpr float kBenchWarm = 4, kBenchTime = 14;
 Camera* gFix = nullptr;                       // simulador: camara fija para la portada y las capturas
 void Game::toast(const char* f, ...) {

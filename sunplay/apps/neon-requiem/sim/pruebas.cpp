@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 #include "game.h"
+#include "mind.h"
 #include "sim/pc_host.h"
 using namespace nr;
 static PcHost pc;
@@ -923,12 +924,246 @@ static void choques() {
   ok(runs > 20 && in < .45f, "%d conductores temerarios: contra paredes entran %.2f m como mucho", runs, (double)in);
   ok(inC < .45f, "y contra otros coches, %.2f m", (double)inC);
 }
+// ---- Personalidades: que cada cual combata a su manera ---------------------------------------------------------------
+static void tacticas() {
+  World& w = world();
+  static const char* const M[8] = {"tranquilo", "impulsivo", "analitico", "sociable", "desconfiado", "leal", "competitivo", "reservado"};
+  double use[8][(int)Tactic::Count] = {}, all[8] = {}, far[8] = {}, nFar[8] = {}, low[2] = {}, nLow[2] = {};
+  long same = 0, mates = 0, close = 0, posts = 0, frames = 0, moveShots = 0, shots = 0, changes = 0;
+  for (int m = 0; m < 3; ++m) {
+    Rules r = rules(m == 2 ? Mode::LastSquad : Mode::Endless, 800, 400 + (uint32_t)m);
+    r.level = Level::Veteran, w.start(r, kit(), {}), w.attract = true;
+    for (int f = 0; f < 30 * 150; ++f) {
+      if (f % 450 == 0) for (int k = 0, i = 1 + w.rng.i(w.nActors - 1); k < w.nActors; ++k, i = i % (w.nActors - 1) + 1) if (w.a_[i].alive && w.a_[i].target >= 0 && w.a_[i].car < 0) { w.a_[0].p = w.a_[i].p; break; }
+      step(w), ++frames;
+      std::vector<V3> post;
+      for (int k = 0; k < w.nNear; ++k) {
+        const int i = w.near_[k];
+        const Actor& a = w.a_[i];
+        if (!i || !a.alive || a.car >= 0 || a.tactic == Tactic::None) continue;
+        const int t = (int)a.tactic, q = (int)a.mind;
+        ++use[q][t], ++all[q];
+        if (w.now - a.seen < 1) far[q] += len(a.known - a.p), ++nFar[q];
+        const int hurt_ = a.hp < 40;
+        low[hurt_] += a.tactic == Tactic::Cover || a.tactic == Tactic::Retreat || a.tactic == Tactic::Back, ++nLow[hurt_];
+        if (a.shotT == w.now) ++shots, moveShots += a.speed > .8f;
+        for (int z = 0; z < w.sq_[a.squad].n; ++z) { const int o = w.sq_[a.squad].m[z]; if (o > i && w.a_[o].alive && w.a_[o].tier == Tier::Near && w.a_[o].tactic != Tactic::None) ++mates, same += w.a_[o].tactic == a.tactic; }
+        if (a.tactic == Tactic::Cover || a.tactic == Tactic::Flank || a.tactic == Tactic::Vantage || a.tactic == Tactic::Support) { for (const V3& o : post) close += dist2(o, a.post) < 1.2f * 1.2f; post.push_back(a.post), ++posts; }
+      }
+    }
+    changes += w.stats.tactics;
+  }
+  int used = 0;
+  double tot[(int)Tactic::Count] = {}, sum = 0;
+  for (int q = 0; q < 8; ++q) for (int t = 1; t < (int)Tactic::Count; ++t) tot[t] += use[q][t], sum += use[q][t];
+  for (int t = 1; t < (int)Tactic::Count; ++t) used += tot[t] > sum * .01;
+  double least = 9;
+  std::string who;
+  for (int q = 0; q < 8; ++q) {
+    printf("      %-12s a %4.1f m del enemigo:", M[q], far[q] / std::max(1., nFar[q]));
+    for (int t = 1; t < (int)Tactic::Count; ++t) if (use[q][t] > .05 * all[q]) printf("  %s %.0f %%", kTacticName[t], 100 * use[q][t] / std::max(1., all[q]));
+    puts("");
+    for (int o = 0; o < q; ++o) { double d = 0; for (int t = 1; t < (int)Tactic::Count; ++t) d += fabs(use[q][t] / std::max(1., all[q]) - use[o][t] / std::max(1., all[o])) / 2; if (d < least) least = d, who = std::string(M[q]) + " y " + M[o]; }
+  }
+  ok(used >= 8, "usan %d tacticas distintas; %ld decisiones en siete minutos y medio", used, changes);
+  ok(least > .12, "ninguna personalidad pelea como otra: las mas parecidas (%s) difieren un %.0f %%", who.c_str(), 100 * least);
+  ok(use[1][(int)Tactic::Push] / all[1] > 2 * use[4][(int)Tactic::Push] / all[4] && use[4][(int)Tactic::Cover] / all[4] > 2 * use[1][(int)Tactic::Cover] / all[1], "el impulsivo avanza (%.0f %% frente a %.0f %%) y el desconfiado se cubre (%.0f %% frente a %.0f %%)", 100 * use[1][1] / all[1], 100 * use[4][1] / all[4], 100 * use[4][4] / all[4], 100 * use[1][4] / all[1]);
+  ok(low[1] / nLow[1] > 1.25 * low[0] / nLow[0], "heridos se protegen mas: el %.0f %% del tiempo frente al %.0f %%", 100 * low[1] / nLow[1], 100 * low[0] / nLow[0]);
+  ok(mates > 300 && same * 100 < mates * 30, "dos companeros con la misma tactica a la vez: %.0f %%", 100.0 * (double)same / (double)std::max(1l, mates));
+  ok(posts > 1000 && close * 200 < posts, "puestos compartidos por dos: %.2f %%", 100.0 * (double)close / (double)std::max(1l, posts));
+  ok(shots > 300 && moveShots * 100 > shots * 40, "el %.0f %% de los %ld disparos los hacen moviendose", 100.0 * (double)moveShots / (double)std::max(1l, shots), shots);
+}
+// ---- Rutas: obstaculos a proposito -------------------------------------------------------------------------------------
+static void rutas() {
+  World& w = world();
+  // 1. Un edificio entre el y su destino
+  int tries = 0, there = 0;
+  float worst = 0;
+  w.start(rules(Mode::Endless, 60, 5), kit(), {}), w.attract = true, alone(w, 1);
+  for (int k = 0; k < city->nBld && tries < 40; k += 17) {
+    const Building& b = city->bld_[k];
+    if (b.w() < 8 || b.d() < 8 || b.w() > 40 || b.d() > 40) continue;
+    V3 p = b.world({b.w() / 2 + 2.2f, 0, 0}), q = b.world({-b.w() / 2 - 2.2f, 0, 0});
+    p.y = city->ground(p.x, p.z, city->terrain(p.x, p.z) + .5f), q.y = city->ground(q.x, q.z, city->terrain(q.x, q.z) + .5f);
+    if (city->blocked(p.x, p.z, p.y + .1f, .5f) || city->blocked(q.x, q.z, q.y + .1f, .5f) || city->cell(p.x, p.z) == G_WATER || city->cell(q.x, q.z) == G_WATER || city->cell(p.x, p.z) == G_ROCK || city->cell(q.x, q.z) == G_ROCK) continue;
+    Actor& a = w.a_[1];
+    a.alive = 1, a.hp = 100, a.tier = Tier::Near, a.bag.meds = 0, put(w, 1, p, 0), w.a_[0].p = p + V3{0, 6, 0}, w.bins(), w.tiers(p);
+    ++tries;
+    a.fails = a.wantPath = 0, a.was = p, a.want = a.probeT = 0;
+    int f = 0;
+    for (; f < 30 * 45 && dist2(a.p, q) > 2.5f * 2.5f; ++f) { a.act = Act::Search, a.actT = w.now, a.way = q, a.known = q, a.thinkAt = w.now + 1; step(w); }
+    there += dist2(a.p, q) <= 2.5f * 2.5f, worst = std::max(worst, (float)f / 30);
+    if (getenv("VER") && f >= 30 * 45) printf("      edificio %d de %.0f x %.0f: se queda a %.1f m\n", k, (double)b.w(), (double)b.d(), (double)sqrtf(dist2(a.p, q)));
+  }
+  ok(tries >= 20 && there * 100 >= tries * 90, "con un edificio en medio: %d de %d llegan al otro lado rodeandolo (el que mas, %.0f s)", there, tries, (double)worst);
+  // 2. Calle cortada con una fila de vehiculos destrozados
+  tries = there = 0;
+  int through = 0;
+  for (int e = 3; e < city->nEdge && tries < 16; e += 23) {
+    const Edge& E = city->edge_[e];
+    if (E.len < 70 || E.cls > 1 || E.half > 12) continue;
+    w.start(rules(Mode::Endless, 60, 6), kit(), {}), w.attract = true, alone(w, 1);
+    float yaw;
+    const Point m = city->at(E, E.len / 2, &yaw), a0 = city->at(E, E.len / 2 - 14), b0 = city->at(E, E.len / 2 + 14);
+    const V3 l = fwd(yaw + PI / 2);
+    w.nCars = 0;
+    for (float x = -E.half - 1; x <= E.half + 1; x += 4.3f) { Vehicle& c = w.car_[w.nCars++]; c = Vehicle{}; c.kind = Car::Sedan, c.state = Traffic::Wreck, c.yaw = yaw + PI / 2, c.hp = 1; for (short& s : c.seat) s = -1; c.p = {m.x + l.x * x, m.y, m.z + l.z * x}, c.p.y = city->ground(c.p.x, c.p.z, m.y + .5f); }
+    Actor& a = w.a_[1];
+    const V3 p{a0.x, a0.y, a0.z}, q{b0.x, b0.y, b0.z};
+    a.alive = 1, a.hp = 100, put(w, 1, p, yaw), w.a_[0].p = p + V3{0, 6, 0}, w.bins(), w.tiers(p);
+    ++tries;
+    bool in = false;
+    for (int f = 0; f < 30 * 60 && dist2(a.p, q) > 9; ++f) {
+      a.act = Act::Search, a.actT = w.now, a.way = q, a.known = q, a.thinkAt = w.now + 1, step(w);
+      for (int c = 0; c < w.nCars; ++c) { const V3 d = a.p - w.car_[c].p, fw = fwd(w.car_[c].yaw); in |= fabsf(dot(d, fw)) < kCar[0].length / 2 - .1f && fabsf(d.x * fw.z - d.z * fw.x) < kCar[0].width / 2 - .1f; }
+    }
+    there += dist2(a.p, q) <= 9, through += in;
+  }
+  ok(tries >= 8 && there * 100 >= tries * 80 && !through, "calle cortada por vehiculos: %d de %d la rodean; %d atraviesan un coche", there, tries, through);
+  // 3. Un patrullero cuya calle no tiene salida: abandona la ruta y toma otra
+  w.start(rules(Mode::Endless, 60, 7), kit(), {}), w.attract = true;
+  tries = there = 0;
+  for (int e = 5; e < city->nEdge && tries < 12; e += 31) {
+    const Edge& E = city->edge_[e];
+    if (E.len < 60 || E.cls > 1) continue;
+    alone(w, 1);
+    const Point m = city->at(E, E.len / 2);
+    Actor& a = w.a_[1];
+    a.alive = 1, a.hp = 100, a.tier = Tier::Near, put(w, 1, {m.x, m.y, m.z}, 0), a.edge = (int16_t)e, a.s = E.len / 2, a.node = E.b, a.dest = E.b, w.edgeBad_[e] = 0, w.sq_[a.squad].lead = 1;
+    w.a_[0].p = a.p + V3{0, 6, 0}, w.bins(), w.tiers(a.p);
+    ++tries;
+    a.act = Act::Travel, a.fails = 3, a.thinkAt = w.now + 5, w.unstick(1);
+    there += w.edgeBad_[e] > w.now && a.node == E.a;
+  }
+  ok(tries >= 8 && there == tries, "calle dada por imposible: %d de %d dan media vuelta y la marcan para los demas", there, tries);
+}
+// ---- Impactos arcade: empuje y aturdimiento, sin dano --------------------------------------------------------------------
+static void atropellos() {
+  World& w = world();
+  int hits = 0, stun = 0, up = 0, dmg = 0, crossed = 0, again = 0, friendly = 0, runs = 0, act = 0;
+  float least = 99, most = 0, deepest = 0;
+  for (int k = 0; k < kCars; ++k)
+    for (int mate = 0; mate < 2; ++mate) {
+      w.start(rules(Mode::Endless, 60, 21 + (uint32_t)k), kit(), {});
+      const V3 p = open_(w);
+      int foe = -1;
+      for (int i = 1; i < w.nActors && foe < 0; ++i) if (w.a_[i].alive && w.enemies(0, i)) foe = i;
+      int b = -1;
+      for (int i = 0; i < w.nCars && b < 0; ++i) if (w.car_[i].state == Traffic::Parked) b = i;
+      alone(w, foe), w.edgeBad_[0] = 0;
+      if (mate) w.a_[foe].squad = w.a_[0].squad;
+      Vehicle& c = w.car_[b];
+      c.state = Traffic::Parked, c.kind = (Car)k, c.hp = kCar[k].hp, c.p = p - V3{0, 0, 1.7f + kCar[k].length / 2}, c.yaw = 0, c.speed = 0, c.v = {};   // de cerca, para que no le de tiempo a apartarse
+      for (short& s : c.seat) s = -1;
+      w.me().p = c.p;
+      if (!w.enterCar(0, b, 0)) continue;
+      ++runs;
+      Actor& a = w.a_[foe];
+      a.alive = 1, a.hp = 100, a.bag.meds = 0, put(w, foe, p + V3{.2f, 0, 0}, PI), a.guardT = 0, a.stun = 0;
+      c.speed = 12, c.v = {0, 0, 12};
+      w.bins(), w.tiers(w.me().p);
+      Pad g;
+      g.held = 1u << (int)Action::Forward;
+      float t0 = -1, t1 = -1;
+      bool second = false, moved = false;
+      V3 fell{0, 0, 0};
+      for (int f = 0; f < 30 * 7; ++f) {
+        const float before = a.hp;
+        w.me().hp = 100, a.react = w.now + 9, a.thinkAt = t1 < 0 ? w.now + 1 : a.thinkAt;
+        step(w, f < 30 ? g : kNone);
+        dmg += a.hp < before - .01f;
+        const V3 d = a.p - c.p, fw = fwd(c.yaw);
+        const float x = fabsf(d.x * fw.z - d.z * fw.x), z = fabsf(dot(d, fw)), in = std::min(kCar[k].width / 2 - x, kCar[k].length / 2 - z);
+        crossed += in > .05f, deepest = std::max(deepest, in);
+        if (a.stun > 0 && t0 < 0) t0 = w.now, ++stun, ++hits;
+        if (t0 > 0 && t1 < 0 && a.stun <= 0) { t1 = w.now, ++up, fell = a.p; least = std::min(least, t1 - t0), most = std::max(most, t1 - t0); c.p = a.p - V3{0, 0, 7}, c.p.y = city->ground(c.p.x, c.p.z, c.p.y + .5f), c.yaw = 0, c.speed = 9, c.v = {0, 0, 9}; }  // y otra vez, recien levantado
+        else if (t1 > 0 && w.now < a.guardT && a.stun > 0) second = true;
+        if (t1 > 0 && a.speed > .5f) moved = true;
+      }
+      again += second, act += moved && !mate;
+      if (getenv("VER") && !mate && t0 < 0) printf("      %s no lo derriba: queda en %.2f %.2f del coche, a %.1f m/s\n", kCar[k].name, (double)(a.p.x - c.p.x), (double)(a.p.z - c.p.z), (double)c.speed);
+      if (mate) friendly += t0 > 0, stun -= t0 > 0, up -= t1 > 0;
+    }
+  ok(runs == 2 * kCars && stun == kCars, "%d vehiculos a 43 km/h contra un enemigo: %d lo derriban", kCars, stun);
+  ok(up == stun && least > .9f && most < 2.6f, "todos se levantan solos, entre %.1f y %.1f s despues", (double)least, (double)most);
+  ok(!dmg, "sin quitar vida (%d veces)", dmg);
+  ok(!again, "recien levantados son inmunes a otro golpe (%d derribados dos veces)", again);
+  ok(!friendly, "a los companeros solo los aparta (%d derribados)", friendly);
+  ok(!crossed, "ningun vehiculo pasa por encima ni a traves (lo mas que entra, %.2f m)", (double)std::max(0.f, deepest));
+  ok(act >= kCars, "y despues siguen combatiendo (%d de %d)", act, kCars);
+  // Entre el coche y una pared
+  int pinned = 0, inWall_ = 0, n = 0;
+  for (int k = 0; k < city->nBld && n < 12; k += 41) {
+    const Building& b = city->bld_[k];
+    if (b.w() < 10 || b.w() > 60) continue;
+    V3 p = b.world({0, 0, b.d() / 2 + .5f});
+    const V3 out = norm(b.world({0, 0, b.d() / 2 + 9}) - b.world({0, 0, b.d() / 2}));
+    p.y = city->ground(p.x, p.z, city->terrain(p.x, p.z) + .5f);
+    const V3 at = p + out * 6;
+    if (city->blocked(p.x, p.z, p.y + .1f, .36f) || city->blocked(at.x, at.z, city->terrain(at.x, at.z) + .1f, 2.4f) || fabsf(city->terrain(at.x, at.z) - p.y) > .6f) continue;
+    w.start(rules(Mode::Endless, 60, 40 + (uint32_t)n), kit(), {});
+    int foe = -1, v = -1;
+    for (int i = 1; i < w.nActors && foe < 0; ++i) if (w.a_[i].alive && w.enemies(0, i)) foe = i;
+    for (int i = 0; i < w.nCars && v < 0; ++i) if (w.car_[i].state == Traffic::Parked) v = i;
+    alone(w, foe);
+    Vehicle& c = w.car_[v];
+    c.state = Traffic::Parked, c.kind = Car::Sedan, c.p = at, c.p.y = city->ground(at.x, at.z, p.y + .5f), c.yaw = atan2f(-out.x, -out.z), c.speed = 0, c.v = {};
+    for (short& s : c.seat) s = -1;
+    w.me().p = c.p;
+    if (!w.enterCar(0, v, 0)) continue;
+    ++n;
+    Actor& a = w.a_[foe];
+    a.alive = 1, a.hp = 100, put(w, foe, p, 0), w.bins(), w.tiers(p);
+    Pad g;
+    g.held = 1u << (int)Action::Forward;
+    bool cross = false, wall = false;
+    for (int f = 0; f < 90; ++f) { w.me().hp = 100, a.thinkAt = w.now + 1, a.act = a.stun > 0 ? Act::Stun : Act::Guard; step(w, g); const V3 d = a.p - c.p, fw = fwd(c.yaw); cross |= std::min(kCar[(int)c.kind].width / 2 - fabsf(d.x * fw.z - d.z * fw.x), kCar[(int)c.kind].length / 2 - fabsf(dot(d, fw))) > .06f; wall |= city->blocked(a.p.x, a.p.z, a.p.y + .1f, .2f); }
+    pinned += cross, inWall_ += wall;
+  }
+  ok(n >= 8 && !pinned && !inWall_, "entre el coche y la pared, %d casos: %d atravesados y %d metidos en el muro", n, pinned, inWall_);
+}
+// ---- Pies: la zancada va con la velocidad real y en la direccion en que se anda --------------------------------------------
+static void pies() {
+  World& w = world();
+  Rules r = rules(Mode::Endless, 800, 77);
+  r.level = Level::Veteran, w.start(r, kit(), {}), w.attract = true;
+  struct Foot { V3 p[2]; float low; bool ready = false; };
+  std::map<int, Foot> was;
+  double slip = 0, way = 0, off = 0, nOff = 0, side = 0, aim = 0;
+  for (int f = 0; f < 30 * 60; ++f) {
+    if (f % 450 == 0) { was.clear(); for (int k = 0, i = 1 + w.rng.i(w.nActors - 1); k < w.nActors; ++k, i = i % (w.nActors - 1) + 1) if (w.a_[i].alive && w.a_[i].target >= 0 && w.a_[i].car < 0) { w.a_[0].p = w.a_[i].p; break; } }
+    step(w);
+    for (int k = 0; k < w.nNear; ++k) {
+      const int i = w.near_[k];
+      const Actor& a = w.a_[i];
+      if (!i || !a.alive || a.car >= 0 || a.stun > 0 || a.crouch || a.speed < 1.2f) { was.erase(i); continue; }
+      const bool up = a.aiming || w.now - a.shotT < .6f;
+      float rest = 0;
+      const Pose q = solvePose(gait(a, up, jointsIdle(0), rest));
+      const M4 m = translate(a.p) * rotY(a.yaw + rest);
+      Foot now{{m.point(q.bone[B_FOOT_L].point({.10f, .02f, .04f})), m.point(q.bone[B_FOOT_R].point({-.10f, .02f, .04f}))}, 0, true};
+      const float mv = atan2f(a.v.x, a.v.z), hips = a.yaw + rest + (up ? std::clamp(wrap(fabsf(wrap(mv - a.yaw)) > 1.75f ? mv + PI - a.yaw : mv - a.yaw), -1.1f, 1.1f) : 0);
+      float o = fabsf(wrap(mv - hips));
+      o = std::min(o, PI - o), off += o, ++nOff;
+      if (up && fabsf(wrap(mv - a.yaw)) > .8f && fabsf(wrap(mv - a.yaw)) < 2.3f) ++side;
+      aim += up;
+      Foot& z = was[i];
+      static double by[4][2];
+      if (z.ready) { const float cy = cosf(a.phase); const int l = cy < 0 ? 0 : 1; if (fabsf(cy) > .3f) slip += sqrtf(dist2(now.p[l], z.p[l])), way += a.speed * kFrame, by[up * 2 + (a.speed > 3)][0] += sqrtf(dist2(now.p[l], z.p[l])), by[up * 2 + (a.speed > 3)][1] += a.speed * kFrame; }
+      if (getenv("VER") && f == 1799 && k == 0) for (auto& b : by) printf("      %.2f de %.1f m\n", b[0] / b[1], b[1]);
+      z = now;
+    }
+  }
+  ok(way > 200 && slip < way * .32, "el pie apoyado resbala un %.0f %% de lo que avanza el cuerpo (%.0f m medidos)", 100 * slip / way, way);
+  ok(off / nOff < .12, "las piernas apuntan hacia donde andan: %.1f grados de error medio", off / nOff * 57.3);
+  ok(side > aim * .05, "y de lado mientras apuntan, el %.0f %% del tiempo que van apuntando", 100 * side / std::max(1., aim));
+}
 int main(int c, char** v) {
   if (c < 3) return puts("uso: pruebas DATOS CARPETA [grupo...]"), 2;
   setvbuf(stdout, nullptr, _IOLBF, 0);
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   std::filesystem::create_directories(pc.save);
-  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}};
+  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}, {"tacticas", tacticas}, {"rutas", rutas}, {"atropellos", atropellos}, {"pies", pies}};
   for (auto& g : G) {
     bool run = c == 3;
     for (int i = 3; i < c; ++i) run |= g.first == v[i];

@@ -1,5 +1,6 @@
 // Dibujo del mundo vivo: posturas con transiciones, coches, objetos, disparos, particulas y zona.
 #include <algorithm>
+#include "mind.h"
 #include "missions.h"
 #include "world.h"
 namespace nr {
@@ -32,6 +33,26 @@ void holdPistol(Joints& j, float up, float pitch, float kick) {
   if (up > .5f) r[B_FORE_L] = {-.46f, 0, -.36f};
 }
 }  // namespace
+Joints gait(const Actor& a, bool aimed, const Joints& idle, float& rest) {
+  const float run = runBlend(a.speed), go = clampf(a.speed / 1.1f, 0, 1);
+  // De lado y hacia atras: las piernas giran respecto al torso
+  float hip = aimed && a.speed > .1f ? wrap(atan2f(a.v.x, a.v.z) - a.yaw) : 0;
+  const bool back = fabsf(hip) > 1.75f;
+  if (back) hip = wrap(hip + PI);
+  const float ph = back ? -a.phase : a.phase, s = sinF(ph), amp = mix(.46f, .92f, run), t = amp * asinf(.96f * s) * .777f;
+  Joints walk = jointsWalk(ph, run);
+  // El muslo va a velocidad constante mientras el pie apoya: asi avanza justo lo que avanza el cuerpo. La cadera baja con
+  // las piernas abiertas para que los dos pies sigan en el suelo
+  walk.r[B_THIGH_L].x = -t, walk.r[B_THIGH_R].x = t;
+  walk.move.y = mix(-.60f * (1 - cosF(t)), walk.move.y, run);
+  Joints j = go < .02f ? idle : blend(idle, walk, go);
+  // La cadera gira hasta donde da; lo que falta lo pone el cuerpo entero y el pecho lo compensa: los pies siempre van
+  // hacia donde se anda y el arma sigue en su sitio
+  const float k = minF2(1, a.speed / .5f), bend = clampf(hip, -1.1f, 1.1f) * k;
+  rest = hip * k - bend;
+  j.r[B_PELVIS].y += bend, j.r[B_SPINE].y -= bend, j.r[B_CHEST].y -= rest;
+  return j;
+}
 void World::draw(Scene& s, V3 eye, bool firstCar) {
   // Personas: vivas a la vista y cuerpos recientes
   struct P { float d; int16_t i; } list[56];
@@ -65,19 +86,9 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
       j = jointsFall(minF2(1, t)), speed = 14;
       if (now - a.actT > 18) w.m[13] -= (now - a.actT - 18) * .10f;           // se desvanece en el suelo
     } else {
-      const float run = clampf((a.speed - 1.9f) / 3.2f, 0, 1), go = clampf(a.speed / 1.1f, 0, 1);
-      // De lado y hacia atras: las piernas giran respecto al torso
-      const float mv = a.speed > .4f ? atan2f(a.v.x, a.v.z) : a.yaw;
-      float hip = a.aiming || now - a.shotT < .6f ? wrap(mv - a.yaw) : 0;
-      const bool back = fabsf(hip) > 1.75f;
-      if (back) hip = wrap(hip + PI);
-      Joints walk = jointsWalk(back ? -a.phase : a.phase, run), idle = a.sayT > now - 2 && !a.aiming ? jointsTalk(now + (float)i) : jointsIdle(now + (float)i * .7f);
-      j = go < .02f ? idle : blend(idle, walk, go);
-      // La cadera gira hasta donde da; lo que falta lo pone el cuerpo entero y el pecho lo compensa: los pies siempre van
-      // hacia donde se anda y el arma sigue en su sitio
-      const float bend = clampf(hip, -1.1f, 1.1f) * go, rest = hip * go - bend;
-      j.r[B_PELVIS].y += bend, j.r[B_SPINE].y -= bend;
-      if (rest != 0) w = w * rotY(rest), j.r[B_CHEST].y -= rest;
+      float rest = 0;
+      j = gait(a, a.aiming || now - a.shotT < .6f, a.sayT > now - 2 && !a.aiming ? jointsTalk(now + (float)i) : jointsIdle(now + (float)i * .7f), rest);
+      if (rest != 0) w = w * rotY(rest);
       if (a.stun > 0) {  // derribado: cae, queda un momento en el suelo y se levanta
         const float k = minF2(minF2(1, (now - a.actT) / .30f), minF2(1, a.stun / .65f));
         j = blend(jointsHurt(.5f), jointsFall(k), k), speed = 16;

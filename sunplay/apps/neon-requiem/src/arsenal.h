@@ -71,7 +71,7 @@ constexpr uint16_t kRarityColor[5] = {0xC618, 0x57F0, 0x4DFF, 0xC31F, 0xFD60};
 // ---- Armaduras: cuatro piezas, cinco niveles ----
 enum Slot : uint8_t { SLOT_VEST, SLOT_HELMET, SLOT_GLOVES, SLOT_BOOTS, SLOT_COUNT };
 constexpr const char* kSlot[SLOT_COUNT] = {"Chaleco", "Casco", "Guantes", "Botas"};
-constexpr const char* kTier[6] = {"Sin protección", "Civil", "Security", "Tactical", "Military", "Elite"};
+constexpr const char* kTier[6] = {"Sin protección", "Militia", "Security", "Tactical", "Military", "Elite"};
 // Parte del dano que detiene cada nivel; nunca mas del 55 %: la armadura ayuda, no hace invencible.
 constexpr float kGuard[6] = {0, .15f, .25f, .35f, .45f, .55f};
 constexpr uint8_t kPlate[6] = {0, 40, 60, 85, 110, 140};   // puntos de durabilidad del chaleco; el casco lleva la mitad

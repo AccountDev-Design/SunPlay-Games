@@ -133,7 +133,7 @@ int World::spawnSquad(V3 at, float r0, float r1, int size, int quality, int fact
 }
 void World::spawnPeople() {
   nActors = 1, nSquads = 0;
-  // Donde vive la gente: mas en el centro y el barrio rojo que en el monte
+  // Donde se concentran las tropas: mas en el centro y el barrio rojo que en el monte
   float* w = (float*)open_;
   float total = 0;
   for (int i = 0; i < city->nEdge; ++i) {
@@ -313,7 +313,7 @@ void World::perceive(int i) {
     if (a.squad >= 0) for (int m = 0; m < sq_[a.squad].n; ++m) busy += a_[sq_[a.squad].m[m]].target == k;
     const bool crowd = !attract && !k && a.target != 0 && aimers_ >= CAP[(int)rules.level] && a.role != Role::Boss;
     // Sigue con el suyo mientras lo tenga delante; si se ha escondido, cualquiera a la vista vale mas
-    const float s = v + (k == a.target ? (now - a.seen < 1 ? .35f : -.1f) : 0) + (100 - b.hp) * .003f - .12f * (float)busy - (float)likes(i, k) * .002f + (b.target == i ? .3f : 0) - (crowd ? 1.2f : 0);
+    const float s = v + (k == a.target ? (now - a.seen < 1 ? .35f : -.1f) : 0) + (100 - b.hp) * .003f - .12f * (float)busy - (float)likes(i, k) * .002f + (b.target == i ? .3f : 0) - (crowd ? 1.2f : 0) - (busy > 6 && k != a.target ? .8f : 0);
     if (n < 8) list[n++] = {k, s};
     else { int w = 0; for (int q = 1; q < 8; ++q) if (list[q].s < list[w].s) w = q; if (s > list[w].s) list[w] = {k, s}; }
   });
@@ -635,7 +635,7 @@ void World::steer(int i, V3 to, float speed, float dt) {
   a.p.y += (g - a.p.y) * minF2(1, dt * 14);
   const float step = sqrtf(dist2(a.p, old)), moved = step / maxF2(dt, .001f);
   a.speed += (moved - a.speed) * minF2(1, dt * 9);
-  a.phase += a.speed * dt * stride(a.speed);
+  a.phase += step * stride(a.speed) * (a.crouch ? 1.5f : 1);
   if (a.speed > .3f && !a.aiming) a.yaw = turn(a.yaw, atan2f(a.v.x, a.v.z), dt * (a.speed > 3 ? 9 : 6));
   // Avance de verdad, no pasos: quien va y viene en el sitio tambien esta atascado
   a.probeT += dt, a.loopT += dt, a.loopD += step;

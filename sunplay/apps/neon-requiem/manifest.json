@@ -4,7 +4,7 @@
   "name": "NEON REQUIEM",
   "version": "1.0.0",
   "developer": "SunPlay Games",
-  "description": "Supervivencia cyberpunk en una ciudad de 4 km² que vive sin ti: hasta 900 habitantes con memoria y carácter, escuadrones rivales, vehículos, cinco modos de juego y una campaña de seis operaciones.",
+  "description": "Supervivencia cyberpunk en una ciudad de 4 km² que vive sin ti: hasta 900 combatientes de seis facciones en guerra, con memoria y carácter propios, vehículos, cinco modos de juego y una campaña de seis operaciones.",
   "min_os": "1.0.0",
   "arch": "esp32p4",
   "exec": "juego.spx",

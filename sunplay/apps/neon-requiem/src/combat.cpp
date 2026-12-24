@@ -428,7 +428,7 @@ void World::playerUpdate(float dt, const Pad& pad, float yaw, float pitch, V3 ey
     a.v.y = 0;
   }
   const float sp = sqrtf(dist2(a.p, old)) / maxF2(dt, .001f), before = a.phase;
-  a.speed += (sp - a.speed) * minF2(1, dt * 12), a.phase += a.speed * dt * stride(a.speed);
+  a.speed += (sp - a.speed) * minF2(1, dt * 12), a.phase += sp * dt * stride(a.speed) * (a.crouch ? 1.5f : 1);
   if ((int)(a.phase / PI) != (int)(before / PI) && !air && a.speed > .6f) {  // un paso por zancada, con el sonido del suelo que pisa
     const uint8_t c = city->cell(a.p.x, a.p.z);
     const float q = (a.crouch ? .35f : a.speed > 4.4f ? 1.2f : .8f) * kQuiet[a.bag.tier[SLOT_BOOTS] % 6];
