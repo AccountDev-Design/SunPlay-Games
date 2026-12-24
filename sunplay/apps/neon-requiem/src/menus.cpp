@@ -68,8 +68,8 @@ void Game::gunStats(Gun g, int x, int y) {
   const GunInfo& I = kGun[(int)g];
   static const char* const CLS[(int)GunClass::Count] = {"Cuerpo a cuerpo", "Pistola", "Revólver", "Subfusil", "Fusil", "Precisión", "Escopeta", "Energía"};
   h_.blend(x - 5, y - 4, 133, 78, rgb(8, 8, 24), 22);
-  h_.text(x, y, I.name, kRarityColor[I.rarity]), h_.text(x, y + 9, CLS[(int)I.cls], C_DIM), h_.text(x + 78, y + 9, kRarity[I.rarity], kRarityColor[I.rarity]);
-  auto stat = [&](int k, const char* n, float v, float most, const char* t) { const int Y = y + 21 + k * 9; h_.text(x, Y, n, C_DIM), bar(x + 50, Y + 2, 46, 3, v / most, C_CYAN), h_.text(x + 100, Y, t, C_TEXT); };
+  h_.text(x, y, I.name, kRarityColor[I.rarity]), h_.text(x, y + 9, CLS[(int)I.cls], C_DIM), h_.text(x + 124 - textLen(kRarity[I.rarity]) * 6, y, kRarity[I.rarity], kRarityColor[I.rarity]);
+  auto stat = [&](int k, const char* n, float v, float most, const char* t) { const int Y = y + 21 + k * 9; h_.text(x, Y, n, C_DIM), bar(x + 57, Y + 2, 36, 3, v / most, C_CYAN), h_.text(x + 124 - textLen(t) * 6, Y, t, C_TEXT); };
   char t[24];
   snprintf(t, sizeof t, I.pellets > 1 ? "%.0fx%d" : "%.1f", (double)I.damage, I.pellets), stat(0, "Daño", I.damage * I.pellets, 45, t);
   snprintf(t, sizeof t, "%d", I.rpm), stat(1, "Cadencia", I.rpm, 1100, t);
@@ -77,7 +77,7 @@ void Game::gunStats(Gun g, int x, int y) {
   snprintf(t, sizeof t, "%d m", (int)I.range), stat(2, "Alcance", sqrtf(I.range), 20, t);
   snprintf(t, sizeof t, "%.0f%%", (double)(100 / (1 + I.spread * .35f))), stat(3, "Precisión", 1 / (1 + I.spread * .35f), 1, t);
   snprintf(t, sizeof t, "%d", I.mag), stat(4, "Cargador", I.mag, 50, t);
-  h_.text(x, y + 66, "Munición", C_DIM), h_.text(x + 50, y + 66, kAmmo[(int)I.ammo].name, C_TEXT);
+  h_.text(x, y + 66, "Munición", C_DIM), h_.text(x + 124 - textLen(kAmmo[(int)I.ammo].name) * 6, y + 66, kAmmo[(int)I.ammo].name, C_TEXT);
 }
 static const char* onOff(bool b) { return b ? "Sí" : "No"; }
 void Game::menus() {

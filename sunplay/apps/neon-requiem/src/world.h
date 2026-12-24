@@ -163,7 +163,7 @@ class World {
   uint32_t snapshot(uint8_t* out, uint32_t room) const;
   bool restore(const uint8_t* in, uint32_t n);
   // Medidas
-  struct Stats { int near = 0, mid = 0, far = 0, rays = 0, thinks = 0, paths = 0, unstuck = 0, shots = 0, shotsHit = 0, npcShots = 0, npcHits = 0, simFights = 0, drivers = 0, active = 0; uint32_t aiUs = 0, carUs = 0; } stats;
+  struct Stats { int near = 0, mid = 0, far = 0, rays = 0, thinks = 0, paths = 0, unstuck = 0, shots = 0, shotsHit = 0, npcShots = 0, npcHits = 0, simFights = 0, drivers = 0, active = 0, crowd = 0, traffic = 0; uint32_t aiUs = 0, carUs = 0; } stats;
   float cost() const { return (float)(stats.aiUs + stats.carUs) * 1e-3f; }
   static constexpr int kNear = 24;
   int16_t *mid_ = nullptr, fallen_[64]; int nMid = 0, nFallen = 0;  // intermedios y caidos recientes: evita recorrer a todos en cada imagen
@@ -236,6 +236,8 @@ class World {
   bool propCollide(V3& p, float r, V3* n = nullptr) const;   // farolas, contenedores, bancos...
   bool greenFor(int node, float yaw) const;
   int pickDriver();
+  void populate(V3 focus);
+  static void emerge(Actor& a, int edge, float s, int side);
   struct Turn { V3 a, b, c; float len, t, dodge; int16_t edge; int8_t dir; uint8_t on; } *turn_ = nullptr;   // curva de un cruce
   void carBump(int i);
   // match.cpp

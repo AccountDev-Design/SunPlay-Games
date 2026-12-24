@@ -13,9 +13,15 @@ struct Probe {  // acceso de las pruebas a lo que el juego no ensena
   static Rules& pick(Game& g) { return g.pick_; }
   static int focus(const Game& g) { return g.focus_; }
   static const Row* rows(const Game& g, int& n) { return n = g.nrow_, g.rows_; }
+  static void title(Game& g, int x, int y) {
+    const Hud& h = g.h_;
+    static const uint16_t A[3] = {rgb(6, 4, 18), rgb(24, 110, 140), rgb(70, 230, 250)}, B[3] = {rgb(6, 4, 18), rgb(130, 20, 90), rgb(255, 74, 184)};
+    for (int k = 0; k < 3; ++k) for (int q = k ? 0 : -1; q < (k ? 1 : 2); ++q) h.text(x + (k == 1 ? 2 : q), y + (k == 1 ? 2 : q), "NEON", A[k], 6), h.text(x + (k == 1 ? 2 : q), y + 48 + (k == 1 ? 2 : q), "REQUIEM", B[k], 4);
+  }
   static bool has(const Game& g) { return g.hasMatch_; }
 };
 }
+namespace nr { extern Camera* gFix; }
 using namespace nr;
 static const std::map<std::string, int> K = {{"arriba", K_UP}, {"abajo", K_DOWN}, {"izq", K_LEFT}, {"der", K_RIGHT}, {"intro", K_ENTER}, {"esc", K_ESC}, {"tab", K_TAB}, {"espacio", K_SPACE}, {"mayus", K_SHIFT}, {"ctrl", K_CTRL}, {"f3", K_F3}, {"fuego", KEY_MOUSE}, {"apunta", KEY_MOUSE + 1}};
 static int code(const std::string& s) { const auto i = K.find(s); return i != K.end() ? i->second : s[0] >= 'a' && s[0] <= 'z' ? s[0] - 'a' + 4 : s[0] >= '1' && s[0] <= '9' ? s[0] - '1' + 30 : 0; }
@@ -28,11 +34,12 @@ int main(int c, char** v) {
   if (!g.begin()) return 3;
   double busy = 0, worst = 0;
   long frames = 0;
+  bool clean = false;
   auto frame = [&] {
     const uint64_t t0 = pc.micros();
     g.update(kFrame);
     if (g.scene()) g.scene3d.gfx().geometry(0), g.scene3d.gfx().geometry(1), g.scene3d.gfx().raster(0);
-    g.overlay();
+    if (!clean) g.overlay();
     const uint64_t t1 = pc.micros();
     g.presented(t1);
     for (int k = 0; k < 3 && g.background(); ++k) {}
@@ -64,6 +71,9 @@ int main(int c, char** v) {
     else if (o == "abre") g.open((Screen)(int)num(3)), run(.3f);
     else if (o == "campana") g.profile.missions = (uint8_t)num(63);
     else if (o == "medidor") g.settings.meter = !g.settings.meter;
+    else if (o == "limpia") clean = !clean;                                     // sin textos: para portada y capturas
+    else if (o == "camara") { static Camera k; gFix = &k; const float x = num(0), y = num(0), z = num(0), a = num(0) * PI / 180, b = num(0) * PI / 180; k.eye = {x, city->terrain(x, z) + y, z}, k.at = k.eye + V3{sinF(a) * cosF(b), sinF(b), cosF(a) * cosF(b)} * 10, k.fovY = num(50), k.zNear = .3f, k.zFar = 700; }
+    else if (o == "rotulo") { const int x = (int)num(10); Probe::title(g, x, (int)num(10)); }
     else if (o == "guarda") printf("guardar: %d\n", g.saveNow());
     else if (o == "estado") {
       const World& w = g.world;

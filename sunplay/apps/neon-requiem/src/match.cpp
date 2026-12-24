@@ -62,6 +62,7 @@ void World::start(const Rules& r, const Loadout& kit, const Outfit& look) {
   { float y; city->at(city->edge_[me.edge], me.s, &y); me.yaw = me.aimYaw = y; }
   spawnPeople();
   bins(), tiers(me.p);
+  for (int k = 0; k < 60; ++k) populate(me.p), stats.crowd += 2, stats.traffic += k & 1;  // la calle ya tiene vida al empezar
   spawnCars();
   // Cajas de equipo: mejor en armerias y almacenes
   int crates = 0;
@@ -264,7 +265,7 @@ void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 
   hitMark = maxF2(0, hitMark - dt), headMark = maxF2(0, headMark - dt), hurtFlash = maxF2(0, hurtFlash - dt);
   while (nNoise_ && now - noise_[nNoise_ - 1].t > 1.6f) --nNoise_;
   if ((tick_ & 3) == 0) bins();
-  if (now >= tierT_) tierT_ = now + .25f, tiers(attract ? eye : a_[follow].p);
+  if (now >= tierT_) tierT_ = now + .25f, tiers(attract ? eye : a_[follow].p), populate(attract ? eye : a_[follow].p);
   if (!attract) {
     if (a_[0].alive && outcome == Outcome::Playing) playerUpdate(dt, pad, yaw, pitch, eye, dir);
     else if (a_[0].alive) { const Pad none; playerUpdate(dt, none, yaw, pitch, eye, dir); }

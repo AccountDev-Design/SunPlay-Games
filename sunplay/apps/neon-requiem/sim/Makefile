@@ -13,6 +13,21 @@ $(O)/juego: $(O)/main.o $(OBJ)
 	$(CXX) $(F) $^ -o $@ -lpthread
 $(O)/pruebas: $(O)/pruebas.o $(OBJ)
 	$(CXX) $(F) $^ -o $@ -lpthread
+# La consola entera con el juego dentro. Antes: make -C sunplay -j4 ../build/sunplay/simulador
+#   make consola; build/neon/consola CARPETA ordenes...      ordenes en sunplay/sim/main.cpp
+SP := $(R)/sunplay
+SO := $(R)/build/sunplay$(if $(SAN),_san)
+.PHONY: all consola
+consola: $(O)/consola
+$(O)/consola: $(O)/sp/consola.o $(O)/sp/puerto.o $(OBJ) $(SO)/simulador
+	$(CXX) $(F) $(O)/sp/consola.o $(O)/sp/puerto.o $(OBJ) $(SO)/sim/main.o $(SO)/tests/juego_prueba.o $$(find $(SO)/os -name '*.o') $(SO)/liblvgl.a -o $@ -lz -lcrypto -lpthread
+$(O)/sp/consola.o: $(A)/sim/consola.cpp
+	@mkdir -p $(O)/sp
+	$(CXX) $(F) -Wno-volatile -DSUNPLAY=1 -I$(SP) -I$(SP)/sdk/include -MMD -c $< -o $@
+$(O)/sp/puerto.o: $(A)/puerto.cpp
+	@mkdir -p $(O)/sp
+	$(CXX) $(F) -DSUNPLAY=1 -I$(SP)/sdk/include -MMD -c $< -o $@
+-include $(wildcard $(O)/sp/*.d)
 $(O)/pruebas.o: F += -fno-access-control -Wno-class-memaccess
 $(O)/%.o: %.cpp
 	@mkdir -p $(O)

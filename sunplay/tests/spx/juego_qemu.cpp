@@ -44,7 +44,13 @@ static void trampoline() {
 static uint64_t us() { return instret() / 360; }  // ~360 MHz a una instruccion por ciclo
 // ---- Archivos: los deja QEMU en memoria ----
 struct File { const char* name; const uint8_t* p; uint32_t n; };
+#ifdef NEON  // apps/neon-requiem/sim/spx.sh
+static File app[] = {{"ciudad.bin", (uint8_t*)0x90000000, NEON_A}, {"comun.gp4", (uint8_t*)0x91000000, NEON_B}, {"audio.bin", (uint8_t*)0x92000000, NEON_C}, {"-", nullptr, 0}};
+constexpr uint32_t kRoom = 1 << 20;
+#else
+constexpr uint32_t kRoom = 65536;
 static File app[] = {{"gp4/mundo.gp4", (uint8_t*)0x90000000, 69513216}, {"gp4/comun.gp4", (uint8_t*)0x96000000, 2328608}, {"gp4/audio.gp4", (uint8_t*)0x97000000, 5443628}, {"gp4/contenido.man", (uint8_t*)0x98000000, 592}};
+#endif
 struct Save { char name[64]; uint8_t* p; uint32_t n; bool used; };
 static Save save[16];
 struct Open { int kind, k; } fd[16];
@@ -67,6 +73,17 @@ static void present(const uint16_t* p) {
   static uint32_t at = 0;
   auto after = [&](uint32_t n) { return frames >= at + n; };
   auto next = [&](const char* t) { printf("imagen %u: %s\n", (unsigned)frames, t), ++step, at = frames; };
+#ifdef NEON
+  // Guion: carga, introduccion, menu, partida, guardar, salir
+  if (step == 0 && after(90)) shot(p, "q0.565"), key(0x2C), next("introduccion; saltar");
+  else if (step == 1 && after(60)) shot(p, "q1.565"), key(0x28), next("menu; PLAY");
+  else if (step == 2 && after(20)) key(0x28), next("Last Squad Standing");
+  else if (step == 3 && after(20)) key(0x52), next("EMPEZAR");
+  else if (step == 4 && after(6)) key(0x28), next("a jugar");
+  else if (step == 5 && after(150)) shot(p, "q2.565"), evq[ne++] = {SP_EV_PAUSE, 0}, evq[ne++] = {SP_EV_RESUME, 0}, evq[ne++] = {SP_EV_SAVE, 0}, next("en la calle; pide guardar");
+  else if (step == 6 && saveAck != 99) next(saveAck == SP_OK ? "partida guardada" : "NO se ha guardado"), evq[ne++] = {SP_EV_QUIT, 0};
+  return yield();
+#endif
   if (step == 0 && after(120)) shot(p, "q0.565"), key(0x28), next("launcher listo; Jugar");
   else if (step == 1 && after(200)) key(0x2C), next("saltar la introduccion");
   else if (step == 2 && after(150)) shot(p, "q1.565"), key(0x28), next("menu; Nueva partida");
@@ -81,7 +98,11 @@ struct Mem : sp::SpxSource {
 };
 static void* aligned(size_t n, size_t al) { char* p = (char*)calloc(1, n + al); return (void*)(((uintptr_t)p + al - 1) & ~(uintptr_t)(al - 1)); }
 int main() {
+#ifdef NEON
+  static const SpSystem sys = {"1.0.0", "neon-requiem", "1.0.0", "Jugador", "es", 800, 480, 0, {}};
+#else
   static const SpSystem sys = {"1.0.0", "gta-retro-p4", "1.0.0", "Jugador", "es", 800, 480, 0, {}};
+#endif
   static SpApi a{};
   a.size = sizeof a, a.major = SP_API_MAJOR, a.minor = SP_API_MINOR, a.sys = &sys;
   a.log = [](int32_t l, const char* t) { printf("[%d] %s\n", (int)l, t); };
@@ -120,7 +141,7 @@ int main() {
       if (d == SP_DIR_APP) { for (int k = 0; k < 4; ++k) if (!w && !strcmp(app[k].name, p)) return fd[i] = {1, k}, i; return SP_ERR; }
       Save* s = find(p);
       if (!s && !w) return SP_ERR;
-      if (!s) { for (Save& q : save) if (!q.used) { s = &q; break; } snprintf(s->name, 64, "%s", p), s->used = true, s->p = (uint8_t*)malloc(65536); }
+      if (!s) { for (Save& q : save) if (!q.used) { s = &q; break; } snprintf(s->name, 64, "%s", p), s->used = true, s->p = (uint8_t*)malloc(kRoom); }
       if (w) s->n = 0;
       return fd[i] = {2, (int)(s - save)}, i;
     }

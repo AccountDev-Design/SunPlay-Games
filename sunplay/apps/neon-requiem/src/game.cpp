@@ -4,6 +4,7 @@
 #include <cstdio>
 namespace nr {
 static constexpr uint32_t kSnapRoom = 460 << 10;
+Camera* gFix = nullptr;                       // simulador: camara fija para la portada y las capturas
 void Game::toast(const char* f, ...) {
   va_list v;
   va_start(v, f), vsnprintf(toastText_, sizeof toastText_, f, v), va_end(v);
@@ -282,8 +283,8 @@ void Game::cinema(float dt) {
   const float yaw = mix(s.ya, s.yb, u) * PI / 180, p = mix(s.pa, s.pb, u) * PI / 180;
   cam_.eye = lerp(s.a, s.b, u);
   if (s.a.y < 60) cam_.eye.y = city->terrain(cam_.eye.x, cam_.eye.z) + cam_.eye.y;
-  cam_.at = cam_.eye + V3{sinF(yaw) * cosF(p), sinF(p), cosF(yaw) * cosF(p)} * 10, cam_.fovY = 48, cam_.zNear = .4f, cam_.zFar = cam_.eye.y > 90 ? 1300 : 700;
-  scene3d.haze = cam_.eye.y > 90 ? 1.9f : 1;
+  cam_.at = cam_.eye + V3{sinF(yaw) * cosF(p), sinF(p), cosF(yaw) * cosF(p)} * 10, cam_.fovY = 48, cam_.zNear = .4f, cam_.zFar = cam_.eye.y > 90 ? 900 : 640;
+  scene3d.haze = cam_.eye.y > 90 ? 1.35f : 1;
   world.rules.sky = (Sky)s.sky;
   static const Pad none;
   world.update(dt, none, 0, 0, cam_.eye, {0, 0, 1});
@@ -306,6 +307,7 @@ void Game::update(float dt) {
   if (screen == Screen::Load) return;
   // Escena
   scene3d.environment(world.rules.sky, world.now, 6);
+  if (gFix) cam_ = *gFix;
   scene3d.frame(cam_, dt);
   world.draw(scene3d, cam_.eye, false);
   // Vitrina: el arma o el operador, delante de la camara

@@ -368,6 +368,7 @@ static void destruccion() {
     float t0[10], life[10] = {};
     std::map<int, float> d0;
     w.a_[0].p = w.car_[hit[0]].p, w.tiers(w.a_[0].p);
+    { int put6 = 0; for (int i = 1; i < w.nActors && put6 < 8; ++i) if (w.a_[i].alive && w.a_[i].car < 0) { V3 p = w.car_[hit[0]].p; if (w.freeSpot(p, 4, 9)) put(w, i, p, 0), ++put6; } w.bins(), w.tiers(w.a_[0].p); }  // gente alrededor
     for (int q = 0; q < h; ++q) { const Vehicle& c = w.car_[hit[q]]; w.hitCar(hit[q], 5000, -1), t0[q] = w.now; phases += c.fuse > 0 && c.state != Traffic::Wreck; }
     w.around(w.car_[hit[0]].p, 14, [&](int i) { if (i && w.a_[i].car < 0) d0[i] = len(w.a_[i].p - w.car_[hit[0]].p); });
     for (int f = 0; f < 30 * 16; ++f) { step(w); for (int q = 0; q < h; ++q) if (!life[q] && w.car_[hit[q]].state == Traffic::Wreck) { life[q] = w.now - t0[q]; if (!q) for (auto& z : d0) if (w.a_[z.first].alive) ++near, fled += len(w.a_[z.first].p - w.car_[hit[0]].p) > z.second; } }
@@ -376,7 +377,7 @@ static void destruccion() {
   }
   ok(phases == n, "un coche destrozado no explota al instante (%d de %d)", phases, n);
   ok(lo >= 8.9f && hi <= 14.2f && hi - lo > 2, "de la averia a la explosion pasan entre %.1f y %.1f s, media %.1f (%d coches)", (double)lo, (double)hi, (double)sum / n, n);
-  ok(!near || fled * 10 >= near * 6, "quien esta cerca se aparta (%d de %d)", fled, near);
+  ok(near >= 20 && fled * 10 >= near * 7, "quien esta cerca se aparta (%d de %d)", fled, near);
 }
 static void vehiculos() {
   World& w = world();
@@ -424,7 +425,7 @@ static void vehiculos() {
   }
   int stuck = 0, cars = 0;
   for (int i = 0; i < w.nCars; ++i) stuck += still[(size_t)i] >= 6, cars += w.car_[i].state == Traffic::Cruise, wrecks += w.car_[i].state == Traffic::Wreck;
-  ok(stuck * 20 <= std::max(cars, 20), "trafico, 2 minutos: %d coches en marcha, %.1f km recorridos, %d parados mas de un minuto", cars, run / 1000, stuck);
+  ok(cars >= 25 && stuck * 20 <= std::max(cars, 20), "trafico, 2 minutos: %d coches en marcha, %.1f km recorridos, %d parados mas de un minuto", cars, run / 1000, stuck);
 }
 static void atasco() {
   World& w = world();
@@ -483,10 +484,10 @@ static void identidad() {
   const Actor& b = w.a_[200];
   ok(b.name == a.name && b.mind == a.mind && b.look.top == a.look.top && b.voice == a.voice && b.skill == a.skill, "al alejarse y volver siguen siendo los mismos");
   int mem = 0, bonds = 0, talk = 0;
-  w.attract = true;
+  w.attract = true, w.a_[0].p = {880, city->terrain(880, 1090), 1090};
   for (int f = 0; f < 30 * 60; ++f) { step(w); for (int k = 0; k < w.nNear; ++k) talk += w.a_[w.near_[k]].act == Act::Talk; }
   for (int i = 1; i < w.nActors; ++i) { for (auto& e : w.a_[i].epi) mem += e.kind != EP_NONE; for (auto& e : w.a_[i].bond) bonds += e.who >= 0 && e.met > 0; }
-  ok(mem > 100 && bonds > 60, "en un minuto recuerdan %d episodios y %d relaciones; conversan (%d)", mem, bonds, talk);
+  ok(mem > 100 && bonds > 60 && talk > 300, "en un minuto recuerdan %d episodios y %d relaciones; en la calle conversan (%.0f segundos de charla)", mem, bonds, talk / 30.0);
 }
 static void modos() {
   World& w = world();

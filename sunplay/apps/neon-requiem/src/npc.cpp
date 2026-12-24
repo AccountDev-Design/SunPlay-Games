@@ -9,7 +9,7 @@ const char* const kLevelName[(int)Level::Count] = {"Recruit", "Operative", "Vete
 const char* const kActName[(int)Act::Count] = {"Quieto", "Camina", "Conversa", "Recoge", "Persigue", "Combate", "Se cubre", "Huye", "Se cura", "Busca", "Va al coche", "En vehículo", "Caído", "Se protege", "Sentado", "Usa algo", "Se reagrupa", "Vigila"};
 // miss: fallos de base; react: segundos hasta disparar; range: alcance de la vista; share: cuanto tarda el aviso
 // al escuadron; flank, cover: con que frecuencia rodea y se cubre; burst: disparos por rafaga; loot: ansia de equipo
-const Tuning kTuning[(int)Level::Count] = {{.36f, 1.15f, .72f, 3.0f, .05f, .25f, .7f, .5f}, {.32f, .85f, .86f, 2.0f, .20f, .45f, .85f, .7f}, {.29f, .62f, 1.0f, 1.2f, .40f, .65f, 1, .85f}, {.26f, .45f, 1.1f, .7f, .62f, .80f, 1.15f, 1}, {.23f, .32f, 1.2f, .35f, .80f, .92f, 1.3f, 1}};
+const Tuning kTuning[(int)Level::Count] = {{.345f, 1.15f, .72f, 3.0f, .05f, .25f, .7f, .5f}, {.32f, .85f, .86f, 2.0f, .20f, .45f, .85f, .7f}, {.29f, .62f, 1.0f, 1.2f, .40f, .65f, 1, .85f}, {.26f, .45f, 1.1f, .7f, .62f, .80f, 1.15f, 1}, {.23f, .32f, 1.2f, .35f, .80f, .92f, 1.3f, 1}};
 struct MindInfo { float brave, cover, talk, roam, share, miss, aggro; };   // caracter: 0,5 = normal
 static const MindInfo kMind[(int)Mind::Count] = {{.55f, .6f, .5f, .5f, .6f, -.02f, .4f}, {.85f, .15f, .5f, .8f, .4f, .05f, .95f}, {.5f, .85f, .3f, .4f, .8f, -.04f, .45f}, {.45f, .5f, 1.f, .6f, .9f, .01f, .35f},
                                                  {.4f, .8f, .15f, .35f, .3f, 0, .5f}, {.7f, .5f, .6f, .4f, 1.f, 0, .5f}, {.8f, .3f, .4f, .75f, .5f, -.01f, .85f}, {.5f, .7f, .1f, .5f, .4f, -.02f, .4f}};
@@ -89,6 +89,7 @@ static void place(Actor& a, int edge, float s, int side) {
   a.edge = (int16_t)edge, a.s = s, a.side = (int8_t)side, a.node = (int16_t)(side > 0 ? e.b : e.a), a.dest = a.node;
   a.p = a.was = a.way = onEdge(e, s, side, a.voice);
 }
+void World::emerge(Actor& a, int edge, float s, int side) { place(a, edge, s, side), a.act = Act::Travel, a.thinkAt = 0, a.stuck = 0, a.path = -1, a.v = {}; }
 int World::spawnSquad(V3 at, float r0, float r1, int size, int quality, bool hostile) {
   int si = -1;
   for (int i = 1; i < kMaxSquads; ++i) if (i >= nSquads || !sq_[i].n) { si = i; break; }
@@ -917,13 +918,14 @@ void World::bins() {
 void World::tiers(V3 f) {
   struct N { float d; int16_t i; } n[64];
   int c = 0;
-  stats.near = stats.mid = stats.far = 0, nMid = nFallen = 0;
+  stats.near = stats.mid = stats.far = stats.crowd = 0, nMid = nFallen = 0;
   for (int i = attract; i < nActors; ++i) if (!a_[i].alive && a_[i].act == Act::Down && now - a_[i].actT < 22 && nFallen < 64 && dist2(a_[i].p, f) < 140 * 140) fallen_[nFallen++] = (int16_t)i;
   for (int i = 1; i < nActors; ++i) {
     Actor& a = a_[i];
     const float d = dist2(a.p, f);
     if (!a.alive) { if (d > 110 * 110) a.tier = Tier::Far; continue; }
     if (a.p.y < -1.5f && a.car < 0 && city->cell(a.p.x, a.p.z) == G_WATER) { float s; if (const int e = city->nearestEdge(a.p, &s); e >= 0) a.edge = (int16_t)e, a.s = s, a.p = a.was = a.way = onEdge(city->edge_[e], s, a.side, a.voice), ++stats.unstuck; }  // ha caido al agua: vuelve a la calle
+    stats.crowd += d < 230 * 230 && a.role == Role::Civilian && a.car < 0;
     const bool mate = a.squad == a_[0].squad && !attract;
     if (d < 85 * 85 || mate) {
       a.tier = Tier::Mid;

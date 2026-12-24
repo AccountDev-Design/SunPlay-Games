@@ -53,8 +53,16 @@ static V3 lanePoint(const Edge& e, float s, int dir, float off, float* yaw) {
   if (yaw) *yaw = y;
   return {q.x + r.x, q.y, q.z + r.z};
 }
-int World::pickDriver() {
-  for (int k = 0; k < 40; ++k) { const int i = 1 + rng.i(std::max(1, nActors - 1)); const Actor& a = a_[i]; if (a.alive && a.role == Role::Civilian && a.car < 0 && a.tier == Tier::Far && a.squad >= 0 && sq_[a.squad].n == 1) return i; }
+int World::pickDriver() {  // un vecino lejano que vaya solo o cuyo grupo quepa en el coche
+  const int from = rng.i(std::max(1, nActors));
+  for (int k = 0; k < nActors; ++k) {
+    const int i = 1 + (from + k) % std::max(1, nActors - 1);
+    const Actor& a = a_[i];
+    if (!a.alive || a.role != Role::Civilian || a.car >= 0 || a.tier == Tier::Near || a.squad < 0 || sq_[a.squad].lead != i) continue;
+    bool free = true;
+    for (int m = 0; m < sq_[a.squad].n; ++m) { const Actor& q = a_[sq_[a.squad].m[m]]; free &= q.alive && q.car < 0 && q.tier != Tier::Near; }
+    if (free) return i;
+  }
   return -1;
 }
 void World::spawnCars() {
@@ -92,7 +100,10 @@ void World::spawnCars() {
     Vehicle& c = fresh((Car)MIX[rng.i(20)]);
     c.state = Traffic::Cruise, c.edge = (int16_t)e, c.dir = (int8_t)(rng.f() < .5f ? 1 : -1), c.node = c.dir > 0 ? E.b : E.a, c.dest = (int16_t)rng.i(city->nNode), c.s = rng.r(12, E.len - 12), c.lane = (uint8_t)rng.i(E.lanes), c.lights = 1;
     c.p = lanePoint(E, c.s, c.dir, laneOffset(E, c.lane), &c.yaw), c.speed = 8;
-    c.seat[0] = (int16_t)who, a_[who].car = (int16_t)(nCars - 1), a_[who].seat = 0, a_[who].act = Act::Ride, a_[who].p = c.p;
+    const Squad& q = sq_[a_[who].squad];
+    c.seat[0] = (int16_t)who;
+    for (int m = 0, s = 1; m < q.n; ++m) if (q.m[m] != who && s < kCar[(int)c.kind].seats) c.seat[s++] = q.m[m];  // y sus acompanantes
+    for (int s = 0; s < 4; ++s) if (c.seat[s] >= 0) { Actor& a = a_[c.seat[s]]; a.car = (int16_t)(nCars - 1), a.seat = (uint8_t)s, a.act = Act::Ride, a.p = c.p; }
   }
 }
 bool World::enterCar(int who, int ci, int seat) {
@@ -397,8 +408,60 @@ void World::traffic(int i, float dt, bool near) {
     if (s >= 0) sq_[s].car = -1;
   }
 }
+// La ciudad tiene cuatro kilometros cuadrados y novecientas personas: para que la calle este viva, los vecinos
+// que andan muy lejos toman el metro y salen por una calle cercana que no se ve. Son los mismos, con su memoria.
+void World::populate(V3 f) {
+  if (rules.npcs < 100) return;
+  const float share = clampf((float)rules.npcs / 800, .2f, 1.1f);
+  auto street = [&](float r0, float r1, float& s, int& e) {
+    for (int k = 0; k < 24; ++k) {
+      e = rng.i(city->nEdge);
+      const Edge& E = city->edge_[e];
+      if (E.len < 24 || E.cls == R_TUNNEL || E.cls == R_HIGHWAY) continue;
+      s = rng.r(8, E.len - 8);
+      const Point p = city->at(E, s);
+      const float d = dist2({p.x, 0, p.z}, f);
+      if (d < r0 * r0 || d > r1 * r1 || (d < 200 * 200 && see(f + V3{0, 1.7f, 0}, {p.x, p.y + 1.6f, p.z}))) continue;
+      return true;
+    }
+    return false;
+  };
+  float s;
+  int e;
+  if (stats.crowd < (int)(64 * share))
+    for (int k = 0; k < 30; ++k) {
+      const int i = 1 + rng.i(std::max(1, nActors - 1));
+      const Actor& a = a_[i];
+      if (!a.alive || a.role != Role::Civilian || a.car >= 0 || a.squad < 0 || sq_[a.squad].lead != i || dist2(a.p, f) < 420 * 420) continue;
+      if (!street(50, 160, s, e)) break;
+      const Edge& E = city->edge_[e];
+      const int side = rng.f() < .5f ? 1 : -1;
+      for (int m = 0; m < sq_[a.squad].n; ++m) if (Actor& q = a_[sq_[a.squad].m[m]]; q.alive && q.car < 0) emerge(q, e, clampf(s + (float)m * 1.3f, 0, E.len), side);
+      break;
+    }
+  if (stats.traffic < (int)(13 * share))
+    for (int k = 0; k < 20; ++k) {
+      const int i = rng.i(std::max(1, nCars));
+      Vehicle& c = car_[i];
+      if (c.state != Traffic::Cruise || dist2(c.p, f) < 420 * 420) continue;
+      if (!street(120, 290, s, e)) break;
+      const Edge& E = city->edge_[e];
+      bool busy = false;
+      const int8_t dir = rng.f() < .5f ? 1 : -1;
+      float turn;
+      const V3 p = lanePoint(E, s, dir, laneOffset(E, 0), &turn);
+      for (int q = 0; q < nCars; ++q) busy |= q != i && car_[q].state != Traffic::Free && dist2(car_[q].p, p) < 144;
+      if (busy) break;
+      turn_[i].on = 0, c.edge = (int16_t)e, c.dir = dir, c.node = dir > 0 ? E.b : E.a, c.lane = 0, c.s = s, c.speed = 7;
+      c.p = lanePoint(E, s, dir, laneOffset(E, 0), &c.yaw), c.dest = (int16_t)city->nearestNode(f.x + rng.r(-120, 120), f.z + rng.r(-120, 120));
+      if (c.dest < 0) c.dest = (int16_t)rng.i(city->nNode);
+      for (short q : c.seat) if (q >= 0) a_[q].p = c.p;
+      break;
+    }
+}
 void World::cars(float dt, const Pad& pad, V3 focus) {
   stats.drivers = 0;
+  int jam = 0;
   for (int i = 0; i < nCars; ++i) {
     Vehicle& c = car_[i];
     if (c.state == Traffic::Free) continue;
@@ -425,7 +488,7 @@ void World::cars(float dt, const Pad& pad, V3 focus) {
       if ((tick_ & 15) == 0 && fabsf(c.speed) > 3) noise(c.p, 45, 0, 2);
       if (c.slip > 3 && fabsf(c.speed) > 5 && rng.f() < dt * 24) { const V3 f = fwd(c.yaw); puff(FX_SMOKE, FP_SMOKE, c.p - f * 1.4f + V3{rng.r(-.8f, .8f), .1f, rng.r(-.8f, .8f)}, {0, .5f, 0}, .8f, .3f, 1.1f, .6f); }
     } else if (c.state == Traffic::Cruise || c.state == Traffic::Driven) {
-      ++stats.drivers;
+      ++stats.drivers, jam += c.state == Traffic::Cruise && d2 < 300 * 300;
       if (near) traffic(i, dt, true), settle(c, dt);
       else if ((i + (int)tick_) % 6 == 0) traffic(i, dt * 6, false);
       if (near && fabsf(c.speed) > 3) carBump(i);
@@ -436,5 +499,6 @@ void World::cars(float dt, const Pad& pad, V3 focus) {
     // Los ocupantes van con el coche
     for (int k = 0; k < 4; ++k) if (c.seat[k] >= 0) { Actor& a = a_[c.seat[k]]; if (a.car != i) c.seat[k] = -1; else a.p = c.p, a.yaw = c.yaw; }
   }
+  stats.traffic = jam;
 }
 }  // namespace nr
