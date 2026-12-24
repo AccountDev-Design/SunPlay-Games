@@ -336,7 +336,12 @@ GP4_HOT void Gfx::raster(int core) {
                             : strips_ - 1 - fromBottom_.fetch_add(1, std::memory_order_relaxed);
     const int y0 = H_ * s / strips_, y1 = H_ * (s + 1) / strips_;
     auto pass = [&](const Run& r, int want) {
-      if (r.n && r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want) rasterRun(r, y0, y1);
+      if (r.n && r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want)
+#ifdef GP4_NEON
+        rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1);
+#else
+        rasterRun(r, y0, y1);
+#endif
     };
     for (int i = 0; i < nrun_; ++i) pass(run_[i], 0);
     for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_SHADOW);      // sombras pegadas al suelo

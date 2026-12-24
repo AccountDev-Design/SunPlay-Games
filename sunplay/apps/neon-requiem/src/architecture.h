@@ -31,7 +31,8 @@ class Mesher {
   const MatRef* mat_ = nullptr;
 };
 void buildBuilding(Mesher& m, int index, int lod);            // 0 cerca, 1 media distancia; en el espacio del edificio
-void buildFar(Mesher& m, int sector);                         // silueta de un sector entero; origen en su esquina
+void buildFar(Mesher& m, int sector);                         // terreno lejano de un sector; origen en su esquina
+void buildFarBuilding(Mesher& m, int id);                     // silueta de un edificio, en sus ejes
 void buildGround(Mesher& m, int sector, bool hills);          // tableros, tunel, agua y monte; el pavimento va aparte
 uint32_t buildPaving(const MatRef* mat, int sector, uint8_t* out, uint32_t room, Mesh& mesh);  // pavimento, directo desde los datos
 }  // namespace nr

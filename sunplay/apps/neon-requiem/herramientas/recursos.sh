@@ -2,7 +2,7 @@
 # Fabrica los recursos del juego: ciudad.bin, comun.gp4 y audio.bin. Solo rehace lo que haya cambiado.
 #   recursos.sh DIR_SALIDA
 set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/.."; R=$(realpath ../../..); mkdir -p "$O/obj"
-F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -DGP4_NEON_GLOW -I$R/core/include -Isrc -Iherramientas"
+F="-std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -DGP4_NEON -I$R/core/include -Isrc -Iherramientas"
 { echo "all: $O/ciudad.bin $O/comun.gp4 $O/audio.bin"
   L=""; for f in herramientas/{recursos,modelos,texturas}.cpp "$R"/core/src/{bake,human,model,textures,textures_world,pack,hud,pose}.cpp src/host.cpp; do b=$O/obj/$(basename "$f").o; L="$L $b"; printf '%s: %s\n\tg++ %s -MMD -c $< -o $@\n' "$b" "$f" "$F"; done
   printf '%s/recursos: %s\n\tg++ %s -o $@\n' "$O" "$L" "$L"

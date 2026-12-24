@@ -80,6 +80,7 @@ void World::kill(int who, int by, bool head) {
   Actor& a = a_[who];
   if (a.car >= 0) leaveCar(who);
   a.hp = 0, a.alive = 0, a.act = Act::Down, a.actT = now, a.target = a.talk = -1;
+  if (nFallen < 64) fallen_[nFallen++] = (int16_t)who;
   drop(who);
   if (snd && a.tier != Tier::Far) snd->at(SFX_FALL, a.p, .8f);
   const bool mate = who && a.squad == a_[0].squad && !attract;
@@ -104,7 +105,7 @@ void World::kill(int who, int by, bool head) {
   if (who == 0 && !attract) {
     follow = 0, streak = 0;
     for (int i = 1; i < nActors; ++i) if (a_[i].alive && a_[i].squad == a.squad) { follow = i; break; }
-    if (rules.mode != Mode::LastSquad || !follow) finish(rules.mode == Mode::Endless);
+    if (rules.mode != Mode::LastSquad || !follow) finish(false);
     else tell(0xFFE0, "Eliminado. Tu escuadrón sigue en juego");
   }
 }
@@ -324,6 +325,11 @@ bool World::take(int b, int what) {
   if (b < 0 || !bag_[b].used) return false;
   Actor& a = a_[0];
   Loadout &l = bag_[b].l, &m = a.bag;
+  if (bag_[b].owner == -7) {  // objeto de mision: siempre se recoge, aunque no quepa lo demas
+    m.credits = (uint16_t)std::min(60000, m.credits + l.credits), m.stims = (uint8_t)std::min(3, m.stims + l.stims), bag_[b].used = 0;
+    if (snd) snd->ui(SFX_PICK, .8f);
+    return true;
+  }
   if (what < 0) { pickUp(0, b); bag_[b].seenBy = 255; if (snd) snd->ui(SFX_PICK, .7f); return true; }
   bool ok = false;
   if (what < 2 && l.gun[what]) { const int s = !m.gun[0] ? 0 : !m.gun[1] ? 1 : m.cur < 2 ? m.cur : 0; std::swap(m.gun[s], l.gun[what]), std::swap(m.mag[s], l.mag[what]), std::swap(m.wear[s], l.wear[what]), m.cur = (uint8_t)s, a.reload = 0, ok = true; }

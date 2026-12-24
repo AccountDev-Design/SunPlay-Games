@@ -379,10 +379,9 @@ void buildBuilding(Mesher& m, int index, int lod) {
   if (b.style == Style::Factory) for (int i = 2; i < n; ++i) { const Box& k = q[i]; m.box(MT_RED, {k.x0 - .05f, k.y1 - 1.2f, k.z0 - .05f}, {k.x1 + .05f, k.y1 - .9f, k.z1 + .05f}, 0, 12); }
 }
 
-// ---- Sector lejano: volumenes con fachada, el terreno a grandes trazos y nada mas ----------------------------
+// ---- Sector lejano: el terreno a grandes trazos y volumenes con fachada ----------------------------
 void buildFar(Mesher& m, int sector) {
   const float X = (float)(sector % kSectors * kSector), Z = (float)(sector / kSectors * kSector);
-  const V3 o{X, 0, Z};
   for (int j = 0; j < 4; ++j)
     for (int i = 0; i < 4; ++i) {
       const float x0 = X + (float)i * 32, z0 = Z + (float)j * 32;
@@ -397,38 +396,33 @@ void buildFar(Mesher& m, int sector) {
       m.quad(t, P(x0, z0 + 32), P(x0 + 32, z0 + 32), P(x0 + 32, z0), P(x0, z0), {0, k}, {k, k}, {k, 0}, {0, 0});
     }
   m.shade = 1;
-  for (int j = (int)Z / City::kBin; j < (int)(Z + kSector) / City::kBin; ++j)
-    for (int i = (int)X / City::kBin; i < (int)(X + kSector) / City::kBin; ++i) {
-      int n;
-      const uint16_t* l = city->bin(i, j, n);
-      for (int k = 0; k < n; ++k) {
-        const Building& b = city->bld_[l[k]];
-        if ((int)b.x / City::kBin != i || (int)b.z / City::kBin != j) continue;  // cada edificio, en la casilla de su centro
-        int nb;
-        const Box* q = city->boxes(l[k], nb);
-        const Look s = lookOf(b);
-        m.street = b.y;
-        for (int e = 0; e < (b.room ? 1 : nb); ++e) {
-          Box a = q[e];
-          if (a.y0 < b.y || b.room) a.y0 = b.y - 4;
-          if (a.y1 - b.y < 9 && e) continue;
-          auto P = [&](float x, float y, float z) { return b.world({x, y, z}) - o; };
-          const float v0 = -(a.y0 - b.y) / s.story, v1 = -(a.y1 - b.y) / s.story, w = (a.x1 - a.x0) / s.bay, d = (a.z1 - a.z0) / s.bay;
-          m.quad(s.wall, P(a.x0, a.y0, a.z1), P(a.x1, a.y0, a.z1), P(a.x1, a.y1, a.z1), P(a.x0, a.y1, a.z1), {0, v0}, {w, v0}, {w, v1}, {0, v1});
-          m.quad(s.wall, P(a.x1, a.y0, a.z1), P(a.x1, a.y0, a.z0), P(a.x1, a.y1, a.z0), P(a.x1, a.y1, a.z1), {0, v0}, {d, v0}, {d, v1}, {0, v1});
-          m.quad(s.wall, P(a.x1, a.y0, a.z0), P(a.x0, a.y0, a.z0), P(a.x0, a.y1, a.z0), P(a.x1, a.y1, a.z0), {0, v0}, {w, v0}, {w, v1}, {0, v1});
-          m.quad(s.wall, P(a.x0, a.y0, a.z0), P(a.x0, a.y0, a.z1), P(a.x0, a.y1, a.z1), P(a.x0, a.y1, a.z0), {0, v0}, {d, v0}, {d, v1}, {0, v1});
-          m.quad(MT_ROOF, P(a.x0, a.y1, a.z1), P(a.x1, a.y1, a.z1), P(a.x1, a.y1, a.z0), P(a.x0, a.y1, a.z0));
-          if ((s.led || s.crown) && a.y1 - b.y > 40) {  // la corona se ve desde toda la ciudad
-            const float h = 1.5f + (a.y1 - b.y) * .008f, g = .15f;
-            m.quad(s.neon, P(a.x0 - g, a.y1 - h, a.z1 + g), P(a.x1 + g, a.y1 - h, a.z1 + g), P(a.x1 + g, a.y1, a.z1 + g), P(a.x0 - g, a.y1, a.z1 + g));
-            m.quad(s.neon, P(a.x1 + g, a.y1 - h, a.z1 + g), P(a.x1 + g, a.y1 - h, a.z0 - g), P(a.x1 + g, a.y1, a.z0 - g), P(a.x1 + g, a.y1, a.z1 + g));
-            m.quad(s.neon, P(a.x1 + g, a.y1 - h, a.z0 - g), P(a.x0 - g, a.y1 - h, a.z0 - g), P(a.x0 - g, a.y1, a.z0 - g), P(a.x1 + g, a.y1, a.z0 - g));
-            m.quad(s.neon, P(a.x0 - g, a.y1 - h, a.z0 - g), P(a.x0 - g, a.y1 - h, a.z1 + g), P(a.x0 - g, a.y1, a.z1 + g), P(a.x0 - g, a.y1, a.z0 - g));
-          }
-        }
-      }
+  m.street = 0;
+}
+// Cada edificio lejano es una malla aparte, en sus propios ejes: asi se descarta el que quede tapado
+void buildFarBuilding(Mesher& m, int id) {
+  const Building& b = city->bld_[id];
+  int nb;
+  const Box* q = city->boxes(id, nb);
+  const Look s = lookOf(b);
+  m.street = b.y, m.shade = 1;
+  for (int e = 0; e < (b.room ? 1 : nb); ++e) {
+    Box a = q[e];
+    if (a.y0 < b.y || b.room) a.y0 = b.y - 4;
+    if (a.y1 - b.y < 9 && e) continue;
+    const float v0 = -(a.y0 - b.y) / s.story, v1 = -(a.y1 - b.y) / s.story, w = (a.x1 - a.x0) / s.bay, d = (a.z1 - a.z0) / s.bay;
+    m.quad(s.wall, {a.x0, a.y0, a.z1}, {a.x1, a.y0, a.z1}, {a.x1, a.y1, a.z1}, {a.x0, a.y1, a.z1}, {0, v0}, {w, v0}, {w, v1}, {0, v1});
+    m.quad(s.wall, {a.x1, a.y0, a.z1}, {a.x1, a.y0, a.z0}, {a.x1, a.y1, a.z0}, {a.x1, a.y1, a.z1}, {0, v0}, {d, v0}, {d, v1}, {0, v1});
+    m.quad(s.wall, {a.x1, a.y0, a.z0}, {a.x0, a.y0, a.z0}, {a.x0, a.y1, a.z0}, {a.x1, a.y1, a.z0}, {0, v0}, {w, v0}, {w, v1}, {0, v1});
+    m.quad(s.wall, {a.x0, a.y0, a.z0}, {a.x0, a.y0, a.z1}, {a.x0, a.y1, a.z1}, {a.x0, a.y1, a.z0}, {0, v0}, {d, v0}, {d, v1}, {0, v1});
+    m.quad(MT_ROOF, {a.x0, a.y1, a.z1}, {a.x1, a.y1, a.z1}, {a.x1, a.y1, a.z0}, {a.x0, a.y1, a.z0});
+    if ((s.led || s.crown) && a.y1 - b.y > 40) {  // la corona se ve desde toda la ciudad
+      const float y = a.y1 - 1.5f - (a.y1 - b.y) * .008f, g = .15f, x0 = a.x0 - g, x1 = a.x1 + g, z0 = a.z0 - g, z1 = a.z1 + g;
+      m.quad(s.neon, {x0, y, z1}, {x1, y, z1}, {x1, a.y1, z1}, {x0, a.y1, z1});
+      m.quad(s.neon, {x1, y, z1}, {x1, y, z0}, {x1, a.y1, z0}, {x1, a.y1, z1});
+      m.quad(s.neon, {x1, y, z0}, {x0, y, z0}, {x0, a.y1, z0}, {x1, a.y1, z0});
+      m.quad(s.neon, {x0, y, z0}, {x0, y, z1}, {x0, a.y1, z1}, {x0, a.y1, z0});
     }
+  }
   m.street = 0;
 }
 

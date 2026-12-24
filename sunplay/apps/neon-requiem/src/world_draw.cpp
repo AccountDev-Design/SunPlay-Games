@@ -43,7 +43,7 @@ void World::draw(Scene& s, V3 eye, bool firstCar) {
     else { int w = 0; for (int k = 1; k < 56; ++k) if (list[k].d > list[w].d) w = k; if (d < list[w].d) list[w] = {d, (int16_t)i}; }
   };
   around(eye, 125, [&](int i) { if (!(attract && i == 0)) add(i); });
-  for (int i = attract; i < nActors; ++i) if (!a_[i].alive && a_[i].act == Act::Down && now - a_[i].actT < 22) add(i);
+  for (int k = 0; k < nFallen; ++k) if (const Actor& q = a_[fallen_[k]]; !q.alive && now - q.actT < 22) add(fallen_[k]);
   std::sort(list, list + n, [](const P& x, const P& y) { return x.d < y.d; });
   for (int k = 0; k < n && k < 42; ++k) {
     const int i = list[k].i;

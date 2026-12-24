@@ -39,8 +39,9 @@ class Scene {
   uint16_t* color = nullptr;                     // imagen final; si es nula la reserva begin()
   float detail = 1;                              // 0,55..1,15: lo mueve el control automatico de rendimiento
   Sky sky = Sky::Night;
+  bool occlude = true;                           // false: dibuja tambien lo tapado (pruebas)
   float haze = 1;                                // estira la niebla en las tomas aereas
-  struct Stats { int near, details, props, pending, built, late; uint32_t textureBytes, meshBytes; } stats{};
+  struct Stats { int near, details, props, hidden, pending, built, late; uint32_t textureBytes, meshBytes; } stats{};
 
  private:
   struct Prop1 { float x, y, z, s, c, scale; uint8_t kind, variant, pad[2]; };
@@ -69,19 +70,21 @@ class Scene {
   static constexpr uint32_t kNearBytes = 150 << 10, kDetailBytes = 88 << 10;
   bool buildOne();
   void drawSector(int s, float d);
+  void drawBuildings(const int16_t* sector, int n);   // de cerca a lejos, saltando lo que tapan los de delante
+  void drawBuilding(int id, const Mesh* close, float dist, int bottom);
   void buildNear(NearSlot& n);
   M4 place(const Building& b) const;
   Gfx* gfx_ = nullptr;
   const Extra* extra_ = nullptr;
   Mesher mesher_;
-  Mesh* far_ = nullptr;
+  Mesh *far_ = nullptr, *farBld_ = nullptr;
   uint32_t* bldOf_ = nullptr;                    // edificios por sector
   uint16_t* bldList_ = nullptr;
   NearSlot* near_ = nullptr;
   DetailSlot* detail_ = nullptr;
   int16_t nearOf_[kNumSectors];
   int8_t* detailOf_ = nullptr;
-  const ObjSet *people_[8], *cars_[kCars], *wheels_[3], *guns_[kGuns], *items_[6], *props_[(int)PropKind::Count][8];
+  const ObjSet *farPerson_ = nullptr, *people_[8], *cars_[kCars], *wheels_[3], *guns_[kGuns], *items_[6], *props_[(int)PropKind::Count][8];
   Pose* pose_ = nullptr;
   Recolor (*rc_)[8] = nullptr;
   int npose_ = 0;
@@ -92,6 +95,13 @@ class Scene {
   int nlight_ = 0;
   struct Lamp { float x, y, z; } lampNear_[24];
   int nlamp_ = 0;
+  // Horizonte: lo mas alto que tapan los edificios ya vistos, en cada columna de 4 puntos
+  static constexpr int kCols = 80, kSeen = 700, kWalls = 96;
+  struct Seen { float near; int16_t id, slot; } *seen_ = nullptr;   // slot: indice en el sector cercano, o -1
+  struct Wall { float far; int16_t c0, c1; int16_t top[kCols]; } *wall_ = nullptr;
+  V3 right_, up_;
+  float focal_ = 200;
+  template <class F> void corners(V3 base, V3 ax, V3 az, float h, F&& f, bool& ok) const;
   Camera cam_;
   V3 look_{0, 0, 1};
   uint32_t frame_ = 1;

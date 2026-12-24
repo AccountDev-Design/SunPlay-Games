@@ -373,7 +373,7 @@ void Game::menus() {
       if (w.rules.mode == Mode::Arena) snprintf(t, sizeof t, "%d", w.score), stat(4, "Puntos", t);
       if (w.rules.mode == Mode::Tactical) stat(4, "Operación", kMission[w.rules.mission % kMissions].name);
       snprintf(t, sizeof t, "+%d NC", w.earned + w.me().bag.credits), h_.text(58, 124, "GANADO", C_GOLD), h_.text(262 - textLen(t) * 6, 124, t, C_GOLD);
-      row(won || w.rules.mode == Mode::Arena || w.rules.mode == Mode::Endless ? "CONTINUAR" : "REINTENTAR"), row("Menú principal");
+      row(won ? "CONTINUAR" : "REINTENTAR"), row("Menú principal");
       const int n = list(90, 144, 140, 2, 12);
       if (n < 0) break;
       const Rules again = w.rules;

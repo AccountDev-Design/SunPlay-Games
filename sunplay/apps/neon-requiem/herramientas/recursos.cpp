@@ -78,10 +78,11 @@ int main(int c, char** v) {
   for (int i = 0; i < 8; ++i) { Mat m; m.tex = T_PALM_FX, m.color = FP[i].c, m.em = FP[i].em; x.fxPal[i] = k.palette(m); }
   // ---- Mallas ----
   auto lods = [](int n, auto f) { std::vector<Model> m; for (int l = 0; l < n; ++l) m.push_back(f(l)); return m; };
-  for (int i = 0; i < kPeople; ++i) addSet("n" + std::to_string(i), lods(3, [&](int l) { return personModel(i, l); }), 9, 26);
-  for (int i = 0; i < kCars; ++i) addSet("c" + std::to_string(i), lods(3, [&](int l) { return carModel((Car)i, l); }), 17, 52);
+  for (int i = 0; i < kPeople; ++i) addSet("n" + std::to_string(i), lods(3, [&](int l) { return personModel(i, l); }), 5.5f, 13);
+  addSet("lejos", {farPersonModel()}, 0, 0, false);
+  for (int i = 0; i < kCars; ++i) addSet("c" + std::to_string(i), lods(3, [&](int l) { return carModel((Car)i, l); }), 14, 34);
   for (int i = 0; i < 3; ++i) addSet("w" + std::to_string(i), lods(2, [&](int l) { return wheelModel(i, l); }), 12, 0);
-  for (int i = 0; i < kGuns; ++i) addSet("g" + std::to_string(i), lods(2, [&](int l) { return gunModel((Gun)i, l); }), 7, 0, false);
+  for (int i = 0; i < kGuns; ++i) addSet("g" + std::to_string(i), lods(3, [&](int l) { return gunModel((Gun)i, l); }), 5, 12, false);
   for (int i = 0; i < kItems; ++i) addSet("i" + std::to_string(i), {itemModel(i)}, 0, 0, false);
   static const uint8_t VAR[(int)PropKind::Count] = {4, 1, 8, 8, 4, 1, 1, 2, 3, 1, 1, 4, 2, 1, 1, 1, 1, 3, 1, 2, 1, 1, 4, 4};
   for (int i = 0; i < (int)PropKind::Count; ++i)

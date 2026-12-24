@@ -7,6 +7,7 @@ gp4::Model carModel(Car k, int lod);
 gp4::Model wheelModel(int kind, int lod);        // eje en X, cara exterior hacia +X. kind 0 coche, 1 pesado, 2 moto
 gp4::Model gunModel(Gun g, int lod);             // empunadura en el origen, canon hacia +Z, arriba +Y
 gp4::Model personModel(int variant, int lod);    // 0..5 civil y operador; 6, 7 con casco y chaleco
+gp4::Model farPersonModel();                       // a mas de 28 m
 gp4::Model propModel(PropKind k, int lod, int variant);
 gp4::Model itemModel(int kind);                  // 0 caja de equipo, 1 bolsa, 2 botiquin, 3 terminal, 4 baliza, 5 dron
 constexpr int kPeople = 8, kItems = 6;

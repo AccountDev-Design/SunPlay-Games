@@ -31,8 +31,8 @@ int World::alliesAlive() const { int n = 0; for (int i = 1; i < nActors; ++i) n 
 // ---- Creacion ---------------------------------------------------------------------------------------
 const char* World::create() {
   a_ = bigNew<Actor>(kMaxActors), sq_ = bigNew<Squad>(kMaxSquads), car_ = bigNew<Vehicle>(kMaxCars), bag_ = bigNew<Bag>(kMaxBags), fx_ = bigNew<Puff>(kMaxFx);
-  binNext_ = bigNew<int16_t>(kMaxActors), path_ = bigNew<Path>(kPaths), open_ = bigNew<uint8_t>(64 * 64 * 12), anims_ = bigNew<AnimMem>(48), turn_ = bigNew<Turn>(kMaxCars);
-  return a_ && sq_ && car_ && bag_ && fx_ && binNext_ && path_ && open_ && anims_ && turn_ ? nullptr : "no hay memoria para la partida";
+  binNext_ = bigNew<int16_t>(kMaxActors), mid_ = bigNew<int16_t>(kMaxActors), path_ = bigNew<Path>(kPaths), open_ = bigNew<uint8_t>(64 * 64 * 12), anims_ = bigNew<AnimMem>(48), turn_ = bigNew<Turn>(kMaxCars);
+  return a_ && sq_ && car_ && bag_ && fx_ && binNext_ && mid_ && path_ && open_ && anims_ && turn_ ? nullptr : "no hay memoria para la partida";
 }
 void World::outfit(Actor& a, uint32_t s) {
   a.look = {(uint8_t)(a.role == Role::Operator && (s >> 3 & 3) == 0 ? 6 + (s >> 5 & 1) : hash(s, 1) % 6), (uint8_t)(hash(s, 2) % 6), (uint8_t)(hash(s, 3) % 8), (uint8_t)(hash(s, 4) % 14), (uint8_t)(hash(s, 5) % 8), (uint8_t)(hash(s, 6) % 4)};
@@ -65,10 +65,12 @@ static float walkOffset(const Edge& e, int seed) { return e.half + (e.cls == R_R
 static V3 onEdge(const Edge& e, float s, int side, int seed) {
   float yaw;
   const Point q = city->at(e, s, &yaw);
-  const V3 r = fwd(yaw + PI / 2 * (float)side) * walkOffset(e, seed);
-  V3 p{q.x + r.x, 0, q.z + r.z};
-  p.y = city->ground(p.x, p.z, q.y + .8f);
-  return p;
+  const V3 r = fwd(yaw + PI / 2 * (float)side);
+  V3 p;
+  for (float k = walkOffset(e, seed);; k -= .6f) {  // en un puente estrecho o junto al agua, mas cerca de la calzada
+    p = {q.x + r.x * k, 0, q.z + r.z * k}, p.y = city->ground(p.x, p.z, q.y + .8f);
+    if (k < .5f || p.y > q.y - 1.5f || city->cell(p.x, p.z) != G_WATER) return p;
+  }
 }
 bool World::freeSpot(V3& p, float r0, float r1) {
   for (int k = 0; k < 40; ++k) {
@@ -593,7 +595,7 @@ int World::freeCar(V3 p, float r) const {
 int World::nearestBag(V3 p, float r, int i) const {
   int b = -1;
   float d = r * r;
-  for (int k = 0; k < kMaxBags; ++k) if (bag_[k].used && bag_[k].seenBy != (uint8_t)(i & 255)) { const float e = dist2(bag_[k].p, p) + (bag_[k].p.y - p.y) * (bag_[k].p.y - p.y) * 4; if (e < d) d = e, b = k; }
+  for (int k = 0; k < kMaxBags; ++k) if (bag_[k].used && bag_[k].owner != -7 && bag_[k].seenBy != (uint8_t)(i & 255)) { const float e = dist2(bag_[k].p, p) + (bag_[k].p.y - p.y) * (bag_[k].p.y - p.y) * 4; if (e < d) d = e, b = k; }
   return b;
 }
 bool World::bestGun(Actor& a) {  // la mejor arma con municion; false si solo le quedan las manos
@@ -845,7 +847,7 @@ void World::updateFar(int i, float dt) {  // sin rayos ni choques: avanza por la
   if (q && q->lead != i && q->lead >= 0 && a_[q->lead].alive && a_[q->lead].car < 0) {  // con su jefe
     const Actor& L = a_[q->lead];
     a.edge = L.edge, a.s = L.s, a.side = L.side, a.node = L.node, a.dest = L.dest;
-    a.p = L.p + V3{sinF((float)i * 2.4f) * 2, 0, cosF((float)i * 2.4f) * 2}, a.p.y = city->ground(a.p.x, a.p.z, L.p.y + .8f), a.was = a.way = a.p;
+    a.p = onEdge(city->edge_[a.edge], clampf(a.s + (float)(i & 3) * 1.4f - 2, 0, city->edge_[a.edge].len), a.side, a.voice), a.was = a.way = a.p;  // por la acera: tambien en los puentes
     return;
   }
   const bool rush = a.role == Role::Operator && rules.mode == Mode::LastSquad && !inZone(a.p);
@@ -915,11 +917,13 @@ void World::bins() {
 void World::tiers(V3 f) {
   struct N { float d; int16_t i; } n[64];
   int c = 0;
-  stats.near = stats.mid = stats.far = 0;
+  stats.near = stats.mid = stats.far = 0, nMid = nFallen = 0;
+  for (int i = attract; i < nActors; ++i) if (!a_[i].alive && a_[i].act == Act::Down && now - a_[i].actT < 22 && nFallen < 64 && dist2(a_[i].p, f) < 140 * 140) fallen_[nFallen++] = (int16_t)i;
   for (int i = 1; i < nActors; ++i) {
     Actor& a = a_[i];
     const float d = dist2(a.p, f);
     if (!a.alive) { if (d > 110 * 110) a.tier = Tier::Far; continue; }
+    if (a.p.y < -1.5f && a.car < 0 && city->cell(a.p.x, a.p.z) == G_WATER) { float s; if (const int e = city->nearestEdge(a.p, &s); e >= 0) a.edge = (int16_t)e, a.s = s, a.p = a.was = a.way = onEdge(city->edge_[e], s, a.side, a.voice), ++stats.unstuck; }  // ha caido al agua: vuelve a la calle
     const bool mate = a.squad == a_[0].squad && !attract;
     if (d < 85 * 85 || mate) {
       a.tier = Tier::Mid;
@@ -932,6 +936,7 @@ void World::tiers(V3 f) {
       a.tier = t;
     }
     ++(a.tier == Tier::Far ? stats.far : stats.mid);
+    if (a.tier == Tier::Mid) mid_[nMid++] = (int16_t)i;
   }
   std::sort(n, n + c, [](const N& x, const N& y) { return x.d < y.d; });
   nNear = 0;

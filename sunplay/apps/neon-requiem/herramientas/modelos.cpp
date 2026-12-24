@@ -185,8 +185,36 @@ Model wheelModel(int kind, int lod) {
   return b.finish(40);
 }
 
+// Persona a mas de 28 m: cajas de cuatro caras sobre los mismos huesos y colores
+Model farPersonModel() {
+  Builder b;
+  auto limb = [&](int bone, Mat m, V3 c, V3 s, unsigned skip = Builder::SKIP_PY | Builder::SKIP_NY) { b.boneA = (uint8_t)bone, b.mat = m, b.box(c, s, 0, skip); };
+  const Mat top = tex(T_CLOTH, kTop), low = tex(T_CLOTH, kBottom), skin = flat(kSkin), hair = tex(T_CLOTH, kHair);
+  limb(B_CHEST, top, {0, 1.24f, 0}, {.38f, .52f, .21f}, Builder::SKIP_NY);
+  limb(B_HEAD, skin, {0, 1.60f, .02f}, {.15f, .20f, .15f}, Builder::SKIP_NY | Builder::SKIP_PY | Builder::SKIP_NZ);
+  limb(B_HEAD, hair, {0, 1.66f, -.02f}, {.18f, .18f, .17f}, Builder::SKIP_NY);
+  for (int k = 0; k < 2; ++k) {
+    const float x = k ? -1.f : 1.f;
+    limb(k ? B_ARM_R : B_ARM_L, top, {x * .235f, 1.27f, 0}, {.09f, .32f, .10f}), limb(k ? B_FORE_R : B_FORE_L, top, {x * .235f, .98f, 0}, {.08f, .34f, .08f});
+    limb(k ? B_THIGH_R : B_THIGH_L, low, {x * .10f, .75f, 0}, {.16f, .50f, .17f}), limb(k ? B_SHIN_R : B_SHIN_L, low, {x * .10f, .27f, 0}, {.12f, .54f, .13f});
+  }
+  return b.finish(40);
+}
+
 // ---- Armas: piezas de caja y tubo. Cada una con su silueta ------------------------------------------------------
 Model gunModel(Gun g, int lod) {
+  if (lod == 2) {  // a mas de 12 m: el cuerpo y el cargador, con los dos colores que mas pesan
+    const Model m = gunModel(g, 1);
+    float z0 = 1e9f, z1 = -1e9f;
+    size_t a = 0, c = 0;
+    for (size_t i = 0; i < m.parts.size(); ++i) { for (const Vtx& v : m.parts[i].v) z0 = fminf(z0, v.p.z), z1 = fmaxf(z1, v.p.z); if (m.parts[i].v.size() > m.parts[a].v.size()) a = i; }
+    c = a ? 0 : m.parts.size() - 1;
+    for (size_t i = 0; i < m.parts.size(); ++i) if (i != a && m.parts[i].v.size() > m.parts[c].v.size()) c = i;
+    Builder f;
+    f.mat = m.parts[a].mat, f.box({0, .045f, (z0 + z1) / 2}, {.05f, .065f, z1 - z0});
+    f.mat = m.parts[c].mat, f.box({0, -.05f, kGun[(int)g].mag > 10 ? .10f : 0}, {.035f, .13f, .06f}, 0, Builder::SKIP_PY);
+    return f.finish(40);
+  }
   Builder b;
   const uint16_t blk = rgb(34, 36, 46), tan_ = rgb(150, 126, 92), poly = rgb(48, 52, 64);
   auto B = [&](uint16_t c, float x, float y, float z, float w, float h, float d) { b.mat = flat(c), b.box({x, y, z}, {w, h, d}); };

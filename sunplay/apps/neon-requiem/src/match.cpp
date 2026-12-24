@@ -273,7 +273,7 @@ void World::update(float dt, const Pad& pad, float yaw, float pitch, V3 eye, V3 
   }
   for (int k = 0; k < nNear; ++k) if (near_[k] && a_[near_[k]].alive) { updateNear(near_[k], dt); if (a_[near_[k]].car < 0 && ((tick_ + (uint32_t)k) & 1)) propCollide(a_[near_[k]].p, kBody); }
   // Un tercio de los intermedios en cada imagen; los lejanos, todos cada dos segundos y medio
-  for (int i = 1 + (int)(tick_ % 3); i < nActors; i += 3) if (a_[i].alive && a_[i].tier == Tier::Mid) updateMid(i, dt * 3);
+  for (int k = (int)(tick_ % 3); k < nMid; k += 3) if (const int i = mid_[k]; a_[i].alive && a_[i].tier == Tier::Mid) updateMid(i, dt * 3);
   const int batch = nActors / 75 + 1;
   for (int k = 0; k < batch; ++k) { if (++farAt_ >= nActors) farAt_ = 1; if (a_[farAt_].alive && a_[farAt_].tier == Tier::Far) updateFar(farAt_, dt * (float)nActors / (float)batch); }
   for (int k = 0; k < nSquads / 40 + 1; ++k) { if (++squadAt_ >= nSquads) squadAt_ = 0; if (sq_[squadAt_].n) { squadPlan(squadAt_); if ((tick_ / 40 & 1) == 0 && rules.mode == Mode::LastSquad) squadFight(squadAt_); } }

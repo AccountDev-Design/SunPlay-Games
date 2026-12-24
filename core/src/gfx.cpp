@@ -148,6 +148,9 @@ struct Emitter {  // salida de triangulos de un grupo
   int maxLevel;
   int ymin = 32767, ymax = -32768;
   int dropped = 0;
+#ifdef GP4_NEON
+  int bottom = 32767;  // en 1/16 de pixel
+#endif
 
   // Devuelve false si el triangulo no toca ningun centro de pixel.
   inline void emit(const TVert* a, const TVert* b, const TVert* c, int area) {
@@ -157,6 +160,9 @@ struct Emitter {  // salida de triangulos de un grupo
       if (a->y > b->y) std::swap(a, b);
     }
     if (((a->y + 7) >> 4) == ((c->y + 7) >> 4)) return;
+#ifdef GP4_NEON
+    if (a->y >= bottom) return;
+#endif
     int x0 = a->x, x1 = x0;
     if (b->x < x0)
       x0 = b->x;
@@ -350,7 +356,7 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
 // Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
 static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
-#ifdef GP4_NEON_GLOW  // tonos de ventana de Neon Requiem
+#ifdef GP4_NEON  // tonos de ventana de Neon Requiem
   static const float kGlowRgb[kGlowGroups][3] = {{255, 184, 104}, {176, 214, 255}, {255, 66, 184}, {54, 224, 250}};
 #else
   static const float kGlowRgb[kGlowGroups][3] = {{255, 206, 128}, {255, 232, 190}, {250, 176, 92}, {176, 206, 255}};
@@ -473,7 +479,12 @@ void Gfx::prepareSky() {
   if (env_.stars > .05f)
     for (int i = 0; i < 160; ++i) {
       const float a = i * 2.39996f, e = .06f + .9f * ((i * 37 % 160) / 160.f), c = sqrtf(1 - e * e), b = env_.stars * (.45f + .55f * ((i * 53 % 97) / 97.f));
-      put({cosf(a) * c, e, sinf(a) * c}, 0, lerp(lerp(env_.fog, env_.zenith, e), V3{1, 1, .95f}, b * (1 - env_.cloudCover)));
+#ifdef GP4_NEON
+      const V3 at{cosF(a) * c, e, sinF(a) * c};  // aqui siempre es de noche: sin las funciones lentas de la biblioteca
+#else
+      const V3 at{cosf(a) * c, e, sinf(a) * c};
+#endif
+      put(at, 0, lerp(lerp(env_.fog, env_.zenith, e), V3{1, 1, .95f}, b * (1 - env_.cloudCover)));
     }
 }
 
@@ -523,6 +534,9 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
   o.boost = (uint8_t)(boost < 0 ? 0 : boost > 200 ? 200 : boost);
   o.spr = nullptr;
   o.dist = last ? 1e9f : maxF(0.f, len(c - cam_.eye) - r * .6f);
+#ifdef GP4_NEON
+  o.bottom = 16000;
+#endif
   order_[nobj_] = (uint16_t)nobj_;
   ++nobj_;
   nrun_ += m.ncl;
@@ -830,6 +844,9 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     Emitter e;
     e.out = core.tris + core.used;
     e.end = core.tris + core.cap;
+#ifdef GP4_NEON
+    e.bottom = o.bottom * 16;
+#endif
     const STri* first = e.out;
     const bool ownTex = c.tex >= kLocalTex;
     const Tex8* tx = c.tex < 0 ? nullptr : ownTex ? m.local->tex + (c.tex - kLocalTex) : bank_.tex + c.tex;
@@ -896,6 +913,9 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
                                : buf_.lut + (size_t)pal * kLevels * kColors;
     run.y0 = (int16_t)((e.ymin + 7) >> 4);
     run.y1 = (int16_t)((e.ymax + 7) >> 4);
+#ifdef GP4_NEON
+    if (run.y1 > o.bottom) run.y1 = o.bottom;
+#endif
   }
 }
 

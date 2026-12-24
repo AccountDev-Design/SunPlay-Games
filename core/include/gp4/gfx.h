@@ -109,6 +109,15 @@ class Gfx {
   // `boost`: luz extra (farolas cercanas) sumada al sombreado del objeto.
   void draw(const Mesh& m, const M4& world, const M4* bones = nullptr, bool last = false, const Recolor* rc = nullptr,
             int nrc = 0, int boost = 0);
+#ifdef GP4_NEON  // opciones que solo usa NEON REQUIEM; sin definirla, el motor es el de siempre
+  // Como draw(), con la distancia para ordenar ya calculada. `bottom`: desde esa fila hacia abajo el objeto
+  // esta tapado por otros que se dibujan antes, y no se rellena.
+  void drawAbove(const Mesh& m, const M4& world, float dist, int bottom) {
+    const int n = nobj_;
+    draw(m, world);
+    if (nobj_ > n) obj_[n].dist = dist, obj_[n].bottom = (int16_t)(bottom < 0 ? 0 : bottom > 16000 ? 16000 : bottom);
+  }
+#endif
   // Lote de imagenes con una misma textura. `s` debe vivir hasta terminar geometry().
   void sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist);
   void occluder(const Occluder& o);  // antes de endScene()
@@ -144,6 +153,9 @@ class Gfx {
     uint16_t firstRun, nspr;
     int16_t tex, pal;
     uint8_t nrc, boost, flags;
+#ifdef GP4_NEON
+    int16_t bottom;
+#endif
   };
   struct Run {  // triangulos de un grupo, con un unico material
     const STri* tri;

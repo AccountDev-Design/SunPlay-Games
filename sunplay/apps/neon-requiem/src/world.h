@@ -166,6 +166,7 @@ class World {
   struct Stats { int near = 0, mid = 0, far = 0, rays = 0, thinks = 0, paths = 0, unstuck = 0, shots = 0, shotsHit = 0, npcShots = 0, npcHits = 0, simFights = 0, drivers = 0, active = 0; uint32_t aiUs = 0, carUs = 0; } stats;
   float cost() const { return (float)(stats.aiUs + stats.carUs) * 1e-3f; }
   static constexpr int kNear = 24;
+  int16_t *mid_ = nullptr, fallen_[64]; int nMid = 0, nFallen = 0;  // intermedios y caidos recientes: evita recorrer a todos en cada imagen
   int16_t near_[64]; int nNear = 0;         // actores cercanos, de mas a menos
   void hurt(int who, float dmg, int part, int by, V3 dir, float pierce = 0);   // part: 0 cuerpo, 1 cabeza, 2 extremidades
   void explode(V3 p, float r, float dmg, int by);

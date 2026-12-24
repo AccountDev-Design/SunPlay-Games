@@ -5,6 +5,7 @@
 namespace nr {
 const char* const kSkyName[(int)Sky::Count] = {"Noche", "Lluvia", "Crepúsculo", "Niebla"};
 static constexpr int kMaxPal = 260, kMaxTris = 20000;
+inline int sectorOf(const Building& q) { return (int)q.z / kSector * kSectors + (int)q.x / kSector; }
 M4 gunGrip() {
   M4 r;
   r.m[0] = 1, r.m[1] = 0, r.m[2] = 0, r.m[4] = 0, r.m[5] = 0, r.m[6] = 1, r.m[8] = 0, r.m[9] = -1, r.m[10] = 0;
@@ -38,6 +39,7 @@ const char* Scene::begin(void (*progress)(int)) {
   bool ok = true;
   auto find = [&](const char* f, int i) { snprintf(s, sizeof s, f, i); const ObjSet* o = assets.find(s); ok &= o != nullptr; return o; };
   for (int i = 0; i < 8; ++i) people_[i] = find("n%d", i);
+  farPerson_ = find("lejos", 0);
   for (int i = 0; i < kCars; ++i) cars_[i] = find("c%d", i);
   for (int i = 0; i < 3; ++i) wheels_[i] = find("w%d", i);
   for (int i = 0; i < kGuns; ++i) guns_[i] = find("g%d", i);
@@ -54,7 +56,6 @@ const char* Scene::begin(void (*progress)(int)) {
   bldOf_ = bigNew<uint32_t>(kNumSectors + 1), bldList_ = bigNew<uint16_t>((size_t)city->nBld), detailOf_ = bigNew<int8_t>((size_t)city->nBld);
   near_ = bigNew<NearSlot>(kNear), detail_ = bigNew<DetailSlot>(kDetail), pose_ = bigNew<Pose>(kPeopleDraw), rc_ = (Recolor(*)[8])host->big(sizeof(Recolor) * 8 * (kPeopleDraw + 80));
   if (!bldOf_ || !bldList_ || !detailOf_ || !near_ || !detail_ || !pose_ || !rc_) return "no hay memoria para la escena";
-  auto sectorOf = [](const Building& q) { return (int)q.z / kSector * kSectors + (int)q.x / kSector; };
   for (int i = 0; i < city->nBld; ++i) ++bldOf_[sectorOf(city->bld_[i]) + 1], detailOf_[i] = -1;
   for (int i = 0; i < kNumSectors; ++i) bldOf_[i + 1] += bldOf_[i], nearOf_[i] = -1;
   {
@@ -64,18 +65,22 @@ const char* Scene::begin(void (*progress)(int)) {
   }
   for (int i = 0; i < kNear; ++i) if (!((new (near_ + i) NearSlot)->mem = (uint8_t*)host->big(kNearBytes))) return "no hay memoria para los sectores";
   for (int i = 0; i < kDetail; ++i) if (!((new (detail_ + i) DetailSlot)->mem = (uint8_t*)host->big(kDetailBytes))) return "no hay memoria para el detalle";
+  seen_ = bigNew<Seen>(kSeen), wall_ = bigNew<Wall>(kWalls);
+  if (!seen_ || !wall_) return "no hay memoria para la escena";
   for (Batch& q : batch_) if (!(q.s = bigNew<Sprite>(kBatchSprites))) return "no hay memoria para los efectos";
   // Siluetas de toda la ciudad: quedan siempre en memoria
-  if (!(far_ = bigNew<Mesh>(kNumSectors))) return "no hay memoria para la escena";
-  for (int i = 0; i < kNumSectors; ++i) new (far_ + i) Mesh;
+  const int nFar = kNumSectors + city->nBld;
+  if (!(far_ = bigNew<Mesh>((size_t)nFar))) return "no hay memoria para la escena";
+  farBld_ = far_ + kNumSectors;
   uint8_t* tmp = (uint8_t*)host->big(kNearBytes);
   if (!tmp) return "no hay memoria para la ciudad lejana";
   uint8_t* pool = nullptr;
   uint32_t left = 0;
-  for (int i = 0; i < kNumSectors; ++i) {
+  for (int i = 0; i < nFar; ++i) {
+    new (far_ + i) Mesh;
     mesher_.begin(x.mat);
-    buildFar(mesher_, i);
-    if (progress && !(i & 15)) progress(i * 100 / kNumSectors);
+    i < kNumSectors ? buildFar(mesher_, i) : buildFarBuilding(mesher_, i - kNumSectors);
+    if (progress && !(i & 63)) progress(i * 100 / nFar);
     const uint32_t k = mesher_.finish(tmp, kNearBytes, far_[i]);
     if (!k) continue;
     if (k > left) {
@@ -200,10 +205,10 @@ M4 Scene::place(const Building& b) const {
 }
 void Scene::frame(const Camera& c, float dt) {
   cam_ = c, time_ += dt, ++frame_;
-  look_ = norm(c.at - c.eye);
+  look_ = norm(c.at - c.eye), right_ = norm(cross(look_, V3{0, 1, 0})), up_ = cross(right_, look_), focal_ = kH * .5f / tanf(c.fovY * PI / 360);
   npose_ = 0, nlight_ = 0, nlamp_ = 0;
   for (Batch& b : batch_) b.n = 0;
-  stats.near = stats.details = stats.props = 0;
+  stats.near = stats.details = stats.props = stats.hidden = 0;
   gfx_->setScroll(time_ * .010f, time_ * .016f);
   gfx_->beginFrame(c);
   // Sectores por distancia
@@ -246,7 +251,138 @@ void Scene::frame(const Camera& c, float dt) {
     q.sector = (int16_t)s, q.used = frame_, q.urgency = urgency, q.hills = hills, nearOf_[s] = (int16_t)best;
     q.state.store(1, std::memory_order_release);
   }
-  for (int i = 0; i < n; ++i) drawSector(list[i].s, list[i].d);
+  int16_t order[kNumSectors];
+  for (int i = 0; i < n; ++i) order[i] = list[i].s, drawSector(list[i].s, list[i].d);
+  drawBuildings(order, n);
+}
+// Las ocho esquinas de una caja girada, en la pantalla: 0..3 arriba y 4..7 abajo, en vuelta. ok = false si alguna queda detras
+template <class F>
+void Scene::corners(V3 base, V3 ax, V3 az, float h, F&& f, bool& ok) const {
+  const V3 d = base - cam_.eye;
+  const float c[3] = {dot(d, right_), dot(d, up_), dot(d, look_)}, u[3] = {dot(ax, right_), dot(ax, up_), dot(ax, look_)}, v[3] = {dot(az, right_), dot(az, up_), dot(az, look_)}, t[3] = {right_.y * h, up_.y * h, look_.y * h};
+  if (c[2] - fabsf(u[2]) - fabsf(v[2]) - maxF2(0, -t[2]) < 1) { ok = false; return; }
+  static const float SU[4] = {-1, 1, 1, -1}, SV[4] = {-1, -1, 1, 1};
+  for (int k = 0; k < 4; ++k) {
+    const float x = c[0] + SU[k] * u[0] + SV[k] * v[0], y = c[1] + SU[k] * u[1] + SV[k] * v[1], w = c[2] + SU[k] * u[2] + SV[k] * v[2], lo = focal_ / w, hi = focal_ / (w + t[2]);
+    f(k, kW * .5f + (x + t[0]) * hi, kH * .5f - (y + t[1]) * hi), f(k + 4, kW * .5f + x * lo, kH * .5f - y * lo);
+  }
+}
+void Scene::drawBuildings(const int16_t* sector, int n) {
+  Gfx& g = *gfx_;
+  const V3 e = cam_.eye;
+  int m = 0;
+  for (int i = 0; i < n; ++i) {
+    const int s = sector[i];
+    const NearSlot* q = nearOf_[s] >= 0 ? near_ + nearOf_[s] : nullptr;
+    const bool close = q && q->state.load(std::memory_order_acquire) == 2;
+    for (uint32_t k = bldOf_[s]; k < bldOf_[s + 1] && m < kSeen; ++k) {
+      const int id = bldList_[k];
+      const Building& b = city->bld_[id];
+      const float r = b.radius(), dx = b.x - e.x, dz = b.z - e.z, H = buildingHeight(b);
+      if (!g.visible({b.x, b.y + H * .5f, b.z}, r + H * .5f)) continue;
+      seen_[m++] = {sqrtf(dx * dx + dz * dz) - r, (int16_t)id, (int16_t)(close ? (int)(k - bldOf_[s]) : -1)};
+    }
+  }
+  std::sort(seen_, seen_ + m, [](const Seen& a, const Seen& b) { return a.near < b.near; });
+  int16_t horizon[kCols];
+  for (int16_t& h : horizon) h = 32767;
+  int waiting = 0, engine = 0;
+  float next = 1e9f;                             // el muro en espera que antes queda por delante
+  for (int i = 0; i < m; ++i) {
+    const Seen& a = seen_[i];
+    const Building& b = city->bld_[a.id];
+    // Lo que ya queda entero por delante de este edificio levanta el horizonte
+    const bool due = next <= a.near;
+    if (due) next = 1e9f;
+    for (int k = 0; due && k < waiting;) {
+      Wall& w = wall_[k];
+      if (w.far > a.near) { next = minF2(next, w.far), ++k; continue; }
+      for (int c = w.c0; c <= w.c1; ++c) horizon[c] = std::min(horizon[c], w.top[c]);
+      if (k != --waiting) w = wall_[waiting];
+    }
+    const float H = buildingHeight(b), R = b.radius(), hw = b.w() * .5f + 1.6f, hd = b.d() * .5f + 1.6f;
+    int bottom = 32767;
+    if (a.near > 4 && occlude) {  // su caja, con margen para rotulos y cornisas
+      float x0 = 1e9f, x1 = -1e9f, top = 1e9f;
+      bool ok = true;
+      corners({b.x, b.y - 2, b.z}, {b.c * hw, 0, -b.s * hw}, {b.s * hd, 0, b.c * hd}, H + 4.5f, [&](int, float x, float y) { x0 = minF2(x0, x), x1 = maxF2(x1, x), top = minF2(top, y); }, ok);
+      if (ok) {
+        const int c0 = std::max(0, (int)floorf(x0 * .25f)), c1 = std::min(kCols - 1, (int)floorf(x1 * .25f)), t = (int)top - 1;
+        bottom = -1;  // la columna menos tapada decide desde que fila no se ve nada
+        for (int c = c0; c <= c1; ++c) bottom = std::max<int>(bottom, horizon[c]);
+        if (bottom <= t) { ++stats.hidden; continue; }
+      }
+    }
+    drawBuilding(a.id, a.slot >= 0 ? near_[nearOf_[sectorOf(b)]].bld + a.slot : nullptr, maxF2(0, a.near), bottom);
+    // Y ahora tapa el: su volumen mayor
+    if (a.near < 1 || a.near > 330 || H < 6 || e.y > b.y + H) continue;
+    int nb, best = 0;
+    const Box* x = city->boxes(a.id, nb);
+    float area = 0;
+    for (int k = 0; k < nb; ++k) { const float s = (x[k].x1 - x[k].x0 + x[k].z1 - x[k].z0) * (x[k].y1 - maxF2(x[k].y0, b.y)); if (x[k].y0 < b.y + .3f && s > area) area = s, best = k; }  // macizo desde el suelo: por un soportal se ve lo de detras
+    const Box& o = x[best];
+    if (area <= 0 || o.y1 < e.y + .5f) continue;
+    if (area > 200 && a.near < 230 && engine < 24) { const V3 c0 = b.world({(o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2}); g.occluder({{c0.x, b.y - 1, c0.z}, (o.x1 - o.x0) / 2 - .2f, (o.z1 - o.z0) / 2 - .2f, o.y1 - b.y + 1, b.c, -b.s}), ++engine; }
+    if (waiting >= kWalls) continue;
+    float X[8], Y[4];
+    bool ok = true;
+    {
+      const float w2 = (o.x1 - o.x0) * .5f - .1f, d2 = (o.z1 - o.z0) * .5f - .1f, base = b.y - 3;
+      const V3 mid = b.world({(o.x0 + o.x1) * .5f, base, (o.z0 + o.z1) * .5f});
+      corners(mid, {b.c * w2, 0, -b.s * w2}, {b.s * d2, 0, b.c * d2}, o.y1 - .1f - base, [&](int k, float x, float y) { X[k] = x; if (k < 4) Y[k] = y; }, ok);
+    }
+    if (!ok) continue;
+    const float lo = maxF2(minF2(minF2(X[0], X[1]), minF2(X[2], X[3])), minF2(minF2(X[4], X[5]), minF2(X[6], X[7]))), hi = minF2(maxF2(maxF2(X[0], X[1]), maxF2(X[2], X[3])), maxF2(maxF2(X[4], X[5]), maxF2(X[6], X[7])));
+    Wall& w = wall_[waiting];
+    w.c0 = (int16_t)std::max(0, (int)ceilf(lo * .25f)), w.c1 = (int16_t)(std::min((float)kCols, floorf(hi * .25f)) - 1), w.far = a.near + 2 * R;
+    if (w.c1 < w.c0) continue;
+    for (int c = w.c0; c <= w.c1; ++c) {
+      float low = -1e9f;
+      for (int q = 0; q < 2; ++q) {  // en cada orilla de la columna, la arista mas alta; de las dos orillas, la mas baja
+        const float at = (float)(c + q) * 4;
+        float t = 1e9f;
+        for (int k = 0; k < 4; ++k) {
+          const int j = (k + 1) & 3;
+          const float p = minF2(X[k], X[j]), r = maxF2(X[k], X[j]);
+          if (at < p || at > r || r - p < .01f) continue;
+          t = minF2(t, Y[k] + (Y[j] - Y[k]) * (at - X[k]) / (X[j] - X[k]));
+        }
+        low = maxF2(low, t);
+      }
+      w.top[c] = low > 30000 ? (int16_t)32767 : (int16_t)ceilf(maxF2(low, -30000));
+    }
+    next = minF2(next, w.far), ++waiting;
+  }
+}
+void Scene::drawBuilding(int id, const Mesh* close, float dist, int bottom) {
+  const Building& b = city->bld_[id];
+  const M4 w = place(b);
+  const Mesh* use = close && close->ncl && dist < 130 * detail ? close : farBld_ + id;
+  const float near = (38 + buildingHeight(b) * .12f) * detail;
+  if (close && close->ncl && dist < near + 8) {
+    const int k = detailOf_[id];
+    if (k < 0 && dist < near) {
+      int best = -1;
+      uint32_t old = frame_ - 2;
+      for (int j = 0; j < kDetail; ++j) {
+        const DetailSlot& t = detail_[j];
+        if (t.building < 0) { best = j; break; }
+        if (t.state.load(std::memory_order_acquire) == 1) continue;
+        if (t.used < old) old = t.used, best = j;
+      }
+      if (best >= 0) {
+        DetailSlot& t = detail_[best];
+        if (t.building >= 0) detailOf_[t.building] = -1;
+        t.building = (int16_t)id, t.used = frame_, t.urgency = dist, detailOf_[id] = (int8_t)best;
+        t.state.store(1, std::memory_order_release);
+      }
+    } else if (k >= 0) {
+      DetailSlot& t = detail_[k];
+      t.used = frame_, t.urgency = dist;
+      if (t.state.load(std::memory_order_acquire) == 2 && t.mesh.ncl) use = &t.mesh, ++stats.details;
+    }
+  }
+  if (use->ncl) gfx_->drawAbove(*use, w, dist, bottom);
 }
 void Scene::drawSector(int s, float d) {
   Gfx& g = *gfx_;
@@ -261,53 +397,6 @@ void Scene::drawSector(int s, float d) {
   if (q->pave.ncl) g.draw(q->pave, at, nullptr, true);
   if (q->ground.ncl) g.draw(q->ground, at, nullptr, true);
   const V3 e = cam_.eye;
-  const uint32_t b0 = bldOf_[s];
-  for (int i = 0; i < q->nbld; ++i) {
-    const int id = bldList_[b0 + (uint32_t)i];
-    const Building& b = city->bld_[id];
-    const Mesh& m = q->bld[i];
-    if (!m.ncl) continue;
-    const float r = b.radius(), dx = b.x - e.x, dz = b.z - e.z, dist = maxF2(0, sqrtf(dx * dx + dz * dz) - r), H = buildingHeight(b);
-    if (!g.visible({b.x, b.y + H * .5f, b.z}, r + H * .5f)) continue;
-    const M4 w = place(b);
-    if (dist > 1 && dist < 230 && H > 7) {  // tapa lo que hay detras: su volumen mayor
-      int nb;
-      const Box* x = city->boxes(id, nb);
-      int best = 0;
-      float area = 0;
-      for (int k = 0; k < nb; ++k) { const float a = (x[k].x1 - x[k].x0 + x[k].z1 - x[k].z0) * (x[k].y1 - maxF2(x[k].y0, b.y)); if (x[k].y0 < b.y + 5 && a > area) area = a, best = k; }
-      const Box& o = x[best];
-      if (area > 200) { const V3 c0 = b.world({(o.x0 + o.x1) / 2, 0, (o.z0 + o.z1) / 2}); g.occluder({{c0.x, b.y - 1, c0.z}, (o.x1 - o.x0) / 2 - .2f, (o.z1 - o.z0) / 2 - .2f, o.y1 - b.y + 1, b.c, -b.s}); }
-    }
-    const float close = (38 + H * .12f) * detail;
-    const Mesh* use = &m;
-    if (dist < close + 8) {
-      int k = detailOf_[id];
-      if (k < 0 && dist < close) {
-        int best = -1;
-        uint32_t old = frame_ - 2;
-        float weak = dist;
-        for (int j = 0; j < kDetail; ++j) {
-          const DetailSlot& t = detail_[j];
-          if (t.building < 0) { best = j; break; }
-          if (t.state.load(std::memory_order_acquire) == 1) continue;
-          if (t.used < old) old = t.used, best = j;
-        }
-        (void)weak;
-        if (best >= 0) {
-          DetailSlot& t = detail_[best];
-          if (t.building >= 0) detailOf_[t.building] = -1;
-          t.building = (int16_t)id, t.used = frame_, t.urgency = dist, detailOf_[id] = (int8_t)best;
-          t.state.store(1, std::memory_order_release);
-        }
-      } else if (k >= 0) {
-        DetailSlot& t = detail_[k];
-        t.used = frame_, t.urgency = dist;
-        if (t.state.load(std::memory_order_acquire) == 2 && t.mesh.ncl) use = &t.mesh, ++stats.details;
-      }
-    }
-    g.draw(*use, w);
-  }
   // Mobiliario
   static const uint8_t kHalo[4] = {FP_CYAN, FP_WHITE, FP_PINK, FP_AMBER};
   for (int i = 0; i < q->nprop; ++i) {
@@ -353,8 +442,8 @@ void Scene::person(const M4& w, const Joints& j, const Outfit& o, int gn, bool f
   const Extra& x = *extra_;
   r[0] = {x.skin[0], x.skin[o.skin % 6]}, r[1] = {x.face[0], x.face[o.skin % 6]}, r[2] = {x.top[0], x.top[o.top % 14]}, r[3] = {x.bottom[0], x.bottom[o.bottom % 8]}, r[4] = {x.hair[0], x.hair[o.hair % 8]}, r[5] = {x.shoe[0], x.shoe[o.shoe % 4]};
   const int boost = 58 + glowAt(p) + (flash ? 90 : 0);
-  gfx_->draw(people_[o.body & 7]->pick(d / detail), w, s.bone, false, r, 6, boost);
-  if (gn > 0 && gn < kGuns && d < 45) { static const M4 grip = gunGrip(); gfx_->draw(guns_[gn]->pick(d), w * s.bone[B_HAND_R] * grip, nullptr, false, nullptr, 0, boost); }
+  gfx_->draw(d > 28 * detail ? *farPerson_->lod[0] : people_[o.body & 7]->pick(d < 4 ? d : d / detail), w, s.bone, false, r, 6, boost);
+  if (gn > 0 && gn < kGuns && d < 32) { static const M4 grip = gunGrip(); gfx_->draw(guns_[gn]->pick(d), w * s.bone[B_HAND_R] * grip, nullptr, false, nullptr, 0, boost); }
 }
 void Scene::car(const M4& w, const CarView& v) {
   const V3 p = w.pos();
