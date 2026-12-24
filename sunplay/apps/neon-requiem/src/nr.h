@@ -17,17 +17,24 @@ class Host {
   virtual ~Host() = default;
   virtual void* big(size_t n) = 0;         // PSRAM, a cero
   virtual void* fast(size_t n) = 0;        // interna: poca, y la unica con operaciones atomicas compuestas
+  virtual bool lock(bool wait) = 0;        // una sola tarea construye mallas a la vez
+  virtual void unlock() = 0;
+  virtual void drop(void* p) = 0;          // devuelve un bloque grande (solo al cargar)
   virtual uint16_t* work() = 0;            // bloque interno unico de 230 400 bytes: color y profundidad
   virtual uint64_t micros() = 0;
   virtual MemoryInfo memory() = 0;
   virtual void log(const char* t) = 0;
+  virtual void show(const uint16_t* image) = 0;  // solo pantallas de carga: fuera del ciclo normal
   // Archivos: `save` false = recursos del paquete (solo lectura); true = carpeta de partidas del perfil
   virtual int64_t size(bool save, const char* path) = 0;
   virtual bool read(bool save, const char* path, uint32_t ofs, void* p, uint32_t n) = 0;
-  virtual bool write(const char* path, const void* p, uint32_t n) = 0;  // atomica: nunca queda a medias
+  virtual bool write(const char* path, const void* p, uint32_t n) = 0;  // archivo nuevo entero; false si no se pudo asegurar
+  virtual bool rename(const char* from, const char* to) = 0;            // el destino no debe existir
   virtual bool remove(const char* path) = 0;
 };
 extern Host* host;
+// Archivo del paquete entero en memoria. Si va comprimido (cabecera NRZ1), lo descomprime. nullptr si falla
+uint8_t* loadFile(const char* path, uint32_t& size);
 template <class T> T* bigNew(size_t n = 1) { return (T*)host->big(sizeof(T) * n); }  // solo tipos sin constructor propio
 template <class T> T* fastNew(size_t n = 1) { return (T*)host->fast(sizeof(T) * n); }
 

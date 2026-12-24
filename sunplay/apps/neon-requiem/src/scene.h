@@ -36,6 +36,7 @@ class Scene {
   Gfx& gfx() { return *gfx_; }
   const Extra& extra() const { return *extra_; }
   Assets assets;
+  uint16_t* color = nullptr;                     // imagen final; si es nula la reserva begin()
   float detail = 1;                              // 0,55..1,15: lo mueve el control automatico de rendimiento
   Sky sky = Sky::Night;
   float haze = 1;                                // estira la niebla en las tomas aereas
@@ -66,13 +67,14 @@ class Scene {
   struct Batch { Sprite* s; int n; };
   static constexpr int kNear = 34, kDetail = 26, kPeopleDraw = 44, kBatches = 8, kBatchSprites = 96, kLights = 10;
   static constexpr uint32_t kNearBytes = 150 << 10, kDetailBytes = 88 << 10;
+  bool buildOne();
   void drawSector(int s, float d);
   void buildNear(NearSlot& n);
   M4 place(const Building& b) const;
   Gfx* gfx_ = nullptr;
   const Extra* extra_ = nullptr;
   Mesher mesher_;
-  Mesh far_[kNumSectors];
+  Mesh* far_ = nullptr;
   uint32_t* bldOf_ = nullptr;                    // edificios por sector
   uint16_t* bldList_ = nullptr;
   NearSlot* near_ = nullptr;

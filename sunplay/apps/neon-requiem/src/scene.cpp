@@ -13,14 +13,9 @@ M4 gunGrip() {
 }
 const char* Scene::begin(void (*progress)(int)) {
   // Paquete comun
-  const int64_t n = host->size(false, "comun.gp4");
-  if (n <= 0 || n > (6 << 20)) return "falta comun.gp4";
-  uint8_t* blob = (uint8_t*)host->big((size_t)n);
-  if (!blob) return "no hay memoria para los modelos";
-  for (uint32_t o = 0; o < (uint32_t)n; o += 65536) {
-    const uint32_t k = std::min<uint32_t>((uint32_t)n - o, 65536);
-    if (!host->read(false, "comun.gp4", o, blob + o, k)) return "no se puede leer comun.gp4";
-  }
+  uint32_t n = 0;
+  uint8_t* blob = loadFile("comun.gp4", n);
+  if (!blob) return "no se puede leer comun.gp4";
   if (const char* e = assets.open(blob, (size_t)n)) return e;
   if (assets.extraSize() < sizeof(Extra) || ((const Extra*)assets.extra())->magic != kExtraMagic) return "comun.gp4 no es de esta versión";
   extra_ = (const Extra*)assets.extra();
@@ -34,7 +29,7 @@ const char* Scene::begin(void (*progress)(int)) {
   b.lut = (uint16_t*)host->big((size_t)kMaxPal * kColors * kLevels * 2);
   b.tris = (STri*)host->big((size_t)kMaxTris * sizeof(STri)), b.maxTris = kMaxTris;
   b.tables = host->big(Gfx::tablesSize());
-  b.color = (uint16_t*)host->big(kW * kH * 2);
+  b.color = color ? color : (uint16_t*)host->big(kW * kH * 2);
   if (!g || !b.work || !b.scratch || !b.lut || !b.tris || !b.tables || !b.color) return "no hay memoria para el motor";
   gfx_ = new (g) Gfx;
   if (!gfx_->begin(kW, kH, assets.bank(), b)) return "el motor no arranca";
@@ -71,6 +66,8 @@ const char* Scene::begin(void (*progress)(int)) {
   for (int i = 0; i < kDetail; ++i) if (!((new (detail_ + i) DetailSlot)->mem = (uint8_t*)host->big(kDetailBytes))) return "no hay memoria para el detalle";
   for (Batch& q : batch_) if (!(q.s = bigNew<Sprite>(kBatchSprites))) return "no hay memoria para los efectos";
   // Siluetas de toda la ciudad: quedan siempre en memoria
+  if (!(far_ = bigNew<Mesh>(kNumSectors))) return "no hay memoria para la escena";
+  for (int i = 0; i < kNumSectors; ++i) new (far_ + i) Mesh;
   uint8_t* tmp = (uint8_t*)host->big(kNearBytes);
   if (!tmp) return "no hay memoria para la ciudad lejana";
   uint8_t* pool = nullptr;
@@ -160,6 +157,11 @@ void Scene::buildNear(NearSlot& n) {
   }
 }
 bool Scene::build() {
+  if (!host->lock(false)) return true;  // ya hay otra tarea construyendo
+  const bool did = buildOne();
+  return host->unlock(), did;
+}
+bool Scene::buildOne() {
   // Lo mas urgente primero, sea sector o detalle de un edificio
   NearSlot* a = nullptr;
   DetailSlot* d = nullptr;
@@ -184,8 +186,10 @@ bool Scene::warm(V3 at, int budget) {
   Camera c;
   c.eye = at + V3{0, 3, 0}, c.at = at + V3{0, 3, 1};
   frame(c, 0);
-  for (int i = 0; i < budget; ++i) if (!build()) return true;
-  return false;
+  host->lock(true);
+  bool done = false;
+  for (int i = 0; i < budget && !done; ++i) done = !buildOne();
+  return host->unlock(), done;
 }
 
 // ---- Imagen ------------------------------------------------------------------------------------------------

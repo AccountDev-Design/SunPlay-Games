@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
 #include <string>
 #include "nr.h"
 namespace nr {
@@ -15,6 +16,11 @@ class PcHost : public Host {
   int writes = 0;
   void* big(size_t n) override { return bigUsed += n, grab(n); }
   void* fast(size_t n) override { return fastUsed += n, grab(n); }
+  std::mutex m_;
+  bool lock(bool w) override { return w ? (m_.lock(), true) : m_.try_lock(); }
+  void unlock() override { m_.unlock(); }
+  void drop(void* p) override { free(p); }
+  void show(const uint16_t*) override {}
   uint16_t* work() override { static uint16_t* w = (uint16_t*)grab(230400); return w; }
   uint64_t micros() override { return clock ? clock : (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
   MemoryInfo memory() override { return {60000, 50000, (uint32_t)((20u << 20) - bigUsed), (uint32_t)((20u << 20) - bigUsed)}; }
@@ -33,18 +39,28 @@ class PcHost : public Host {
     const bool ok = fread(d, 1, n, f) == n;
     return fclose(f), ok;
   }
+  int cutAt = -1;          // corta la corriente en la escritura numero N: esa queda a medias y no hay mas
   bool write(const char* p, const void* d, uint32_t n) override {
-    if (failWrites || unplugged) return false;
-    ++writes;
-    const std::string a = save + "/" + p, t = a + ".tmp";
-    FILE* f = fopen(t.c_str(), "wb");
+    if (failWrites || unplugged || dead()) return false;
+    const bool cut = cutAt >= 0 && ops_++ == cutAt;
+    FILE* f = fopen((save + "/" + p).c_str(), "wb");
     if (!f) return false;
-    const bool ok = fwrite(d, 1, n, f) == n;
-    return fclose(f) == 0 && ok && rename(t.c_str(), a.c_str()) == 0;
+    const size_t k = cut ? n / 2 : n;
+    const bool ok = fwrite(d, 1, k, f) == n;
+    ++writes;
+    return fclose(f) == 0 && ok;
   }
-  bool remove(const char* p) override { return ::remove((save + "/" + p).c_str()) == 0; }
+  bool rename(const char* a, const char* b) override {
+    if (unplugged || dead() || (cutAt >= 0 && ops_++ == cutAt) || size(true, b) >= 0) return false;
+    return ::rename((save + "/" + a).c_str(), (save + "/" + b).c_str()) == 0;
+  }
+  bool remove(const char* p) override { return !dead() && !(cutAt >= 0 && ops_++ == cutAt) && ::remove((save + "/" + p).c_str()) == 0; }
+  void revive() { cutAt = -1, ops_ = 0; }
+  int ops() const { return ops_; }
 
  private:
+  int ops_ = 0;
+  bool dead() const { return cutAt >= 0 && ops_ > cutAt; }
   static void* grab(size_t n) { void* p = aligned_alloc(128, (n + 127) & ~(size_t)127); return p ? memset(p, 0, n) : p; }
   FILE* open(bool s, const char* p, const char* m) { return unplugged ? nullptr : fopen(((s ? save : app) + "/" + p).c_str(), m); }
 };

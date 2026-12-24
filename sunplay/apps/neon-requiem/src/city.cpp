@@ -115,14 +115,9 @@ int layout(const Building& b, Box o[kMaxBoxes]) {
 
 // ---- Carga --------------------------------------------------------------------------------------
 const char* City::load(const char* path) {
-  const int64_t n = host->size(false, path);
-  if (n < (int64_t)sizeof(CityHeader) || n > (8 << 20)) return "falta ciudad.bin";
-  uint8_t* b = (uint8_t*)host->big((size_t)n);
-  if (!b) return "no hay memoria para la ciudad";
-  for (uint32_t o = 0; o < (uint32_t)n; o += 65536) {
-    const uint32_t k = (uint32_t)n - o < 65536 ? (uint32_t)n - o : 65536;
-    if (!host->read(false, path, o, b + o, k)) return "no se puede leer ciudad.bin";
-  }
+  uint32_t n = 0;
+  uint8_t* b = loadFile(path, n);
+  if (!b || n < sizeof(CityHeader)) return "no se puede leer ciudad.bin";
   return attach(b, (size_t)n);
 }
 const char* City::attach(uint8_t* b, size_t n) {
