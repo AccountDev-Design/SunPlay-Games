@@ -701,12 +701,234 @@ static void escena() {  // recorrido con imagen: nada sin construir, nada desbor
   ok(!g.scene3d.stats.late, "ningun sector desborda su hueco");
   ok(g.scene3d.stats.built > 30, "los sectores se cargan y se sueltan al moverse (%d construidos)", g.scene3d.stats.built);
 }
+
+// ---- Auditoria de modelos: por donde se veria a traves --------------------------------------------------------
+// Rayos desde fuera en todas direcciones: si lo primero que tocan es el dorso de una cara, ahi hay un agujero
+struct Tri3 { V3 a, b, c; bool two; };
+static void gather(const Mesh& m, const M4& w, std::vector<Tri3>& out) {
+  for (uint32_t k = 0; k < m.ncl; ++k) {
+    const Cluster& c = m.cl[k];
+    if ((c.flags & CF_LIGHT) == CF_LIGHT || c.flags & CF_SHADOW) continue;   // halos y sombras no son superficie
+    auto P = [&](int i) { const PVtx& v = m.v[c.vofs + m.idx[c.iofs + (uint32_t)i]]; return w.point(V3{(float)v.x, (float)v.y, (float)v.z} * m.scale); };
+    for (int t = 0; t < c.nt; ++t) out.push_back({P(t * 3), P(t * 3 + 1), P(t * 3 + 2), (c.flags & CF_TWOSIDED) != 0});
+  }
+}
+static float holes(const std::vector<Tri3>& T, float low = -.9f, std::vector<int>* who = nullptr) {  // % de puntos en los que se ve el interior
+  V3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+  for (auto& t : T) for (const V3& p : {t.a, t.b, t.c}) lo = {minF2(lo.x, p.x), minF2(lo.y, p.y), minF2(lo.z, p.z)}, hi = {maxF2(hi.x, p.x), maxF2(hi.y, p.y), maxF2(hi.z, p.z)};
+  const V3 mid = (lo + hi) * .5f;
+  const float r = len(hi - mid);
+  long solid = 0, back = 0;
+  for (int k = 0; k < 40; ++k) {
+    const float y = 1 - 2 * ((float)k + .5f) / 40, q = sqrtf(1 - y * y), a = (float)k * 2.39996f;
+    if (y < low) continue;                       // desde debajo no lo ve nadie
+    const V3 out{q * cosf(a), y, q * sinf(a)}, d = out * -1, u = norm(cross(fabsf(out.y) > .9f ? V3{1, 0, 0} : V3{0, 1, 0}, out)), v = cross(out, u);
+    for (int j = 0; j < 28; ++j) for (int i = 0; i < 28; ++i) {
+      const V3 o = mid + out * (r * 2) + u * (r * ((float)i / 13.5f - 1)) + v * (r * ((float)j / 13.5f - 1));
+      float best = 1e9f;
+      bool b = false;
+      int at = 0;
+      for (auto& t : T) {
+        const V3 e1 = t.b - t.a, e2 = t.c - t.a, h = cross(d, e2);
+        const float det = dot(e1, h);
+        if (fabsf(det) < 1e-9f) continue;
+        const V3 s = o - t.a, g = cross(s, e1);
+        const float U = dot(s, h) / det, V = dot(d, g) / det, z = dot(e2, g) / det;
+        if (U < 0 || V < 0 || U + V > 1 || z < .01f) continue;
+        if (z < best - 1e-4f) best = z, b = !t.two && det < 0, at = (int)(&t - T.data());
+        else if (z < best + 1e-4f && b) b = !t.two && det < 0;   // dos caras pegadas: basta con que una mire hacia fuera
+      }
+      if (best < 1e8f) ++solid, back += b;
+      if (best < 1e8f && b && who) ++(*who)[(size_t)at];
+    }
+  }
+  return solid ? 100.f * (float)back / (float)solid : 100;
+}
+static Game& game();
+static void huecos() {
+  Game& g = game();
+  Scene& s = g.scene3d;
+  int bad3 = 0;
+  for (int k = 0; k < kCars; ++k) {
+    const CarInfo& I = kCar[k];
+    float worst = 0, by[3] = {};
+    for (int l = 0; l < 3; ++l) {
+      if (!s.cars_[k]->lod[l]) continue;
+      std::vector<Tri3> T;
+      gather(*s.cars_[k]->lod[l], M4{}, T);
+      if (l < 2) for (int i = 0; i < (I.engine == 3 ? 2 : 4); ++i) { const bool left = i & 1; const float x = I.engine == 3 ? 0 : left ? I.wheelX : -I.wheelX; gather(*s.wheels_[I.engine == 3 ? 2 : I.engine == 2 ? 1 : 0]->lod[0], translate({x, I.wheel, (I.engine == 3 ? i == 0 : i < 2) ? I.frontZ : I.rearZ}) * rotY(left ? 0 : PI) * scale({I.engine == 3 ? .5f : .7f, I.wheel, I.wheel}), T); }
+      std::vector<int> who(T.size());
+      by[l] = holes(T, -.05f, &who), worst = std::max(worst, by[l]);
+      if (getenv("VER")) for (int q = 0; q < 3; ++q) { const size_t t = (size_t)(std::max_element(who.begin(), who.end()) - who.begin()); if (who[t] > 20) printf("      nivel %d, cara %zu: (%.2f %.2f %.2f) (%.2f %.2f %.2f) (%.2f %.2f %.2f): %d puntos\n", l, t, (double)T[t].a.x, (double)T[t].a.y, (double)T[t].a.z, (double)T[t].b.x, (double)T[t].b.y, (double)T[t].b.z, (double)T[t].c.x, (double)T[t].c.y, (double)T[t].c.z, who[t]); who[t] = 0; }
+    }
+    bad3 += !ok(worst < 2.5f, "%-16s se ve a traves en el %.1f / %.1f / %.1f %% de sus puntos (cerca / medio / lejos)", I.name, (double)by[0], (double)by[1], (double)by[2]);
+  }
+  auto sets = [&](const char* what, const ObjSet* const* o, int n, float most, float low) {
+    float worst = 0;
+    int at = 0;
+    for (int k = 0; k < n; ++k) for (int l = 0; o[k] && l < 3; ++l) if (o[k]->lod[l]) { std::vector<Tri3> T; gather(*o[k]->lod[l], M4{}, T); if (T.size() < 4) continue; const float h = holes(T, low); if (getenv("VER") && h > most) printf("      %s %d nivel %d: %.1f %%\n", what, k, l, (double)h); if (h > worst) worst = h, at = k; }
+    ok(worst < most, "%s: como mucho un %.1f %% (el %d)", what, (double)worst, at);
+  };
+  sets("personas", s.people_, 8, 4, -.3f);
+  sets("armas", s.guns_ + 1, kGuns - 1, 3, -1);
+  sets("objetos", s.items_, 6, 4, -.05f);
+  { const ObjSet* o[200]; int n = 0; for (auto& k : s.props_) for (int v = 0; v < 8; ++v) { bool seen = !k[v]; for (int q = 0; q < v; ++q) seen |= k[q] == k[v]; if (!seen) o[n++] = k[v]; } sets("mobiliario", o, n, 6, -.05f); }
+  // Edificios: la malla cercana, la media y la silueta de una muestra
+  float worst = 0;
+  int at = 0, n = 0;
+  static uint8_t mem[200 << 10];
+  for (int i = 0; i < city->nBld; i += 9) for (int l = 0; l < 3; ++l) {
+    Mesher& m = s.mesher_;
+    m.begin(s.extra_->mat);
+    l < 2 ? buildBuilding(m, i, l) : buildFarBuilding(m, i);
+    Mesh q;
+    if (!m.finish(mem, sizeof mem, q)) continue;
+    std::vector<Tri3> T;
+    gather(q, M4{}, T);
+    if (T.size() > 900) continue;
+    const float h = holes(T, .05f);
+    if (getenv("VER") && h > 5) printf("      edificio %d estilo %d nivel %d: %.1f %%\n", i, (int)city->bld_[i].style, l, (double)h);
+    if (h > worst) worst = h, at = i;
+    ++n;
+  }
+  ok(worst < 6, "edificios (%d mallas): como mucho un %.1f %% (el %d)", n, (double)worst, at);
+  (void)bad3;
+}
+// ---- Auditoria del mundo en marcha ----------------------------------------------------------------------------
+static void guerra() {
+  World& w = world();
+  static const char* const M[5] = {"Last Squad", "Endless", "Tactical", "Boss", "Arena"};
+  for (int m = 0; m < 5; ++m) {
+    w.start(rules((Mode)m, 800, 60 + (uint32_t)m), kit(), {});
+    for (int f = 0; f < 30 * 20; ++f) w.me().hp = 100, step(w);
+    int neutral = 0, bare = 0, alive = 0, fight = 0;
+    for (int i = 1; i < w.nActors; ++i) {
+      const Actor& a = w.a_[i];
+      if (!a.alive) continue;
+      ++alive, bare += !a.bag.gun[0] && !a.bag.gun[1];
+      int foes = 0;
+      for (int k = 0; k < w.nActors && !foes; k += 7) foes += k != i && w.enemies(i, k);
+      neutral += !foes, fight += a.target >= 0;
+    }
+    ok(!neutral, "%s: de %d personajes, %d no tienen ningun enemigo (neutrales)", M[m], alive, neutral);
+    ok(bare * 50 < alive, "%s: %d sin arma de fuego", M[m], bare);
+    ok(fight * 12 > alive, "%s: %d con un objetivo ahora mismo", M[m], fight);
+  }
+}
+static void conducta() {  // tres minutos siguiendo a los combates
+  World& w = world();
+  Rules r = rules(Mode::LastSquad, 800, 91);
+  r.level = Level::Veteran, w.start(r, kit(), {}), w.attract = true;
+  struct Track { V3 p; float want = 0, way = 0; int f = 0; };
+  std::map<int, Track> tr;
+  long shooting = 0, still = 0, off = 0, pairs = 0, frames = 0, inCar = 0, walkers = 0, stuck = 0, loops = 0, spans = 0, stacked = 0;
+  long acts[(int)Act::Count] = {}, slow[(int)Act::Count] = {}, idle = 0;
+  for (int f = 0; f < 30 * 180; ++f) {
+    if (f % 750 == 0) for (int k = 0, i = 1 + w.rng.i(w.nActors - 1); k < w.nActors; ++k, i = i % (w.nActors - 1) + 1) if (w.a_[i].alive && w.a_[i].target >= 0 && w.a_[i].car < 0) { w.a_[0].p = w.a_[i].p; break; }
+    step(w), ++frames;
+    for (int k = 0; k < w.nNear; ++k) {
+      const int i = w.near_[k];
+      const Actor& a = w.a_[i];
+      if (!a.alive || a.car >= 0 || !i) { tr.erase(i); continue; }
+      const float v = sqrtf(a.v.x * a.v.x + a.v.z * a.v.z);
+      ++acts[(int)a.act], slow[(int)a.act] += v < .25f;
+      idle += v < .25f && w.now - a.shotT > 2 && a.reload <= 0 && a.act != Act::Heal && a.act != Act::Interact && a.act != Act::Cover && w.now - a.hurtT > 3;
+      if (a.shotT == w.now) ++shooting, still += v < .4f, off += fabsf(wrap(a.yaw - yawTo(a.p, a.known))) > .9f;
+      for (int q = k + 1; q < w.nNear; ++q) { const Actor& b = w.a_[w.near_[q]]; if (w.near_[q] && b.alive && b.car < 0 && fabsf(a.p.y - b.p.y) < 1 && dist2(a.p, b.p) < .45f * .45f) ++pairs; }
+      for (int c = 0; c < w.nCars; ++c) { const Vehicle& q = w.car_[c]; if (q.state == Traffic::Free || dist2(q.p, a.p) > 16 || fabsf(q.p.y - a.p.y) > 1.5f) continue; const V3 d = a.p - q.p, fw = fwd(q.yaw); const float z = d.x * fw.x + d.z * fw.z, x = d.x * fw.z - d.z * fw.x; if (fabsf(z) < kCar[(int)q.kind].length / 2 - .15f && fabsf(x) < kCar[(int)q.kind].width / 2 - .15f) ++inCar; }
+      ++walkers;
+      Track& t = tr[i];
+      if (!t.f) t.p = a.p;
+      if (a.wish > .5f) t.want += a.wish * kFrame;
+      t.way += v * kFrame;
+      if (++t.f == 90) {  // cada tres segundos: queria andar, ¿ha llegado a algun sitio?
+        ++spans;
+        const float net = sqrtf(dist2(a.p, t.p));
+        const bool s1 = t.want > 2.5f && net < .3f * t.want && t.way < .6f * t.want && a.act != Act::Fight;
+        stuck += s1, loops += t.want > 3.5f && t.way > .75f * t.want && net < .3f * t.way && a.target < 0;
+        if (s1 && getenv("VER")) printf("      atascado %d act %d en (%.0f %.0f) queria %.1f hizo %.1f neto %.1f\n", i, (int)a.act, (double)a.p.x, (double)a.p.z, (double)t.want, (double)t.way, (double)net);
+        t = Track{};
+      }
+    }
+    if (f % 30 == 0) for (int i = 1; i < w.nActors; ++i) { const Actor& a = w.a_[i]; if (!a.alive || a.tier != Tier::Mid || a.car >= 0) continue; for (int k = w.binNext_[i], q = 0; k >= 0 && q < 40; k = w.binNext_[k], ++q) if (w.a_[k].alive && w.a_[k].car < 0 && w.a_[k].tier == Tier::Mid && dist2(w.a_[k].p, a.p) < .3f * .3f) ++stacked; }
+  }
+  if (getenv("VER")) for (int k = 0; k < (int)Act::Count; ++k) if (acts[k]) printf("      %-14s %5.1f %% del tiempo, parado el %3.0f %%\n", kActName[k], 100.0 * (double)acts[k] / (double)walkers, 100.0 * (double)slow[k] / (double)acts[k]);
+  ok(idle * 100 < walkers * 8, "plantados sin hacer nada el %.1f %% del tiempo", 100.0 * (double)idle / (double)std::max(1l, walkers));
+  ok(shooting > 300 && still * 100 < shooting * 45, "disparan %ld veces; quietos solo el %.0f %%", shooting, 100.0 * (double)still / (double)std::max(1l, shooting));
+  ok(off * 50 < shooting, "mirando hacia otro lado al disparar: %.1f %%", 100.0 * (double)off / (double)std::max(1l, shooting));
+  ok(stuck * 100 < spans * 2, "tramos de tres segundos queriendo andar sin moverse del sitio: %ld de %ld (%.1f %%)", stuck, spans, 100.0 * (double)stuck / (double)std::max(1l, spans));
+  ok(loops * 100 < spans * 2, "dando vueltas sin objetivo: %.1f %%", 100.0 * (double)loops / (double)std::max(1l, spans));
+  ok(pairs * 200 < frames, "dos NPC en el mismo sitio: %ld parejas en %ld imagenes", pairs, frames);
+  ok(stacked < 60, "y a media distancia: %ld", stacked);
+  ok(inCar * 500 < walkers, "NPC metidos dentro de un coche: %.2f %% del tiempo", 100.0 * (double)inCar / (double)std::max(1l, walkers));
+}
+static float overlap(const World& w, int i, int k) {  // cuanto se meten uno en otro, en metros (separacion de ejes)
+  const Vehicle *c[2] = {w.car_ + i, w.car_ + k};
+  const V3 d = c[1]->p - c[0]->p;
+  if (fabsf(d.y) > 1.6f) return 0;
+  float least = 1e9f;
+  for (int s = 0; s < 4; ++s) {
+    const V3 f = fwd(c[s >> 1]->yaw), n = s & 1 ? V3{f.z, 0, -f.x} : f;
+    float r = 0;
+    for (int q = 0; q < 2; ++q) { const CarInfo& I = kCar[(int)c[q]->kind]; const V3 g = fwd(c[q]->yaw), l{g.z, 0, -g.x}; r += fabsf(dot(g, n)) * I.length / 2 + fabsf(dot(l, n)) * I.width / 2; }
+    least = std::min(least, r - fabsf(dot(d, n)));
+  }
+  return std::max(0.f, least);
+}
+static float inWall(const Vehicle& c) {  // cuanto entra la carroceria en un edificio, una farola o el agua
+  const CarInfo& I = kCar[(int)c.kind];
+  const V3 f = fwd(c.yaw), l{f.z, 0, -f.x};
+  float worst = 0;
+  for (int z = -3; z <= 3; ++z) for (int x = -1; x <= 1; ++x) { const V3 o = c.p + f * (I.length / 2 * (float)z / 3) + l * (I.width / 2 * (float)x); V3 q = o; q.y = c.p.y + .1f; const V3 b = q; if (city->collide(q, .02f, 1.3f)) worst = std::max(worst, sqrtf(dist2(q, b))); }
+  return worst;
+}
+static void choques() {
+  World& w = world();
+  w.start(rules(Mode::LastSquad, 800, 33), kit(), {}), w.attract = true;
+  w.a_[0].p = {880, city->terrain(880, 1090), 1090};
+  long both = 0, wall = 0, air = 0, n = 0, frames = 0;
+  float deep = 0, deepWall = 0, high = 0;
+  for (int f = 0; f < 30 * 150; ++f) {
+    if (f % 900 == 0) { static const V3 P[5] = {{880, 0, 1090}, {480, 0, 1300}, {1500, 0, 1500}, {1240, 0, 1180}, {560, 0, 720}}; w.a_[0].p = P[f / 900 % 5], w.a_[0].p.y = city->terrain(w.a_[0].p.x, w.a_[0].p.z); }
+    step(w), ++frames;
+    for (int i = 0; i < w.nCars; ++i) {
+      const Vehicle& c = w.car_[i];
+      if (c.state == Traffic::Free || dist2(c.p, w.a_[0].p) > 120 * 120) continue;
+      ++n;
+      for (int k = i + 1; k < w.nCars; ++k) if (w.car_[k].state != Traffic::Free && dist2(w.car_[k].p, c.p) < 80) { const float o = overlap(w, i, k); both += o > .15f, deep = std::max(deep, o); }
+      if ((f + i) % 5 == 0) { const float q = inWall(c); wall += 5 * (q > .25f), deepWall = std::max(deepWall, q); }
+      const CarInfo& I = kCar[(int)c.kind];
+      const V3 fw = fwd(c.yaw);
+      const float g = (city->ground(c.p.x + fw.x * I.frontZ, c.p.z + fw.z * I.frontZ, c.p.y + .5f) + city->ground(c.p.x + fw.x * I.rearZ, c.p.z + fw.z * I.rearZ, c.p.y + .5f)) / 2, e = fabsf(c.p.y - g);
+      air += e > .22f && c.bounceV == 0, high = std::max(high, c.bounceV == 0 ? e : 0);
+    }
+  }
+  ok(both * 200 < n, "trafico: coches metidos uno en otro el %.2f %% del tiempo (lo peor, %.2f m)", 100.0 * (double)both / (double)n, (double)deep);
+  ok(wall * 200 < n, "coches metidos en paredes: %.2f %% (lo peor, %.2f m)", 100.0 * (double)wall / (double)n, (double)deepWall);
+  ok(air * 200 < n, "flotando o hundidos: %.2f %% (lo peor, %.2f m)", 100.0 * (double)air / (double)n, (double)high);
+  // El jugador se estrella a proposito contra edificios, coches y farolas
+  float in = 0, inC = 0;
+  int runs = 0;
+  for (int t = 0; t < 30; ++t) {
+    w.start(rules(Mode::LastSquad, 100, 300 + (uint32_t)t), kit(), {});
+    int b = -1;
+    for (int i = 0; i < w.nCars && b < 0; ++i) if (w.car_[i].state == Traffic::Parked && dist2(w.car_[i].p, w.me().p) < 400 * 400) b = i;
+    if (b < 0) continue;
+    Vehicle& c = w.car_[b];
+    c.kind = (Car)(t % kCars), c.hp = 1e6f;
+    if (!w.enterCar(0, b, 0)) continue;
+    ++runs;
+    for (int f = 0; f < 30 * 12; ++f) { Pad p; p.held = 1u << (int)Action::Forward | ((f / 40 + t) % 3 == 0 ? 1u << (int)Action::Left : (f / 40 + t) % 3 == 1 ? 1u << (int)Action::Right : 0); if (f % 200 > 160) p.held = 1u << (int)Action::Back; w.me().hp = 100, c.hp = 1e6f, c.fuse = 0; step(w, p); in = std::max(in, inWall(c)); for (int k = 0; k < w.nCars; ++k) if (k != b && w.car_[k].state != Traffic::Free) inC = std::max(inC, overlap(w, b, k)); }
+  }
+  ok(runs > 20 && in < .45f, "%d conductores temerarios: contra paredes entran %.2f m como mucho", runs, (double)in);
+  ok(inC < .45f, "y contra otros coches, %.2f m", (double)inC);
+}
 int main(int c, char** v) {
   if (c < 3) return puts("uso: pruebas DATOS CARPETA [grupo...]"), 2;
   setvbuf(stdout, nullptr, _IOLBF, 0);
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   std::filesystem::create_directories(pc.save);
-  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}};
+  const std::vector<std::pair<std::string, std::function<void()>>> G = {{"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"armas", armas}, {"botin", botin}, {"percepcion", percepcion}, {"precision", precision}, {"destruccion", destruccion}, {"vehiculos", vehiculos}, {"atasco", atasco}, {"escala", escala}, {"identidad", identidad}, {"modos", modos}, {"largo", largo}, {"tienda", tienda}, {"mono", mono}, {"usb", usb}, {"sonido", sonido}, {"escena", escena}, {"medicion", medicion}, {"huecos", huecos}, {"guerra", guerra}, {"conducta", conducta}, {"choques", choques}};
   for (auto& g : G) {
     bool run = c == 3;
     for (int i = 3; i < c; ++i) run |= g.first == v[i];

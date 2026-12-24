@@ -137,6 +137,8 @@ const char* City::attach(uint8_t* b, size_t n) {
   spot_ = (Spot*)at(CS_SPOT), nSpot = count(CS_SPOT), text_ = (char*)at(CS_TEXT);
   bytes = (uint32_t)n;
   if (count(CS_CELL) != kGrid * kGrid / 2 || count(CS_DISTRICT) != 64 * 64 || count(CS_GPARTOF) != kNumSectors + 1 || count(CS_HEIGHT) != kHeightGrid * kHeightGrid || count(CS_NEXT) != nNode * nNode) return "ciudad.bin está incompleto";
+  // Un local con interior tiene hueca la planta baja: sin otra encima se quedaba sin techo
+  for (int i = 0; i < nBld; ++i) if (bld_[i].room && bld_[i].floors < 2) bld_[i].floors = 2;
   return prepare() ? nullptr : "no hay memoria para la ciudad";
 }
 bool City::prepare() {

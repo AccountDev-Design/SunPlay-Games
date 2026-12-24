@@ -34,7 +34,13 @@ Model carModel(Car k, int lod) {
         for (int j = 0; j < g; ++j) {
           const float a = 2 * PI * j / g + .5f, c = 2 * PI * (j + 1) / g + .5f;
           auto P = [&](int q, float t) { return V3{cosf(t) * s[q][2], s[q][1] + sinf(t) * s[q][3], s[q][0]}; };
-          b.quad(P(i, a), P(i, c), P(i + 1, c), P(i + 1, a));
+          b.quad(P(i, c), P(i, a), P(i + 1, a), P(i + 1, c));
+        }
+      for (int e = 0; e < 2; ++e)  // tapas del morro y del colin
+        for (int j = 1; j + 1 < g; ++j) {
+          const int q = e ? n - 1 : 0;
+          auto P = [&](int k) { const float t = 2 * PI * k / g + .5f; return V3{cosf(t) * s[q][2], s[q][1] + sinf(t) * s[q][3], s[q][0]}; };
+          e ? b.tri(P(0), P(j + 1), P(j)) : b.tri(P(0), P(j), P(j + 1));
         }
     };
     b.mat = paint;
@@ -82,7 +88,8 @@ Model carModel(Car k, int lod) {
     return y;
   };
   auto ring = [&](float q, V3* o) {
-    const float w = half(q), t = top(q), y0 = low(q), hip = fmaxf(y0 + .02f, mix(p.sill, t, .55f)), sh = fmaxf(hip + .02f, t - .10f);
+    const float w = half(q), y0 = low(q), t = fmaxf(top(q), y0 + .16f),  // la aleta sube por encima de la rueda en los coches bajos
+                hip = fmaxf(y0 + .02f, mix(p.sill, t, .55f)), sh = fmaxf(hip + .02f, t - .10f);
     o[0] = {w * .94f, y0, q}, o[1] = {w, hip, q}, o[2] = {w * .93f, sh, q}, o[3] = {w * .72f, t, q};
   };
   for (size_t i = 0; i + 1 < z.size(); ++i) {
@@ -92,12 +99,13 @@ Model carModel(Car k, int lod) {
     for (int j = 0; j < 3; ++j) {
       b.mat = j == 0 ? (lod ? paint : trim) : paint;
       if (j == 0 && k == Car::Futur) b.mat = gloss(rgb(70, 76, 96));
-      b.quad(c[j], a[j], a[j + 1], c[j + 1]);
+      // Antihorario visto desde fuera: al reves, el motor lo toma por el dorso y el costado no se dibuja
+      b.quad(a[j], c[j], c[j + 1], a[j + 1]);
       auto m = [](V3 v) { return V3{-v.x, v.y, v.z}; };
-      b.quad(m(a[j]), m(c[j]), m(c[j + 1]), m(a[j + 1]));
+      b.quad(m(c[j]), m(a[j]), m(a[j + 1]), m(c[j + 1]));
     }
     b.mat = bed ? dark : paint;
-    const float dy = bed ? -.38f : 0;
+    const float dy = bed && lod < 2 ? -.38f : 0;  // de lejos, la caja va tapada
     const V3 l{-a[3].x, a[3].y + dy, a[3].z}, r{a[3].x, a[3].y + dy, a[3].z}, l2{-c[3].x, c[3].y + dy, c[3].z}, r2{c[3].x, c[3].y + dy, c[3].z};
     b.quad(l, r, r2, l2);
     if (bed && lod < 2) for (float s : {1.f, -1.f}) quad2(b, {s * a[3].x, a[3].y, a[3].z}, {s * c[3].x, c[3].y, c[3].z}, {s * c[3].x, c[3].y + dy, c[3].z}, {s * a[3].x, a[3].y + dy, a[3].z});
@@ -123,8 +131,8 @@ Model carModel(Car k, int lod) {
     const float cut = box ? .22f : 1;
     const V3 fc = lerp(f0, r0, cut), tc = lerp(f1, r1, cut);
     b.mat = glass;
-    b.quad(fc, f0, f1, tc), b.quad(m(f0), m(fc), m(tc), m(f1));
-    if (box) { b.mat = paint; b.quad(r0, fc, tc, r1), b.quad(m(fc), m(r0), m(r1), m(tc)); }
+    b.quad(f0, fc, tc, f1), b.quad(m(fc), m(f0), m(f1), m(tc));
+    if (box) { b.mat = paint; b.quad(fc, r0, r1, tc), b.quad(m(r0), m(fc), m(tc), m(r1)); }
     b.mat = k == Car::Futur || k == Car::Sport ? glass : paint;
     b.quad(m(f1), f1, r1, m(r1));                       // techo
     if (lod == 0 && !box) {                             // montante central
