@@ -18,9 +18,9 @@ void crouchBy(Joints& j, float k, bool moving) {
 // Arma larga: `up` 0 cruzada al pecho, 1 encarada. La suma de giros del brazo derecho deja el canon horizontal
 void holdLong(Joints& j, float up, float pitch, float kick) {
   auto& r = j.r;
-  r[B_ARM_R] = {mix(-.42f, -.86f, up) - pitch * .5f * up - kick * .10f, 0, mix(-.22f, -.16f, up)};
-  r[B_FORE_R] = {mix(-1.15f, -.74f, up) - pitch * .5f * up, mix(.75f, .10f, up), 0};
-  r[B_ARM_L] = {mix(-.62f, -1.30f, up) - pitch * .5f * up - kick * .06f, mix(-.25f, -.42f, up), mix(.12f, .02f, up)};
+  r[B_ARM_R] = {mix(-.42f, -1.20f, up) - pitch * .6f * up - kick * .10f, 0, mix(-.22f, .06f, up)};
+  r[B_FORE_R] = {mix(-1.15f, -.40f, up) - pitch * .4f * up, mix(.75f, .0f, up), 0};
+  r[B_ARM_L] = {mix(-.62f, -1.26f, up) - pitch * .5f * up - kick * .06f, mix(-.25f, -.62f, up), mix(.12f, -.10f, up)};
   r[B_FORE_L] = {mix(-1.10f, -.42f, up) - pitch * .4f * up, mix(-.55f, -.62f, up), 0};
   if (up > .5f) r[B_HEAD].z = -.10f, r[B_HEAD].x -= pitch * .3f;
 }

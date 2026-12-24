@@ -81,7 +81,7 @@ Menu Input::menu() {
   }
   m.ok = hit(K_ENTER) || hit(K_SPACE) || hit(0x58), m.back = hit(K_ESC) || hit(K_BACK) || hit(KEY_MOUSE + 1), m.tab = hit(K_TAB);
   m.click = click_ || hit(KEY_MOUSE), m.moved = moved_, m.x = (int)mx_, m.y = (int)my_, m.wheel = wheel_, m.raw = last_;
-  click_ = moved_ = false, wheel_ = 0;
+  click_ = moved_ = false, wheel_ = 0, last_ = 0;
   for (uint32_t& w : menuHits_) w = 0;
   return m;
 }

@@ -69,6 +69,9 @@ class Console : public Host {
   char name_[24] = "";
 } console;
 
+// El conversor a .spx espera al menos un constructor global; el juego no necesita ninguno
+__attribute__((constructor)) void boot() { asm volatile(""); }
+
 // ---- Segundo nucleo ----
 enum { JOB_GEOMETRY = 1, JOB_RASTER, JOB_END };
 void helper(void*) {

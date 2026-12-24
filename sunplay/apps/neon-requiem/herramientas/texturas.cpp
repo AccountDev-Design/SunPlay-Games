@@ -245,7 +245,7 @@ void buildNeonTextures(Texture t[T_COUNT]) {
       case 3: in = r < .35f + .6f * powf(fabsf(cosf(w * 2.5f)), 5), g = 255 - 90 * r; break;                             // fogonazo
       case 4: in = r + n * .35f < 1.0f, g = 255 - 150 * r + 50 * n; break;                                               // explosion
       case 5: in = r < 1, g = 255 * (1 - r) * (1 - r); break;                                                            // halo
-      case 6: in = r + n * .7f < .95f && ((x * 7 + y * 13) % 5 != 0), g = 150 + 60 * n; break;                           // polvo
+      case 6: in = r + n * .7f < .95f && h01(x, y, K + 170) > .22f + r * .4f, g = 150 + 60 * n; break;                           // polvo
       default: in = r > .72f && r < .95f, g = 230; break;                                                                // anillo
     }
     return Px{gray(clampf(g, 0, 255)), 0, (uint8_t)!in};

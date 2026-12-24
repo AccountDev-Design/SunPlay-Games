@@ -132,7 +132,6 @@ void Game::hud() {
   panel(3, kH - 25, 84, 22, hp < 30 ? C_RED : C_CYAN);
   snprintf(t, sizeof t, "%d", hp);
   h_.text(8, kH - 21, t, hp < 30 ? C_RED : 0xFFFF, 2);
-  h_.text(8 + textLen(t) * 12, kH - 14, "HP", C_DIM);
   bar(47, kH - 20, 35, 4, a.hp / 100, hp < 30 ? C_RED : hp < 60 ? C_GOLD : C_GREEN);
   for (int i = 0; i < SLOT_COUNT; ++i) { const int m = kPlate[a.bag.tier[i] % 6] / (i ? 2 : 1); bar(47 + i * 9, kH - 13, 8, 3, m ? (float)a.bag.plate[i] / (float)m : 0, kTierColor[a.bag.tier[i] % 6]); }
   snprintf(t, sizeof t, "+%d", a.bag.meds);
@@ -164,16 +163,18 @@ void Game::hud() {
   // Cabecera: rivales, zona, oleada, tiempo
   const auto& z = w.zone;
   if (w.rules.mode == Mode::LastSquad) {
+    h_.blend(kW / 2 - 66, 1, 132, 21, rgb(8, 8, 24), 18);
     snprintf(t, sizeof t, "EQUIPOS %d  VIVOS %d", w.teamsLeft, w.operatorsLeft);
     h_.textC(kW / 2, 4, t, C_TEXT);
     const float left = z.t < z.wait ? z.wait - z.t : z.shrink + z.wait - z.t;
     snprintf(t, sizeof t, z.t < z.wait ? "ZONA %d:%02d" : "CERRANDO %d:%02d", (int)left / 60, (int)left % 60);
     h_.textC(kW / 2, 13, t, z.t < z.wait ? C_DIM : C_PINK);
     if (!w.inZone(a.p) && a.alive && (int)(w.now * 3) & 1) h_.textC(kW / 2, 24, "FUERA DEL CAMPO", C_RED);
-  } else if (w.rules.mode == Mode::Endless) { snprintf(t, sizeof t, "OLEADA %d", w.wave); h_.textC(kW / 2, 4, t, C_PINK), h_.printf(kW / 2 - 20, 13, C_DIM, "%d pts", w.score); }
+  } else if (w.rules.mode == Mode::Endless) { h_.blend(kW / 2 - 40, 1, 80, 21, rgb(8, 8, 24), 18); snprintf(t, sizeof t, "OLEADA %d", w.wave); h_.textC(kW / 2, 4, t, C_PINK), h_.printf(kW / 2 - 20, 13, C_DIM, "%d pts", w.score); }
   else if (w.rules.mode == Mode::Arena) { snprintf(t, sizeof t, "%d:%02d", (int)w.arenaT / 60, (int)w.arenaT % 60); h_.textC(kW / 2, 3, t, w.arenaT < 20 ? C_RED : 0xFFFF, 2); snprintf(t, sizeof t, "%d pts  x%d", w.score, std::min(w.streak, 10)); h_.textC(kW / 2, 20, t, C_GOLD); }
   else if (w.rules.mode == Mode::Boss && w.boss >= 0) { h_.textC(kW / 2, 4, "REQUIEM-0", C_PINK), bar(kW / 2 - 60, 14, 120, 4, w.a_[w.boss].hp / 900, C_PINK); }
   if (w.goal.active && w.goal.kind != OB_NONE) {
+    { const int L = std::max(60, textLen(w.goal.text) * 6 + 8); h_.blend(kW / 2 - L / 2, 1, L, 21, rgb(8, 8, 24), 18); }
     h_.textC(kW / 2, 4, w.goal.text, C_CYAN);
     const float d = sqrtf(dist2(a.p, w.goal.p));
     if (w.goal.need > 0) snprintf(t, sizeof t, w.goal.kind == OB_HACK ? "%d %%" : "%d / %d", w.goal.have, w.goal.need);

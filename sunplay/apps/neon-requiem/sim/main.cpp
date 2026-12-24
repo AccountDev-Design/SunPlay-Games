@@ -44,7 +44,7 @@ int main(int c, char** v) {
   for (int i = 3; i < c; ++i) {
     const std::string o = v[i];
     auto arg = [&](const char* d) -> const char* { return i + 1 < c ? v[++i] : d; };
-    auto num = [&](float d) { if (i + 1 < c && (isdigit(v[i + 1][0]) || (v[i + 1][0] == '-' && isdigit(v[i + 1][1])))) return (float)atof(v[++i]); return d; };
+    auto num = [&](float d) { if (i + 1 < c && (isdigit(v[i + 1][0]) || ((v[i + 1][0] == '-' || v[i + 1][0] == '.') && (isdigit(v[i + 1][1]) || v[i + 1][1] == '.')))) return (float)atof(v[++i]); return d; };
     if (o == "corre") run(num(1));
     else if (o == "carga") { int k = 0; while (g.screen == Screen::Load && ++k < 400) frame(); if (g.error) printf("error: %s\n", g.error), ++bad; }
     else if (o == "foto") { FILE* f = fopen(arg("x.565"), "wb"); fwrite(g.pixels(), 2, kW * kH, f), fclose(f); }
@@ -58,6 +58,7 @@ int main(int c, char** v) {
     else if (o == "mira") { const float y = num(0) * PI / 180, p = num(-3) * PI / 180; Probe::view(g, y, p); }
     else if (o == "coche") { World& w = g.world; const int k = (int)num(0); int b = -1; for (int q = 0; q < w.nCars && b < 0; ++q) if (w.car_[q].state == Traffic::Parked) b = q; Vehicle& q = w.car_[b]; q.kind = (Car)k, q.hp = kCar[k].hp, q.p = w.me().p + fwd(w.me().yaw) * 4, q.yaw = w.me().yaw, w.enterCar(0, b, 0); }
     else if (o == "arma") { Loadout& l = g.world.me().bag; const int k = (int)num(14); const GunInfo& q = kGun[k]; l.gun[0] = (uint8_t)k, l.mag[0] = (uint8_t)q.mag, l.wear[0] = 100, l.ammo[(int)q.ammo] = kAmmo[(int)q.ammo].most, l.cur = q.cls == GunClass::Melee ? 2 : 0; if (l.cur == 2) l.melee = (uint8_t)k; }
+    else if (o == "gira") { const float y = num(90) * PI / 180; Probe::view(g, g.world.me().aimYaw + y, -.05f); g.input.menu(); }
     else if (o == "vida") g.world.me().hp = num(100);
     else if (o == "creditos") g.profile.credits = (uint32_t)num(9999);
     else if (o == "abre") g.open((Screen)(int)num(3)), run(.3f);

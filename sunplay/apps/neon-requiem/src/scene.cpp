@@ -352,7 +352,7 @@ void Scene::person(const M4& w, const Joints& j, const Outfit& o, int gn, bool f
   Recolor* r = rc_[npose_++];
   const Extra& x = *extra_;
   r[0] = {x.skin[0], x.skin[o.skin % 6]}, r[1] = {x.face[0], x.face[o.skin % 6]}, r[2] = {x.top[0], x.top[o.top % 14]}, r[3] = {x.bottom[0], x.bottom[o.bottom % 8]}, r[4] = {x.hair[0], x.hair[o.hair % 8]}, r[5] = {x.shoe[0], x.shoe[o.shoe % 4]};
-  const int boost = 34 + glowAt(p) + (flash ? 90 : 0);
+  const int boost = 58 + glowAt(p) + (flash ? 90 : 0);
   gfx_->draw(people_[o.body & 7]->pick(d / detail), w, s.bone, false, r, 6, boost);
   if (gn > 0 && gn < kGuns && d < 45) { static const M4 grip = gunGrip(); gfx_->draw(guns_[gn]->pick(d), w * s.bone[B_HAND_R] * grip, nullptr, false, nullptr, 0, boost); }
 }

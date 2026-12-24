@@ -193,7 +193,17 @@ Model gunModel(Gun g, int lod) {
   auto L = [&](uint16_t c, float x, float y, float z, float w, float h, float d) { b.mat = lit(c), b.box({x, y, z}, {w, h, d}); };
   auto Tb = [&](uint16_t c, float y, float z0, float z1, float r, float r2 = 0) { b.mat = flat(c), b.tube({0, y, z0}, {0, y, z1}, r, r2 > 0 ? r2 : r, lod ? 4 : 6, true, true); };
   auto grip = [&](uint16_t c, float z = 0, float tilt = .03f) { b.mat = flat(c); b.xf = translate({0, -.045f, z}) * rotX(tilt * 6); b.box({0, 0, 0}, {.034f, .11f, .05f}); b.xf = M4{}; };
-  auto mag = [&](uint16_t c, float y, float z, float h, float d, float tilt, int seg = 1) { b.mat = flat(c); for (int i = 0; i < seg; ++i) { b.xf = translate({0, y - i * h / seg * .95f, z + i * i * tilt * .06f}) * rotX(-tilt * (1 + i * .5f)); b.box({0, -h / seg / 2, 0}, {.026f, h / seg * 1.05f, d}); } b.xf = M4{}; };
+  // Cargador recto o curvo: cada tramo empieza donde acaba el anterior
+  auto mag = [&](uint16_t c, float y, float z, float h, float d, float tilt, int seg = 1) {
+    b.mat = flat(c);
+    const float L = h / (float)seg;
+    for (int i = 0; i < seg; ++i) {
+      const float a = seg > 1 ? tilt * (.35f + .65f * (float)i / (float)(seg - 1)) : tilt;
+      b.xf = translate({0, y, z}) * rotX(-a), b.box({0, -L / 2, 0}, {.026f, L * 1.12f, d});
+      y -= L * cosf(a), z += L * sinf(a);
+    }
+    b.xf = M4{};
+  };
   switch (g) {
     case Gun::Fists: B(DARK, 0, 0, 0, .001f, .001f, .001f); break;
     case Gun::Knife: B(blk, 0, 0, -.02f, .026f, .034f, .12f), B(rgb(180, 190, 206), 0, .004f, .13f, .008f, .034f, .18f), L(CYAN, 0, .020f, .13f, .009f, .005f, .17f); break;

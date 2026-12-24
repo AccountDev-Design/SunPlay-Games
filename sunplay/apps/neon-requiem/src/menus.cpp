@@ -67,6 +67,7 @@ int Game::list(int x, int y, int w, int rows, int step) {
 void Game::gunStats(Gun g, int x, int y) {
   const GunInfo& I = kGun[(int)g];
   static const char* const CLS[(int)GunClass::Count] = {"Cuerpo a cuerpo", "Pistola", "Revólver", "Subfusil", "Fusil", "Precisión", "Escopeta", "Energía"};
+  h_.blend(x - 5, y - 4, 133, 78, rgb(8, 8, 24), 22);
   h_.text(x, y, I.name, kRarityColor[I.rarity]), h_.text(x, y + 9, CLS[(int)I.cls], C_DIM), h_.text(x + 78, y + 9, kRarity[I.rarity], kRarityColor[I.rarity]);
   auto stat = [&](int k, const char* n, float v, float most, const char* t) { const int Y = y + 21 + k * 9; h_.text(x, Y, n, C_DIM), bar(x + 50, Y + 2, 46, 3, v / most, C_CYAN), h_.text(x + 100, Y, t, C_TEXT); };
   char t[24];
@@ -154,7 +155,7 @@ void Game::menus() {
       h_.printf(220, 106, C_GREEN, "+%d", l.meds), h_.printf(250, 106, C_PINK, "!%d", l.stims);
       if (focus_ == 1) wrapText(12, 136, 300, LV[(int)pick_.level], C_DIM);
       if (n >= 0) { if (n == 5) startMatch(pick_); else if (n == 4) open(Screen::Armory); else rows_[0].off = false, delta_ = 1; }
-      footer("Izquierda / derecha: cambiar   Intro: aceptar   Esc: volver");
+      footer("Izq / der: cambiar   Intro: aceptar   Esc: volver");
       if (back) leave(pick_.mode == Mode::Tactical ? Screen::Mission : Screen::Mode);
       break;
     }
@@ -163,7 +164,7 @@ void Game::menus() {
       Preset& p = P.preset[P.current];
       snprintf(v, sizeof v, "< %d >", P.current + 1), row("Preset", v);
       row("Principal", p.gun[0] ? kGun[p.gun[0]].name : "-"), row("Secundaria", p.gun[1] ? kGun[p.gun[1]].name : "-"), row("Cuerpo a cuerpo", kGun[p.melee].name);
-      for (int i = 0; i < SLOT_COUNT; ++i) row(kSlot[i], kTier[std::min(p.tier[i], P.tier[i])], kTierColor[std::min(p.tier[i], P.tier[i])] | 0x2104);
+      for (int i = 0; i < SLOT_COUNT; ++i) row(kSlot[i], kTier[std::min(p.tier[i], P.tier[i])], std::min(p.tier[i], P.tier[i]) ? kTierColor[std::min(p.tier[i], P.tier[i])] : 0);
       snprintf(v, sizeof v, "%d", p.meds), row("Botiquines", v), snprintf(v, sizeof v, "%d", p.stims), row("Estimulantes", v);
       panel(6, 26, 174, 10 * 12 + 6, C_CYAN);
       const int n = list(10, 29, 166, 10, 12);
@@ -173,10 +174,10 @@ void Game::menus() {
       if (focus_ == 8) k = p.meds, cycle(k, 4), p.meds = (uint8_t)k;
       if (focus_ == 9) k = p.stims, cycle(k, 3), p.stims = (uint8_t)k;
       sel_ = focus_ == 1 ? p.gun[0] : focus_ == 2 ? p.gun[1] : focus_ == 3 ? p.melee : 0;
-      if (sel_) gunStats((Gun)sel_, 188, 98);
-      if (focus_ >= 4 && focus_ < 8) { const int q = std::min(p.tier[focus_ - 4], P.tier[focus_ - 4]); snprintf(t, sizeof t, "Detiene el %d %% del daño que recibe esa zona. Se gasta: %d puntos.", (int)(kGuard[q] * 100), kPlate[q] / (focus_ == 4 ? 1 : 2)); wrapText(188, 104, 126, q ? t : "Sin protección en esta zona.", C_TEXT); }
+      if (sel_) gunStats((Gun)sel_, 190, 92);
+      if (focus_ >= 4 && focus_ < 8) { const int q = std::min(p.tier[focus_ - 4], P.tier[focus_ - 4]); snprintf(t, sizeof t, "Detiene el %d %% del daño que recibe esa zona. Se gasta: %d puntos.", (int)(kGuard[q] * 100), kPlate[q] / (focus_ == 4 ? 1 : 2)); h_.blend(182, 98, 134, 60, rgb(8, 8, 24), 22), wrapText(188, 104, 126, q ? t : "Sin protección en esta zona.", C_TEXT); }
       if (n >= 1 && n <= 3) slot_ = n - 1, open(Screen::PickGun);
-      footer("Intro: cambiar arma   Izq / der: cambiar pieza   Esc: volver");
+      footer("Intro: arma   Izq / der: cambiar   Esc: volver");
       if (back) P.save(), leave(Screen::Main);
       break;
     }
@@ -189,7 +190,7 @@ void Game::menus() {
       panel(6, 26, 168, 11 * 12 + 4, C_CYAN);
       const int k = list(10, 28, 156, 11, 12);
       sel_ = n ? id[std::clamp(focus_, 0, n - 1)] : 0;
-      if (sel_) gunStats((Gun)sel_, 188, 98);
+      if (sel_) gunStats((Gun)sel_, 190, 92);
       if (k >= 0) { if (slot_ < 2) { if (p.gun[!slot_] == id[k]) p.gun[!slot_] = p.gun[slot_]; p.gun[slot_] = (uint8_t)id[k]; } else p.melee = (uint8_t)id[k]; P.save(), open(Screen::Armory); }
       footer("Intro: equipar   Esc: volver");
       if (back) leave(Screen::Armory);
@@ -203,20 +204,20 @@ void Game::menus() {
       int id[kGuns], n = 0, price = 0;
       bool own = false;
       if (tab_ == 0) { for (int i = 1; i < kGuns; ++i) id[n++] = i; std::sort(id, id + n, [](int a, int b) { return kGun[a].price < kGun[b].price; }); for (int i = 0; i < n; ++i) snprintf(v, sizeof v, "%d", kGun[id[i]].price), row(kGun[id[i]].name, P.owns((Gun)id[i]) ? "TUYA" : v, kRarityColor[kGun[id[i]].rarity]); }
-      if (tab_ == 1) for (int s = 0; s < SLOT_COUNT; ++s) for (int k = 1; k < 6; ++k) { snprintf(t, sizeof t, "%s %s", kSlot[s], kTier[k]); snprintf(v, sizeof v, "%d", kArmorPrice[k] / (s ? 2 : 1)); row(t, P.tier[s] >= k ? "TUYA" : v, kTierColor[k] | 0x2104, P.tier[s] < k - 1); }
+      if (tab_ == 1) for (int s = 0; s < SLOT_COUNT; ++s) for (int k = 1; k < 6; ++k) { snprintf(t, sizeof t, "%s %s", kSlot[s], kTier[k]); snprintf(v, sizeof v, "%d", kArmorPrice[k] / (s ? 2 : 1)); row(t, P.tier[s] >= k ? "TUYA" : v, kTierColor[k], P.tier[s] < k - 1); }
       if (tab_ == 2) for (int i = 0; i < kOperators; ++i) snprintf(v, sizeof v, "%d", kOperator[i].price), row(kOperator[i].name, P.operators >> i & 1 ? "TUYO" : v);
       panel(6, 38, 168, 10 * 12 + 4, C_CYAN);
       const int k = list(10, 40, 156, 10, 12);
       sel_ = tab_ == 0 && n ? id[std::clamp(focus_, 0, n - 1)] : 0;
-      if (tab_ == 0 && sel_) gunStats((Gun)sel_, 188, 98), price = kGun[sel_].price, own = P.owns((Gun)sel_);
-      if (tab_ == 1) { const int s = focus_ / 5, q = focus_ % 5 + 1; price = kArmorPrice[q] / (s ? 2 : 1), own = P.tier[s] >= q; snprintf(t, sizeof t, "%s nivel %d. Detiene el %d %% del daño y aguanta %d puntos. Ayuda, pero nadie es invencible.", kSlot[s], q, (int)(kGuard[q] * 100), kPlate[q] / (s ? 2 : 1)); wrapText(188, 60, 126, t, C_TEXT); if (s == 2) wrapText(188, 124, 126, "Recarga más rápida y menos retroceso.", C_GREEN); if (s == 3) wrapText(188, 124, 126, "Más velocidad y pasos silenciosos.", C_GREEN); }
-      if (tab_ == 2) price = kOperator[focus_].price, own = P.operators >> focus_ & 1, wrapText(188, 60, 126, kOperator[focus_].story, C_TEXT);
+      if (tab_ == 0 && sel_) gunStats((Gun)sel_, 190, 92), price = kGun[sel_].price, own = P.owns((Gun)sel_);
+      if (tab_ == 1) { const int s = focus_ / 5, q = focus_ % 5 + 1; price = kArmorPrice[q] / (s ? 2 : 1), own = P.tier[s] >= q; snprintf(t, sizeof t, "%s nivel %d. Detiene el %d %% del daño y aguanta %d puntos. Ayuda, pero nadie es invencible.", kSlot[s], q, (int)(kGuard[q] * 100), kPlate[q] / (s ? 2 : 1)); h_.blend(182, 54, 134, 100, rgb(8, 8, 24), 22), wrapText(188, 60, 126, t, C_TEXT); if (s == 2) wrapText(188, 124, 126, "Recarga más rápida y menos retroceso.", C_GREEN); if (s == 3) wrapText(188, 124, 126, "Más velocidad y pasos silenciosos.", C_GREEN); }
+      if (tab_ == 2) price = kOperator[focus_].price, own = P.operators >> focus_ & 1, h_.blend(182, 54, 134, 60, rgb(8, 8, 24), 22), wrapText(188, 60, 126, kOperator[focus_].story, C_TEXT);
       if (k >= 0) {
         if (own) toast("Ya es tuyo");
         else if (P.credits < (uint32_t)price) audio.ui(SFX_DENY, .7f), toast("Te faltan %lu NC", (unsigned long)((uint32_t)price - P.credits));
         else { P.credits -= (uint32_t)price; if (tab_ == 0) P.guns |= 1u << sel_; if (tab_ == 1) P.tier[k / 5] = (uint8_t)(k % 5 + 1); if (tab_ == 2) P.operators |= 1u << k; audio.ui(SFX_BUY, .8f), P.save(), toast("Comprado"); }
       }
-      footer("Izq / der: sección   Intro: comprar   Esc: volver   Solo NC ganados jugando");
+      footer("Izq / der: sección   Intro: comprar   Esc: volver");
       if (back) leave(Screen::Main);
       break;
     }
@@ -225,9 +226,9 @@ void Game::menus() {
       for (int i = 0; i < kOperators; ++i) row(kOperator[i].name, P.op == i ? "ACTIVO" : P.operators >> i & 1 ? "" : "BLOQUEADO", P.operators >> i & 1 ? 0 : C_DIM);
       panel(6, 26, 130, 10 * 12 + 4, C_CYAN);
       const int k = list(10, 28, 122, 10, 12);
-      wrapText(142, 142, 172, kOperator[std::clamp(focus_, 0, kOperators - 1)].story, C_TEXT);
+      h_.blend(138, 138, 180, 28, rgb(8, 8, 24), 20), wrapText(142, 142, 172, kOperator[std::clamp(focus_, 0, kOperators - 1)].story, C_TEXT);
       if (k >= 0) { if (P.operators >> k & 1) P.op = (uint8_t)k, P.save(); else audio.ui(SFX_DENY, .6f), toast("Se consigue en SHOP"); }
-      footer("Solo cambia el aspecto: todos juegan igual   Esc: volver");
+      footer("Todos juegan igual   Intro: elegir   Esc: volver");
       if (back) leave(Screen::Main);
       break;
     }
@@ -267,7 +268,7 @@ void Game::menus() {
       for (int i = 0; i < kActions; ++i) { char a[16]; snprintf(a, sizeof a, "%s", keyName(B.key[i][0])); if (B.key[i][1]) snprintf(v, sizeof v, "%s / %s", a, keyName(B.key[i][1])); else snprintf(v, sizeof v, "%s", a); row(kActionName[i], wait_ == i ? "pulsa una tecla..." : v); }
       panel(20, 26, 280, 11 * 12 + 4, C_CYAN);
       if (wait_ >= 0) {
-        const uint8_t k = input.anyKey();
+        const uint8_t k = m_.raw;
         if (k == K_ESC && wait_ != (int)Action::Pause) wait_ = -1;
         else if (k && t_ > .15f) {
           for (int a = 0; a < kActions; ++a) for (uint8_t& q : B.key[a]) if (q == k && a != wait_) q = 0;  // una tecla, una accion
@@ -277,8 +278,8 @@ void Game::menus() {
         }
       }
       const int n = list(24, 28, 266, 11, 12);
-      if (n >= 0 && t_ > .15f) wait_ = n, input.anyKey(), t_ = 0;
-      footer(wait_ >= 0 ? "Pulsa la tecla o el botón del ratón. Esc: cancelar" : "Intro: cambiar   Esc: volver");
+      if (n >= 0 && t_ > .15f) wait_ = n, t_ = 0;
+      footer(wait_ >= 0 ? "Pulsa una tecla o un botón   Esc: cancelar" : "Intro: cambiar   Esc: volver");
       if (back && t_ > .2f) settings.save(), leave(Screen::Settings);
       break;
     }
@@ -323,7 +324,8 @@ void Game::menus() {
     case Screen::Bag: {
       Actor& a = world.me();
       h_.blend(0, 0, kW, kH, rgb(6, 4, 20), 18), title("INVENTARIO", world.nameOf(0));
-      static char mine[26][40], other[26][40];
+      auto& mine = lines_[0];
+      auto& other = lines_[1];
       uint8_t im[26], io[26];
       const int nm = world.bagLines(a.bag, mine, im), no = world.nearBag >= 0 ? world.bagLines(world.bag_[world.nearBag].l, other, io) : 0;
       panel(6, 26, 150, 136, C_VIOLET), h_.text(12, 30, "LLEVAS", C_DIM);
@@ -336,8 +338,8 @@ void Game::menus() {
         const int k = list(165, 41, 142, 11, 10);
         if (k >= 0) world.take(world.nearBag, io[k]);
       }
-      if (m_.raw == 0x1B) world.dropGun(a.bag.cur), input.anyKey();                        // X
-      footer("Intro: recoger   X: soltar el arma   Tab o Esc: cerrar");
+      if (m_.raw == 0x1B) world.dropGun(a.bag.cur);                        // X
+      footer("Intro: recoger   X: soltar arma   Tab: cerrar");
       if (back || m_.tab || !a.alive) open(Screen::Play);
       break;
     }
@@ -353,7 +355,7 @@ void Game::menus() {
       h_.fill(178, 98, 5, 5, C_GREEN), h_.text(187, 97, "Tu escuadrón", C_DIM), h_.fill(178, 108, 5, 5, C_CYAN), h_.text(187, 107, "Objetivo", C_DIM), h_.fill(178, 118, 5, 5, C_PINK), h_.text(187, 117, "Campo Réquiem", C_DIM), h_.fill(178, 128, 5, 5, 0xFFFF), h_.text(187, 127, "Próximo campo", C_DIM);
       footer("");
       h_.text(178, 158, "M o Esc: volver", C_DIM);
-      if (back || m_.raw == input.binds.key[(int)Action::Map][0] || !world.me().alive) input.anyKey(), open(Screen::Play);
+      if (back || m_.raw == input.binds.key[(int)Action::Map][0] || !world.me().alive) open(Screen::Play);
       break;
     }
     case Screen::Results: {

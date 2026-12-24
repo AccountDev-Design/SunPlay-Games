@@ -78,6 +78,7 @@ class Game {
   int stage_ = 0;
   Menu m_{};
   Row rows_[26];
+  char lines_[2][26][40];          // lista de la mochila
   int nrow_ = 0, focus_ = 0, scroll_ = 0, delta_ = 0, focusOf_[24] = {};
   // Camara
   float yaw_ = 0, pitch_ = -.08f, zoom_ = 0, side_ = 1, shake_ = 0, recoil_ = 0, dist_ = 2.6f, orbit_ = 0, orbitT_ = 0;
