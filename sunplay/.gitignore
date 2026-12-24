@@ -1,6 +1,7 @@
 third_party/
 firmware/build*/
 *.spg
+!bin/*.spg
 *.spx
 !bin/*.spx
 *.pem
