@@ -597,7 +597,7 @@ void World::populate(V3 f) {
   };
   float s;
   int e;
-  if (stats.crowd < (int)(38 * share))
+  if (stats.crowd < (int)(30 * share))
     for (int k = 0; k < 30; ++k) {
       const int i = 1 + rng.i(std::max(1, nActors - 1));
       const Actor& a = a_[i];

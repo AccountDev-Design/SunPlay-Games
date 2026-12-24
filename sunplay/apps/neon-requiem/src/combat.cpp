@@ -271,13 +271,15 @@ void World::combat(int i, float dt) {
   if (d > g.range * 1.7f) return;
   const V3 from = a.p + V3{0, a.crouch ? 1.0f : 1.42f, 0} + fwd(a.aimYaw) * .55f, body = t.p + V3{0, t.crouch ? .75f : 1.15f, 0};
   // Rafaga y pausa: el que dispara sin parar no es creible
+  static const float REST[(int)Level::Count] = {1.8f, 1.45f, 1.2f, 1, 1};     // y mas pausa entre rafagas si es contra el jugador
   if (!a.burst) a.burst = (uint8_t)std::max(1, (int)((g.automatic ? 3 + rng.i(5) : 1 + rng.i(2)) * T.burst));
-  if (--a.burst == 0) a.cool = 60.f / (float)g.rpm + rng.r(.35f, 1.0f) * (1.4f - (float)a.skill * .006f);
+  if (--a.burst == 0) a.cool = 60.f / (float)g.rpm + rng.r(.35f, 1.0f) * (1.4f - (float)a.skill * .006f) * (a.target == 0 && !attract ? REST[(int)rules.level] : 1);
   else a.cool = 60.f / (float)g.rpm * (g.automatic ? 1 : 1.35f);
   --a.bag.mag[a.bag.cur], ++stats.npcShots;
   static const float SKY[(int)Sky::Count] = {0, .04f, -.01f, .08f};
   static const float MISS[(int)Mind::Count] = {-.02f, .04f, -.04f, .01f, 0, 0, -.01f, -.02f};
-  const float miss = clampf(T.miss + MISS[(int)a.mind] + SKY[(int)rules.sky] - ((float)a.skill - 50) * .0014f + maxF2(0, d / g.range - .5f) * .12f + (t.speed > 3.2f ? .07f : 0) + (t.crouch ? .04f : 0) + (a.speed > 1.5f ? .03f : a.tactic == Tactic::Hold ? -.03f : 0) + (a.hp < 35 ? .04f : 0) - (a.role == Role::Boss ? .06f : 0), .16f, .80f);
+  static const float ROOKIE[(int)Level::Count] = {.08f, .05f, .02f, 0, 0};   // contra el jugador, en los niveles bajos, algo menos de tino
+  const float miss = clampf(T.miss + (a.target == 0 && !attract ? ROOKIE[(int)rules.level] : 0) + MISS[(int)a.mind] + SKY[(int)rules.sky] - ((float)a.skill - 50) * .0014f + maxF2(0, d / g.range - .5f) * .12f + (t.speed > 3.2f ? .07f : 0) + (t.crouch ? .04f : 0) + (a.speed > 1.5f ? .03f : a.tactic == Tactic::Hold ? -.03f : 0) + (a.hp < 35 ? .04f : 0) - (a.role == Role::Boss ? .06f : 0), .16f, .80f);
   const bool show = a.tier == Tier::Near || dist2(a.p, a_[follow].p) < 150 * 150;
   bool clear = true;
   if (rayBudget_ > 0) --rayBudget_, ++stats.rays, clear = see(from, body);

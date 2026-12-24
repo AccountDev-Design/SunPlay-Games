@@ -14,9 +14,9 @@ constexpr float LIKES[(int)Mind::Count][TN] = {
     {0, .40f, .60f, .50f, .80f, .40f, .70f, .50f, .95f, .45f},   // tranquilo
     {0, 1.25f, 1.0f, .10f, .12f, .65f, .20f, .30f, .10f, .05f},  // impulsivo
     {0, .30f, .50f, .50f, .85f, .80f, 1.2f, .40f, .80f, .45f},   // analitico
-    {0, .45f, .60f, .40f, .60f, .40f, .40f, 1.3f, .40f, .45f},   // sociable
+    {0, .45f, .90f, .40f, .80f, .40f, .45f, 1.0f, .40f, .55f},   // sociable
     {0, .10f, .45f, .95f, 1.2f, .30f, .75f, .30f, .70f, 1.0f},   // desconfiado
-    {0, .60f, .65f, .30f, .50f, .55f, .40f, 1.45f, .40f, .15f},  // leal
+    {0, .75f, .50f, .15f, .35f, .45f, .35f, 1.5f, .60f, .08f},   // leal
     {0, 1.05f, 1.0f, .20f, .28f, 1.15f, .60f, .15f, .20f, .15f}, // competitivo
     {0, .30f, .50f, .60f, .90f, .95f, 1.05f, .15f, .90f, .55f}}; // reservado
 float ideal(const GunInfo& g) { return g.cls == GunClass::Shotgun ? 8 : clampf(g.range * .45f, 9, 46); }

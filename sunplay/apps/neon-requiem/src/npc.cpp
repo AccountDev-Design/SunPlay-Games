@@ -296,7 +296,7 @@ void World::perceive(int i) {
   float score = 0;
   struct C { int k; float s; } list[8];
   int n = 0;
-  static const uint8_t CAP[(int)Level::Count] = {2, 3, 4, 6, 9};   // cuantos pueden ir a la vez a por el jugador: la guerra no gira en torno a el
+  static const uint8_t CAP[(int)Level::Count] = {1, 2, 3, 5, 8};   // cuantos pueden ir a la vez a por el jugador: la guerra no gira en torno a el
   around(a.p, reach, [&](int k) {
     if (k == i || !a_[k].alive || a_[k].act == Act::Down) return;
     if (!enemies(i, k)) return;
@@ -312,8 +312,9 @@ void World::perceive(int i) {
     int busy = 0;                                                                       // que no vayan todos a por el mismo
     if (a.squad >= 0) for (int m = 0; m < sq_[a.squad].n; ++m) busy += a_[sq_[a.squad].m[m]].target == k;
     const bool crowd = !attract && !k && a.target != 0 && aimers_ >= CAP[(int)rules.level] && a.role != Role::Boss;
+    if (crowd && dist2(a.p, b.p) > 15 * 15 && !(now - a.hurtT < 4 && a.hurtT > 0)) return;   // ya tiene bastantes encima: sigue con su propia guerra
     // Sigue con el suyo mientras lo tenga delante; si se ha escondido, cualquiera a la vista vale mas
-    const float s = v + (k == a.target ? (now - a.seen < 1 ? .35f : -.1f) : 0) + (100 - b.hp) * .003f - .12f * (float)busy - (float)likes(i, k) * .002f + (b.target == i ? .3f : 0) - (crowd ? 1.2f : 0) - (busy > 6 && k != a.target ? .8f : 0);
+    const float s = v + (k == a.target ? (now - a.seen < 1 ? .35f : -.1f) : 0) + (100 - b.hp) * .003f - .12f * (float)busy - (float)likes(i, k) * .002f + (b.target == i ? .3f : 0) - (crowd ? 1.2f : 0) - (k != a.target && aimed_[k] > 6 ? .8f : 0);
     if (n < 8) list[n++] = {k, s};
     else { int w = 0; for (int q = 1; q < 8; ++q) if (list[q].s < list[w].s) w = q; if (s > list[w].s) list[w] = {k, s}; }
   });
@@ -328,7 +329,7 @@ void World::perceive(int i) {
   Squad* s = a.squad >= 0 ? sq_ + a.squad : nullptr;
   if (best >= 0) {
     const bool fresh = a.target != best || now - a.seen > 3;
-    if (fresh) a.react = now + T.react * (1.35f - (float)a.skill * .006f) * rng.r(.8f, 1.25f) * (now - a.hurtT < 2 ? .5f : 1);
+    if (fresh) ++aimed_[best], a.react = now + T.react * (1.35f - (float)a.skill * .006f) * rng.r(.8f, 1.25f) * (now - a.hurtT < 2 ? .5f : 1);
     a.target = (int16_t)best, a.seen = now, a.known = a_[best].p, a.sureness = 100;
     if (best == 0) a.sawPlayer = 1;
     remember(i, best, 0, a.known, 100);
@@ -619,8 +620,20 @@ void World::steer(int i, V3 to, float speed, float dt) {
     if (k.fuse > 0 && m < 120) push_ = push_ + e * (9 / maxF2(m, 1)), a.wish = maxF2(a.wish, kRun);
     else if (sp > 2 && along * (k.speed > 0 ? 1.f : -1.f) > 0 && fabsf(along) < 4 + sp * 1.1f && fabsf(side) < 2.4f) push_ = push_ + V3{f.z, 0, -f.x} * (side > 0 ? 4.2f : -4.2f), a.wish = maxF2(a.wish, 4.2f);
   }
+  // Sin amontonarse: en marcha se dejan sitio y, en combate, se abren para no ser un solo blanco
+  if (near && a.act != Act::Cover) {
+    const float room = a.target >= 0 ? 2.6f : 1.2f;
+    for (int q = 0; q < nNear; ++q) {
+      const Actor& b = a_[near_[q]];
+      const float x = a.p.x - b.p.x, z = a.p.z - b.p.z, m = x * x + z * z;
+      if (near_[q] == i || m > room * room || m < 1e-4f || !b.alive || b.car >= 0 || fabsf(a.p.y - b.p.y) > 1.5f) continue;
+      const float r = sqrtf(m), k = (room - r) / room * 2.6f / r;
+      push_.x += x * k, push_.z += z * k;
+    }
+    if (a.wish < 1.2f && push_.x * push_.x + push_.z * push_.z > .5f) a.wish = 1.2f;
+  }
   V3 want = d * a.wish + push_;
-  const float w = sqrtf(want.x * want.x + want.z * want.z), top = maxF2(a.wish, 1.2f);
+  const float w = sqrtf(want.x * want.x + want.z * want.z), top = maxF2(a.wish, .6f);
   if (w > top) want = want * (top / w);
   const float acc = minF2(1, dt * (speed > 3 ? 7 : 6));
   a.v.x += (want.x - a.v.x) * acc, a.v.z += (want.z - a.v.z) * acc;
@@ -815,6 +828,7 @@ void World::tiers(V3 f) {
   struct N { float d; int16_t i; } n[64];
   int c = 0;
   int aim = 0;
+  memset(aimed_, 0, sizeof aimed_);
   stats.near = stats.mid = stats.far = stats.crowd = 0, nMid = nFallen = 0;
   for (int i = attract; i < nActors; ++i) if (!a_[i].alive && a_[i].act == Act::Down && now - a_[i].actT < 22 && nFallen < 64 && dist2(a_[i].p, f) < 140 * 140) fallen_[nFallen++] = (int16_t)i;
   for (int i = 1; i < nActors; ++i) {
@@ -822,7 +836,7 @@ void World::tiers(V3 f) {
     const float d = dist2(a.p, f);
     if (!a.alive) { if (d > 110 * 110) a.tier = Tier::Far; continue; }
     if (a.p.y < -1.5f && a.car < 0 && city->cell(a.p.x, a.p.z) == G_WATER) { float s; if (const int e = city->nearestEdge(a.p, &s); e >= 0) a.edge = (int16_t)e, a.s = s, a.p = a.was = a.way = onEdge(city->edge_[e], s, a.side, a.voice), ++stats.unstuck; }  // ha caido al agua: vuelve a la calle
-    stats.crowd += d < 230 * 230 && a.car < 0, aim += a.target == 0 && now - a.seen < 2.5f && a.act != Act::Flee;
+    stats.crowd += d < 230 * 230 && a.car < 0, aimed_[a.target >= 0 ? a.target : kMaxActors] += a.target >= 0 && now - a.seen < 2.5f, aim += a.target == 0 && now - a.seen < 2.5f && a.act != Act::Flee;
     const bool mate = a.squad == a_[0].squad && !attract;
     if (d < 85 * 85 || mate) {
       a.tier = Tier::Mid;

@@ -328,6 +328,7 @@ class World {
   struct Front { V3 p; float t; } front_[kFactions]{};
   int troops_[kFactions]{}, soldiers_ = 0;  // vivos por faccion y efectivos con los que empezo la guerra
   int16_t dead_[4]; int nDead_ = 0, reAt_ = 0, aimers_ = 0;   // aimers_: cuantos tienen al jugador en el punto de mira
+  uint8_t aimed_[kMaxActors + 1]{};           // cuantos van a por cada uno, para repartirse los objetivos
   float* edgeBad_ = nullptr;                // hasta cuando se da por cortada cada calle
 };
 bool see(V3 a, V3 b);                       // linea de vision contra la ciudad

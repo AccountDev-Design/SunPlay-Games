@@ -929,7 +929,7 @@ static void tacticas() {
   World& w = world();
   static const char* const M[8] = {"tranquilo", "impulsivo", "analitico", "sociable", "desconfiado", "leal", "competitivo", "reservado"};
   double use[8][(int)Tactic::Count] = {}, all[8] = {}, far[8] = {}, nFar[8] = {}, low[2] = {}, nLow[2] = {};
-  long same = 0, mates = 0, close = 0, posts = 0, frames = 0, moveShots = 0, shots = 0, changes = 0;
+  long same = 0, mates = 0, close = 0, posts = 0, frames = 0, moveShots = 0, shots = 0, changes = 0, pile = 0;
   for (int m = 0; m < 3; ++m) {
     Rules r = rules(m == 2 ? Mode::LastSquad : Mode::Endless, 800, 400 + (uint32_t)m);
     r.level = Level::Veteran, w.start(r, kit(), {}), w.attract = true;
@@ -947,7 +947,7 @@ static void tacticas() {
         const int hurt_ = a.hp < 40;
         low[hurt_] += a.tactic == Tactic::Cover || a.tactic == Tactic::Retreat || a.tactic == Tactic::Back, ++nLow[hurt_];
         if (a.shotT == w.now) ++shots, moveShots += a.speed > .8f;
-        for (int z = 0; z < w.sq_[a.squad].n; ++z) { const int o = w.sq_[a.squad].m[z]; if (o > i && w.a_[o].alive && w.a_[o].tier == Tier::Near && w.a_[o].tactic != Tactic::None) ++mates, same += w.a_[o].tactic == a.tactic; }
+        for (int z = 0; z < w.sq_[a.squad].n; ++z) { const int o = w.sq_[a.squad].m[z]; if (o > i && w.a_[o].alive && w.a_[o].tier == Tier::Near && w.a_[o].tactic != Tactic::None) ++mates, same += w.a_[o].tactic == a.tactic, pile += dist2(w.a_[o].p, a.p) < 1.4f * 1.4f; }
         if (a.tactic == Tactic::Cover || a.tactic == Tactic::Flank || a.tactic == Tactic::Vantage || a.tactic == Tactic::Support) { for (const V3& o : post) close += dist2(o, a.post) < 1.2f * 1.2f; post.push_back(a.post), ++posts; }
       }
     }
@@ -970,6 +970,7 @@ static void tacticas() {
   ok(use[1][(int)Tactic::Push] / all[1] > 2 * use[4][(int)Tactic::Push] / all[4] && use[4][(int)Tactic::Cover] / all[4] > 2 * use[1][(int)Tactic::Cover] / all[1], "el impulsivo avanza (%.0f %% frente a %.0f %%) y el desconfiado se cubre (%.0f %% frente a %.0f %%)", 100 * use[1][1] / all[1], 100 * use[4][1] / all[4], 100 * use[4][4] / all[4], 100 * use[1][4] / all[1]);
   ok(low[1] / nLow[1] > 1.25 * low[0] / nLow[0], "heridos se protegen mas: el %.0f %% del tiempo frente al %.0f %%", 100 * low[1] / nLow[1], 100 * low[0] / nLow[0]);
   ok(mates > 300 && same * 100 < mates * 30, "dos companeros con la misma tactica a la vez: %.0f %%", 100.0 * (double)same / (double)std::max(1l, mates));
+  ok(pile * 100 < mates * 8, "companeros amontonados en pleno combate (a menos de 1,4 m): %.1f %%", 100.0 * (double)pile / (double)std::max(1l, mates));
   ok(posts > 1000 && close * 200 < posts, "puestos compartidos por dos: %.2f %%", 100.0 * (double)close / (double)std::max(1l, posts));
   ok(shots > 300 && moveShots * 100 > shots * 40, "el %.0f %% de los %ld disparos los hacen moviendose", 100.0 * (double)moveShots / (double)std::max(1l, shots), shots);
 }
