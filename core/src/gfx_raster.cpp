@@ -361,7 +361,7 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
 }  // namespace
 #endif
 
-GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
+GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1 GP4_WARG) {
 #ifdef GP4_NEON
   if (r.alpha & 0x80) {  // lote de imagenes: cada par de triangulos es un rectangulo
     for (const STri *t = r.tri, *e = t + r.n; t < e; t += 2) {
@@ -374,14 +374,14 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
       const uint32_t zi = (uint32_t)roundI(t->iw[0] * zScale_ * 16384.f) >> 14;
       const uint8_t* lut = (const uint8_t*)r.lut + (((uint32_t)t->l[0] << 4) & 0xF80);
       const auto rows = (r.flags & CF_LIGHT) == CF_LIGHT ? imageRows<OP_LIGHT> : r.flags & CF_BLEND ? imageRows<OP_BLEND> : imageRows<OP_HOLES>;
-      rows(buf_.work + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2),
+      rows(GP4_WORK + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2),
            r.tex == trimTex_ && lv < 5 && trimAt_[lv] >= 0 && (1 << wl) >= trimCells_ && du > 1 ? trim_ + trimAt_[lv] + ((u >> 8 & ((1u << wl) - 1)) / (uint32_t)((1 << wl) / trimCells_)) * 2 : nullptr, trimCells_);
     }
     return;
   }
 #endif
   const Target T{
-      buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
+      GP4_WORK, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
   const int op = (r.flags & CF_LIGHT) == CF_LIGHT ? OP_LIGHT
                  : r.flags & CF_SHADOW  ? OP_SHADOW
                  : r.flags & CF_BLEND ? OP_BLEND
@@ -406,33 +406,36 @@ GP4_HOT void Gfx::raster(int core) {
 #else
     const int y0 = H_ * s / strips_, y1 = H_ * (s + 1) / strips_;
 #endif
+#ifdef GP4_TILES
+    uint16_t* const work = buf_.work + (core ? GP4_TILES * ROW : 0) - y0 * ROW;
+#endif
     auto pass = [&](const Run& r, int want) {
       if (r.n && r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want)
 #ifdef GP4_NEON
-        rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1);
+        rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1 GP4_WPASS);
 #else
-        rasterRun(r, y0, y1);
+        rasterRun(r, y0, y1 GP4_WPASS);
 #endif
     };
     for (int i = 0; i < nrun_; ++i) pass(run_[i], 0);
     for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_SHADOW);      // sombras pegadas al suelo
     for (int i = nrun_ - 1; i >= 0; --i) pass(run_[i], CF_BLEND);  // cristales, de lejos a cerca
     for (int i = 0; i < nrun_; ++i) pass(run_[i], CF_LIGHT);       // charcos de luz y halos
-    if (ndot_) skySprites(y0, y1);
-    resolve(y0, y1);
+    if (ndot_) skySprites(y0, y1 GP4_WPASS);
+    resolve(y0, y1 GP4_WPASS);
   }
 }
 
 // Copia la franja a la imagen final: cielo donde no hay geometria, niebla donde
 // esta lejos. A la vez deja la profundidad a cero para el frame siguiente.
-GP4_HOT void Gfx::resolve(int y0, int y1) {
+GP4_HOT void Gfx::resolve(int y0, int y1 GP4_WARG) {
   const uint32_t fogMax = (uint32_t)fogMaxZ_;
   const int fs = fogShift_, w2 = W_ >> 1;
   const uint8_t* const ft = fogTab_;
   const uint32_t* const fm = fogMul_;
   for (int y = y0; y < y1; ++y) {
-    const uint32_t* c = (const uint32_t*)(buf_.work + y * ROW);
-    uint32_t* z = (uint32_t*)(buf_.work + y * ROW + P);
+    const uint32_t* c = (const uint32_t*)(GP4_WORK + y * ROW);
+    uint32_t* z = (uint32_t*)(GP4_WORK + y * ROW + P);
     uint32_t* o = (uint32_t*)(buf_.color + y * W_);
     const uint32_t* col = (const uint32_t*)skyCol_;
     const SkyRow& sr = skyRow_[y];

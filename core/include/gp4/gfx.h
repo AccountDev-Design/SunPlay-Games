@@ -85,13 +85,27 @@ struct GfxBuffers {           // los aporta quien llama (SRAM interna en la plac
 
 class Gfx {
  public:
+#ifndef GP4_SKY_ROWS
+#define GP4_SKY_ROWS 64    // filas del panorama de nubes, de 1024 puntos de ancho
+#endif
 #ifndef GP4_PITCH
 #define GP4_PITCH 320  // ancho maximo de la imagen interna
 #endif
   static constexpr int kPitch = GP4_PITCH;
+#ifdef GP4_TILES
+  // Relleno por ventanas: cada nucleo trabaja en GP4_TILES filas de memoria interna y no en la imagen entera. Con el mismo
+  // bloque de 225 KB que ocupan 320x180 caben imagenes de hasta 480x320. Solo lo usa GTA VI The Single Edition.
+  static constexpr int workSize(int) { return 2 * kPitch * GP4_TILES * 2; }
+  void resize(int w, int h);    // entre dos imagenes: cambia de resolucion sin pedir memoria
+#else
   static constexpr int workSize(int h) { return 2 * kPitch * h; }
+#endif
   static constexpr int kMaxW = kPitch, kMaxH = 320;
-  static constexpr int kMaxObjects = 1024, kMaxRuns = 4096, kCores = 2;
+  #ifndef GP4_MAX_OBJECTS
+#define GP4_MAX_OBJECTS 1024
+#define GP4_MAX_RUNS 4096
+#endif
+  static constexpr int kMaxObjects = GP4_MAX_OBJECTS, kMaxRuns = GP4_MAX_RUNS, kCores = 2;
   static constexpr int kScratch = 256 * 16;
   static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 8; }
 
@@ -113,7 +127,11 @@ class Gfx {
   void trim(int tex, int cells, uint8_t* mem);   // `mem`: 4 * filas * celdas bytes, y debe durar
   // Tras cada imagen: cuanto acabo el nucleo 0 despues del 1, respecto a lo que duro el dibujo (-1..1). Cada nucleo tiene
   // una franja grande, que apenas repite triangulos, y entre medias hay unas finas para el que acabe antes
+#ifdef GP4_TILES
+  void balance(float) {}   // las franjas del centro ya son finas
+#else
   void balance(float late) { half_ -= late * .22f, half_ = half_ < .15f ? .15f : half_ > .85f ? .85f : half_, cut(); }
+#endif
   // Como draw(), con la distancia para ordenar ya calculada. `bottom`: desde esa fila hacia abajo el objeto
   // esta tapado por otros que se dibujan antes, y no se rellena.
   void drawAbove(const Mesh& m, const M4& world, float dist, int bottom) {
@@ -129,7 +147,7 @@ class Gfx {
   // Edificio cuya silueta ya esta calculada: por columna de 4 pixeles, desde que fila tapa. Tapa lo que queda detras de
   // todas sus caras visibles, aunque este pegado a el; por eso sirve tambien el edificio que se tiene al lado.
   struct Shade {
-    int16_t top[80];
+    int16_t top[GP4_PITCH / 4];
     float x, z, ux, uz, hx, hz;   // caja en planta: centro, eje X y medidas a cada lado
     int8_t sx, sz;                // cara visible en cada eje: 1, -1 o 0
     void look(V3 eye) { const float a = (eye.x - x) * ux + (eye.z - z) * uz, b = (eye.z - z) * ux - (eye.x - x) * uz; sx = a > hx ? 1 : a < -hx ? -1 : 0, sz = b > hz ? 1 : b < -hz ? -1 : 0; }
@@ -199,10 +217,19 @@ class Gfx {
   bool covered(V3 c, float r, float up, float half) const;   // cilindro de radio r, que sube `up` y baja `half` desde c
 #endif
   void addOccluder(const Occluder& o);
-  void skySprites(int y0, int y1);
+#ifdef GP4_TILES
+#define GP4_WARG , uint16_t* work   // ventana del nucleo, corrida para que la fila `y` de la imagen sea work + y * 2 * kPitch
+#define GP4_WPASS , work
+#define GP4_WORK work
+#else
+#define GP4_WARG
+#define GP4_WPASS
+#define GP4_WORK buf_.work
+#endif
+  void skySprites(int y0, int y1 GP4_WARG);
   void prepareSky();
-  void resolve(int y0, int y1);
-  void rasterRun(const Run& r, int y0, int y1);
+  void resolve(int y0, int y1 GP4_WARG);
+  void rasterRun(const Run& r, int y0, int y1 GP4_WARG);
 
   int W_ = 0, H_ = 0, strips_ = 6;
 #ifdef GP4_NEON

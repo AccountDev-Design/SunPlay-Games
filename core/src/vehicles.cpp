@@ -13,7 +13,23 @@ struct Prof {  // todo en metros
   int windows = 0;                                   // 0: turismo; 1: solo puertas delanteras; >1: hilera de ventanas
   bool opaque = false;                               // cristales tintados: sin interior
 };
+#ifdef GP4_CAR_VARIANTS  // catalogo de GTA VI The Single Edition: el mismo torneado con medidas y rasgos de cada modelo
+struct CarTrait {
+  float lamp = .4f, tail = .4f;       // desde que fraccion del ancho hay faro y piloto
+  int grille = 0;                     // 0 cromo al centro, 1 oscura entera, 2 cerrada, 3 cromada entera, 4 doble
+  int tailBar = 0;                    // 1: piloto corrido de lado a lado
+  int spoiler = 0, rack = 0, spare = 0, scoop = 0, steps = 0, stripe = 0, ladder = 0;
+  uint16_t roof = 0;                  // techo de otro color (0 = el de la carroceria)
+  bool open = false;                  // descapotable
+  uint16_t seat = 0x4A49;
+};
+const Prof* gProf = nullptr;
+CarTrait gTrait;
+#endif
 Prof prof(CarKind k) {
+#ifdef GP4_CAR_VARIANTS
+  if (gProf) return *gProf;
+#endif
   switch (k) {
     case CarKind::Hatch:
       return {4.05f, 1.76f, .31f, 1.28f,  -1.27f, .74f,  .92f, .94f, .98f,
@@ -302,6 +318,18 @@ Model buildCar(const CarSpec& s, int lod) {
         b.mat = paint;
         if (k == 0) b.mat = mid < .5f ? dark : trim;
         if (k == 1 && !side) b.mat = mid < .5f ? dark : paint;
+#ifdef GP4_CAR_VARIANTS
+        if (gProf && k >= 1 && k <= 2) {
+          const CarTrait& T = gTrait;
+          const bool centre = mid < .5f;
+          if (!side && k == 1) b.mat = centre && T.grille != 2 ? (T.grille == 3 ? chrome : dark) : paint;
+          if (k == 2) {
+            if (cols < 6) b.mat = side ? tail : lamp;
+            else if (side) b.mat = mid > T.tail || T.tailBar ? tail : paint;
+            else b.mat = mid > T.lamp ? lamp : T.grille == 2 ? paint : T.grille == 3 ? chrome : T.grille == 1 ? dark : T.grille == 4 ? (mid > .1f && mid < .2f ? chrome : dark) : mid < .2f ? chrome : dark;
+          }
+        } else
+#endif
         if (k == 2)
           b.mat = cols < 6    ? (side ? tail : lamp)
                   : mid > .4f ? (side ? tail : lamp)
@@ -369,6 +397,10 @@ Model buildCar(const CarSpec& s, int lod) {
     else
       cut = {0, .055f, two ? .60f : .43f, two ? .66f : .475f, two ? .94f : .83f, 1};
     if (lod == 2 && P.windows != 1) cut = {0, 0, 1};
+#ifdef GP4_CAR_VARIANTS
+    const bool openTop = gProf && gTrait.open;
+    if (openTop) cut = {0, .055f, .30f};
+#endif
     for (size_t k = 0; k + 1 < cut.size(); ++k) {
       const float a = cut[k], c = cut[k + 1];
       if (c - a < .001f) continue;
@@ -402,9 +434,18 @@ Model buildCar(const CarSpec& s, int lod) {
     for (int i = 0; i < n; ++i) {
       b.mat = glass;
       b.quad(wb[i], wb[i + 1], wt[i + 1], wt[i]);
+#ifdef GP4_CAR_VARIANTS
+      if (openTop) {
+        b.quad(wb[i + 1], wb[i], wt[i], wt[i + 1]);
+        continue;
+      }
+#endif
       if (P.windows == 1) b.mat = paint;
       b.quad(rb[i + 1], rb[i], rt[i], rt[i + 1]);
       b.mat = paint;
+#ifdef GP4_CAR_VARIANTS
+      if (gProf && gTrait.roof) b.mat.color = gTrait.roof;
+#endif
       b.quad(wt[i], wt[i + 1], mt[i + 1], mt[i]);
       b.quad(mt[i], mt[i + 1], rt[i + 1], rt[i]);
     }
@@ -475,6 +516,42 @@ Model buildCar(const CarSpec& s, int lod) {
     if (!P.bed) seatAt(0, mix(P.wsTop, P.roofR, .82f), 1.25f);
   }
   carExtras(b, s, carDims(s.kind), lod, W, P.roofH);
+#ifdef GP4_CAR_VARIANTS
+  if (gProf) {
+    const CarTrait& T = gTrait;
+    const float zr = (P.wsTop + P.roofR) / 2, lr = P.wsTop - P.roofR;
+    if (T.spoiler) {
+      b.mat = T.spoiler == 2 ? dark : paint;
+      const float y = P.deck + (T.spoiler == 3 ? .05f : .22f), zz = -H + .22f;
+      b.box({0, y, zz}, {P.W * .84f, .035f, .24f});
+      if (T.spoiler < 3 && lod < 2) for (float sx : {-1.f, 1.f}) b.box({sx * W * .62f, y - .11f, zz}, {.05f, .2f, .12f}, 0, Builder::SKIP_NY | Builder::SKIP_PY);
+    }
+    if (T.rack && lod < 2) {
+      b.mat = T.rack == 2 ? chrome : dark;
+      for (float sx : {-1.f, 1.f}) b.box({sx * P.roofW * .86f, P.roofH + .045f, zr}, {.045f, .05f, lr * .86f}, 0, Builder::SKIP_NY);
+      if (lod == 0) for (float k : {-.3f, .3f}) b.box({0, P.roofH + .06f, zr + k * lr}, {P.roofW * 1.7f, .035f, .06f}, 0, Builder::SKIP_NY);
+    }
+    if (T.spare && lod < 2) {
+      b.mat = dark;
+      b.tube({0, P.sill + .62f, -H - .20f}, {0, P.sill + .62f, -H - .02f}, P.wheelR * .92f, P.wheelR * .92f, lod ? 7 : 11, true, false);
+      b.mat = T.spare == 2 ? paint : trim;
+      b.tube({0, P.sill + .62f, -H - .215f}, {0, P.sill + .62f, -H - .19f}, P.wheelR * .5f, P.wheelR * .5f, lod ? 5 : 8, true, false);
+    }
+    if (T.scoop && lod < 2) b.mat = T.scoop == 2 ? dark : paint, b.box({0, mix(P.hoodR, P.hoodF, .4f) + .05f, mix(P.wsBase, H, .42f)}, {.46f, .09f, .5f}, 0, Builder::SKIP_NY);
+    if (T.steps && lod < 2) { b.mat = T.steps == 2 ? chrome : dark; for (float sx : {-1.f, 1.f}) b.box({sx * (W + .02f), P.sill + .03f, (P.frontZ + P.rearZ) / 2}, {.16f, .05f, (P.frontZ - P.rearZ) - 2.4f * P.wheelR}); }
+    if (T.stripe) {  // franja lateral, por encima del paso de rueda
+      Mat q;
+      q.color = T.stripe == 1 ? rgb(236, 236, 230) : T.stripe == 2 ? rgb(30, 32, 36) : T.stripe == 3 ? rgb(150, 104, 62) : rgb(206, 60, 48);
+      b.mat = q;
+      const float y0 = P.belt - .22f, y1 = P.belt - (T.stripe == 3 ? .02f : .13f), x = W + .012f;
+      for (float sx : {1.f, -1.f}) {
+        const V3 a{sx * x, y0, sx > 0 ? P.frontZ : P.rearZ}, e{sx * x, y0, sx > 0 ? P.rearZ : P.frontZ}, u{0, y1 - y0, 0};
+        b.quad(a, e, e + u, a + u);
+      }
+    }
+    if (T.ladder && lod < 2) { b.mat = chrome; for (float sx : {-1.f, 1.f}) b.box({sx * W * .70f, P.roofH + .13f, zr - .1f}, {.05f, .05f, lr * .95f}); b.box({0, P.roofH + .13f, zr + lr * .3f}, {W * 1.4f, .05f, .05f}), b.box({0, P.roofH + .13f, zr - lr * .4f}, {W * 1.4f, .05f, .05f}); }
+  }
+#endif
   if (s.kind == CarKind::Taxi) {
     Mat t;
     t.color = rgb(250, 236, 168);

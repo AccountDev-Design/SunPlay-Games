@@ -1,0 +1,323 @@
+// Fabrica comun.gp4 (texturas, paletas, personas, objetos), coches.bin (500 modelos) e interiores.bin.
+//   recursos CARPETA_DATOS [hoja_texturas.ppm]        lee rotulos.txt y coches.txt de esa carpeta
+#include <cstdio>
+#include <fstream>
+#include <functional>
+#include <thread>
+#include "../../../../tools/crime_models.h"
+#include "../../../../tools/pack_writer.h"
+#include "../src/materiales.h"
+#include <algorithm>
+#include "gp4/city.h"
+#include "gp4/gfx.h"
+#include "gp4/world_format.h"
+#include "interiores.h"
+#include "personas.h"
+#include "texturas.h"
+#define GP4_CAR_VARIANTS
+#include "../../../../core/src/vehicles.cpp"
+using namespace gp4;
+namespace {
+Baker* bk;
+std::vector<BakedMesh> mesh;
+std::vector<PackSet> sets;
+uint16_t pal(int16_t t, uint16_t col, bool matcap = false, uint8_t em = 0, bool unlit = false) { Mat m; m.tex = t, m.color = col, m.matcap = matcap, m.em = em, m.unlit = unlit; return bk->palette(m); }
+template <class F> std::vector<Model> lods(int n, F f) { std::vector<Model> v; for (int i = 0; i < n; ++i) v.push_back(f(i)); return v; }
+PackSet& add(const std::string& name, const std::vector<Model>& l, float d1, float d2, bool ao = true) {
+  PackSet s{};
+  snprintf(s.name, sizeof s.name, "%s", name.c_str());
+  s.levels = (uint8_t)l.size(), s.d1 = d1, s.d2 = d2;
+  for (size_t i = 0; i < l.size(); ++i) mesh.emplace_back(), bk->bake(l[i], mesh.back(), ao), s.mesh[i] = (uint16_t)(mesh.size() - 1);
+  sets.push_back(s);
+  return sets.back();
+}
+void die(const char* m) { fprintf(stderr, "recursos: %s\n", m), exit(1); }
+void save(const std::string& p, const void* d, size_t n) { FILE* f = fopen(p.c_str(), "wb"); if (!f || fwrite(d, 1, n, f) != n || fclose(f)) die("no se puede escribir"); }
+// Silueta de un arbol: vista de frente, casi ortografica, con el motor
+struct Studio {
+  static constexpr int W = 320, H = 256;
+  std::vector<uint16_t> color, work, lut;
+  std::vector<STri> tris;
+  std::vector<uint8_t> scratch, tables;
+  Gfx g;
+  void init() {
+    color.resize(W * H), work.resize((size_t)Gfx::workSize(H)), lut.resize(bk->pal.size() * kLevels * kColors), tris.resize(60000), scratch.resize(Gfx::kScratch * 2), tables.resize(Gfx::tablesSize());
+    if (!g.begin(W, H, bk->bank(), {color.data(), work.data(), lut.data(), tris.data(), (int)tris.size(), scratch.data(), tables.data()})) die("estudio");
+    Environment e;
+    e.sun = {0, 0, 0}, e.sunDir = {0, -1, 0}, e.ambient = {1.26f, 1.26f, 1.26f}, e.fog = e.zenith = e.cloud = {1, 0, 1}, e.fogMax = 0;
+    g.setEnvironment(e);
+  }
+  void shoot(const Mesh& m, const PhotoFrame& p, int tw, int th, uint16_t* px, uint8_t* hole, int pitch) {
+    const float w = p.x1 - p.x0, h = p.y1, D = 500, ppm = fminf((W - 4) / w, (H - 4) / h);
+    Camera cam;
+    cam.at = {(p.x0 + p.x1) / 2, h / 2, p.z1}, cam.eye = cam.at + V3{0, 0, D}, cam.fovY = 2 * atanf(H / 2 / ppm / D) * 180 / PI, cam.zNear = D - 40, cam.zFar = D + 200;
+    g.beginFrame(cam), g.draw(m, M4{}), g.renderSingle();
+    for (int y = 0; y < th; ++y)
+      for (int x = 0; x < tw; ++x) {
+        const float x0 = W / 2.f + (-w / 2 + w * (float)x / (float)tw) * ppm, x1 = x0 + w / (float)tw * ppm, y0 = H / 2.f + (-h / 2 + h * (float)y / (float)th) * ppm, y1 = y0 + h / (float)th * ppm;
+        float r = 0, gg = 0, b = 0;
+        int n = 0, miss = 0;
+        for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) {
+          const int a = (int)mix(x0, x1, ((float)i + .5f) / 4), c = (int)mix(y0, y1, ((float)j + .5f) / 4);
+          uint16_t v = 0xF81F;
+          if (a >= 0 && c >= 0 && a < W && c < H) v = color[(size_t)c * W + (size_t)a];
+          if (v == 0xF81F) { ++miss; continue; }
+          r += (float)((v >> 11) * 255) / 31, gg += (float)((v >> 5 & 63) * 255) / 63, b += (float)((v & 31) * 255) / 31, ++n;
+        }
+        hole[y * pitch + x] = miss > 8;
+        if (n) px[y * pitch + x] = rgb((int)(r / (float)n), (int)(gg / (float)n), (int)(b / (float)n));
+      }
+  }
+};
+std::vector<uint8_t> pieces(const std::vector<std::vector<uint8_t>>& p, size_t& most) {   // VBIN: cabecera, tabla y piezas alineadas a 512
+  std::vector<uint8_t> o(16 + p.size() * 16);
+  most = 0;
+  std::vector<WChunk> t;
+  for (auto& b : p) {
+    while (o.size() % 512) o.push_back(0);
+    t.push_back({(uint32_t)o.size(), (uint32_t)b.size(), crc32(b.data(), b.size()), 0});
+    o.insert(o.end(), b.begin(), b.end());
+    most = std::max(most, b.size());
+  }
+  const uint32_t h[4] = {0x4E494256, (uint32_t)p.size(), (uint32_t)((most + 15) & ~(size_t)15), 0};
+  memcpy(o.data(), h, 16), memcpy(o.data() + 16, t.data(), t.size() * 16);
+  return o;
+}
+}  // namespace
+int main(int argc, char** argv) {
+  if (argc < 2) die("uso: recursos CARPETA_DATOS");
+  const std::string D = std::string(argv[1]) + "/";
+  std::vector<std::string> poi;
+  { std::ifstream f(D + "rotulos.txt"); for (std::string l; std::getline(f, l);) { for (char& c : l) if (c >= 'a' && c <= 'z') c = (char)(c - 32); std::string o; for (size_t i = 0; i < l.size(); ++i) { if ((uint8_t)l[i] == 0xC3 && i + 1 < l.size()) { const uint8_t k = (uint8_t)l[i + 1]; o += (char)0xC3, o += (char)(k >= 0xA0 && k != 0xB7 ? k - 0x20 : k), ++i; } else o += l[i]; } poi.push_back(o); } }
+  if (poi.size() < 40) die("rotulos.txt");
+  static Texture tx[T_COUNT];
+  buildViTextures(tx, poi);
+  static Baker baker(tx);
+  bk = &baker;
+  skyPanorama(baker.sky);
+  // ---- Materiales del mundo ----
+  vi::Extra x{};
+  x.magic = vi::kExtraMagic;
+  using namespace vi;
+  auto mat = [&](Mt id, int t, uint16_t color = 0xFFFF, uint8_t em = EM_NONE, bool two = false, bool scroll = false, bool wet = false, uint8_t alpha = 32) {
+    Mat m;
+    m.tex = (int16_t)t, m.color = color, m.em = em, m.unlit = em == EM_ALWAYS, m.wet = wet;
+    MatRef& r = x.mat[id];
+    r.tex = (int16_t)t, r.pal = bk->palette(m), r.alpha = alpha;
+    r.flags = (uint8_t)((t < 0 ? CF_FLAT : 0) | (m.unlit ? CF_UNLIT : 0) | (two ? CF_TWOSIDED : 0) | (t >= 0 && bk->tex[(size_t)t].holes ? CF_HOLES : 0) | (alpha < 32 ? CF_BLEND : 0));
+    r.flags2 = scroll ? CF2_SCROLL : 0;
+  };
+  const uint16_t W = 0xFFFF;
+  mat(MT_STREET, T_ROAD2, W, 0, false, false, true), mat(MT_AVENUE, T_ROAD, W, 0, false, false, true), mat(MT_ASPHALT, T_ASPHALT, W, 0, false, false, true), mat(MT_CROSSWALK, T_CROSS, W, 0, false, false, true), mat(MT_SIDEWALK, T_SIDEWALK, W, 0, false, false, true), mat(MT_PLAZA, T_PAVING, W, 0, false, false, true);
+  mat(MT_PARK, T_GRASS), mat(MT_YARD, T_DIRT), mat(MT_CONCRETE, T_CONCRETE, W, 0, false, false, true), mat(MT_RURAL, T_ROADR, W, 0, false, false, true), mat(MT_CURB, T_NONE, rgb(188, 186, 180)), mat(MT_QUAY, T_CONCRETE, rgb(206, 202, 192)), mat(MT_PARAPET, T_NONE, rgb(226, 222, 212)), mat(MT_RUNWAY, T_FIELD, W, 0, false, false, true);
+  mat(MT_WATER, T_WATER, W, 0, false, true), mat(MT_FIELD, T_GRASS, rgb(236, 226, 176)), mat(MT_WOODS, T_FOREST), mat(MT_ROCK, T_ROCK), mat(MT_SAND, T_SAND), mat(MT_MARSH, T_FOREST, rgb(206, 226, 190)), mat(MT_HIGHWAY, T_RING, W, 0, false, false, true), mat(MT_RAMP, T_ASPHALT, rgb(240, 240, 240), 0, false, false, true);
+  const uint16_t DE[6] = {rgb(255, 214, 206), rgb(200, 238, 226), rgb(255, 236, 190), rgb(206, 224, 250), rgb(246, 210, 232), rgb(250, 248, 240)}, FL[5] = {rgb(250, 232, 200), rgb(236, 200, 172), rgb(214, 226, 220), rgb(246, 244, 236), rgb(240, 214, 160)}, HO[6] = {rgb(250, 248, 240), rgb(204, 224, 232), rgb(176, 214, 206), rgb(250, 230, 180), rgb(242, 196, 176), rgb(214, 220, 190)};
+  const uint16_t WA[6] = {rgb(250, 226, 198), rgb(232, 178, 150), rgb(178, 216, 208), rgb(214, 70, 64), rgb(246, 206, 120), rgb(170, 196, 224)};
+  for (int i = 0; i < 6; ++i) mat((Mt)(MT_DECO0 + i), T_FACADE_A, DE[i]), mat((Mt)(MT_HOUSE0 + i), T_CURTAIN, HO[i]), mat((Mt)(MT_WALL0 + i), T_PLASTER, WA[i]);
+  for (int i = 0; i < 5; ++i) mat((Mt)(MT_FLAT0 + i), T_WINA, FL[i]);
+  const uint16_t BA[4] = {W, rgb(250, 236, 214), rgb(226, 238, 242), rgb(244, 220, 206)}, GL[4] = {W, rgb(196, 226, 250), rgb(190, 236, 226), rgb(236, 214, 190)}, B3[3] = {W, rgb(238, 220, 196), rgb(206, 212, 220)};
+  for (int i = 0; i < 4; ++i) mat((Mt)(MT_BALC0 + i), T_FACADE_B, BA[i]), mat((Mt)(MT_GLASS0 + i), T_WINB, GL[i]);
+  for (int i = 0; i < 3; ++i) mat((Mt)(MT_BAND0 + i), T_WINC, B3[i]), mat((Mt)(MT_FINS0 + i), T_WINDOWS, B3[i]);
+  mat(MT_BRICK0, T_SHOP), mat(MT_BRICK1, T_SHOP, rgb(250, 236, 214)), mat(MT_INDU0, T_SIDING, rgb(214, 224, 230)), mat(MT_INDU1, T_SIDING, rgb(190, 216, 214)), mat(MT_INDU2, T_SIDING, rgb(240, 216, 180)), mat(MT_PARKING, T_PATH, rgb(240, 236, 226));
+  mat(MT_WHITE, T_PLASTER, rgb(252, 250, 244)), mat(MT_GREY, T_CONCRETE, rgb(214, 212, 206)), mat(MT_DARK, T_NONE, rgb(60, 62, 68)), mat(MT_BASE, T_CONCRETE, rgb(190, 184, 172)), mat(MT_ROOF, T_ROOF, rgb(236, 232, 224)), mat(MT_TILES, T_TILES), mat(MT_TILES2, T_TILES, rgb(216, 214, 220)), mat(MT_SHINGLE, T_COURT), mat(MT_METAL, T_METAL, rgb(216, 222, 226)), mat(MT_WOOD, T_WOOD), mat(MT_STEEL, T_NONE, rgb(150, 154, 160));
+  mat(MT_SHOP, T_SHOPS), mat(MT_SIGN0, T_SIGN0, W, EM_NIGHT), mat(MT_SIGN1, T_SIGN1, W, EM_NIGHT), mat(MT_SIGN2, T_SIGN, W, EM_NIGHT), mat(MT_SIGN3, T_PARKING, W, EM_NIGHT), mat(MT_DOOR, T_DOOR), mat(MT_SHUTTER, T_GARAGE), mat(MT_FENCE, T_FENCE, W, 0, true);
+  const uint16_t AW[4] = {rgb(230, 70, 70), rgb(60, 150, 160), rgb(250, 170, 70), rgb(90, 130, 190)};
+  for (int i = 0; i < 4; ++i) mat((Mt)(MT_AWN0 + i), T_TUNNEL, AW[i], 0, true);
+  mat(MT_POOL, T_WATER, rgb(200, 255, 255), 0, false, true), mat(MT_POSTER, T_POSTER);
+  mat(MT_NEONP, T_NONE, rgb(255, 80, 180), EM_NIGHT), mat(MT_NEONC, T_NONE, rgb(70, 225, 240), EM_NIGHT), mat(MT_NEONA, T_NONE, rgb(255, 180, 70), EM_NIGHT), mat(MT_NEONG, T_NONE, rgb(120, 250, 170), EM_NIGHT), mat(MT_LAMP, T_NONE, rgb(255, 240, 206), EM_NIGHT), mat(MT_REDL, T_NONE, rgb(240, 40, 44), EM_NIGHT);
+  x.mat[MT_SHADOW] = {-1, x.mat[MT_STEEL].pal, (uint8_t)(CF_FLAT | CF_SHADOW), 32, 0};
+  // ---- Carrocerias, ropa y piel ----
+  const uint16_t PA[kPaints] = {rgb(190, 40, 44), rgb(238, 238, 236), rgb(40, 104, 160), rgb(52, 80, 66), rgb(40, 42, 50), rgb(156, 162, 170), rgb(226, 122, 48), rgb(28, 50, 96), rgb(96, 100, 108), rgb(206, 198, 180), rgb(110, 30, 40), rgb(80, 140, 150), rgb(236, 200, 80), rgb(122, 86, 60), rgb(200, 206, 212), rgb(120, 60, 110)};
+  for (int i = 0; i < kPaints; ++i) x.paint[i] = pal(T_PAINT, PA[i], true);
+  x.paintBase = x.paint[0];
+  const uint16_t TO[24] = {rgb(224, 226, 230), rgb(44, 62, 92), rgb(182, 60, 58), rgb(62, 118, 112), rgb(226, 178, 82), rgb(54, 56, 62), rgb(214, 132, 142), rgb(118, 142, 176), rgb(108, 124, 74), rgb(242, 150, 90), rgb(250, 226, 200), rgb(128, 84, 140), rgb(250, 110, 120), rgb(70, 170, 180), rgb(250, 210, 110), rgb(150, 160, 166), rgb(90, 60, 50), rgb(170, 210, 160), rgb(40, 90, 140), rgb(236, 96, 60), rgb(206, 190, 230), rgb(24, 26, 32), rgb(180, 140, 100), rgb(250, 246, 236)};
+  const uint16_t BO[12] = {rgb(62, 82, 120), rgb(42, 48, 66), rgb(170, 150, 118), rgb(52, 52, 56), rgb(118, 122, 128), rgb(92, 74, 58), rgb(222, 218, 206), rgb(90, 110, 140), rgb(80, 86, 66), rgb(150, 60, 70), rgb(30, 32, 38), rgb(196, 176, 146)};
+  const uint16_t HA[12] = {rgb(36, 28, 24), rgb(72, 48, 32), rgb(116, 80, 48), rgb(186, 150, 92), rgb(120, 116, 112), rgb(120, 52, 30), rgb(22, 20, 22), rgb(214, 190, 140), rgb(196, 192, 186), rgb(90, 40, 60), rgb(56, 40, 30), rgb(150, 100, 60)}, SH[6] = {rgb(236, 236, 234), rgb(40, 38, 40), rgb(112, 74, 48), rgb(170, 52, 50), rgb(70, 96, 130), rgb(196, 170, 130)};
+  const uint16_t SK[8] = {rgb(242, 204, 176), rgb(232, 188, 154), rgb(214, 164, 124), rgb(196, 144, 106), rgb(170, 118, 84), rgb(140, 94, 66), rgb(108, 72, 52), rgb(84, 56, 44)};
+  for (int i = 0; i < 24; ++i) x.top[i] = pal(T_CLOTH, TO[i]);
+  for (int i = 0; i < 12; ++i) x.bottom[i] = pal(T_CLOTH, BO[i]), x.hair[i] = pal(T_CLOTH, HA[i]);
+  for (int i = 0; i < 6; ++i) x.shoe[i] = pal(T_NONE, SH[i]);
+  for (int i = 0; i < 8; ++i) x.skin[i] = pal(T_NONE, SK[i]), x.face[i] = pal(T_FACE, SK[i]);
+  // ---- Vehiculos de serie: respaldo mientras llega el modelo de la unidad, y los de servicio ----
+  static const char* const CN[(int)CarKind::Count] = {"sedan", "hatch", "suv", "pickup", "taxi", "sport", "police", "van", "ambulance", "bus", "truck", "moto"};
+  auto basePaint = [&](CarKind k) { return k == CarKind::Taxi ? rgb(244, 190, 36) : k == CarKind::Police || k == CarKind::Ambulance ? PA[1] : PA[0]; };
+  for (int k = 0; k < (int)CarKind::Count; ++k) {
+    const CarKind ck = (CarKind)k;
+    const float big = ck == CarKind::Bus || ck == CarKind::Truck ? 1.7f : 1.f;
+    PackSet& s = add(CN[k], {buildCar({ck, basePaint(ck)}, 1), buildCar({ck, basePaint(ck)}, 2)}, 30 * big, 0);
+    s.npaint = 1, s.paint[0] = pal(T_PAINT, basePaint(ck), true);
+    const CarDims d = carDims(ck);
+    add(std::string("sh_") + CN[k], {buildShadow(d.width * .5f, d.length * .5f, .62f)}, 0, 0, false);
+  }
+  add("wheel", lods(3, [](int l) { return buildWheel(l); }), 9, 24);
+  // ---- Personas ----
+  // 0..23 vecinos, 24 Jason, 25 Lucia, 26 policia, 27 unidad especial, 28..33 reparto con nombre
+  std::vector<PersonSpec> P;
+  auto spec = [&](bool fem, float build, int hair, int top, int bottom, int shoe, int hat = 0, int glasses = 0, int bag = 0, int beard = 0) { PersonSpec s; s.female = fem, s.build = build, s.hair = (uint8_t)hair, s.top = (uint8_t)top, s.bottom = (uint8_t)bottom, s.shoe = (uint8_t)shoe, s.hat = (uint8_t)hat, s.glasses = (uint8_t)glasses, s.bag = (uint8_t)bag, s.beard = (uint8_t)beard; s.cTop = TO[0], s.cBottom = BO[0], s.cHair = HA[0], s.cSkin = SK[0], s.cShoe = SH[0]; P.push_back(s); };
+  spec(0, 1.00f, 0, 0, 0, 0), spec(1, .96f, 2, 2, 1, 1), spec(0, 1.10f, 0, 4, 0, 2, 0, 0, 0, 1), spec(1, .94f, 3, 0, 0, 0), spec(0, .94f, 7, 0, 1, 0, 0, 1), spec(1, 1.02f, 4, 5, 2, 1), spec(0, 1.20f, 6, 0, 1, 1, 0, 0, 0, 1), spec(1, .92f, 1, 1, 0, 2, 0, 0, 2);
+  spec(0, 1.04f, 0, 3, 0, 0), spec(1, .98f, 2, 5, 2, 1, 2), spec(0, .98f, 1, 2, 1, 1), spec(1, 1.08f, 7, 0, 2, 1), spec(0, 1.06f, 0, 0, 0, 0, 1), spec(1, .95f, 3, 2, 1, 0, 0, 1), spec(0, 1.00f, 5, 1, 0, 0), spec(1, 1.00f, 5, 0, 0, 0);
+  spec(0, 1.14f, 0, 4, 1, 1, 2), spec(1, .93f, 2, 3, 0, 2), spec(0, .96f, 0, 0, 1, 0, 1, 1), spec(1, 1.12f, 4, 4, 2, 1, 0, 2, 2), spec(0, .92f, 7, 0, 0, 0, 0, 0, 1), spec(1, .97f, 1, 2, 0, 0, 1), spec(0, 1.16f, 6, 3, 0, 2, 0, 1), spec(1, 1.04f, 1, 1, 2, 1);
+  auto person = [&](PersonSpec s, uint16_t top, uint16_t bot, uint16_t hair, uint16_t skin, uint16_t shoe, uint16_t inner = rgb(224, 222, 216)) { s.cTop = top, s.cBottom = bot, s.cHair = hair, s.cSkin = skin, s.cShoe = shoe, s.cInner = inner; return s; };
+  spec(0, 1.07f, 0, 0, 0, 2, 0, 0, 0, 1), P.back() = person(P.back(), rgb(104, 122, 112), rgb(66, 82, 112), rgb(92, 64, 42), rgb(224, 176, 138), rgb(74, 58, 46));            // Jason
+  spec(1, .97f, 3, 2, 0, 0), P.back() = person(P.back(), rgb(226, 222, 212), rgb(52, 62, 86), rgb(38, 26, 22), rgb(206, 154, 114), rgb(232, 232, 230));                         // Lucia
+  spec(0, 1.06f, 0, 1, 0, 2), P.back().uniform = 1, P.back() = person(P.back(), rgb(44, 62, 118), rgb(30, 38, 66), HA[0], SK[1], rgb(24, 24, 28));
+  spec(0, 1.16f, 0, 1, 0, 2), P.back().uniform = 2, P.back() = person(P.back(), rgb(34, 38, 48), rgb(34, 36, 44), HA[0], SK[3], rgb(24, 24, 28));
+  spec(0, 1.18f, 6, 4, 1, 1, 2, 0, 0, 1), P.back() = person(P.back(), rgb(236, 150, 90), rgb(196, 176, 146), rgb(196, 192, 186), rgb(214, 158, 120), rgb(150, 110, 70));       // Teo Varela, el del varadero
+  spec(1, 1.02f, 1, 3, 0, 2, 0, 2), P.back() = person(P.back(), rgb(70, 60, 92), rgb(42, 44, 52), rgb(150, 60, 44), rgb(236, 196, 164), rgb(40, 38, 40), rgb(250, 236, 220));    // Nadia Roldan, periodista
+  spec(0, 1.02f, 0, 3, 0, 2, 0, 1), P.back() = person(P.back(), rgb(232, 230, 224), rgb(226, 220, 206), rgb(28, 24, 24), rgb(226, 178, 142), rgb(92, 60, 40), rgb(40, 60, 90)); // Aurelio Montt, el hombre del puerto
+  spec(1, 1.06f, 4, 5, 2, 1), P.back() = person(P.back(), rgb(176, 84, 96), rgb(176, 84, 96), rgb(110, 104, 100), rgb(200, 148, 110), rgb(120, 80, 60));                         // Marisol, la madre de Lucia
+  spec(0, .92f, 7, 0, 1, 0, 0, 0, 1), P.back() = person(P.back(), rgb(250, 210, 90), rgb(60, 70, 90), rgb(26, 22, 22), rgb(150, 102, 72), rgb(230, 230, 228));                   // Chispa, el que sabe de radios
+  spec(1, 1.04f, 0, 3, 0, 2), P.back() = person(P.back(), rgb(40, 52, 78), rgb(46, 50, 60), rgb(96, 90, 88), rgb(186, 134, 98), rgb(30, 30, 34), rgb(236, 236, 240));           // Inspectora Salgado
+  size_t tr[3] = {};
+  for (size_t i = 0; i < P.size(); ++i) {
+    const PersonSpec& s = P[i];
+    const auto l = lods(3, [&](int k) { return buildPerson(s, k); });
+    for (int k = 0; k < 3; ++k) tr[k] += l[(size_t)k].tris();
+    PackSet& p = add("human" + std::to_string(i), l, 7.5f, 21);
+    p.npaint = 6;  // camisa, pantalon, pelo, piel, cara, calzado
+    p.paint[0] = pal(T_CLOTH, s.cTop), p.paint[1] = pal(T_CLOTH, s.bottom == 2 && s.top == 5 ? s.cTop : s.cBottom), p.paint[2] = pal(T_CLOTH, s.cHair), p.paint[3] = pal(T_NONE, s.cSkin), p.paint[4] = pal(T_FACE, s.cSkin), p.paint[5] = pal(T_NONE, s.cShoe);
+  }
+  printf("personas: %zu cuerpos, %zu / %zu / %zu triangulos de media\n", P.size(), tr[0] / P.size(), tr[1] / P.size(), tr[2] / P.size());
+  { std::vector<uint16_t> px; std::vector<uint8_t> hole; eyeAtlas(px, hole), x.eyeTex = bk->addTexture(128, 32, px.data(), hole.data()); mouthAtlas(px, hole), x.mouthTex = bk->addTexture(128, 32, px.data(), hole.data()); }
+  for (int i = 0; i < 8; ++i) add("eye" + std::to_string(i), {buildFaceQuad(x.eyeTex, i, false)}, 0, 0, false), add("mouth" + std::to_string(i), {buildFaceQuad(x.mouthTex, i, true)}, 0, 0, false);
+  // ---- Equipo de fantasia, sombras y luces ----
+  add("motokit", lods(3, [](int l) { return buildMotoKit(l); }), 13, 34);
+  for (int k = 1; k <= 4; ++k) add("gear" + std::to_string(k), {buildGear(k)}, 0, 0, false);
+  add("cuffs", {buildCuffs()}, 0, 0, false), add("gearbox", {buildGearBox()}, 0, 0, false);
+  add("sh_human", {buildShadow(.34f, .30f, .5f)}, 0, 0, false), add("sh_tree", {buildShadow(1.9f, 1.9f, .36f)}, 0, 0, false), add("lightpool", {buildLightPool()}, 0, 0, false);
+  for (int k = 0; k < (int)PropKind::Count; ++k) {
+    const PropKind p = (PropKind)k;
+    const bool tree = p == PropKind::Palm0 || p == PropKind::Palm1 || p == PropKind::Tree || p == PropKind::Tree2 || p == PropKind::Pine, huge = p == PropKind::Crane || p == PropKind::Lighthouse || p == PropKind::Chimney || p == PropKind::Tank;
+    add(kPropName[k], lods(3, [&](int l) { return buildProp(p, l); }), huge ? 60 : tree ? 14 : 12, huge ? 140 : tree ? 28 : 26);
+  }
+  for (auto& s : sets) if (!strcmp(s.name, "container")) { const uint16_t CC[4] = {rgb(214, 96, 70), rgb(74, 122, 160), rgb(90, 140, 96), rgb(222, 180, 90)}; for (int i = 0; i < 4; ++i) s.paint[i] = pal(T_METAL, CC[i]); s.npaint = 4; }
+  // Siluetas de arboles y halos
+  static Studio st;
+  st.init();
+  auto quadSet = [&](const char* name, int16_t t, bool sum) { Builder b; b.mat.tex = t; if (sum) b.mat.em = EM_ADD; b.quad({-1, 0, 0}, {1, 0, 0}, {1, 1, 0}, {-1, 1, 0}, {1, 1}, {1, 1}, {1, 0}, {1, 0}); add(name, {b.finish()}, 0, 0, false); };
+  {
+    const PropKind K[8] = {PropKind::Palm0, PropKind::Palm1, PropKind::Tree, PropKind::Tree2, PropKind::Pine, PropKind::Bush, PropKind::Hedge, PropKind::Umbrella};
+    std::vector<uint16_t> px(256 * 128);
+    std::vector<uint8_t> hole(256 * 128, 1);
+    for (int k = 0; k < 8; ++k) { const Model m = buildProp(K[k], 0); BakedMesh b; bk->bake(m, b, true); b.link(); st.g.begin(Studio::W, Studio::H, bk->bank(), {st.color.data(), st.work.data(), (st.lut.resize(bk->pal.size() * kLevels * kColors), st.lut.data()), st.tris.data(), (int)st.tris.size(), st.scratch.data(), st.tables.data()}); Environment e; e.sun = {0, 0, 0}, e.sunDir = {0, -1, 0}, e.ambient = {1.26f, 1.26f, 1.26f}, e.fog = e.zenith = e.cloud = {1, 0, 1}, e.fogMax = 0; st.g.setEnvironment(e); st.shoot(b.mesh, photoFrame(m), 32, 128, px.data() + k * 32, hole.data() + k * 32, 256); }
+    quadSet("sprites", bk->addTexture(256, 128, px.data(), hole.data()), false);
+  }
+  std::vector<uint16_t> h(32 * 32);
+  static const struct { const char* n; float c[3]; } HL[5] = {{"halo0", {255, 214, 150}}, {"halo1", {255, 60, 44}}, {"halo2", {60, 255, 120}}, {"halo3", {70, 110, 255}}, {"halo4", {236, 244, 255}}};
+  auto radial = [&](auto f) { for (int y = 0; y < 32; ++y) for (int X = 0; X < 32; ++X) h[(size_t)y * 32 + (size_t)X] = f(((float)X - 15.5f) / 16, ((float)y - 15.5f) / 16); };
+  for (auto& q : HL) radial([&](float a, float b) { const float r = sqrtf(a * a + b * b), k = r < 1 ? powf(1 - r, 2.2f) : 0; return rgb((int)(q.c[0] * k), (int)(q.c[1] * k), (int)(q.c[2] * k)); }), quadSet(q.n, bk->addTexture(32, 32, h.data(), nullptr), true);
+  radial([](float a, float b) { const float r = sqrtf(a * a + b * b), k = r < 1 ? .55f * (1 - r * r) : 0; return rgb((int)(200 * k), (int)(200 * k), (int)(204 * k)); }), quadSet("smoke", bk->addTexture(32, 32, h.data(), nullptr), true);
+  radial([](float a, float b) { const float e = powf(fabsf(a), .55f) + powf(fabsf(b), .55f), k = clampf((1.02f - e) * 3.2f, 0, 1); return rgb((int)(255 * k), (int)(232 * k), (int)(140 * k)); }), quadSet("star", bk->addTexture(32, 32, h.data(), nullptr), true);
+  // ---- Interiores: mallas sueltas que usan las paletas comunes ----
+  const char* const KI[] = {"casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero", "casa2", "casa3"};
+  std::vector<std::vector<uint8_t>> rooms;
+  std::vector<Tex8> t0;
+  std::vector<uint8_t> none;
+  std::vector<Palette> p0;
+  auto chunk = [&](std::vector<BakedMesh>& m, std::vector<PackSet>& s, const std::vector<uint8_t>* extra) { PackSource q; q.mesh = &m, q.sets = &s, q.tex = &t0, q.texels = &none, q.pal = &p0, q.extra = extra; return writePack(q); };
+  for (const char* k : KI) {
+    const Interior in = buildViInterior(k, 7);
+    std::vector<BakedMesh> m(1);
+    bk->bake(in.model, m[0], true), m[0].link();
+    WInteriorData d{in.w, in.d, in.h, (uint32_t)in.box.size(), (uint32_t)in.spot.size(), sizeof(WInteriorData), 0};
+    d.oSpot = d.oBox + d.nbox * (uint32_t)sizeof(InteriorBox);
+    std::vector<uint8_t> e((uint8_t*)&d, (uint8_t*)(&d + 1));
+    e.insert(e.end(), (const uint8_t*)in.box.data(), (const uint8_t*)(in.box.data() + in.box.size())), e.insert(e.end(), (const uint8_t*)in.spot.data(), (const uint8_t*)(in.spot.data() + in.spot.size()));
+    std::vector<PackSet> s;
+    rooms.push_back(chunk(m, s, &e));
+  }
+  // ---- Catalogo de coches ----
+  std::ifstream cat(D + "coches.txt");
+  struct Entry { std::string name; int kind, own; Prof p; CarTrait t; float scale = 1; };
+  std::vector<Entry> E;
+  for (std::string l; std::getline(cat, l);) {
+    Entry e;
+    e.name = l;
+    cat >> e.kind >> e.own;
+    if (e.own) {
+      Prof& q = e.p;
+      float bed, win, opq;
+      cat >> q.L >> q.W >> q.wheelR >> q.frontZ >> q.rearZ >> q.hoodF >> q.hoodR >> q.belt >> q.deck >> q.sill >> q.wsBase >> q.wsTop >> q.roofR >> q.rwBase >> q.roofH >> q.roofW >> bed >> q.glassTop >> win >> opq;
+      q.bed = bed > .5f, q.windows = (int)win, q.opaque = opq > .5f;
+      int open, roof, seat;
+      CarTrait& t = e.t;
+      cat >> t.lamp >> t.tail >> t.grille >> t.tailBar >> t.spoiler >> t.rack >> t.spare >> t.scoop >> t.steps >> t.stripe >> t.ladder >> roof >> open >> seat;
+      t.roof = (uint16_t)roof, t.open = open, t.seat = (uint16_t)seat;
+    } else cat >> e.scale;
+    std::getline(cat, l);
+    E.push_back(e);
+  }
+  if (E.size() != 500) die("coches.txt");
+  std::vector<std::vector<uint8_t>> cars(E.size());
+  std::vector<CarDims> dims(E.size());
+  std::vector<uint64_t> sig(E.size());
+  size_t ct[3] = {};
+  std::vector<std::vector<Model>> cm(E.size());
+  for (size_t i = 0; i < E.size(); ++i) {  // el modelado usa variables globales: en serie
+    const Entry& e = E[i];
+    const CarKind k = (CarKind)e.kind;
+    gProf = e.own ? &e.p : nullptr, gTrait = e.t;
+    cm[i] = lods(3, [&](int l) { return buildCar({k, basePaint(k)}, l); });
+    dims[i] = carDims(k);
+    if (!e.own) for (Model& m : cm[i]) { for (Part& p : m.parts) for (Vtx& v : p.v) v.p.z *= e.scale; m.bound.r *= fmaxf(1, e.scale); }
+    if (!e.own) dims[i].length *= e.scale, dims[i].frontZ *= e.scale, dims[i].rearZ *= e.scale;
+    uint64_t s = 1469598103934665603ull;
+    for (const Part& p : cm[i][0].parts) for (const Vtx& v : p.v) for (float f : {v.p.x, v.p.y, v.p.z}) s = (s ^ (uint64_t)(int64_t)lroundf(f * 40)) * 1099511628211ull;
+    sig[i] = s;
+    for (int l = 0; l < 3; ++l) { ct[l] += cm[i][(size_t)l].tris(); for (const Part& p : cm[i][(size_t)l].parts) bk->palette(p.mat); }
+  }
+  gProf = nullptr;
+  bk->frozen = true;
+  std::vector<std::thread> th;
+  std::atomic<size_t> next{0};
+  for (unsigned q = 0; q < std::max(1u, std::thread::hardware_concurrency()); ++q)
+    th.emplace_back([&] {
+      for (size_t i; (i = next++) < E.size();) {
+        std::vector<BakedMesh> m(3);
+        PackSet s{};
+        snprintf(s.name, sizeof s.name, "c%zu", i);
+        const float big = E[i].kind == (int)CarKind::Bus || E[i].kind == (int)CarKind::Truck ? 1.7f : 1.f;
+        s.levels = 3, s.d1 = 11 * big, s.d2 = 30 * big;
+        for (int l = 0; l < 3; ++l) bk->bake(cm[i][(size_t)l], m[(size_t)l], l < 2), m[(size_t)l].link(), s.mesh[l] = (uint16_t)l;
+        std::vector<PackSet> v{s};
+        const std::vector<uint8_t> e((uint8_t*)&dims[i], (uint8_t*)(&dims[i] + 1));
+        cars[i] = chunk(m, v, &e);
+      }
+    });
+  for (auto& t : th) t.join();
+  std::sort(sig.begin(), sig.end());
+  const size_t distinct = (size_t)(std::unique(sig.begin(), sig.end()) - sig.begin());
+  // Fichas del catalogo, siempre en memoria: van detras de los materiales
+  std::vector<uint8_t> extra((uint8_t*)&x, (uint8_t*)(&x + 1));
+  while (extra.size() % 4) extra.push_back(0);
+  struct Card { uint8_t kind, old; uint16_t name; float dims[7]; };
+  std::string names(1, '\0');
+  std::vector<Card> card;
+  for (size_t i = 0; i < E.size(); ++i) { Card c{}; c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0', card.push_back(c); }
+  extra.insert(extra.end(), (uint8_t*)card.data(), (uint8_t*)(card.data() + card.size())), extra.insert(extra.end(), names.begin(), names.end());
+  for (auto& m : mesh) m.link();
+  PackSource ps;
+  ps.mesh = &mesh, ps.sets = &sets, ps.tex = &bk->tex, ps.texels = &bk->texels, ps.pal = &bk->pal, ps.sky = &bk->sky, ps.extra = &extra;
+  const std::vector<uint8_t> o = writePack(ps);
+  Assets a;
+  if (const char* e = a.open(o.data(), o.size())) die(e);
+  size_t mc, mr;
+  const auto cb = pieces(cars, mc), rb = pieces(rooms, mr);
+  save(D + "comun.gp4", o.data(), o.size()), save(D + "coches.bin", cb.data(), cb.size()), save(D + "interiores.bin", rb.data(), rb.size());
+  printf("comun.gp4: %zu KB, %zu paletas, %zu KB de texturas, %zu objetos\ncoches.bin: %zu KB, %zu modelos (%zu formas distintas), el mayor %zu KB; %zu / %zu / %zu triangulos de media\ninteriores.bin: %zu KB, %zu salas, la mayor %zu KB\n", o.size() / 1024, bk->pal.size(), bk->texels.size() / 1024, sets.size(), cb.size() / 1024, cars.size(), distinct, mc / 1024, ct[0] / 500, ct[1] / 500, ct[2] / 500,
+         rb.size() / 1024, rooms.size(), mr / 1024);
+  if (argc > 2) {
+    const int N = 1400;
+    std::vector<uint8_t> im((size_t)(N * N * 3), 20);
+    int px = 0, py = 0, rh = 0;
+    for (int t = 0; t < T_COUNT; ++t) {
+      const Texture& q = tx[t];
+      if (px + q.w > N) px = 0, py += rh, rh = 0;
+      for (int y = 0; y < q.h; ++y) for (int X = 0; X < q.w; ++X) if (py + y < N) { const uint16_t c = q.level[0][(size_t)(y * q.w + X)]; uint8_t* d = &im[(size_t)(((py + y) * N + px + X) * 3)]; d[0] = (uint8_t)((c >> 11) << 3), d[1] = (uint8_t)((c >> 5 & 63) << 2), d[2] = (uint8_t)((c & 31) << 3); }
+      px += q.w, rh = std::max(rh, q.h);
+    }
+    FILE* f = fopen(argv[2], "wb");
+    fprintf(f, "P6 %d %d 255\n", N, N), fwrite(im.data(), 1, im.size(), f), fclose(f);
+  }
+  return distinct == E.size() ? 0 : 1;
+}

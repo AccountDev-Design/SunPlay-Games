@@ -299,7 +299,22 @@ static void makeTone() {
     gTone[2][i] = (uint16_t)(int)(y * 31 + .5f);
   }
 }
-#ifdef GP4_NEON
+#ifdef GP4_TILES
+// Seis franjas: grandes en los extremos, donde cada nucleo empieza, y finas en el centro, donde se encuentran
+void Gfx::cut() {
+  const int half = H_ / 2;
+  int a = half * 54 / 100, b;
+  a = a > GP4_TILES ? GP4_TILES : a;
+  b = (half - a) * 58 / 100, b = b > GP4_TILES ? GP4_TILES : b;
+  const int c[7] = {0, a, a + b, half, H_ - a - b, H_ - a, H_};
+  strips_ = 6;
+  for (int i = 0; i < 7; ++i) cut_[i] = (int16_t)c[i];
+}
+void Gfx::resize(int w, int h) {
+  W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1;
+  cut();
+}
+#elif defined(GP4_NEON)
 void Gfx::cut() {
   const int thin = H_ / 30, n = strips_ / 2;
   int m = (int)((float)H_ * half_ + .5f);
@@ -368,7 +383,7 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
 // Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
 static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
-#ifdef GP4_NEON  // tonos de ventana de Neon Requiem
+#if defined(GP4_NEON) && !defined(GP4_VI)  // tonos de ventana de Neon Requiem
   static const float kGlowRgb[kGlowGroups][3] = {{255, 184, 104}, {176, 214, 255}, {255, 66, 184}, {54, 224, 250}};
 #else
   static const float kGlowRgb[kGlowGroups][3] = {{255, 206, 128}, {255, 232, 190}, {250, 176, 92}, {176, 206, 255}};
@@ -478,7 +493,7 @@ void Gfx::prepareSky() {
     const int a = (int)(lv + ((y & 1) ? .25f : .75f)), b = (int)(lv + ((y & 1) ? .99f : .5f));
     skyRow_[y].lut[0] = skyLut_ + (a > 31 ? 31 : a) * kColors;
     skyRow_[y].lut[1] = skyLut_ + (b > 31 ? 31 : b) * kColors;
-    skyRow_[y].tex = bank_.sky + (int)(63 * (1 - sqrtf(clampf(e * 1.3f, 0, 1)))) * 1024;
+    skyRow_[y].tex = bank_.sky + (int)((GP4_SKY_ROWS - 1) * (1 - sqrtf(clampf(e * 1.3f, 0, 1)))) * 1024;
     skyRow_[y].flat = skyRow_[y].lut[0][0];
   }
   // Sol, luna y estrellas: puntos de pantalla que se pintan solo donde hay cielo.
@@ -504,12 +519,12 @@ void Gfx::prepareSky() {
 }
 
 // Se ejecuta antes de resolver la franja: la profundidad 0xFFFF evita la niebla.
-void Gfx::skySprites(int y0, int y1) {
+void Gfx::skySprites(int y0, int y1 GP4_WARG) {
   for (int i = 0; i < ndot_; ++i) {
     const Dot& d = dot_[i];
     for (int y = d.y - d.r < y0 ? y0 : d.y - d.r; y <= d.y + d.r && y < y1; ++y) {
       const int dy = y - d.y, hw = d.r ? (int)sqrtf((float)(d.r * d.r - dy * dy) + .5f) : 0;
-      uint16_t* c = buf_.work + y * 2 * kPitch;
+      uint16_t* c = GP4_WORK + y * 2 * kPitch;
       for (int x = d.x - hw < 0 ? 0 : d.x - hw; x <= d.x + hw && x < W_; ++x)
         if (!c[x + kPitch]) {
           c[x] = d.color;
