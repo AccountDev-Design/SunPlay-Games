@@ -6,6 +6,7 @@
 //   sin testigos no pasa nada
 //
 // Vive dentro de Session (PSRAM) y no reserva memoria: todo son tablas de tamano fijo.
+#include "game/crime/cases.h"
 #include "game/crime/police.h"
 namespace gp4 {
 class Session;
@@ -15,7 +16,9 @@ class CrimeSystem {
   void begin(Session* s);
   void clear();                                   // partida nueva, hospital, tras una detencion
   void update(float dt, const Input& in, bool control);
-  void indoors(float dt);                         // el jugador esta dentro de un local
+  void indoors(float dt, const Input& in, bool control);  // el jugador esta dentro de un local
+  void outsideCall() { ring(4); }                 // un cliente ha escapado y avisa desde la calle
+  void leftShop(int poi);                         // y acaba de salir
   void draw(WorldView& w, Gfx& g) const;
 
   // ---- Infracciones ----
@@ -39,9 +42,11 @@ class CrimeSystem {
   Driver mood(int car) const;                     // como reaccionara: fijo para cada conductor
 
   // ---- Detencion ----
-  enum class Arrest : uint8_t { None, Surrender, Approach, Cuff, Taken };
+  enum class Arrest : uint8_t { None, Surrender, Approach, Cuff, Taken, Ticket };  // Ticket: solo una multa
   Arrest arrest = Arrest::None;
   void beginArrest(int officer);
+  bool minor() const;                             // poca cosa: se arregla con una multa
+  void ticket(int officer);
   bool canSurrender() const;
   void surrender();
   bool holds() const { return arrest != Arrest::None; }
@@ -57,11 +62,31 @@ class CrimeSystem {
     bool fixed = false;
   } box[10];
   int boxNear(V3 p) const;
+  void collect(int k);                            // se agacha a por el equipo de esa caja
   void take(int k);
   void drop(uint8_t gear, V3 p);
   uint8_t gear = 0;
   int ammo = 0;
   static const char* gearName(int g);
+
+  // ---- Cosas ajenas (loot.cpp) ----
+  struct Pockets { int cash = 0; int8_t good = -1, item = -1; };
+  Pockets pockets(int ped) const;                 // lo que lleva encima
+  bool helpless(int ped) const;                   // aturdido en el suelo y con sus cosas al lado
+  int lootable(V3 p) const;                       // a quien se le puede recoger algo desde aqui, o -1
+  bool loot(int ped);                             // se agacha y lo recoge
+  V3 spilled(int ped) const;                      // donde han caido
+
+  // ---- Atracos (heist.cpp) y expedientes (cases.cpp) ----
+  Cases cases;
+  bool robbable(int poi) const;                   // hay caja, hay dependiente y no esta precintado
+  bool robbing() const { return heist_.st != Heist::None && heist_.st != Heist::Done; }
+  bool threatened() const { return heist_.st != Heist::None; }
+  Seen appearance() const;                        // como se le ve ahora
+  float clock() const;                            // horas del juego desde el dia 0
+  float suspicion() const { return police.susp_; }
+  int dues() const { return tab_; }               // multas de esta racha
+  void settled() { tab_ = 0, worst_ = 0; }
 
   // ---- Pandilla y altercados ajenos al jugador ----
   bool brawl();                                   // dos vecinos se enzarzan; false si no hay candidatos
@@ -77,7 +102,7 @@ class CrimeSystem {
   int combo = 0;
   int lock = -1;                                  // a quien se apunta
   struct Stats {
-    int crimes = 0, unseen = 0, reported = 0, seen = 0, arrests = 0, escapes = 0, jacks = 0, knocked = 0, hits = 0, blocked = 0, brawls = 0, best = 0;
+    int crimes = 0, unseen = 0, reported = 0, seen = 0, arrests = 0, escapes = 0, jacks = 0, knocked = 0, hits = 0, blocked = 0, brawls = 0, best = 0, looted = 0, lootCash = 0, heists = 0, robberies = 0, heistCash = 0, tickets = 0, known = 0;
     int count[(int)Crime::Count] = {};
   } stats;
   int spree = 0;                                  // infracciones desde la ultima vez en calma
@@ -96,6 +121,9 @@ class CrimeSystem {
   void cars(float dt);
   void crew(float dt);
   void boxes(float dt);
+  void hands();
+  void wakeUp(int ped);
+  bool wasDown_[40] = {};
   void calls();
   bool los(V3 a, V3 b) const;
   bool facing(V3 p, float yaw, V3 to) const;
@@ -105,7 +133,30 @@ class CrimeSystem {
     V3 at;
     int16_t caller = kNobody;
     float scale = 1, t = 0;
+    Seen look;                                    // lo que alcanzo a ver
+    uint8_t clues = 0;
   } pend_[6];
+  struct Heist {
+    enum St : uint8_t { None, Freeze, Fill, Hand, Done } st = None;
+    int poi = -1, cash = 0, officers = 0, cuffer = -1;
+    float t = 0, filled = 0, idle = 0, press = 0, home = 0, hold = 0;
+    float alarm = -1, since = 0;                  // segundos hasta el aviso (<0: nadie ha avisado) y desde que se dio
+    bool stubborn = false, ready = false, taking = false, filed = false;
+    const char* line = nullptr;
+  } heist_;
+  struct Late { V3 at; float t = 0, scale = 1; bool on = false; } late_;  // el aviso del local, ya en la calle
+  void heist(float dt, const Input& in, bool control);
+  void enter(float dt);
+  void stormIn();
+  void ring(float in);
+  void file(int poi);
+  void leaveTill();
+  V3 counter() const;
+  float response(int poi) const;
+  void ticketing(float dt);
+  void minutes(float dt);                         // pasa el tiempo para los expedientes
+  int tab_ = 0, worst_ = 0;                       // multas acumuladas y lo mas grave de esta racha
+  float clueT_ = 0, ageT_ = 0;
   float again_[(int)Crime::Count] = {};           // para no contar dos veces lo mismo
   float fresh_[(int)Crime::Count] = {};           // repetir lo mismo enseguida pesa menos
   float cool_ = 0, hitT_ = 0, comboT_ = 0, safe_ = 0, hornT_ = 0, sceneT_ = 0;
@@ -114,6 +165,7 @@ class CrimeSystem {
   Driver jackHow_ = Driver::Abandon;
   float jackT_ = 0, jackNeed_ = 0;
   int cop_ = -1;
+  int prey_ = -1, crate_ = -1;                    // de quien, o de que caja, esta recogiendo
   float arrestT_ = 0;
   uint8_t step_ = 0;
   int lastEnter_ = -1;

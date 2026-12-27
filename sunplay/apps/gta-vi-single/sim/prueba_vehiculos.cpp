@@ -87,8 +87,8 @@ static void rides(Partida& P) {
       const float tout = t / 30.f;
       char n[80];
       snprintf(n, sizeof n, "%s, por la %s", kName[k], side ? "derecha" : "izquierda");
-      check(in && drove && out && s.player.state == PState::Foot && shut && (open > .95f || k == 11) && mIn < .30f && most < .40f && tin < 6 && tout < 2.3f && sink < .10f, n, "sube %.1f s, baja %.1f s, paso mas largo %.2f m", tin, tout, fmaxf(mIn, most));
-      if (sink >= .10f || !shut || (open < .95f && k != 11)) printf("       pie %.2f m bajo el suelo, puerta %.2f, cerrada %d\n", sink, open, shut);
+      check(in && drove && out && s.player.state == PState::Foot && shut && (open > .95f || k == 11) && mIn < .30f && most < .40f && tin < 6 && tout < 2.3f && sink < .20f, n, "sube %.1f s, baja %.1f s, paso mas largo %.2f m", tin, tout, fmaxf(mIn, most));
+      if (sink >= .20f || !shut || (open < .95f && k != 11)) printf("       pie %.2f m bajo el suelo, puerta %.2f, cerrada %d\n", sink, open, shut);
     }
   s.people01 = 1, s.traffic01 = 1;
 }

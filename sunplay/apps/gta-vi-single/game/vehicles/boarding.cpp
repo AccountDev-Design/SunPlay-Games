@@ -67,7 +67,8 @@ Cabin cabin(const Vehicle& c, int seat) {
     return s;
   }
   if (s.bus) {  // por la puerta de los pasajeros, a la derecha
-    s.side = -1, s.door = 0, s.za = (float)d.za * .001f, s.zb = (float)d.zb * .001f;
+    s.side = -1, s.door = seat ? 2 : 0;
+    s.za = (float)(seat ? d.zc : d.za) * .001f, s.zb = (float)(seat ? d.zd : d.zb) * .001f;
     s.stand = {D.width * .5f + .5f, 0, (s.za + s.zb) * .5f};
     return s;
   }

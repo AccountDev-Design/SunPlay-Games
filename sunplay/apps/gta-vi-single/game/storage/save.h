@@ -38,6 +38,11 @@ struct SaveData {
   int32_t nfleet = 0, nfolk = 0;
   Fleet::Saved fleet[90];                // vehiculos que no estan donde siempre
   Folk::Saved folk[500];                 // vecinos con algo que recordar
+  // Desde la 1.1
+  uint8_t goods[2][8] = {};              // objetos recogidos, de cada protagonista
+  Case cases[Cases::kMax];               // expedientes abiertos
+  Shop shops[Cases::kShops];             // locales atracados
+  int32_t looted = 0, robberies = 0, tickets = 0;
 };
 struct SaveFile {
   uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data

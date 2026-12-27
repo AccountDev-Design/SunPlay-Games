@@ -229,13 +229,13 @@ static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, f
 #ifdef GP4_CAR_VARIANTS
       if (lod == 0) {  // detras de cada puerta, el hueco oscuro con sus escalones
         Mat in;
-        in.color = rgb(26, 27, 31);
+        in.color = rgb(26, 27, 30);
         for (int i = 0; i < 2; ++i) {
           const float z = i ? -.4f : H - 1.35f;
           b.mat = in;
           b.quad({-W - .008f, .42f, z - .56f}, {-W - .008f, .42f, z + .56f}, {-W * .965f + .010f, 2.52f, z + .56f}, {-W * .965f + .010f, 2.52f, z - .56f});
           Mat step;
-          step.color = rgb(118, 120, 124);
+          step.color = rgb(58, 60, 64);
           b.mat = step;
           b.box({-W - .015f, .46f, z}, {.05f, .05f, 1.08f}), b.box({-W + .005f, .78f, z}, {.04f, .05f, 1.08f});
           b.mat = g;

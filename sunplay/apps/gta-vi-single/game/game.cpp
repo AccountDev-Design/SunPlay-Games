@@ -1,4 +1,5 @@
 #include "game/game.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -214,6 +215,10 @@ void Game::capture(SaveData& d) const {
   for (int i = 0; i < 8; ++i) d.best[i] = mis->best[i], d.pin[i] = pin_[i];
   d.fares = mis->fares, d.parcels = mis->parcels, d.arrests = S.crime.stats.arrests, d.escapes = S.crime.stats.escapes;
   snprintf(d.place, sizeof d.place, "%.39s", S.street());
+  for (int i = 0; i < (int)Good::Count; ++i) d.goods[S.hero][i] = e.goods[i], d.goods[S.hero ^ 1][i] = S.other.eco.goods[i];
+  for (int i = 0; i < Cases::kMax; ++i) d.cases[i] = S.crime.cases.list[i];
+  for (int i = 0; i < Cases::kShops; ++i) d.shops[i] = S.crime.cases.shop[i];
+  d.looted = S.crime.stats.looted, d.robberies = S.crime.stats.robberies, d.tickets = S.crime.stats.tickets;
   d.nfleet = S.cars.fleet.save(d.fleet, 90), d.nfolk = S.crowd.folk.save(d.folk, 500);
 }
 void Game::restore(const SaveData& d) {
@@ -247,7 +252,12 @@ void Game::restore(const SaveData& d) {
   if (d.sky >= 0 && d.sky < (int)Sky::Count) S.weather.setSky((Sky)d.sky, 3), S.weather.snap();
   S.player.health = good(h.health, 1, 100, 100);
   S.crime.gear = h.gear > 0 && h.gear <= G_BURST ? (uint8_t)h.gear : (uint8_t)0, S.crime.ammo = h.ammo > 0 && h.ammo < 200 ? h.ammo : 0;
-  S.crime.stats = {}, S.crime.stats.arrests = d.arrests, S.crime.stats.escapes = d.escapes;
+  for (int i = 0; i < (int)Good::Count; ++i) S.eco.goods[i] = std::min<uint8_t>(d.goods[S.hero][i], 99), S.other.eco.goods[i] = std::min<uint8_t>(d.goods[S.hero ^ 1][i], 99);
+  S.crime.cases.clear();
+  for (int i = 0; i < Cases::kMax; ++i)
+    if (const Case& k = d.cases[i]; k.state && k.state < 3 && k.crime < (uint8_t)Crime::Count && k.heat <= 100 && k.poi < world_->npoi && good(k.x, 0, kWorldW, -1) >= 0 && good(k.z, 0, kWorldD, -1) >= 0 && good(k.opened, 0, 1e6f, -1) >= 0 && k.fine >= 0) S.crime.cases.list[i] = k, S.crime.cases.list[i].hero &= 1;
+  for (int i = 0; i < Cases::kShops; ++i) if (d.shops[i].day <= d.day) S.crime.cases.shop[i] = d.shops[i];
+  S.crime.stats = {}, S.crime.stats.looted = d.looted, S.crime.stats.robberies = d.robberies, S.crime.stats.tickets = d.tickets, S.crime.stats.arrests = d.arrests, S.crime.stats.escapes = d.escapes;
   S.player.look.top = kOutfit[S.eco.wearing].top, S.player.look.bottom = kOutfit[S.eco.wearing].bottom;
   if (d.last.on && d.last.kind < (uint8_t)CarKind::Count) {
     const int id = (int)d.last.pad - 1;
@@ -468,19 +478,20 @@ void Game::prompts(const Input& in) {
       S.go(Session::Go::Place, -1, q + V3{0, .5f, 0}, atan2f(u.x, u.z) - PI / 2);
       return;
     }
-    const Vehicle& v = S.cars[c];
-    const float w = Vehicles::dims(v.kind).width * .5f + .7f;
-    if (taxi) S.eco.pay(10), letOff();
-    S.player.place(v.p - v.side() * w + V3{0, .5f, 0}, v.yaw - PI / 2);
-    audio.play(Sfx::CarDoor, .8f);
+    if (taxi) {
+      S.eco.pay(10), letOff();
+      S.traffic.driver(c).pause = 3.5f;  // espera a que cierre la puerta
+    } else
+      S.traffic.driver(c).pause = fmaxf(S.traffic.driver(c).pause, 2);
+    S.player.getOut();
     return;
   }
   if (in.hit(A_VEHICLE) && !mis->optA && !mis->talking()) {
     if (S.player.driving()) {
-      audio.play(S.player.tryExit() ? Sfx::CarDoor : Sfx::Back, .8f);
+      if (!S.player.tryExit()) audio.play(Sfx::Back, .8f);
     } else if (S.player.state == PState::Foot) {
       if (prompt_.what == Do::Jack) S.crime.startJack(prompt_.id);
-      else if (S.player.tryEnter()) audio.play(Sfx::CarDoor, .7f, .95f);
+      else S.player.tryEnter();
     }
   }
   if (in.hit(A_SWAP) && swapAllowed() && !S.player.driving()) {
@@ -498,16 +509,26 @@ void Game::prompts(const Input& in) {
     return;
   }
   if (S.act(p)) {
-    if (p.what == Do::Door || p.what == Do::Leave) audio.play(Sfx::Door, .8f);
+    if (p.what == Do::Leave) audio.play(Sfx::Door, .8f);
     return;
   }
   switch (p.what) {
     case Do::Talk: chat(p.id); break;
     case Do::EnterCar:
-      if (S.player.tryEnter()) audio.play(Sfx::CarDoor, .7f, .95f);
+      S.player.tryEnter();
       break;
     case Do::Jack: S.crime.startJack(p.id); break;
-    case Do::Counter: case Do::Bed: openShop(S.inside(), false); break;
+    case Do::Counter:
+      if (S.crime.threatened()) break;
+      if (S.crime.cases.grudge(S.inside(), S.weather.day()) && S.crime.robbable(S.inside())) {  // se acuerda de el
+        for (int i = 0; i < S.nroom; ++i)
+          if (S.room[i].clerk) S.room[i].anim = (int8_t)Anim::Point, S.room[i].body.restart(Anim::Point), S.room[i].face.eye = 7;
+        S.crime.say("Dependiente", "A usted no le vendo nada. Váyase de aquí.");
+        break;
+      }
+      openShop(S.inside(), false);
+      break;
+    case Do::Bed: openShop(S.inside(), false); break;
     case Do::Garage: openShop(p.id, true); break;
     case Do::Use: usePlace(S.ev.use); break;
     case Do::Fuel: {
@@ -526,8 +547,8 @@ void Game::prompts(const Input& in) {
         break;
       }
       if (!S.eco.pay(2)) { audio.play(Sfx::Fail, .5f); break; }
-      S.player.ride(p.id);
-      audio.play(Sfx::CarDoor, .6f, .8f);
+      S.traffic.driver(p.id).pause = fmaxf(S.traffic.driver(p.id).pause, 5);  // el conductor lo espera
+      S.player.ride(p.id, 0);
       break;
     case Do::Rescue:
       if (!S.rescue()) audio.play(Sfx::Fail, .5f);
@@ -536,11 +557,17 @@ void Game::prompts(const Input& in) {
   }
 }
 // Objetos de la vivienda (y de otros interiores)
-void Game::usePlace(int use) {
+void Game::usePlace(int use, bool now) {
   Session& S = *s;
+  if (use >= 9 && !now) {  // primero abre el armario, la mochila o senala el tablero; la pantalla llega despues
+    S.player.act(use == 9 ? Anim::Wardrobe : use == 10 ? Anim::Rummage : Anim::Pin);
+    useWait_ = .75f, useNow_ = use;
+    return;
+  }
+  if (use == 8) S.player.act(Anim::Wash);
   switch (use) {
-    case 6: tvOn_ = !tvOn_, audio.play(Sfx::Beep, .5f); break;                                                     // tele: noticias de fondo
-    case 7: audio.play(Sfx::Door, .5f, 1.3f), S.player.health = fminf(100, S.player.health + 25), S.player.gesture(Anim::Use, 1.4f); break;   // nevera
+    case 6: S.player.act(Anim::Remote), tvOn_ = !tvOn_, audio.play(Sfx::Beep, .5f); break;                                                     // tele: noticias de fondo
+    case 7: audio.play(Sfx::Door, .5f, 1.3f), S.player.health = fminf(100, S.player.health + 25), S.player.act(Anim::Fridge); break;   // nevera
     case 8: audio.play(Sfx::Splash, .35f, 1.4f), S.player.health = fminf(100, S.player.health + 10); S.go(Session::Go::Hours, -1, {}, 0, .3f); break;   // ducha
     case 9: openShop(S.inside(), false), page_ = 1; break;                                                         // armario
     case 10: open(Screen::Phone), page_ = 3; break;                                                                // mochila: inventario
@@ -642,6 +669,8 @@ void Game::sounds(float dt) {
   if (night > .5f && rain < .3f && (z == WZ_SUBURB || z == WZ_FOREST || z == WZ_MOUNTAIN || z == WZ_PARK || z == WZ_RESIDENTIAL)) audio.loop(Sfx::Night, 2003, .22f * (night - .5f) * 2 * muffle, 1);
   if ((z == WZ_MOUNTAIN || z == WZ_FOREST) && !in) audio.loop(Sfx::Wind, 2004, z == WZ_MOUNTAIN ? .2f : .1f, .6f);
   crimeSounds(ear);
+  for (int i = 0; i < S.cars.ncue; ++i) audio.playAt(Sfx::CarDoor, S.cars.cue[i].at, S.cars.cue[i].shut ? .8f : .5f, S.cars.cue[i].shut ? .92f : 1.18f, 40);
+  if (S.doors.rang) audio.playAt(Sfx::Door, S.doors.cue, .7f, 1, 30), S.doors.rang = false;
   // Sucesos
   const uint8_t gm = S.player.mat;
   if (S.ev.stepped) audio.play(S.player.ground && (gm == GM_GRASS || gm == GM_SAND || gm == GM_DIRT || gm == GM_FOREST || gm == GM_FIELD) ? Sfx::StepSoft : Sfx::Step, .28f + .06f * S.player.speed(), .9f + .2f * fmodf(time_ * 7.3f, 1));
@@ -664,8 +693,12 @@ void Game::bust() {
   S.crime.gear = 0, S.crime.ammo = 0;
   S.player.health = 100;
   S.gps.clear();
-  const int bail = std::min(S.eco.money / 6, 400);
-  if (bail > 0) S.eco.pay(bail);
+  // Le quitan el botin y lo que no es suyo, y paga por todo lo que tenia abierto
+  const int due = std::max(S.crime.dues(), S.crime.cases.settle(S.hero));
+  if (S.eco.haul > 0) S.eco.pay(std::min(S.eco.money, S.eco.haul)), S.eco.haul = 0, S.eco.haulT = 0;
+  for (uint8_t& g : S.eco.goods) g = 0;
+  S.eco.fine(std::clamp(due + 60, 90, 2500));
+  S.crime.settled(), S.player.bag = false;
   const V3 p = S.where();
   const int k = world_->findPoi("police", p);
   float h = S.weather.hour() + 6;
@@ -717,6 +750,9 @@ void Game::play(float dt, const Input& in) {
   prompts(use);
   voices(dt);
   if (S.crime.busted && !S.moving()) return bust();
+  if (useWait_ > 0 && (useWait_ -= dt) <= 0) {
+    if (S.inside() >= 0 && S.player.state == PState::Foot) return usePlace(useNow_, true);
+  }
   if (S.ev.rescued) S.eco.pay(std::min(S.eco.money, 30));
   if (st0 == PState::Ride && S.player.car() >= 0 && S.cars[S.player.car()].mode == CarMode::None) S.player.place(S.player.p, 0);
   // Golpes: tiemblan la camara y, si son serios, el tiempo se estira

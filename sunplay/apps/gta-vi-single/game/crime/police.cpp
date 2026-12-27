@@ -410,6 +410,20 @@ void Police::think(Unit& u, int id) {
       else if (u.t > 6) u.st = Unit::St::Drive;
       break;
     case Unit::St::Out: {
+      if (u.post >= 0) {
+        const Case& q = c_->cases.list[u.post];
+        if (k) u.post = -1;  // hay algo mas urgente
+        else if (q.state == 1 && q.heat >= 50 && D < 150) break;
+        else {
+          if (hidden(c.p, 6)) {
+            for (int16_t j : u.crew) if (j >= 0) S.crowd.ped[j].on = false;
+            S.cars.remove(u.car);
+            u = Unit{};
+            break;
+          }
+          u.post = -1;  // han terminado: recogen y se van en su coche
+        }
+      }
       const bool any = u.crew[0] >= 0 || u.crew[1] >= 0;
       bool riding = false;
       for (int16_t j : u.crew) riding |= j >= 0 && S.crowd.ped[j].riding();
@@ -520,7 +534,7 @@ void Police::officerThink(int i, int slot) {
   if (c_->holds()) {  // los demas rodean y vigilan
     if (i == c_->cop_) return;
     p.foe = kNobody;
-    p.pose = p.gear >= G_PULSE ? Anim::Aim : Anim::Guard;
+    p.pose = c_->arrest == CrimeSystem::Arrest::Ticket ? Anim::Idle : p.gear >= G_PULSE ? Anim::Aim : Anim::Guard;
     const float a = i * 2.4f;
     p.goal = P + V3{cosF(a), 0, sinF(a)} * 3.4f, p.halt = .6f, p.pace = D > 8 ? 4 : 1.6f;
     return;
@@ -576,6 +590,7 @@ void Police::orders(float dt) {
       continue;
     }
     if (p.st != PedDo::Agent) continue;
+    if (!c_->wanted.stars() && p.unit >= 0 && unit[p.unit].post >= 0) continue;  // esta investigando
     if (!c_->wanted.stars() && p.unit < 0 && p.foe == kNobody) {  // todo en calma: vuelve a pasear
       S.crowd.dismiss(i);
       p.pose = Anim::Idle;
@@ -597,16 +612,16 @@ void Police::orders(float dt) {
     if ((o[k].i + turn_) % 5 == 0) officerThink(o[k].i, k);
   // Agarre: hay que tenerlo al lado un momento; moverse lo retrasa y golpear lo corta.
   const PState st = S.player.state;
-  const bool foot = st == PState::Foot || st == PState::Down;
+  const bool foot = st == PState::Foot || st == PState::Down || st == PState::Stoop;
   bool close = false;
   if (n && !c_->holds() && S.grace <= 0) {
     const Ped& p = S.crowd.ped[o[0].i];
     close = foot && o[0].d < 1.6f && p.actT <= 0 && fabsf(p.p.y - P.y) < 1.5f && (p.foe != kPlayer || S.player.health < 36 || st == PState::Down) && c_->provoke < 1.2f;
     if (close) {
       const float rate = st == PState::Down ? 1.2f : S.player.speed() < .8f ? 1.1f : S.player.speed() < 3 ? .75f : .45f;
-      if (c_->grab <= 0) c_->say("Policía", "¡Quieto ahí! ¡Queda arrestado!");
+      if (c_->grab <= 0 && !c_->minor()) c_->say("Policía", "¡Quieto ahí! ¡Queda arrestado!");
       c_->grab = fminf(1, c_->grab + rate * dt);
-      if (c_->grab >= 1) c_->beginArrest(o[0].i);
+      if (c_->grab >= 1) c_->minor() ? c_->ticket(o[0].i) : c_->beginArrest(o[0].i);
     }
     // En un coche parado: lo sacan
     const int pc = S.player.car();
@@ -614,7 +629,8 @@ void Police::orders(float dt) {
     if (st == PState::Drive && fabsf(S.cars[pc].speed()) < 1.6f)
       for (int k = 0; k < n && puller < 0; ++k)
         if (const Ped& q = S.crowd.ped[o[k].i]; q.foe == kNobody && flat(q.p, S.cars.door(pc)) < 2.1f) puller = o[k].i;
-    if (puller >= 0) {
+    if (puller >= 0 && c_->minor()) c_->ticket(puller);  // por la ventanilla
+    else if (puller >= 0) {
       if ((doorT_ += dt) > 1.4f) {
         doorT_ = 0;
         S.crowd.act(puller, Anim::Pull, .6f);
@@ -690,10 +706,148 @@ void Police::update(float dt) {
   S.traffic.guests = stats.units;
   orders(dt);
   beat(dt);
+  recognize(dt), scenes(dt);
   if ((radioT_ -= dt) <= 0 && k && stats.units) {  // la central va dando instrucciones
     radioT_ = rng_.r(9, 15);
     ++stats.radios;
     c_->cue.add(Sfx::Radio, S.player.pos(), .45f, rng_.r(.92f, 1.1f), 200);
+  }
+}
+float Police::closest() const {
+  float d = 1e9f;
+  const V3 P = s_->player.pos();
+  for (int i = 0; i < Crowd::kMax; ++i) if (officer(i)) d = fminf(d, flat(s_->crowd.ped[i].p, P));
+  for (const Unit& u : unit) if (u.st != Unit::St::Free && u.car >= 0) d = fminf(d, flat(s_->cars[u.car].p, P));
+  return d;
+}
+// Con un expediente abierto, cualquier agente que lo tenga delante el tiempo suficiente acaba atando cabos. Primero lo mira, luego
+// consulta por radio y despues va a por el. Otra ropa u otro coche lo despistan.
+void Police::recognize(float dt) {
+  if (c_->wanted.stars() || c_->holds() || s_->inside() >= 0 || s_->onMission) {
+    susp_ = 0, radioed_ = false;
+    return;
+  }
+  if ((suspT_ -= dt) > 0) return;
+  suspT_ = .25f;
+  const Seen me = c_->appearance();
+  float m = c_->cases.match(me);
+  if (s_->eco.debt > 1500) m = fmaxf(m, .22f);  // demasiadas multas sin pagar
+  int who = -1;
+  float best = 0;
+  const V3 at = s_->player.pos() + V3{0, 1.3f, 0};
+  if (m > .02f) {
+    for (int i = 0; i < Crowd::kMax; ++i) {
+      if (!officer(i) || !s_->crowd.ped[i].up()) continue;
+      const Ped& p = s_->crowd.ped[i];
+      const float d = flat(p.p, at);
+      if (d > 17 || !canSee(p.p + V3{0, 1.6f, 0}, p.yaw, 20, at, susp_ > .3f)) continue;
+      if (const float v = 1.25f - d / 17; v > best) best = v, who = i;
+    }
+    for (int i = 0; i < Vehicles::kMax; ++i) {
+      const Vehicle& c = s_->cars[i];
+      if (c.mode == CarMode::None || !c.police || !c.driver || i == s_->player.car() || flat(c.p, at) > 22) continue;
+      if (canSee(c.p + V3{0, 1.3f, 0}, c.yaw, 24, at, false)) best = fmaxf(best, .9f - flat(c.p, at) / 30);
+    }
+  }
+  susp_ = clampf(susp_ + (best > 0 ? .25f * best * m * .55f : -.04f), 0, 1);
+  if (who >= 0 && susp_ > .25f) s_->crowd.ped[who].gaze = 1.2f;
+  if (who >= 0 && susp_ > .55f && !radioed_) {
+    radioed_ = true;
+    Ped& p = s_->crowd.ped[who];
+    p.yaw = atan2f(at.x - p.p.x, at.z - p.p.z);
+    s_->crowd.act(who, Anim::Radio, gestureTime(Anim::Radio));
+    c_->say("Policía", "Central, tengo a alguien que coincide con la descripción.");
+    c_->cue.add(Sfx::Radio, p.p, .6f, 1, 40);
+  }
+  if (susp_ < .2f) radioed_ = false;
+  if (susp_ < 1) return;
+  int stars = 1;
+  for (const Case& k : c_->cases.list) if (k.state && k.hero == s_->hero && k.crime >= (uint8_t)Crime::Robbery) stars = 2;
+  susp_ = 0, radioed_ = false, ++c_->stats.known;
+  c_->wanted.set(stars, s_->player.pos());
+  c_->worst_ = 58, seenT_ = 1, sendT_ = 1;
+  c_->say("Policía", "¡Usted! ¡Quédese donde está!");
+  if (who >= 0) {
+    Ped& p = s_->crowd.ped[who];
+    p.st = PedDo::Agent, p.goal = p.p, p.gear = stars > 1 ? G_BATON : G_NONE;
+  }
+}
+int Police::park(V3 at, float reach) {
+  V3 q;
+  float yaw;
+  if (!s_->curb(at, 2.4f, false, &q, &yaw) || flat(q, at) > reach || !s_->cars.clearSpot(q, 3)) return -1;
+  const int i = s_->cars.spawn(CarKind::Police, 0, q, yaw, CarMode::Loose);
+  if (i >= 0) s_->cars[i].police = 1, s_->cars[i].brake = 1;
+  return i;
+}
+void Police::await(int poi, int cars) {  // la pantalla esta en negro: han llegado mientras estaba dentro
+  const WPoi& o = s_->poi(poi);
+  const V3 door{o.x, o.y, o.z}, f{-sinF(o.yaw), 0, -cosF(o.yaw)}, r{f.z, 0, -f.x};
+  for (int n = 0; n < cars; ++n) {
+    int slot = -1;
+    for (int i = 0; i < kUnits && slot < 0; ++i) if (unit[i].st == Unit::St::Free) slot = i;
+    const int c = slot < 0 ? -1 : park(door + f * 7.f + r * (n ? 9.f : 0.f), 34);
+    if (c < 0) return;
+    s_->cars[c].lights |= CL_SIREN;
+    Unit& u = unit[slot];
+    u = Unit{};
+    u.st = Unit::St::Out, u.car = (int16_t)c;
+    for (int k = 0; k < 2; ++k) {
+      V3 q = door + f * (8.5f + 1.5f * (float)n) + r * ((k ? 3.4f : -3.4f) + 2.f * (float)n);
+      GroundHit g;
+      if (s_->col.ground(q.x, q.z, q.y + 2, g)) q.y = g.y;
+      s_->col.push(q, .3f, 1.7f);
+      u.crew[k] = (int16_t)newOfficer(Role::Police, q, o.yaw, slot);
+      if (u.crew[k] >= 0) s_->crowd.ped[u.crew[k]].gear = k ? G_PULSE : G_BATON, s_->crowd.ped[u.crew[k]].pose = Anim::Aim;
+    }
+  }
+}
+// Mientras un expediente esta reciente hay una pareja en el lugar: uno toma notas, el otro pregunta. Llegan sin que se les vea.
+void Police::scenes(float dt) {
+  if ((sceneT_ -= dt) > 0 || c_->wanted.stars() || s_->inside() >= 0) return;
+  sceneT_ = 1.5f;
+  const V3 P = s_->player.pos();
+  for (int n = 0; n < Cases::kMax; ++n) {
+    const Case& q = c_->cases.list[n];
+    if (q.state != 1 || q.heat < 55 || c_->clock() - q.opened > 9 || (Crime)q.crime < Crime::Carjack) continue;
+    V3 at{q.x, P.y + 30, q.z};
+    const float d = flat(at, P);
+    if (d < 38 || d > 125) continue;
+    bool busy = false;
+    int slot = -1;
+    for (int i = 0; i < kUnits; ++i) {
+      busy |= unit[i].st != Unit::St::Free && unit[i].post >= 0;
+      if (unit[i].st == Unit::St::Free) slot = i;
+    }
+    if (busy || slot < 0) return;
+    GroundHit g;
+    if (!s_->col.ground(at.x, at.z, at.y, g)) continue;
+    at.y = g.y;
+    if (!hidden(at, 4)) continue;
+    const int c = park(at, 40);
+    if (c < 0) continue;
+    if (!hidden(s_->cars[c].p, 5)) {
+      s_->cars.remove(c);
+      continue;
+    }
+    Unit& u = unit[slot];
+    u = Unit{};
+    u.st = Unit::St::Out, u.car = (int16_t)c, u.post = (int8_t)n;
+    const float a = vi::hash01((uint32_t)n, (uint32_t)q.opened) * 6.28f;
+    for (int k = 0; k < 2; ++k) {
+      V3 o = at + V3{sinF(a + k * 2.4f), 0, cosF(a + k * 2.4f)} * (1.2f + 1.4f * (float)k);
+      s_->col.push(o, .3f, 1.7f);
+      const int i = newOfficer(Role::Police, o, a, slot);
+      u.crew[k] = (int16_t)i;
+      if (i < 0) continue;
+      Ped& p = s_->crowd.ped[i];
+      p.gear = G_NONE, p.goal = o, p.pace = 0;
+      p.pose = k ? Anim::Talk : Anim::Write, p.scene = k ? o + V3{sinF(a), 0, cosF(a)} * 1.1f : at;
+      if (!k) continue;
+      const int w = s_->crowd.agent(Role::Civil, randomLook((uint32_t)q.opened * 77 + n), o + V3{sinF(a), 0, cosF(a)} * 1.15f, a + PI);  // un vecino que lo vio
+      if (w >= 0) s_->crowd.ped[w].st = PedDo::Talk, s_->crowd.ped[w].mate = -1, s_->crowd.ped[w].home = o, s_->crowd.ped[w].t = 70;
+    }
+    return;
   }
 }
 void Police::standDown() {

@@ -9,7 +9,7 @@
 #include "game/render.h"
 #include "gp4/hud.h"
 namespace gp4 {
-enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Count };
+enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Loot, Rob, Count };
 struct Prompt {  // lo que ofrece el sitio donde esta el jugador
   Do what = Do::None;
   int id = -1;
@@ -31,7 +31,7 @@ class Session {
   // Fundido a negro, cambio de sitio y vuelta cuando el destino esta cargado.
   enum class Go : uint8_t { None, Enter, Leave, Place, Hours };
   void go(Go g, int id, V3 p = {}, float yaw = 0, float hours = 0);
-  bool moving() const { return go_ != Go::None || black_ > .02f; }
+  bool moving() const { return go_ != Go::None || black_ > .02f || player.state == PState::Pass; }
   bool ready() const { return stream.settled(); }
   bool arriving() const { return go_ != Go::None; }  // aun en negro, cambiando de sitio
   int inside() const { return poi_; }      // local en el que esta, o -1
@@ -41,6 +41,7 @@ class Session {
   const char* street() const;              // calle o lugar donde esta el jugador
   V3 where() const { return poi_ >= 0 ? V3{poi(poi_).x, poi(poi_).y, poi(poi_).z} : player.pos(); }
   int deliver(ModelKind k, int paint, float health, float fuel);  // coche propio, aparcado cerca
+  bool curb(V3 p, float half, bool onLane, V3* out, float* yaw) const;  // sitio libre junto a la acera
   bool rescue();                           // devuelve el coche atascado a la calzada mas cercana
   int taxi();                              // llama a un taxi: acude por la calle
   V3 outside(const WPoi& q) const;         // unos pasos por delante de la puerta de un local
@@ -60,6 +61,7 @@ class Session {
   Vehicles cars;
   Traffic traffic;
   Crowd crowd;
+  Doors doors;
   People people;
   Player player;
   CameraRig cam;
@@ -70,6 +72,7 @@ class Session {
   float lod = 1;                           // lo ajusta el medidor de rendimiento
   bool intro = false;                      // la camara manda: sin protagonista
   float grace = 0;                     // segundos en los que la policia aun no puede echarle mano: al empezar una huida de la historia
+  bool onMission = false;                  // en plena mision nadie lo reconoce por lo de otro dia
   bool brawl = false;                      // pelea de la historia: nadie llama a la policia por ella
   bool heroHidden = false;                 // cinematica dentro de un local: el protagonista es un figurante mas
   bool heroShown = false;                  // en la intro, mostrar tambien al protagonista
@@ -117,7 +120,10 @@ class Session {
     int8_t anim = -1;                      // gesto fijo; -1: a su aire
     Face face;
     const char* name = nullptr;
-  } room[8];
+    bool clerk = false, cop = false;       // atiende; agente que ha entrado
+    bool runs = false, gone = false;       // corre a la puerta; ya ha salido
+    uint8_t hand = 0;
+  } room[10];
   int nroom = 0;
   Vehicle showcase[3];                     // coches expuestos en el concesionario o en el taller
   int nshow = 0;
@@ -133,6 +139,8 @@ class Session {
   Prompt prompt_;
   int poi_ = -1;
   Go go_ = Go::None;
+  int passId_ = -1;                        // local por cuya puerta esta pasando el protagonista
+  bool passOut_ = false;
   int goId_ = -1;
   V3 goP_;
   float goYaw_ = 0, goHours_ = 0, black_ = 1, wait_ = 0;
@@ -140,7 +148,6 @@ class Session {
   float stuck_ = 0, flipT_ = 0;
   Obstacle obs_[Vehicles::kMax + Crowd::kMax + 2];
   Rng rng_{3};
-  bool curb(V3 p, float half, bool onLane, V3* out, float* yaw) const;
   float relightT_ = 0, far_ = 1;
   bool lampOn_ = false;
   V3 rain_[110];

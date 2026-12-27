@@ -19,7 +19,8 @@ struct Face {
   float turn = 0, tilt = 0;  // giro de cabeza: hacia donde mira
 };
 
-enum Gear : uint8_t { G_NONE, G_BATON, G_PULSE, G_BURST, G_PHONE, G_CUFFS, G_COUNT };  // lo que se ve en las manos: equipo de fantasia
+enum Gear : uint8_t { G_NONE, G_BATON, G_PULSE, G_BURST, G_PHONE, G_CUFFS,
+                      G_BAG, G_PAD, G_CUP, G_FOOD, G_REMOTE, G_CASH, G_LOOT, G_COUNT };  // lo que se ve en las manos: equipo de fantasia y objetos de cada gesto
 // Estado de animacion. Un cambio de gesto se funde en 0,2 s, y los pies no dependen de ese fundido: cada uno sabe en que punto
 // del suelo esta apoyado y se queda ahi hasta que le toca dar el paso. Quien mueve el cuerpo llama antes a track().
 struct Body {
@@ -60,6 +61,7 @@ struct Body {
   friend class People;
 };
 rig::Style styleOf(const Look& l, bool elder);
+uint8_t inHand(const Body& b, uint8_t gear);  // lo que se le ve en la mano: el objeto propio del gesto manda
 
 class People {
  public:
@@ -67,6 +69,7 @@ class People {
   bool begin(const Assets* common);
   // m: pies en el suelo, mirando a +Z. `slot` guarda los huesos hasta acabar el frame.
   void draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost = 0, bool shadow = true, uint8_t gear = 0, const Face* face = nullptr);
+  void held(Gfx& g, const WorldView& w, uint8_t gear, int boost);  // otro objeto en las manos de la ultima persona dibujada
   float faceRange = 9;       // hasta donde se dibujan ojos y boca (ajustes)
   void beginFrame() { n_ = 0; }
 
@@ -78,5 +81,7 @@ class People {
   Pose pose_[kPool];
   Recolor rc_[kPool][6];
   int n_ = 0;
+  M4 last_;
+  bool drawn_ = false;
 };
 }  // namespace gp4

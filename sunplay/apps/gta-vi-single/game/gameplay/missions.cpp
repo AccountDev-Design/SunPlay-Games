@@ -654,7 +654,7 @@ void Missions::update(float dt, const Input& in) {
   Session& s = *s_;
   found = false;
   s.traffic.ease = job == JobKind::Race ? .4f : 1;
-  s.brawl = st_ && st_->op == Op::Fight;
+  s.brawl = st_ && st_->op == Op::Fight, s.onMission = active();
   // Lugares por descubrir
   if (s.inside() < 0 && !s.moving())
     for (int i = 0; i < kSpots; ++i)

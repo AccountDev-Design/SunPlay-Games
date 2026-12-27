@@ -9,6 +9,13 @@ struct ItemInfo {
   int price, heal;
 };
 extern const ItemInfo kItem[(int)Item::Count];
+// Lo que se le puede quitar a alguien. No sirve para nada mas que para venderlo; si detienen al protagonista, se lo quedan.
+enum class Good : uint8_t { Phone, Watch, Chain, Headset, Camera, Glasses, Lighter, Radio, Count };
+struct GoodInfo {
+  const char* name;
+  int price;
+};
+extern const GoodInfo kGood[(int)Good::Count];
 struct Outfit {
   const char* name;
   int price;
@@ -32,6 +39,13 @@ class Economy {
   void fine(int amount);      // multa: puede dejar deuda, que se descuenta de lo que se gane
   int money = 0, bank = 0, debt = 0;
   uint8_t items[(int)Item::Count] = {};
+  uint8_t goods[(int)Good::Count] = {};
+  int haul = 0;               // botin de un atraco reciente: se pierde si lo detienen antes de que se enfrie
+  float haulT = 0;            // segundos que le quedan a eso
+  void take(Good g) { if (goods[(int)g] < 99) ++goods[(int)g]; got = (int8_t)g, gotT = 2.6f; }
+  int worth() const;          // lo que valen los objetos que lleva
+  int8_t got = -1;            // lo ultimo que ha recogido, para el indicador
+  float gotT = 0;
   uint16_t outfits = 1;       // mascara de conjuntos comprados
   uint8_t wearing = 0;
   OwnedCar garage[kGarage];

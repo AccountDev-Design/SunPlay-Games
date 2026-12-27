@@ -332,6 +332,7 @@ bool Game::useItem(Item k) {
     s->player.health = fminf(100, s->player.health + (float)kItem[(int)k].heal);
   }
   --e.items[(int)k];
+  if (k != Item::Fuel && s->player.state == PState::Foot) s->player.act(k == Item::Snack || k == Item::Meal ? Anim::Eat : k == Item::Kit ? Anim::Use : Anim::Drink);
   audio.play(Sfx::Pickup, .6f);
   return true;
 }
@@ -388,8 +389,8 @@ void Game::scrPhone() {
   const float X = 252, Y = 12;
   art.round(X, Y, 138, 216, 0, 30), art.round(X + 4, Y + 4, 130, 208, c565(30, 22, 52), 32);
   art.text(X + 12, Y + 7, clock(b), Dim), art.textR(X + 126, Y + 7, cash(e.money, v), Green);
-  static const char* const T[5] = {"Teléfono", "Trabajos", "Mis vehículos", "Mochila", "Circuitos"};
-  art.text(X + 12, Y + 20, T[page_ % 5], Sand, F_HEAD);
+  static const char* const T[6] = {"Teléfono", "Trabajos", "Mis vehículos", "Mochila", "Circuitos", "Expediente"};
+  art.text(X + 12, Y + 20, T[page_ % 6], Sand, F_HEAD);
   ui.list(X + 6, Y + 40, 122, 11, 15.2f);
   const bool free = !mis->active() && S.inside() < 0, calm = !S.crime.wanted.stars();
   auto home = [&] { if (ui.item("Volver") || ui.back()) page_ = 0; };
@@ -400,6 +401,7 @@ void Game::scrPhone() {
     } else if (ui.item("Mis vehículos", nullptr, S.inside() < 0 && calm, I_CAR)) page_ = 2;
     else if (ui.item("Trabajos", nullptr, free && calm, I_BAG)) page_ = 1;
     else if (ui.item("Mochila", nullptr, true, I_BOX)) page_ = 3;
+    else if (ui.item("Expediente", nullptr, true, I_POLICE)) page_ = 5;
     else if (ui.item(S.hero ? "Cambiar a Jason" : "Cambiar a Lucía", nullptr, swapAllowed() && !S.player.driving(), I_SWAP)) go(Screen::Play), quiet(9), S.swapHero(), swapT_ = 1;
     else if (ui.item("Tienda", nullptr, !mis->active(), I_CART)) preview_ = -1, open(Screen::Store);
     else if (ui.item("Cámara", nullptr, S.inside() < 0 && !S.moving(), I_CAMERA)) {
@@ -425,8 +427,28 @@ void Game::scrPhone() {
       snprintf(v, sizeof v, "x%d", e.items[i]);
       if (ui.item(kItem[i].name, v)) useItem((Item)i);
     }
+    for (int i = 0; i < (int)Good::Count; ++i) {
+      if (!e.goods[i]) continue;
+      any = true;
+      snprintf(v, sizeof v, "x%d", e.goods[i]);
+      ui.item(kGood[i].name, v, false);
+    }
+    if (e.worth()) { char q[40]; snprintf(q, sizeof q, "Para vender: unos %d $", e.worth()); ui.label(q, Sand); }
     if (!any) ui.label("Vacía");
     if (S.crime.gear) ui.label(CrimeSystem::gearName(S.crime.gear), Teal);
+    home();
+  } else if (page_ == 5) {  // lo que la policia tiene de el
+    char q[64];
+    int n = 0;
+    for (const Case& k : S.crime.cases.list) {
+      if (!k.state || k.hero != S.hero) continue;
+      ++n;
+      ui.label(k.poi >= 0 ? S.poiName(k.poi) : kCrime[k.crime].name, k.state == 1 ? Coral : Dim);
+      ui.item(clueText(k, q), k.state == 1 ? "abierto" : "frío", false);
+    }
+    if (!n) ui.label("No buscan a nadie como tú.", Green);
+    if (e.debt) snprintf(q, sizeof q, "Multas sin pagar: %d $", e.debt), ui.label(q, Coral);
+    if (n) ui.label("Cambia de ropa o de coche.", Sand);
     home();
   } else {
     for (int i = 0; i < kCircuits; ++i) {
@@ -481,14 +503,16 @@ void Game::scrShop() {
     if (e.pay(cost)) return moneyWas_ = e.money, audio.play(Sfx::Cash), true;
     return note("No alcanza el dinero"), false;
   };
+  const float up = S.crime.cases.markup(shop_, S.weather.day());  // tras un atraco suben los precios
+  auto dear = [&](int price) { return (int)ceilf((float)price * up); };
   auto stock = [&](Item k) {  // para llevar
     const ItemInfo& i = kItem[(int)k];
     char n[40];
     snprintf(n, sizeof n, e.items[(int)k] ? "%s (%d)" : "%s", i.name, e.items[(int)k]);
-    if (ui.item(n, cash(i.price, v)) && e.items[(int)k] < 9 && buy(i.price)) ++e.items[(int)k];
+    if (ui.item(n, cash(dear(i.price), v)) && e.items[(int)k] < 9 && buy(dear(i.price))) ++e.items[(int)k], S.player.act(Anim::Pay);
   };
   auto serve = [&](const char* n, int price, int heal) {  // se toma alli
-    if (ui.item(n, cash(price, v)) && buy(price)) S.player.health = fminf(100, P.health + (float)heal), S.player.gesture(Anim::Use, 1.2f);
+    if (ui.item(n, cash(dear(price), v)) && buy(dear(price))) S.player.health = fminf(100, P.health + (float)heal), S.player.act(heal > 15 ? Anim::Eat : Anim::Drink);
   };
   auto wardrobe = [&](bool own) {
     int row = -1, n = 0;
@@ -526,8 +550,22 @@ void Game::scrShop() {
     serve("Cortado", 4, 12), serve("Tostada con guayaba", 6, 20), serve("Pastel de la casa", 9, 30), stock(Item::Water);
   } else if (is("food")) {
     serve("Menú del día", 22, 60), serve("Arroz con mariscos", 28, 80), serve("Ensalada de mango", 14, 35), stock(Item::Snack);
+  } else if (is("bar") && page_ == 2) {  // en el bar siempre hay quien compra sin preguntar de donde sale
+    ui.label("Compran lo que sobra", Teal);
+    bool any = false;
+    for (int i = 0; i < (int)Good::Count; ++i) {
+      if (!e.goods[i]) continue;
+      any = true;
+      char n[40];
+      snprintf(n, sizeof n, "%s (%d)", kGood[i].name, e.goods[i]);
+      if (ui.item(n, cash(kGood[i].price, v))) --e.goods[i], e.earn(kGood[i].price), moneyWas_ = e.money, audio.play(Sfx::Cash), S.player.act(Anim::Give);
+    }
+    if (!any) ui.label("No llevas nada para vender.", Sand);
+    if (ui.item("Volver") || ui.back()) page_ = 0;
+    return ui.endList();
   } else if (is("bar")) {
     serve("Limonada con menta", 6, 14), serve("Tacos de pescado", 16, 45), serve("Refresco", 4, 10);
+    if (ui.item("Vender objetos", ">", e.worth() > 0)) page_ = 2;
     if (ui.item("Quedarse una hora", cash(10, v)) && buy(10)) return ui.endList(), S.go(Session::Go::Hours, -1, {}, 0, 1), leaveShop();
   } else if (is("clothes") || (home && page_ == 1)) {
     wardrobe(home);
@@ -568,6 +606,12 @@ void Game::scrShop() {
     snprintf(t, sizeof t, "Multas pendientes: %s", cash(e.debt, v)), ui.label(t, e.debt ? Coral : Green);
     const int n = std::min(e.debt, e.money);
     if (ui.item("Pagar las multas", nullptr, n > 0) && buy(n)) e.debt -= n;
+    if (const int k = S.crime.cases.open(S.hero)) {  // reconocer lo que hay abierto y cerrarlo
+      const int due = S.crime.cases.fines(S.hero);
+      snprintf(t, sizeof t, "Expedientes abiertos: %d", k), ui.label(t, Coral);
+      if (ui.item("Cerrarlos pagando", cash(due, v)) && buy(due)) S.crime.cases.settle(S.hero), e.fines += due;
+    } else
+      ui.label("Sin expedientes abiertos", Green);
   } else if (is("bank")) {
     char t[40];
     snprintf(t, sizeof t, "En la cuenta: %s", cash(e.bank, v)), ui.label(t, Teal);

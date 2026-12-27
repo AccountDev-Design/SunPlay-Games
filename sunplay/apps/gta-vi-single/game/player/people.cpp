@@ -33,6 +33,21 @@ rig::Style styleOf(const Look& l, bool elder) {
   if (elder) s.arms *= .7f, s.legs *= .84f, s.stoop = .13f;
   return s;
 }
+uint8_t inHand(const Body& b, uint8_t gear) {
+  auto during = [&](float a, float z) { return b.t > a && b.t < z; };
+  switch (b.anim) {
+    case Anim::PickUp: return during(.62f, 1.46f) ? (uint8_t)G_LOOT : (uint8_t)0;
+    case Anim::Fridge: return during(1.02f, 2.6f) ? (uint8_t)G_CUP : (uint8_t)0;
+    case Anim::Drink: return during(.12f, 1.5f) ? (uint8_t)G_CUP : (uint8_t)0;
+    case Anim::Eat: return during(.12f, 1.4f) ? (uint8_t)G_FOOD : (uint8_t)0;
+    case Anim::Remote: return during(.12f, .84f) ? (uint8_t)G_REMOTE : (uint8_t)0;
+    case Anim::Pay: return during(.26f, .86f) ? (uint8_t)G_CASH : (uint8_t)0;
+    case Anim::Give: return during(.22f, .95f) ? (uint8_t)G_CASH : (uint8_t)0;
+    case Anim::Bag: return G_BAG;
+    case Anim::Write: return G_PAD;
+    default: return gear;
+  }
+}
 void Body::track(V3 p, float yaw, float dt, V3 n) {
   V3 d = p - last;
   float a = yaw - lastYaw;
@@ -250,12 +265,16 @@ bool People::begin(const Assets* common) {
     snprintf(s, sizeof s, "mouth%d", i), mouth_[i] = common->find(s);
     if (!eye_[i] || !mouth_[i]) return false;
   }
-  static const char* const K[G_COUNT] = {nullptr, "gear1", "gear2", "gear3", "gear4", "cuffs"};
+  static const char* const K[G_COUNT] = {nullptr, "gear1", "gear2", "gear3", "gear4", "cuffs", "prop0", "prop1", "prop2", "prop3", "prop4", "prop5", "prop6"};
   for (int i = 1; i < G_COUNT; ++i)
     if (!(gear_[i] = common->find(K[i]))) return false;
   return (shadow_ = common->find("sh_human")) != nullptr;
 }
+void People::held(Gfx& g, const WorldView&, uint8_t gear, int boost) {
+  if (drawn_ && gear && gear < G_COUNT) g.draw(*gear_[gear]->lod[0], last_ * pose_[n_ - 1].bone[gear == G_BAG || gear == G_PAD ? B_HAND_L : B_HAND_R], nullptr, false, nullptr, 0, boost);
+}
 void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow, uint8_t gear, const Face* face) {
+  drawn_ = false;
   const V3 p = m.pos();
   const float d = len(p - w.eye());
   if (d > 135 || !g.visible({p.x, p.y + .9f, p.z}, 1.2f)) return;
@@ -292,9 +311,9 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
       const V3 a = bone[B_HAND_L].point({.226f, .90f, .01f}), b = bone[B_HAND_R].point({-.226f, .90f, .01f});
       g.draw(*gear_[gear]->lod[0], k * translate((a + b) * .5f), nullptr, false, nullptr, 0, boost);
     } else
-      g.draw(*gear_[gear]->lod[0], k * bone[B_HAND_R], nullptr, false, nullptr, 0, boost);
+      g.draw(*gear_[gear]->lod[0], k * bone[gear == G_BAG || gear == G_PAD ? B_HAND_L : B_HAND_R], nullptr, false, nullptr, 0, boost);
   }
-  ++n_;
+  ++n_, last_ = k, drawn_ = d < 48;
   if (shadow && d < 40) w.shadow(g, *shadow_, p, {0, 1, 0}, 0);
 }
 }  // namespace gp4

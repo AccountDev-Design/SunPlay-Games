@@ -16,6 +16,8 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   if (!traffic.begin(w, &col, &cars, 5)) return "No hay memoria para el tráfico";
   if (!crowd.begin(w, &col, &cars, &traffic, 9)) return "No hay memoria para el padrón";
   if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
+  if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
+  crowd.doors = &doors;
   player.begin(&col, &cars);
   view.setSignals(traffic.signals());
   crime.begin(this);
@@ -73,7 +75,7 @@ int Session::roomOf(int i) const {
   return k == 0 && homeStage > 0 ? (homeStage == 1 ? 18 : 19) : k;  // casa, casa2, casa3 en interiores.bin
 }
 int Session::addRoom(const Look& l, V3 p, float yaw, bool sit, const char* name) {
-  if (nroom >= 8) return -1;
+  if (nroom >= 10) return -1;
   RoomPed& q = room[nroom];
   q = RoomPed{};
   q.look = l, q.p = p, q.yaw = yaw, q.sit = sit, q.name = name;
@@ -239,12 +241,17 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       break;
     case Go::Leave: {
       const WPoi& q = poi(poi_);
+      const V3 to = outside(q);
+      V3 sill;
       col.setRoom(nullptr);
       stream.wantInterior(-1);
       nroom = nshow = 0;
+      passId_ = poi_, passOut_ = true;
       poi_ = -1;
-      player.place(outside(q), q.yaw + PI);
+      player.place(to, q.yaw + PI);
       cam.reset(player.target());
+      crime.leftShop(passId_);
+      if (doors.sill(passId_, &sill)) player.pass(sill - V3{sinF(q.yaw), 0, cosF(q.yaw)} * .30f, to, q.yaw + PI, false), doors.use(passId_, 1.1f);  // sale andando
       r->gfx->setEnvironment(environment());
       stream.relightAll(*r->gfx);
       ev.door = true;
@@ -337,6 +344,7 @@ void Session::findPrompt() {
   for (int i = 0; i < world->npoi; ++i) {
     const V3 at{poi(i).x, poi(i).y, poi(i).z};
     if (flat(at, p) < 1.9f && fabsf(at.y - p.y) < 2 && poi(i).interior >= 0) {
+      if (crime.cases.closed(i, weather.day(), weather.hour())) return;  // precintado
       if (!crime.canHide()) {
         snprintf(q.text, sizeof q.text, "Aquí no te dejan entrar así");
         return;
@@ -345,6 +353,11 @@ void Session::findPrompt() {
       snprintf(q.text, sizeof q.text, "Entrar en %s", poiName(i));
       return;
     }
+  }
+  if (const int k = crime.lootable(p); k >= 0 && !crime.holds()) {
+    q.what = Do::Loot, q.id = k;
+    snprintf(q.text, sizeof q.text, "Recoger sus cosas");
+    return;
   }
   if (const int k = crime.boxNear(p); k >= 0) {
     q.what = Do::Gear, q.id = k;
@@ -412,8 +425,17 @@ void Session::findPrompt() {
 }
 bool Session::act(const Prompt& q) {
   switch (q.what) {
-    case Do::Door: go(Go::Enter, q.id), ev.door = true; return true;
-    case Do::Leave: go(Go::Leave, -1); return true;
+    case Do::Door: {  // tira de la puerta y entra; el fundido empieza al cruzar el umbral
+      const WPoi& o = poi(q.id);
+      const V3 f{sinF(o.yaw), 0, cosF(o.yaw)};
+      V3 sill;
+      passId_ = q.id, passOut_ = false;
+      if (doors.sill(q.id, &sill)) player.pass(sill - f * .80f - V3{f.z, 0, -f.x} * .18f, sill + f * .75f, o.yaw, true);
+      else go(Go::Enter, q.id);
+      ev.door = true;
+      return true;
+    }
+    case Do::Leave: player.act(Anim::DoorPush), go(Go::Leave, -1); return true;
     case Do::Bench: {
       const WProp& b = world->prop[q.id];
       const float y = b.yaw * (2 * PI / 256);
@@ -425,7 +447,8 @@ bool Session::act(const Prompt& q) {
       player.sit({s.x, 0, s.z}, s.yaw);
       return true;
     }
-    case Do::Gear: crime.take(q.id); return true;
+    case Do::Gear: crime.collect(q.id); return true;
+    case Do::Loot: crime.loot(q.id); return true;
     case Do::Use: {
       const InteriorSpot& s = col.room.spot[q.id];
       player.yaw = s.yaw;
@@ -442,7 +465,8 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   Gfx& g = *r->gfx;
   time += dt, this->dt = dt;
   ev = Events{};
-  eco.changeT = fmaxf(0, eco.changeT - dt);
+  eco.changeT = fmaxf(0, eco.changeT - dt), eco.gotT = fmaxf(0, eco.gotT - dt);
+  if (eco.haulT > 0 && (eco.haulT -= dt) <= 0) eco.haul = 0, eco.haulT = 0;  // el botin ya no se puede rastrear
   // Fundidos y cambios de sitio
   if (wantBlack_) {
     black_ = fminf(1, black_ + dt / .28f);
@@ -479,6 +503,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
           q.look = crowd.folk.look(q.folk);
           q.body = Body{};
           q.body.t = (float)i * 1.3f;
+          q.clerk = s.use == USE_CLERK;
           q.p = {s.x, 0, s.z}, q.yaw = s.yaw, q.sit = s.use == USE_PATRON && s.arg == 1;
           ++nroom;
         }
@@ -512,7 +537,12 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   const bool frozen = black_ > .98f && atBlack_;
   const V3 focus = intro ? cam.camera().eye : where();
   if (live && !frozen) {
-    player.update(dt, in, cam.yaw, control && !wantBlack_);
+    player.update(dt, in, cam.yaw, control && !wantBlack_ && crime.arrest != CrimeSystem::Arrest::Ticket);
+    if (player.state == PState::Pass && go_ == Go::None && !passOut_) {
+      if (player.pulling()) doors.use(passId_, .9f);
+      if (player.through()) go(Go::Enter, passId_);
+    }
+    if (poi_ < 0) doors.step(dt, player.pos());
     ev.stepped = player.stepped;
     if (poi_ < 0) {
       int n = crowd.obstacles(obs_, Crowd::kMax);
@@ -553,12 +583,22 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       if (player.driving()) gps.update(dt, player.pos(), player.heading(), true);
       else gps.update(dt, player.pos(), player.yaw, false);
     } else {
-      crime.indoors(dt);
+      crime.indoors(dt, in, control && !wantBlack_);
       for (int i = 0; i < nroom; ++i) {
         RoomPed& q = room[i];
+        if (q.gone) continue;
+        if (q.runs) {  // sale por la puerta sin mirar atras
+          const V3 to{clampf(q.p.x, -.4f, .4f), 0, col.room.d->d / 2 - .3f}, d{to.x - q.p.x, 0, to.z - q.p.z};
+          const float l = len(d);
+          if (l < .4f) { q.gone = true, ev.door = true, crime.outsideCall(); continue; }
+          q.p = q.p + d * (fminf(1, dt * 4.2f / l)), q.yaw += clampf(remainderf(atan2f(d.x, d.z) - q.yaw, 2 * PI), -dt * 9, dt * 9);
+          col.push(q.p, .24f, 1.7f);
+          q.body.set(Anim::Move), q.body.track(q.p, q.yaw, dt), q.body.update(dt, 4.2f);
+          continue;
+        }
         q.body.seed = (uint32_t)(q.folk >= 0 ? q.folk : q.look.body * 13 + i) * 7u + 3;
         if (q.anim >= 0) {
-          q.body.set((Anim)q.anim), q.body.track(q.p, q.yaw, dt), q.body.update(dt, 0);
+          q.body.set((Anim)q.anim), q.body.track(q.p, q.yaw, dt), q.body.update(dt, q.anim == (int8_t)Anim::Move ? 3.3f : 0);
           continue;
         }
         q.body.set(q.sit ? Anim::Sit : fmodf(time + i * 2.7f, 9) < 3.6f ? Anim::Talk : Anim::Idle);
@@ -637,7 +677,7 @@ void Session::draw(const Camera& c) {
     const Assets* a = stream.interior(roomOf(poi_));
     if (a)
       for (int i = 0; i < a->meshes(); ++i) g.draw(a->mesh(i), M4{});
-    for (int i = 0; i < nroom; ++i) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw), 0, true, 0, &room[i].face);
+    for (int i = 0; i < nroom; ++i) if (!room[i].gone) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw), 0, true, inHand(room[i].body, room[i].hand), &room[i].face);
     for (int i = 0; i < nshow; ++i) cars.show(g, view, showcase[i]);
     if (!heroHidden) player.draw(g, view, people);
   } else {
@@ -646,6 +686,7 @@ void Session::draw(const Camera& c) {
     drivers(g), riders(g);
     crowd.draw(g, view, people);
     if (!intro) crime.draw(view, g);
+    doors.draw(g, view);
   }
   view.flush(g);
 }

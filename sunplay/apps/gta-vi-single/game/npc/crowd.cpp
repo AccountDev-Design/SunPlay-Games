@@ -53,6 +53,7 @@ int Crowd::alloc(int who) {
       if (who >= 0) {
         folk.memo[who].slot = (int16_t)i;
         p.look = folk.look(who);
+        p.empty = folk.memo[who].last == (uint8_t)Memory::Robbed && folk.memo[who].day == (uint8_t)day_;
         p.pace = 1.12f + .6f * folk.temper(who, 4) - (folk.elder(who) ? .28f : 0);
         p.id = (uint32_t)who * 64u + (p.id & 63);
       } else {
@@ -303,6 +304,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   if (near) social(i, dt, c), faces(i, dt, c);
   if (!p.on) return;
   if (p.st == PedDo::Board || p.st == PedDo::Alight) return ride(p, dt);
+  if (p.st == PedDo::Through || p.st == PedDo::Emerge) return pass(p, dt);
   const float hurry = 1 + .45f * c.rain + .8f * p.scare;
   if (near) danger(i, dt, c);
   float moved = 0;
@@ -351,7 +353,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
           for (int k = 0; k < w_->npoi; ++k) {  // entra en un local cercano
             const V3 q2{w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
             if (flat(q2, p.p) < 16 && w_->poi[k].interior >= 0) {
-              p.st = PedDo::ToDoor;
+              p.st = PedDo::ToDoor, p.ride = (int16_t)k;
               p.goal = q2;
               p.t = 20;
               break;
@@ -524,9 +526,9 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       return;
     case PedDo::ToDoor:
       go(p, p.goal, p.pace * hurry, dt, near);
-      if (flat(p.p, p.goal) < .5f) {  // entra: otro saldra mas tarde
+      if (flat(p.p, p.goal) < .4f) {  // entra: otro saldra mas tarde
         ++stats.indoors;
-        drop(p);
+        p.st = PedDo::Through, p.t = 0;
         return;
       }
       if ((p.t -= dt) <= 0) p.p.y = was.y, resume(p);
@@ -542,9 +544,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       }
       const int b = t_->busAt(p.stop);
       if (b >= 0) {
-        const Vehicle& q = (*v_)[b];
-        const CarDims& D = Vehicles::dims(q.kind);
-        p.goal = q.p + q.fwd() * (D.length * .32f) - q.side() * (D.width * .5f + .1f);
+        atDoor(i, b, 0, &p.goal);
         p.st = PedDo::ToBus;
         p.t = 8;
         p.mate = (int16_t)b;
@@ -555,10 +555,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
     }
     case PedDo::ToBus:
       go(p, p.goal, 2.2f, dt, near);
-      if (flat(p.p, p.goal) < .55f) {
-        drop(p);  // ha subido
-        return;
-      }
+      if (flat(p.p, p.goal) < .4f && board(i, p.mate, 0, false)) return;
       if ((p.t -= dt) <= 0 || t_->busAt(p.stop) < 0) resume(p);
       break;
     case PedDo::FromBus:
@@ -598,7 +595,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.body.update(dt, 0);
       return;
     }
-    case PedDo::Aboard: case PedDo::Board: case PedDo::Alight: return;
+    case PedDo::Aboard: case PedDo::Board: case PedDo::Alight: case PedDo::Through: case PedDo::Emerge: return;
     case PedDo::Startle: {  // un instante de sorpresa, mirando que pasa
       p.v = {};
       const float a = atan2f(p.scene.x - p.p.x, p.scene.z - p.p.z);
@@ -622,7 +619,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
     case PedDo::Shelter:  // corre a meterse en un local
       go(p, p.goal, 4.4f + p.pace * .4f, dt, near);
       if (flat(p.p, p.goal) < .6f) {
-        drop(p);
+        p.st = PedDo::Through, p.haste = true, p.t = 0;
         return;
       }
       if ((p.t -= dt) <= 0) p.st = PedDo::Panic, p.t = 3;
@@ -726,6 +723,44 @@ void Crowd::runFrom(Ped& p, float dt, bool near) {
   const float sp = 3.6f + p.pace;
   go(p, p.goal, sp, dt, near);
   if (near && flat(p.p, was) < sp * dt * .3f) p.jam += dt;
+}
+// ---- Puertas de los locales ----
+void Crowd::pass(Ped& p, float dt) {
+  const WPoi& q = w_->poi[p.ride];
+  const V3 f{sinF(q.yaw), 0, cosF(q.yaw)};
+  const bool in = p.st == PedDo::Through;
+  V3 sill;
+  p.t += dt;
+  if (!doors || !doors->sill(p.ride, &sill)) {  // un puesto sin puerta
+    if (in) drop(p);
+    else resume(p);
+    return;
+  }
+  const V3 end = in ? sill + f * .8f : V3{q.x, q.y, q.z};
+  const float wait = in ? (p.haste || doors->open(p.ride) > .6f ? .12f : .52f) : .45f;
+  if (p.t < wait) {
+    p.v = {};
+    if (in) p.yaw = wrap(p.yaw + wrap(q.yaw - p.yaw) * fminf(1, dt * 12));
+    if (in && !p.haste && wait > .3f) p.body.set(Anim::DoorPull);
+    if (!in || p.haste || p.t > .20f) doors->use(p.ride, 1.1f);
+    p.body.track(p.p, p.yaw, dt), p.body.update(dt, 0);
+    return;
+  }
+  doors->use(p.ride, .35f);
+  const V3 d{end.x - p.p.x, 0, end.z - p.p.z};
+  const float l = len(d), sp = p.haste ? 3.8f : fmaxf(1.2f, p.pace);
+  if (l < .12f || p.t > 5) {
+    if (in) return drop(p);
+    p.ride = -1;
+    resume(p);
+    return;
+  }
+  const float k = fminf(1, sp * dt / l);
+  p.p.x += d.x * k, p.p.z += d.z * k;
+  p.p.y += (end.y - p.p.y) * fminf(1, dt * 8);
+  p.v = d * (sp / l);
+  p.yaw = wrap(p.yaw + wrap(atan2f(d.x, d.z) - p.yaw) * fminf(1, dt * 10));
+  p.body.set(Anim::Move), p.body.track(p.p, p.yaw, dt), p.body.update(dt, sp);
 }
 // ---- Subir y bajar de un vehiculo ----
 int Crowd::alight(Role r, const Look& l, int car, int seat, bool haste) {
@@ -853,7 +888,7 @@ void Crowd::react(int i, PedDo how, V3 at, float delay) {
     if (const float d = flat(q, p.p); w_->poi[j].interior >= 0 && d < best && flat(q, at) > d * .8f) best = d, k = j;
   }
   if (k < 0) p.then = PedDo::Panic;
-  else p.goal = {w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
+  else p.ride = (int16_t)k, p.goal = {w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
 }
 void Crowd::alarm(V3 at, float radius, int except) {
   for (int i = 0; i < kMax; ++i) {
@@ -873,7 +908,7 @@ int Crowd::evict(V3 from) {
   float far = 0;
   int i = -1;
   for (int k = 0; k < kMax; ++k)
-    if (ped[k].on && ped[k].role == Role::Civil && ped[k].foe == kNobody && !ped[k].riding() && ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
+    if (ped[k].on && ped[k].role == Role::Civil && ped[k].foe == kNobody && !ped[k].riding() && !ped[k].passing() && ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
   if (i >= 0) drop(ped[i]);
   return i;
 }
@@ -904,7 +939,7 @@ void Crowd::populate(float dt, const Context& c) {
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Scripted || p.st == PedDo::Aboard) continue;
-    if (p.st == PedDo::Agent || p.riding() || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
+    if (p.st == PedDo::Agent || p.riding() || p.passing() || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
       ++n;
       continue;
     }
@@ -926,6 +961,12 @@ void Crowd::populate(float dt, const Context& c) {
     const int i = call(q);
     if (i < 0) return;
     ped[i].p = q, ped[i].yaw = wrap(w_->poi[k].yaw + PI);
+    if (V3 s; doors && doors->sill(k, &s)) {  // sale de verdad por la puerta
+      ped[i].p = s + V3{sinF(w_->poi[k].yaw), 0, cosF(w_->poi[k].yaw)} * .7f;
+      ped[i].st = PedDo::Emerge, ped[i].ride = (int16_t)k, ped[i].t = 0;
+      return;
+    }
+    if (!hidden(c, q)) return drop(ped[i]);
     resume(ped[i]);
     return;
   }
@@ -1046,14 +1087,7 @@ void Crowd::update(float dt, const Context& c) {
       if (b < 0 || t_->driver(b).pause < 3 || flat((*v_)[b].p, c.focus) > 70 || rng_.f() < .5f) continue;
       const int who = folk.pick((*v_)[b].p, rng_.u(), w_->zoneAt((*v_)[b].p.x, (*v_)[b].p.z)), i = who < 0 ? -1 : alloc(who);
       if (i < 0) break;
-      const Vehicle& q = (*v_)[b];
-      const CarDims& D = Vehicles::dims(q.kind);
-      Ped& p = ped[i];
-      p.p = q.p - q.fwd() * (D.length * .1f) - q.side() * (D.width * .5f + .3f);
-      p.goal = p.p - q.side() * 1.8f - q.fwd() * rng_.r(-2, 2);
-      p.yaw = atan2f(-q.side().x, -q.side().z);
-      p.st = PedDo::FromBus;
-      p.t = 5;
+      getOff(i, b, 2, false);  // por la puerta de en medio
     }
   populate(dt, c);
   for (int k = 0; c.fill && k < 10; ++k) spawnT_ = 0, populate(0, c);
@@ -1062,7 +1096,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Aboard || (sceneOnly && p.st == PedDo::Scripted && !p.extra)) continue;
-    q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, p.gear, &p.face);
+    q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, inHand(p.body, p.gear), &p.face);
   }
 }
 int Crowd::obstacles(Obstacle* o, int max) const {
