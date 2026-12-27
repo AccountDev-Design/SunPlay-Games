@@ -12,15 +12,18 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
+**Novedades de la 1.1.0:** animaciones, puertas, atracos, investigación y multas ([15](15_gta_vi_acciones.md)), y 40 armas con su
+armería ([14](14_armamento.md)).
+
 ![Capturas del simulador](img/gta_vi.png)
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.0.0.spg` (31 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.1.0.spg` (33 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
-No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 50 MB, así que no cabe en
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 52 MB, así que no cabe en
 el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
 diga la configuración de SunPlay OS.
 
@@ -51,8 +54,8 @@ Todo se cambia en *Configuración*, y se recuerda.
   olvidan al alejarte ni al guardar.
 - **Jason y Lucía**, cada uno con su dinero, ropa, equipo y garaje. Se cambia de uno a otro cuando la historia lo permite.
 - **Campaña** de cinco capítulos y 23 misiones, tres decisiones y dos finales; 13 cinemáticas con el propio motor.
-- Taxi, repartos, cuatro circuitos, 14 lugares por descubrir, 18 clases de local, tienda, galería y estudio de fotos.
-- **28 minutos de voz** en español latino: 775 frases con movimiento de boca y subtítulos.
+- Taxi, repartos, cuatro circuitos, 14 lugares por descubrir, 19 clases de local, tienda, galería y estudio de fotos.
+- **32 minutos de voz** en español latino: 856 frases con movimiento de boca y subtítulos.
 - **Interfaz de iconos** en el borde derecho. Durante la partida no hay avisos, barras de detención ni tutoriales: lo
   que pasa se ve, se oye o lo dice alguien. Las explicaciones están en *Ayuda*.
 
@@ -85,10 +88,10 @@ Resultados de la última pasada:
 
 | Prueba | Resultado |
 |---|---|
-| Campaña completa sin nadie a los mandos | Terminada en 8 de 8 partidas (las dos decisiones, ocho semillas), en unos 95 minutos de juego. Alguna misión necesita uno o dos reintentos |
-| Estabilidad: tres horas de juego en cuatro partidas | 146 km, sin memoria nueva ni estados imposibles; 90 de 99 viajes llegan a tiempo |
+| Campaña completa sin nadie a los mandos | Terminada en 5 de 5 partidas, con las dos decisiones. Alguna misión necesita uno o dos reintentos; la última es la más difícil: jugada aparte, al robot se le resiste en 2 de 18 |
+| Estabilidad: tres horas de juego en cuatro partidas | 146 km, sin memoria nueva ni estados imposibles; 84 de 95 viajes llegan a tiempo |
 | Cuatro tareas reales a la vez | 53.500 imágenes, 1.185 lecturas, 0 errores; 0 carreras |
-| Detector de errores de memoria | Limpio en menús, cinemáticas, guardado y ocho misiones |
+| Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
 | Pruebas de SunPlay OS y del concentrador | Siguen pasando |
 | GTA Retro P4 y NEON REQUIEM | El motor compilado es idéntico byte a byte al de antes |
 
@@ -103,24 +106,24 @@ lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 m
 
 | Escena | Simple: media · peor | De cachés: media · pesimista |
 |---|---|---|
-| Centro | 25,2 · 28,0 | 17,6 · 20,6 |
-| Centro de noche con lluvia | 23,1 · 26,0 | 16,1 · 18,9 |
-| Playa | 27,2 · 30,7 | 21,5 · 24,9 |
-| Ciudad residencial | 26,3 · 30,8 | 20,1 · 23,6 |
-| Industrial | 24,6 · 29,6 | 20,9 · 24,5 |
-| Sierra | 21,7 · 23,6 | 15,8 · 18,4 |
-| Financiero de noche | 20,6 · 27,1 | 14,8 · 17,3 |
-| Al volante por el centro | 23,6 · **38,4** | 27,2 · 31,7 |
-| Al volante por la autopista | 26,9 · 30,3 | 21,0 · 24,4 |
-| Suburbio | 26,0 · 28,9 | 20,9 · 24,3 |
+| Centro | 26,4 · 28,5 | 21,2 · 24,9 |
+| Centro de noche con lluvia | 22,3 · 24,0 | 17,8 · 20,8 |
+| Playa | 27,1 · 29,3 | 21,7 · 25,2 |
+| Ciudad residencial | 28,1 · 32,2 | 22,9 · 26,9 |
+| Industrial | 23,1 · 27,7 | 18,7 · 21,8 |
+| Sierra | 21,3 · 22,3 | 16,5 · 19,3 |
+| Financiero de noche | 18,3 · 21,9 | 15,0 · 17,6 |
+| Al volante por el centro | 27,2 · **37,2** | 21,8 · 25,4 |
+| Al volante por la autopista | 27,1 · 28,9 | 21,5 · 25,2 |
+| Suburbio | 25,7 · 28,2 | 20,5 · 23,8 |
 
-Conducir por el centro es lo más justo: en su peor tramo, el modelo simple da 34,5 ms de media, es decir, 29
-imágenes por segundo. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
+Conducir por el centro es lo más justo: en el modelo simple, 9 de cada 90 imágenes pasan de los 33,3 ms.
+En la ciudad residencial, en el financiero y al volante, el ajuste automático baja a 320 × 192 para llegar. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
 *Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo.
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 19,1 MB, más 0,7 de programa; no crece jugando |
+| PSRAM | 19,4 MB, más 0,8 de programa; no crece jugando |
 | Interna | 39 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
@@ -201,7 +204,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.0.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.1.0.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
 ```
 
@@ -219,6 +222,8 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 |---|---|
 | `prueba_calles` · `prueba_vida` · `prueba_escenas` | Red de calles · tráfico y vecinos · cinemáticas |
 | `prueba_campana` · `prueba_menus` · `prueba_guardado` | Historia · pantallas y ajustes · partidas |
+| `prueba_animacion` · `prueba_puertas` · `prueba_vehiculos` · `prueba_robos` | Lo de [15](15_gta_vi_acciones.md) |
+| `prueba_armas` | Lo de [14](14_armamento.md) |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |
