@@ -704,11 +704,11 @@ void Game::sounds(float dt) {
   for (const Talk& t : talk_) if (t.on && t.prio > 0) audio.duck(.35f);
 }
 
-// Detenido: amanece en la calle, sin equipo y con la fianza pagada. Sin rotulos: se nota en el reloj, en el bolsillo y en el sitio.
+// Detenido: amanece en la calle, con las armas descargadas y la fianza pagada. Sin rotulos: se nota en el reloj, en el bolsillo y en el sitio.
 void Game::bust() {
   Session& S = *s;
   if (mis->active()) mis->abort("Detenido");
-  S.crime.arsenal.clear();
+  S.crime.arsenal.unload();
   S.player.health = 100;
   S.gps.clear();
   // Le quitan el botin y lo que no es suyo, y paga por todo lo que tenia abierto

@@ -67,6 +67,11 @@ void Arsenal::clear() {
   swap_ = show = 0, to_ = last_ = -1, fresh_ = out_ = false;
   c_->gear = 0, c_->ammo = 0;
 }
+void Arsenal::unload() {
+  sync(), equip(-1);
+  for (auto& q : bag.slot) q.ammo = 0;
+  swap_ = show = 0, to_ = -1, fresh_ = out_ = false;
+}
 void Arsenal::set(const Bag& b) {
   clear();
   int n = 0, now = -1;

@@ -26,7 +26,8 @@ bool repeats(int g);
 class Arsenal {
  public:
   void begin(Session* s, CrimeSystem* c) { s_ = s, c_ = c; }
-  void clear();                                   // sin nada: partida nueva o detencion
+  void clear();                                   // sin nada: partida nueva
+  void unload();                                  // detencion: conserva las armas, guardadas y sin cargas
   void set(const Bag& b);                         // al cargar o al cambiar de protagonista
   const Bag& stored();                            // al dia, para guardar
   int give(int id, int ammo, bool draw = true);   // hueco donde queda, o -1 si no cabe
