@@ -253,7 +253,7 @@ Thing* Script::reachable(V3 p, float yaw) const {
     if (d > reach || fabsf(t.p.y - p.y) > 2.4f) continue;
     const float off = d > .4f ? fabsf(wrap(atan2f(dx, dz) - yaw)) : 0;
     if (off > 1.35f) continue;
-    const float v = d + off * .6f + (t.kind == 3 && (prog->docs >> t.value & 1) ? 2.f : 0) - (t.kind == 0 ? .3f : 0);   // un papel ya leido no tapa lo demas
+    const float v = d + off * .6f + (t.kind == 3 && (prog->docs >> t.value & 1) ? 2.f : 0) - (t.kind == 0 ? .3f : t.kind != 5 ? .5f : 0);   // un papel ya leido no tapa lo demas, ni una persona lo que hay a sus pies
     if (v < bd) bd = v, best = &t;
   }
   return const_cast<Thing*>(best);

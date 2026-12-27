@@ -3,7 +3,7 @@
 //     carga | corre S | foto ARCHIVO.565 | tecla NOMBRE | mantiene NOMBRE | suelta NOMBRE | raton DX DY | episodio N [punto] | ir SITIO | mira GRADOS [alto]
 //     robot S [ver]        juega solo durante S segundos        campana [ver] [explora]    juega los episodios desde el que haya hasta el final
 //     pelicula CARPETA S N   guarda una captura cada N segundos mientras juega el robot, sin saltar escenas
-//     hora N | ente TIPO | da | luz | estado | medidor | wav ARCHIVO S
+//     limpia | quieto | hora N | ente TIPO | da | luz | estado | medidor | wav ARCHIVO S
 #include <map>
 #include "sim/robot.h"
 #include "sim/pc_host.h"
@@ -18,14 +18,14 @@ int main(int c, char** v) {
   static Game g;
   if (!g.begin()) return 3;
   static Robot bot(g);
-  bool play = false, draw = true;
+  bool play = false, draw = true, clean = false;
   FILE* wav = nullptr;
   uint32_t wavN = 0;
   auto frame = [&] {
     if (play) bot.step();
     g.update(kFrame);
     if (g.scene() && draw) { Gfx& G = g.sc.gfx(); G.geometry(0), G.geometry(1), G.raster(0); }
-    if (draw) g.overlay();
+    if (draw && !clean) g.overlay();
     for (int k = 0; k < 6 && g.background(); ++k) {}
     pc.clock += 33333;
     static int16_t b[512];
@@ -71,6 +71,8 @@ int main(int c, char** v) {
     }
     else if (o == "pelicula") { const std::string d = arg("."); const float s = num(60), each = num(5); play = true, bot.skip = false; for (int k = 0; k * each < s; ++k) { run(each); char n[32]; snprintf(n, sizeof n, "/%03d.565", k); shot(d + n); } play = false; }
     else if (o == "wav") { const char* n = arg("x.wav"); const float s = num(10); wav = fopen(n, "wb"); uint8_t h[44] = {}; fwrite(h, 1, 44, wav), wavN = 0; run(s); const uint32_t b = wavN * 4; uint32_t w[11] = {0x46464952, 36 + b, 0x45564157, 0x20746D66, 16, 1 | 2 << 16, kAudioRate, kAudioRate * 4, 4 | 16 << 16, 0x61746164, b}; fseek(wav, 0, SEEK_SET), fwrite(w, 4, 11, wav), fclose(wav), wav = nullptr; }
+    else if (o == "limpia") clean = !clean;   // sin textos, para la portada
+    else if (o == "quieto") for (FoeInst& f : g.cast.foes) f.state = FoeState::Still;
     else if (o == "medidor") g.settings.meter ^= 1;
     else if (o == "estado") { const GfxStats q = g.sc.gfx().stats(); printf("pantalla %d ep %d punto %d; en %.1f %.1f %.1f; temple %.0f pila %.0f; tri %d obj %d; sectores %d; errores %u; objetivo: %s\n", (int)g.screen, g.script.episode + 1, g.prog.point, (double)g.cast.me().p.x, (double)g.cast.me().p.y, (double)g.cast.me().p.z, (double)g.cast.calm, (double)g.cast.pack.battery, q.trisOut, q.objects, world->stats.loaded, g.script.errors, g.script.stage.goal ? g.script.stage.goal : "-"); }
     else printf("orden desconocida: %s\n", o.c_str()), ++bad;

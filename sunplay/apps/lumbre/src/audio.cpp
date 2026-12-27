@@ -166,8 +166,11 @@ void Audio::mixStream(Stream& s, int32_t* L, int32_t* R, int n, float vol) {
 }
 void Audio::silence() { if (!ready_) return; for (int i = 0; i < kVoices; ++i) if (v_[i].on.load(std::memory_order_acquire)) v_[i].on.store(2, std::memory_order_release); hush(); }
 void Audio::mix(int16_t* out, int n) {
-  static int32_t L[256], R[256];
-  if (n > 256) n = 256;
+  for (; n > kBlock; n -= kBlock, out += 2 * kBlock) mixBlock(out, kBlock);
+  mixBlock(out, n);
+}
+void Audio::mixBlock(int16_t* out, int n) {
+  static int32_t L[kBlock], R[kBlock];
   for (int i = 0; i < n; ++i) L[i] = R[i] = 0;
   if (!ready_) { for (int i = 0; i < 2 * n; ++i) out[i] = 0; return; }
   const float vol = vSfx_ * .62f;
@@ -179,21 +182,27 @@ void Audio::mix(int16_t* out, int n) {
     const uint8_t* d = data_ + e.ofs;
     if (on == 3) v.pos = v.frac = 0, v.val = v.idx = 0, v.s0 = 0, v.s1 = (int16_t)step(v.val, v.idx, d[0] & 15), v.pos = 1, v.cl = v.owner < 0 ? v.left * vol : 0, v.cr = v.owner < 0 ? v.right * vol : 0, v.on.store(on = 1, std::memory_order_release);
     const float g = e.gain * (1 / 256.f), tl = on == 2 ? 0 : v.left * vol, tr = on == 2 ? 0 : v.right * vol, dl = (tl - v.cl) / (float)n, dr = (tr - v.cr) / (float)n;
+    // Lo que no se oye no se descodifica: un bucle espera donde estaba y un sonido suelto se acaba
+    if (v.cl + v.cr + tl + tr < .004f) { v.cl = tl, v.cr = tr; if (on == 2 || !e.loop) v.on.store(0, std::memory_order_release); continue; }
     const uint32_t st = (uint32_t)(clampf(v.step, .25f, 3) * 65536);
     int32_t gl = (int32_t)(v.cl * g * 4096), gr = (int32_t)(v.cr * g * 4096);
     const int32_t il = (int32_t)(dl * g * 4096), ir = (int32_t)(dr * g * 4096);
     bool end = false;
+    int32_t s0 = v.s0, s1 = v.s1, val = v.val, idx = v.idx;   // en registros: escribir en L y R obligaria a releer la voz
+    uint32_t frac = v.frac, pos = v.pos;
+    const uint32_t len = e.samples;
     for (int i = 0; i < n; ++i) {
-      const int32_t s = v.s0 + (((v.s1 - v.s0) * (int32_t)(v.frac >> 4)) >> 12);
+      const int32_t s = s0 + (((s1 - s0) * (int32_t)(frac >> 4)) >> 12);
       L[i] += (s * gl) >> 12, R[i] += (s * gr) >> 12, gl += il, gr += ir;
-      v.frac += st;
-      while (v.frac >= 65536) {
-        v.frac -= 65536, v.s0 = v.s1;
-        if (v.pos >= e.samples) { if (!e.loop) { end = true; v.s1 = 0; break; } v.pos = 0, v.val = v.idx = 0; }
-        v.s1 = (int16_t)step(v.val, v.idx, d[v.pos >> 1] >> ((v.pos & 1) * 4) & 15), ++v.pos;
+      frac += st;
+      while (frac >= 65536) {
+        frac -= 65536, s0 = s1;
+        if (pos >= len) { if (!e.loop) { end = true, s1 = 0; break; } pos = 0, val = idx = 0; }
+        s1 = (int16_t)step(val, idx, d[pos >> 1] >> ((pos & 1) * 4) & 15), ++pos;
       }
       if (end) break;
     }
+    v.s0 = (decltype(v.s0))s0, v.s1 = (decltype(v.s1))s1, v.val = val, v.idx = idx, v.frac = frac, v.pos = pos;
     v.cl = tl, v.cr = tr;
     if (end || on == 2) v.on.store(0, std::memory_order_release);
   }

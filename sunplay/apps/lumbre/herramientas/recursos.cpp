@@ -35,7 +35,7 @@ int main(int c, char** v) {
   for (int i = 0; i < G_COUNT; ++i) x.ground[i] = ref(G[i], 0xFFFF, i == G_DIRT || i == G_COBBLE || i == G_ROAD || i == G_MUD);
   x.water = ref(L_WATER, 0xFFFF, false, true);
   x.fxTex = L_FX, x.treeTex = L_TREES;
-  const struct { uint16_t c; uint8_t em; } FP[FP_COUNT] = {{rgb(255, 176, 84), EM_ADD}, {rgb(236, 232, 214), EM_ADD}, {rgb(96, 130, 190), EM_ADD}, {rgb(255, 70, 40), EM_ADD}, {rgb(38, 32, 50), EM_NONE}, {rgb(150, 164, 184), EM_NONE}, {rgb(90, 104, 122), EM_ADD}, {rgb(190, 176, 150), EM_NONE}};
+  const struct { uint16_t c; uint8_t em; } FP[FP_COUNT] = {{rgb(255, 176, 84), EM_ADD}, {rgb(236, 232, 214), EM_ADD}, {rgb(96, 130, 190), EM_ADD}, {rgb(255, 70, 40), EM_ADD}, {rgb(255, 255, 255), EM_ADD}, {rgb(150, 164, 184), EM_NONE}, {rgb(90, 104, 122), EM_ADD}, {rgb(190, 176, 150), EM_NONE}};
   for (int i = 0; i < FP_COUNT; ++i) { Mat m; m.tex = L_FX, m.color = FP[i].c, m.em = FP[i].em; x.fxPal[i] = k.palette(m); }
   { Mat m; m.tex = L_TREES; x.treePal[0] = k.palette(m); m.color = rgb(150, 160, 170); x.treePal[1] = k.palette(m); m.tex = L_NONE, m.color = 0; x.shadowPal = k.palette(m); }
   auto lods = [](int n, auto f) { std::vector<Model> m; for (int l = 0; l < n; ++l) m.push_back(f(l)); return m; };

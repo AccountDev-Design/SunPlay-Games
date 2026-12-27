@@ -156,7 +156,7 @@ int sp_main(const SpApi* api) {
   game = new (m) Game;
   if (!game->begin()) return A->log(SP_LOG_ERROR, "no hay memoria para la pantalla"), 2;
   game->lateInput(pump, nullptr);
-  if (!A->task_start(helper, nullptr, "dibujo1", 8192, SP_PRIO_GAME, 1, false)) return 3;
+  if (!A->task_start(helper, nullptr, "dibujo1", 6144, SP_PRIO_GAME, 1, false)) return 3;
   if (!A->task_start(builder, nullptr, "fondo", 16384, SP_PRIO_IO, 1, true)) return stop = true, both(JOB_END), 4;
   if (A->audio_open(kAudioRate) == SP_OK) A->task_start(sound, nullptr, "sonido", 4096, SP_PRIO_AUDIO, 1, false);
 

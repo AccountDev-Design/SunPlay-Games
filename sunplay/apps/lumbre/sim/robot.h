@@ -7,7 +7,7 @@
 namespace lb {
 struct Robot {
   Game& g;
-  bool skip = true, verbose = false, explore = false;
+  bool skip = true, tellStuck = false, verbose = false, explore = false;
   uint32_t held[8] = {};
   float hush = 0;                                 // segundos que quedan de andar en sigilo
   float t = 0, stuckT = 0, useT = 0, routeT = 0, idleT = 0, bored = 0, sideT = 0;
@@ -15,6 +15,11 @@ struct Robot {
   V3 last{}, routeTo{};
   int skipped = 0, talks = 0, fights = 0, warps = 0, deaths = 0;
   std::string lastGoal;
+  int want = -1;
+  float seek = 0;                                 // tiempo esperando a una entidad que no se ve
+  float wantT = 0;
+  uint64_t gave = 0;
+  const char* wantGoal = nullptr;
   explicit Robot(Game& q) : g(q) {}
   uint64_t now() const { return host->micros(); }
   void key(uint8_t k, bool d) { uint32_t& w = held[k >> 5]; const uint32_t b = 1u << (k & 31); if (((w & b) != 0) == d) return; w = d ? w | b : w & ~b; g.input.key(k, d, now()); }
@@ -34,7 +39,7 @@ struct Robot {
     if (d < .9f) { act(Action::Forward, false), act(Action::Run, false); return true; }
     if ((routeT -= .0333f) <= 0 || dist2(to, routeTo) > 1 || !path.n) { routeT = 1.2f, routeTo = to; if (!world->route(me.p, to, path)) path.n = 0; }
     V3 q = to;
-    if (path.n) { while (path.at < path.n - 1 && dist2(me.p, path.p[path.at]) < .3f) ++path.at; q = path.p[path.at]; }
+    if (path.n) { while (path.at < path.n - 1 && dist2(me.p, path.p[path.at]) < .3f) ++path.at; q = path.p[path.at]; if (path.at == path.n - 1 && dist2(me.p, q) < .3f) q = to; }
     {  // para andar se mira desde el cuerpo, no desde la camara, que va detras y a un lado
       const float s = g.settings.binds.sensitivity * .00017f, dy = clampf(wrap(yawTo(me.p, q) - g.cast.camYaw), -.5f, .5f) * .6f, dp = clampf(-.06f - g.cast.camPitch, -.3f, .3f) * .5f;
       g.input.move((int)(-dy / s), (int)(-dp / s), now());
@@ -44,7 +49,7 @@ struct Robot {
     if (dist2(me.p, last) > .04f) last = me.p, stuckT = 0; else stuckT += .0333f;
     if (stuckT > 1.2f) { sideT = .6f, stuckT = 0, ++bored; }
     if (sideT > 0) sideT -= .0333f, act((int)(t * 3) & 1 ? Action::Left : Action::Right, true); else act(Action::Left, false), act(Action::Right, false);
-    if (bored > 14) { bored = 0; V3 p = to; if (world->nearest(p, 3)) { p.y = world->floor(p.x, p.z, to.y + .5f); if (verbose) { printf("  [robot atascado en %.2f %.2f yendo a %.1f %.1f; camino %d de %d:", (double)me.p.x, (double)me.p.z, (double)to.x, (double)to.z, path.at, path.n); for (int i = path.at; i < path.n && i < path.at + 3; ++i) printf(" %.2f %.2f", (double)path.p[i].x, (double)path.p[i].z); printf("; se anda %d]\n", world->walkable(me.p.x, me.p.z)); } g.cast.warp(me, p, me.yaw), ++warps; } }
+    if (bored > 14) { bored = 0; V3 p = to; if (world->nearest(p, 3)) { p.y = world->floor(p.x, p.z, to.y + .5f); if (verbose || tellStuck) { printf("  [robot atascado en %.2f %.2f yendo a %.1f %.1f; camino %d de %d:", (double)me.p.x, (double)me.p.z, (double)to.x, (double)to.z, path.at, path.n); for (int i = path.at; i < path.n && i < path.at + 3; ++i) printf(" %.2f %.2f", (double)path.p[i].x, (double)path.p[i].z); printf("; se anda %d]\n", world->walkable(me.p.x, me.p.z)); } g.cast.warp(me, p, me.yaw), ++warps; } }
     return false;
   }
   bool fight() {
@@ -118,12 +123,24 @@ struct Robot {
     if ((useT -= .0333f) < 0) if (Thing* q = g.script.reachable(g.cast.me().p, g.cast.camYaw)) { const bool goal = st.hasGoalAt && dist2(q->p, st.goalAt) < 9; if (q->kind == 0 || q->kind == 1 || q->kind == 2 || q->kind == 4 || (q->kind == 3 && !(g.prog.docs >> q->value & 1)) || (q->kind == 5 && (goal || !st.hasGoalAt))) { useT = 1.0f, ++talks, tap(Action::Use); return; } }
     V3 to{};
     bool have = false;
-    if (explore) { float b = 900; for (Thing& q : g.script.thing) if (q.on && (q.kind == 1 || q.kind == 2 || q.kind == 4 || (q.kind == 3 && !(g.prog.docs >> q.value & 1)))) { const float d = dist2(q.p, g.cast.me().p); if (d < b && fabsf(q.p.y - g.cast.me().p.y) < 8) b = d, to = q.p, have = true; } }
+    if (explore) {   // lo mas cercano, sin cambiar de idea por el camino ni insistir mas de un minuto
+      auto worth = [&](const Thing& q) { return q.on && !(gave >> (&q - g.script.thing) & 1) && (q.kind == 1 || q.kind == 2 || q.kind == 4 || (q.kind == 3 && !(g.prog.docs >> q.value & 1))); };
+      if (st.goal != wantGoal) wantGoal = st.goal, gave = 0;
+      if (want >= 0 && (wantT -= .0333f) < 0) gave |= 1ull << want, want = -1;
+      if (want >= 0 && !worth(g.script.thing[want])) want = -1;
+      if (want < 0) { float b = 900; for (Thing& q : g.script.thing) if (worth(q)) { const float d = dist2(q.p, g.cast.me().p); if (d < b && fabsf(q.p.y - g.cast.me().p.y) < 8) b = d, want = (int)(&q - g.script.thing), wantT = 60; } }
+      if (want >= 0) to = g.script.thing[want].p, have = true;
+    }
     if (!have && st.hasGoalAt) to = st.goalAt, have = true;
     if (!have) { float b = 1e9f; for (Thing& q : g.script.thing) if (q.on && q.kind == 0) { const float d = dist2(q.p, g.cast.me().p); if (d < b) b = d, to = q.p, have = true; } }
     if (!have) { float b = 1e9f; for (Zone& q : g.script.zone) if (q.on) { const float d = dist2(q.p, g.cast.me().p); if (d < b) b = d, to = q.p, have = true; } }
     if (!have) { release(); return; }
     if (walk(to, true)) {
+      if (g.cast.lit) {   // nada mas que hacer aqui y queda alguno: a por el
+        const FoeInst* f = nullptr; float b = 900;
+        for (const FoeInst& k : g.cast.foes) if (k.on && k.state != FoeState::Hidden && k.state != FoeState::Still && (k.kind == F_CALLADO || k.kind == F_CAN)) { const float d = dist2(k.p, g.cast.me().p); if (d < b) b = d, f = &k; }
+        if (f && (seek += .0333f) > 5) { if (walk(f->p, false) || seek > 25) seek = 0; return; }
+      }
       V3 q = to; q.y += .3f;
       { float b = 10; for (Thing& k : g.script.thing) if (k.on && k.prompt) { const float d = dist2(k.p, g.cast.me().p); if (d < b) b = d, q = k.p; } }   // lo que haya que usar, de frente
       aim(q, .5f); if ((idleT += .0333f) > 6) { idleT = 0; float b = 1e9f; V3 z{}; for (Zone& k : g.script.zone) if (k.on) { const float d = dist2(k.p, g.cast.me().p); if (d < b && d > .8f) b = d, z = k.p; } for (Thing& k : g.script.thing) if (k.on && k.kind == 0) { const float d = dist2(k.p, g.cast.me().p); if (d < b && d > .8f) b = d, z = k.p; } if (b < 400) st.goalAt = z, st.hasGoalAt = true; } }

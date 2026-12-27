@@ -371,7 +371,7 @@ void Game::overlay() {
   switch (screen) {
     case Screen::Title: {
       fade(maxF2(0, 1 - menuT_ * .7f));
-      for (int i = 0; i < 6; ++i) h_.blend(0, 0, 200 - i * 22, 180, 0, 3);
+      for (int i = 0; i < 15; ++i) h_.blend(i * 14, 0, 14, 180, 0, 15 - i);
       h_.text(25, 35, "LUMBRE", 0, 5), h_.text(23, 33, "LUMBRE", rgb(110, 62, 20), 5), h_.text(24, 34, "LUMBRE", rgb(255, 206, 122), 5), label(26, 74, "Deja una luz encendida", DIM);
       drawMenu(nullptr);
       if (hasSave) { char t[64]; snprintf(t, sizeof t, "%s · %s", script.epTitle(prog.episode < kEpisodes ? prog.episode : 0), prog.where); label(12, 169, t, FAINT); }

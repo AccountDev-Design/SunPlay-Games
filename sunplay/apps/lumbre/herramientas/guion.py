@@ -64,7 +64,7 @@ class Pool:
     def add(self, s):
         if s not in self.at:
             self.at[s] = len(self.d)
-            self.d += s.encode("utf-8") + b"\0"
+            self.d += s.replace("«", '"').replace("»", '"').replace("…", "...").encode("utf-8") + b"\0"
         return self.at[s]
 
 

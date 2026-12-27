@@ -28,11 +28,38 @@ int Game::saveNow() {
 void Game::commit(const char* where) {
   prog.battery = cast.pack.battery, prog.calm = maxF2(60, cast.calm), prog.spares = (int16_t)cast.pack.spares, prog.flares = (int16_t)cast.pack.flares, prog.torch = cast.pack.torch;
   if (where) snprintf(prog.where, sizeof prog.where, "%s", where);
-  ++prog.saves;
+  ++prog.saves, note();
   toSave_ = prog, saveReq_.store(1, std::memory_order_release);
 }
-bool Game::store() { host->lock(true); const bool ok = !lost_ && saveProgress(toSave_); host->unlock(); return ok; }
+bool Game::store() {
+  host->lock(true);
+  const bool ok = !lost_ && saveProgress(toSave_);
+  if (ok && csvN_) host->write("medicion.csv", csv_, csvN_);   // solo informa: si se pierde, no pasa nada
+  host->unlock();
+  return ok;
+}
+void Game::note() {
+  if (!csv_) {
+    if (!(csv_ = (char*)host->big(kCsv))) return;
+    const int64_t n = host->size(true, "medicion.csv");
+    if (n > 0 && n < (int64_t)kCsv && host->read(true, "medicion.csv", 0, csv_, (uint32_t)n)) csvN_ = (uint32_t)n;
+    else csvN_ = (uint32_t)snprintf(csv_, kCsv, "episodio;punto;imagenes;media ms;peor ms;tardias;trabajo ms;detalle;logica;geometria;relleno;menus;RAM libre;RAM minima;PSRAM libre;peor sector ms;voz sin datos\n");
+  }
+  const Tally t = tally;
+  tally = Tally{};
+  if (t.n < 60) return;
+  if (csvN_ > kCsv - 256) {   // lleno: fuera la mitad vieja, menos la cabecera
+    char* const head = strchr(csv_, '\n') + 1, *cut = strchr(csv_ + kCsv / 2, '\n');
+    if (!cut) return;
+    ++cut, memmove(head, cut, (size_t)(csv_ + csvN_ - cut)), csvN_ -= (uint32_t)(cut - head);
+  }
+  const MemoryInfo m = host->memory();
+  const float k = 1.f / (float)t.n;
+  csvN_ += (uint32_t)snprintf(csv_ + csvN_, kCsv - csvN_, "%d;%d;%u;%.1f;%.1f;%u;%.1f;%.2f;%.1f;%.1f;%.1f;%.1f;%u;%u;%u;%.0f;%u\n", prog.episode + 1, prog.point, (unsigned)t.n, (double)(t.ms * k), (double)t.worst, (unsigned)t.late, (double)(t.work * k), (double)sc.detail, (double)perf.ms[0], (double)perf.ms[1],
+                             (double)perf.ms[2], (double)perf.ms[3], (unsigned)m.fastFree, (unsigned)m.fastMin, (unsigned)m.bigFree, (double)world_.stats.worstMs, (unsigned)audio.starved);
+}
 void Game::tune(float ms) {
+  if (screen == Screen::Play) ++tally.n, tally.ms += perf.last, tally.work += ms, tally.late += perf.last > 36, tally.worst = maxF2(tally.worst, perf.last);
   if (settings.detail) { static const float D[4] = {1, .68f, .88f, 1.1f}; sc.detail = D[settings.detail & 3]; return; }
   if (ms > 31.0f) sc.detail = maxF2(.60f, sc.detail - (ms > 36 ? .05f : .02f)); else if (ms < 27.5f) sc.detail = minF2(1.08f, sc.detail + .004f);
 }

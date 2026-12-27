@@ -151,7 +151,9 @@ void Cast::player(const StepIn& in) {
     const float top = quiet ? .95f : running ? 4.5f : focus > .4f ? 1.35f : mz < 0 && mx == 0 ? 1.35f : 1.75f;
     V3 want = dir * top;
     if (dodgeT < .42f) want = dodgeDir_ * (6.4f * (1 - dodgeT * 1.2f));
-    q.vel = q.vel + (want - q.vel) * clampf(dt * (dodgeT < .42f ? 18.f : move ? 6.5f : 9.f), 0, 1);
+    V3 dv = (want - q.vel) * clampf(dt * (dodgeT < .42f ? 18.f : move ? 6.5f : 9.f), 0, 1);
+    if (dodgeT >= .42f) { const float most = dt * (move ? 21.f : 30.f), l = len(dv); if (l > most) dv = dv * (most / l); }   // el cuerpo pesa: dar la vuelta corriendo cuesta
+    q.vel = q.vel + dv;
     // El cuerpo: hacia donde anda; con la linterna levantada, hacia donde alumbra (y anda de lado o de espaldas)
     float to = q.yaw;
     const float rel = move ? atan2f(-mx, mz) : 0;     // positivo, a la izquierda
@@ -174,12 +176,13 @@ void Cast::player(const StepIn& in) {
   // Linterna y pilas
   if (lit && in.control) {
     pack.battery -= dt * (focus > .5f ? 4.2f : .62f) * (.8f + .2f * level);
-    if (pack.battery <= 0) {
-      pack.battery = 0;
+    pack.battery = maxF2(0, pack.battery);
+    if (pack.battery < 3) {
       if (pack.spares > 0) { swapT_ += dt; if (swapT_ > .7f) --pack.spares, pack.battery = 100, swapT_ = 0, snd->ui(SFX_BATTERY, .9f); }
     }
   }
-  if (pack.battery < 12 && focus < .1f) pack.battery = minF2(12, pack.battery + dt * .55f);        // nunca se queda a oscuras del todo
+  // Nunca se queda a oscuras del todo: sin concentrar vuelve hasta el 12 %, y junto a una luz fija, hasta el 50 %
+  if (focus < .1f) { const float most = safe > .3f ? 50.f : 12.f; if (pack.battery < most) pack.battery = minF2(most, pack.battery + dt * (safe > .3f ? 3.6f : 1.5f)); }
   // Temple: vuelve con la luz
   if (!dead) { regenT_ = hitT; if (safe > .3f && hitT > 1.5f) calm = minF2(100, calm + dt * 9); else if (hitT > 7 && calm < 70 && threats() == 0) calm = minF2(70, calm + dt * 2.2f); }
   // Cuerpo
@@ -234,8 +237,10 @@ void Cast::npc(int i, float dt) {
   q.lod = d;
   if (!world->loaded(q.p)) { if (q.scripted && !q.arrived) q.p = q.goal, q.arrived = true; return; }   // su trozo de mundo no esta en memoria
   q.talkT = maxF2(0, q.talkT - dt);
-  // Lejos se simula a saltos: a 25 m, diez veces por segundo; a 60, dos. Los del guion, siempre enteros
-  if (!q.scripted && d > 25 && !sc->visible(q.p + V3{0, 1, 0}, 1.2f)) { q.owed += dt; if (q.owed < (d > 60 ? .5f : .1f)) return; dt = q.owed, q.owed = 0; } else q.owed = 0;
+  // Lejos se simula a saltos: fuera de la vista, a 25 m, diez veces por segundo; a 60, dos (diez si se ve). Los del guion, enteros
+  const bool seen = sc->visible(q.p + V3{0, 1, 0}, 1.2f);
+  const float every = q.scripted || d < 25 ? 0 : d > 60 ? seen ? .1f : .5f : seen ? 0 : .1f;
+  if (every > 0) { q.owed += dt; if (q.owed < every - .001f) return; dt = q.owed, q.owed = 0; } else q.owed = 0;
   auto face = [&](V3 to, float k) { q.yaw = turn(q.yaw, yawTo(q.p, to), dt * k); };
   auto done = [&] { q.state = q.follow >= 0 ? Npc::Following : q.nstop ? Npc::Waiting : Npc::Idle; };
   // --- Percepcion, en unas pocas vueltas por segundo ---
@@ -303,10 +308,28 @@ void Cast::npc(int i, float dt) {
     case Npc::Waiting:
       if ((q.waitT -= dt) <= 0 && q.nstop && !q.scripted) {   // siguiente parada de su rutina
         q.at = (q.at + 1) % q.nstop;
+        // Si hay otro vecino parado cerca, a veces se acerca a charlar antes de seguir
+        int near = -1;
+        for (int k = 1; k < kPeople && near < 0; ++k) { const Person& o = who[k]; if (k != i && o.on && !o.scripted && !o.seated && o.chat < 0 && o.state == Npc::Waiting && dist2(o.p, q.p) < 196 && dist2(o.p, q.p) > 6 && fabsf(o.p.y - q.p.y) < 1.5f && hash01((uint32_t)i, (uint32_t)(now_ * .2f)) < .6f) near = k; }
+        if (near > 0) {
+          Person& o = who[near];
+          V3 at = o.p + norm(V3{q.p.x - o.p.x, 0, q.p.z - o.p.z}) * 1.25f;
+          if (world->nearest(at, 1)) { at.y = world->floor(at.x, at.z, o.p.y + .4f), o.waitT = maxF2(o.waitT, 16), q.hold = Gest::None, walkTo(q, at, false, yawTo(at, o.p)); break; }
+        }
         if (const Place* p = world->place(q.stop[q.at].place)) { q.hold = Gest::None; walkTo(q, {p->x, p->y, p->z}, false, p->yaw); }
       }
       break;
+    case Npc::Talking: break;
     default: if (q.nstop && !q.scripted) q.state = Npc::Waiting; break;
+  }
+  // Dos personas no ocupan el mismo sitio
+  if (!q.scripted && !q.seated) for (int k = 1; k < kPeople; ++k) {
+    const Person& o = who[k];
+    const float s2 = k == i || !o.on || o.hidden || fabsf(o.p.y - q.p.y) > 1 ? 9 : dist2(o.p, q.p);
+    if (s2 >= .55f) continue;
+    const float s = sqrtf(s2);
+    const V3 e = s > .03f ? V3{(q.p.x - o.p.x) / s, 0, (q.p.z - o.p.z) / s} : fwd((float)i * 1.7f), to = q.p + e * (dt * .8f);
+    if (world->walkable(to.x, to.z)) q.p.x = to.x, q.p.z = to.z;
   }
   if (q.scripted && !moving && !q.seated && q.lookWho != -1 && q.state == Npc::Idle) { const V3 e = q.lookWho >= 0 ? who[q.lookWho].p : q.lookAt; if (fabsf(wrap(yawTo(q.p, e) - q.yaw)) > .75f && dist2(e, q.p) > .1f) q.wantYaw = yawTo(q.p, e); }   // nadie habla de espaldas
   if (!moving) { q.vel = q.vel * maxF2(0, 1 - dt * 10); if (q.wantYaw < 90 && q.state != Npc::Reacting && q.state != Npc::Investigating && q.chat < 0) q.yaw = turn(q.yaw, q.wantYaw, dt * 3.5f); }
@@ -336,8 +359,7 @@ float Cast::torchOn(V3 p, float r) const {
   return (1 - t * t) * power * (1 - .6f * swarm) * minF2(1, 1.25f - z / 18);
 }
 void Cast::draw() {
-  static Pose buf;                                             // una basta: scene copia los huesos
-  Pose* const pose = &buf;
+  Pose* const pose = &pose_;                                    // una basta: scene copia los huesos
   const V3 eye = camEye;
   for (int i = 0; i < kPeople; ++i) {
     Person& q = who[i];
@@ -379,6 +401,7 @@ void Cast::draw() {
   if (swarm > .02f) for (int i = 0; i < (int)(46 * swarm); ++i) { const float a = now_ * (2.2f + hash01((uint32_t)i, 1) * 3) + i * 1.7f, r = .35f + .9f * hash01((uint32_t)i, 2), y = .7f * sinF(now_ * (1.3f + hash01((uint32_t)i, 3) * 2) + i); if ((int)(now_ * 14 + i) & 1) sc->sprite(FX_MOTH, FP_MOTH, swarmAt + V3{sinF(a) * r, y, cosF(a) * r}, .05f, .07f, .75f); else sc->sprite(FX_MOTH, FP_MOTH, swarmAt + V3{sinF(a) * r, y, cosF(a) * r}, .025f, .07f, .55f); }
   if (lit && pack.torch && who[0].on && !who[0].hidden && who[0].rig.aim > .2f) {
     Torch t;
+    t.step = sc->detail < .75f ? 16 : 8;
     t.on = true, t.p = handAt_, t.dir = beamDir_;
     const float low = pack.battery > 18 ? 1 : pack.battery > 2 ? .78f + .22f * (hash01((uint32_t)(now_ * 11), 1) > .2f) : .34f + .10f * hash01((uint32_t)(now_ * 9), 1);
     t.tanOut = mix(.52f, .27f, focus), t.power = mix(1.45f, 2.5f, focus) * low * (1 - .62f * swarm) * who[0].rig.aim, t.range = mix(30, 38, focus);

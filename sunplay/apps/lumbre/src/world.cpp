@@ -21,8 +21,8 @@ const char* World::begin() {
   farMesh = (const SMesh*)(res + head->oFar), nfar = (int)head->nfar, treeAt = (const uint32_t*)(res + head->oTreeAt), tree = (const FarTree*)(res + head->oTree);
   far = bigNew<Mesh>((size_t)nfar);
   ndoor = (int)head->ndoor, nlamp = (int)head->nlamp, door = bigNew<Door>((size_t)ndoor), lamp = bigNew<LampState>((size_t)nlamp);
-  pool_ = bigNew<Hold>(kPool), hills = bigNew<Mesh>(kSectors * 2), hillsFar = hills + kSectors, node_ = bigNew<Node>(220 * 220), heap_ = bigNew<uint32_t>(24000);
-  if (!far || !door || !lamp || !pool_ || !hills || !node_ || !heap_) return "no hay memoria para el valle";
+  pool_ = bigNew<Hold>(kPool), hills = bigNew<Mesh>(kSectors * 2), hillsFar = hills + kSectors, node_ = bigNew<Node>(220 * 220), heap_ = bigNew<uint32_t>(24000), raw_ = bigNew<V3>(900);
+  if (!far || !door || !lamp || !pool_ || !hills || !node_ || !heap_ || !raw_) return "no hay memoria para el valle";
   for (int i = 0; i < nfar; ++i) far[i] = makeMesh(farMesh[i], (const PVtx*)(res + head->oV), res + head->oIdx, (const Cluster*)(res + head->oCl)), far[i].scale = kMeshUnit;
   for (int i = 0; i < ndoor; ++i) { Door& d = door[i]; d.def = ((const DoorDef*)(res + head->oDoor))[i]; const V3 x{cosF(d.def.yaw), 0, -sinF(d.def.yaw)}; d.c = V3{d.def.x, d.def.y, d.def.z} + x * (kDoorW / 2), d.state = 255, setDoor(i, d.def.state, true); }
   for (int i = 0; i < nlamp; ++i) lamp[i].def = ((const LampDef*)(res + head->oLamp))[i], lamp[i].on = lamp[i].def.on, lamp[i].glow = lamp[i].on, lamp[i].flicker = 1;
@@ -301,7 +301,8 @@ bool World::nearest(V3& p, float r) const {
   for (int j = -n; j <= n; ++j) for (int i = -n; i <= n; ++i) {
     const float x = (cx + i) * .5f + .25f, z = (cz + j) * .5f + .25f, d = (x - p.x) * (x - p.x) + (z - p.z) * (z - p.z);
     if (d >= bd || !walkable(x, z)) continue;
-    if (ray({p.x, p.y + .9f, p.z}, {x, p.y + .9f, z}, .02f, false) < .97f) continue;    // no al otro lado de un tabique
+    // No al otro lado de un tabique; por encima de un mueble al que se esta arrimado, si
+    if (ray({p.x, p.y + .9f, p.z}, {x, p.y + .9f, z}, .02f, false) < .97f && ray({p.x, p.y + 1.7f, p.z}, {x, p.y + 1.7f, z}, .02f, false) < .97f) continue;
     bd = d, b = {x, p.y, z};
   }
   if (bd > 1e8f) return false;
@@ -358,13 +359,14 @@ bool World::route(V3 a, V3 b, Path& out) {
   static const int8_t DX[8] = {1, -1, 0, 0, 1, 1, -1, -1}, DZ[8] = {0, 0, 1, -1, 1, -1, 1, -1};
   node_[sj * W + si] = {1, 8, 1};
   push((uint32_t)guess(si, sj) << 16 | (uint32_t)(sj * W + si));
-  int steps = 0;
+  int steps = 0, close = si, closeZ = sj, gap = guess(si, sj);
   bool found = false;
   while (nh && ++steps < 30000) {
     const int k = (int)(pop() & 0xFFFF), i = k % W, j = k / W;
     if (node_[k].state == 2) continue;
     node_[k].state = 2;
     if (i == ei && j == ej) { found = true; break; }
+    if (const int e = guess(i, j); e < gap) gap = e, close = i, closeZ = j;
     for (int d = 0; d < 8; ++d) {
       const int x = i + DX[d], z = j + DZ[d];
       if (x < 0 || z < 0 || x >= W || z >= W || node_[z * W + x].state == 2) continue;
@@ -376,9 +378,9 @@ bool World::route(V3 a, V3 b, Path& out) {
       push((g + (uint32_t)guess(x, z)) << 16 | (uint32_t)(z * W + x));
     }
   }
-  if (!found) return false;
+  if (!found) { if ((float)gap * cell > 32 || (close == si && closeZ == sj)) return false; ei = close, ej = closeZ; }   // rincon sin paso (tras un mueble): hasta donde se llegue, si queda a tres metros
   // Se recorre al reves y se quitan los puntos que se ven en linea recta
-  static V3 raw[900];
+  V3* const raw = raw_;
   int n = 0;
   for (int i = ei, j = ej; n < 900;) {
     V3 at{(ox + i + .5f) * cell, 0, (oz + j + .5f) * cell};
@@ -397,7 +399,7 @@ bool World::route(V3 a, V3 b, Path& out) {
     for (int s = i > 60 ? i - 60 : 0; s < i - 1; s += s < i - 16 ? 4 : 1) if (clear(raw[i], raw[s])) { j = s; break; }
     out.p[out.n++] = raw[j], i = j;
   }
-  if (i == 0 && out.n) out.p[out.n - 1] = {b.x, 0, b.z};
+  if (i == 0 && out.n && found) out.p[out.n - 1] = {b.x, 0, b.z};
   if (!out.n) out.p[out.n++] = {b.x, 0, b.z};
   return out.ok = true;
 }

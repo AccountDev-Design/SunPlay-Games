@@ -33,7 +33,7 @@ void Cast::foeStep(FoeInst& f, float dt) {
   const V3 chest = f.p + V3{0, tall, 0};
   const float beam = d < 17 ? torchOn(chest, f.kind == F_CAPATAZ ? .3f : .28f) : 0;
   f.lit += (beam - f.lit) * clampf(dt * 10, 0, 1);
-  if ((f.lampT -= dt) < 0) { f.lampT = .12f; f.heard.y = world->lightAt(f.p); }   // heard.y: luz fija que recibe
+  if ((f.lampT -= dt) < 0) { f.lampT = .12f; f.heard.y = world->lightAt(f.p); f.sight = d < 18 && world->sees(chest, pl.p + V3{0, 1.3f, 0}); }   // heard.y: luz fija que recibe
   const float lampL = f.heard.y;
   float flare0 = 0; V3 fp;
   for (const Flare& q : flare) if (q.on) { const float k = 1 - minF2(1, dist2(q.p, f.p) / 56); if (k > flare0) flare0 = k, fp = q.p; }
@@ -74,7 +74,7 @@ void Cast::foeStep(FoeInst& f, float dt) {
       f.alarm = approach(f.alarm, d < 9 ? 1.f : .25f, dt * 1.5f);
       to = pl.p, speed = (d > 9 ? 1.5f : 2.25f) * (.85f + .3f * f.rig.seed) * (.8f + .2f * level) * (1 - .78f * clampf(f.lit * (.6f + .6f * focus), 0, 1));
       if (block) { const V3 away = flare0 > .35f ? f.p - fp : f.p - pl.p; to = f.p + norm(V3{away.x, 0, away.z}) * 4, speed = 2.0f, path = false; if (f.voiceT < 0) f.voiceT = 3, noise(SFX_CALLADO, f.p, .6f, 1.1f); }
-      else if (safe > .34f && d < 7.5f) speed = 0, turnOnly = true;            // espera en el borde de la luz
+      else if (safe > .34f && d < 7.5f && f.sight) speed = 0, turnOnly = true;   // espera en el borde de la luz, pero a la vista
       else if (d < 1.45f && f.cool <= 0 && dy < 1.5f) f.attack = .01f;
       if (f.voiceT < 0) f.voiceT = 2.6f + 3 * f.rig.seed, noise(d < 6 ? SFX_CALLADO_NEAR : SFX_CALLADO, f.p, .8f, .9f + .3f * f.rig.seed);
       break;
@@ -185,6 +185,11 @@ void Cast::foeStep(FoeInst& f, float dt) {
   } else { f.vel = f.vel * maxF2(0, 1 - dt * 9); if (turnOnly || f.attack > 0) f.yaw = turn(f.yaw, yawTo(f.p, turnOnly ? to : pl.p), dt * 3.5f); }
   // Entre ellas no se amontonan
   for (FoeInst& o : foes) if (&o != &f && o.on && o.state != FoeState::Hidden && dist2(o.p, f.p) < .64f) { const V3 e = f.p - o.p; const float q = sqrtf(e.x * e.x + e.z * e.z) + 1e-3f; f.p.x += e.x / q * dt * 1.4f, f.p.z += e.z / q * dt * 1.4f; }
+  // Ni se meten dentro de la protagonista
+  if (pl.on && !pl.hidden && dy < 1.5f) {
+    const float R = f.kind == F_CAPATAZ ? 1.0f : f.kind == F_CAN ? .58f : .72f, q = sqrtf(dist2(f.p, pl.p));
+    if (q < R) { const V3 e = q > .05f ? V3{(f.p.x - pl.p.x) / q, 0, (f.p.z - pl.p.z) / q} : fwd(pl.yaw), was = f.p; f.p = f.p + e * minF2(R - q, dt * 4.5f); world->slide(f.p, .26f, 1.4f); if (world->ray(was + V3{0, .9f, 0}, f.p + V3{0, .9f, 0}, .02f, false) < .99f) f.p = was; }
+  }
   const float s = f.kind == F_CAPATAZ ? 1.28f : f.kind == F_CAN ? 1.18f : f.kind == F_CALLADO ? 1.06f : 1;
   const RigIn in{f.p, f.vel, f.yaw, s, &FS[f.kind], f.kind == F_ZAHORI ? &kTall : f.kind == F_CAN ? &kDog : &kHuman};
   int steps;

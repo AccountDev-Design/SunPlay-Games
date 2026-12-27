@@ -46,7 +46,7 @@ Environment Scene::preset(Mood m) {
   switch (m) {
     case Mood::Morning: e.sun = {1.0f, .86f, .66f}, e.ambient = {.42f, .46f, .52f}, e.fog = {.74f, .74f, .72f}, e.zenith = {.40f, .52f, .66f}, e.sunDir = {-.7f, .42f, .35f}, e.fogStart = 30, e.fogEnd = 330, e.cloudCover = .5f; break;
     case Mood::Day: e.sun = {.86f, .82f, .74f}, e.ambient = {.44f, .48f, .54f}, e.fog = {.66f, .69f, .71f}, e.zenith = {.42f, .50f, .58f}, e.cloud = {.86f, .87f, .88f}, e.sunDir = {.45f, .72f, .30f}, e.fogStart = 40, e.fogEnd = 400, e.cloudCover = .72f; break;
-    case Mood::Dusk: e.sun = {1.02f, .58f, .30f}, e.ambient = {.30f, .29f, .40f}, e.fog = {.66f, .44f, .34f}, e.zenith = {.20f, .20f, .36f}, e.cloud = {.90f, .48f, .34f}, e.sunDir = {.85f, .20f, .25f}, e.fogStart = 30, e.fogEnd = 340, e.cloudCover = .55f, e.night = .45f, e.discDir = {.85f, .10f, .25f}, e.disc = {1, .72f, .42f}, e.discR = .04f; break;
+    case Mood::Dusk: e.sun = {1.02f, .58f, .30f}, e.ambient = {.30f, .29f, .40f}, e.fog = {.66f, .44f, .34f}, e.zenith = {.20f, .20f, .36f}, e.cloud = {.62f, .40f, .38f}, e.sunDir = {.85f, .20f, .25f}, e.fogStart = 30, e.fogEnd = 340, e.cloudCover = .55f, e.night = .45f, e.discDir = {.85f, .10f, .25f}, e.disc = {1, .72f, .42f}, e.discR = .04f; break;
     case Mood::Night: night(), e.ambient = {.215f, .275f, .420f}, e.fog = {.055f, .078f, .125f}, e.zenith = {.012f, .018f, .045f}, e.cloud = {.09f, .11f, .16f}, e.fogStart = 10, e.fogEnd = 105, e.stars = .9f, e.cloudCover = .45f; break;
     case Mood::Fog: night(), e.ambient = {.215f, .260f, .350f}, e.fog = {.095f, .118f, .152f}, e.zenith = {.035f, .045f, .065f}, e.cloud = {.09f, .11f, .14f}, e.fogStart = 2, e.fogEnd = 42, e.cloudCover = .9f, e.discR = 0; break;
     case Mood::Storm: night(), e.ambient = {.180f, .225f, .345f}, e.fog = {.055f, .068f, .100f}, e.zenith = {.012f, .015f, .028f}, e.cloud = {.10f, .11f, .14f}, e.fogStart = 6, e.fogEnd = 70, e.cloudCover = 1, e.discR = 0, e.wet = 1; break;
@@ -272,7 +272,7 @@ void Scene::foe(Foe k, const M4& m, const Pose& p, float dist, float burn, float
   // Manto: jirones de humo que se deshacen con la luz
   if (k != F_CAPATAZ) for (int i = 0; i < (dist < 14 ? 5 : 2); ++i) {
     const float a = time_ * (.9f + .13f * i) + i * 2.4f, r = k == F_CAN ? .30f : .26f, y = fmodf(time_ * .45f + i * .37f, 1.f);
-    sprite(FX_SMOKE, FP_DARK, m.pos() + V3{sinF(a) * r, y * (k == F_CAN ? .9f : 1.7f), cosF(a) * r}, .30f + .22f * y, .6f + .44f * y, (1 - burn * .6f) * .9f);
+    sprite(FX_SMOKE, FP_DARK, m.pos() + V3{sinF(a) * r, y * (k == F_CAN ? .6f : 1.25f), cosF(a) * r}, .34f + .10f * y, .9f + .2f * y, (1 - burn * .6f) * (1 - y * y) * .9f);
   }
   if (burn > .1f && (int)(time_ * 30) % 3 == 0) puff(Puff::Embers, m.point(p.bone[2].point(sk.j[2])), 1 + (int)(burn * 3));
 }

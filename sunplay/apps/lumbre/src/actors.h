@@ -25,7 +25,7 @@ struct Person {
 };
 enum class FoeState : uint8_t { Hidden, Rise, Wander, Hunt, Chase, Circle, Attack, Flinch, Kneel, Flee, Dissolve, Still };
 struct FoeInst {
-  bool on = false, named = false;
+  bool on = false, named = false, sight = true;               // sight: ve a la protagonista, comprobado cada poco
   uint8_t id = 0, tries = 0;
   Foe kind = F_CALLADO;
   FoeState state = FoeState::Hidden;
@@ -102,6 +102,7 @@ class Cast {
   V3 dodgeDir_, eyeNow_{0, 0, 0}, handAt_, beamDir_{0, 0, 1};
   float camDist_ = 2.4f, bob_ = 0, now_ = 0, swayT_ = 0, regenT_ = 0;
   int lastSteps_[kPeople] = {};
+  Pose pose_;
   int foeSteps_[kFoes] = {};
   float swapT_ = 0, lockT_ = 0;
   bool camInit_ = false;

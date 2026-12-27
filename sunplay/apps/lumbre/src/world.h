@@ -101,6 +101,7 @@ class World {
   // Busqueda de camino
   struct Node { uint16_t g; uint8_t from, state; };
   Node* node_ = nullptr;
+  V3* raw_ = nullptr;
   uint32_t* heap_ = nullptr;
   std::atomic<Path*> queue_[12] = {};
   Path found_;

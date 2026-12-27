@@ -166,10 +166,11 @@ GP4_INLINE float torchAt(const Gfx::TorchView& t, const TorchRow& r, float x, ui
 
 #ifdef GP4_LUZ
 template <int TX, int OP, bool TORCH = false>
+GP4_INLINE void fillBody(const STri& t, const Target& T, int yTop, int yBot) {
 #else
 template <int TX, int OP>
-#endif
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
+#endif
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
   int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
@@ -287,43 +288,52 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
       const uint32_t li = l + dlx * (uint32_t)dx;
       const uint32_t sky = OP == OP_BLEND || OP == OP_LIGHT ? T.skyFlat[y * T.skyStride] : 0;
 #ifdef GP4_LUZ
-      if (TORCH) {  // tramos de 8 pixeles alineados: la luz se calcula en los extremos
+      if (TORCH) {  // tramos alineados de 8 pixeles (o 16, si hace falta tiempo): la luz se calcula en los extremos
         const Gfx::TorchView& tt = *T.torch;
         const float fy = (float)y;
         const TorchRow tr{tt.a[0] + tt.a[2] * fy, tt.b[0] + tt.b[2] * fy, tt.c[0] + tt.c[2] * fy};
         uint16_t* c = row + x0;
-        uint32_t zz = zi, ll = li, uvn = uv + duvx * (uint32_t)dx;
-        float g = gr + gx * (float)dx + gy * (float)(y - yFirst);
-        float fz = 0, fu = 0, fv = 0, u = 0, v = 0;
-        if (TX == TX_PERSP) {
-          const float fx = (float)dx;
-          fz = maxF(zr + zx * fx + zy * fr, zmin), fu = ur + ux * fx + uy * fr, fv = vr + vx * fx + vy * fr;
-          const float iz = 1.f / fz;
-          u = fu * iz, v = fv * iz;
-        }
+        uint32_t zz = zi;
+        int x = x0, i0 = 0;
+        const int S = tt.step, sh = S == 16 ? 4 : 3;
+        uint32_t la = 0;
+        float u = 0, v = 0;
+        bool fresh = true;  // hay que calcular el extremo izquierdo
         auto level = [&](uint32_t base, float add) { const float s = (float)base + add; return (uint32_t)(int32_t)(s > 16515072.f ? 16515072.f : s); };
-        int x = x0;
         auto facing = [](float k) { return k < 0 ? 0.f : k > 1 ? 1.f : k; };
-        uint32_t la = level(ll, facing(g) * torchAt(tt, tr, (float)x, zz));
-        do {
-          int seg = 8 - (x & 7);
+        const float g0y = gr + gx * (float)dx + gy * (float)(y - yFirst), fx = (float)dx, z0y = zr + zx * fx + zy * fr, u0y = ur + ux * fx + uy * fr, v0y = vr + vx * fx + vy * fr;
+        for (;;) {
+          // Lo tapado se salta antes de calcular ninguna luz
+          if ((zz >> 16) <= c[P]) {
+            const uint16_t* const c0 = c;
+            const uint16_t* const e = c + n;
+            do { zz += dzx; if (++c == e) break; } while ((zz >> 16) <= c[P]);
+            const int k = (int)(c - c0);
+            if (!(n -= k)) break;
+            x += k, i0 += k, fresh = true;
+          }
+          if (fresh) {
+            const float fi = (float)i0;
+            fresh = false, la = level(li + dlx * (uint32_t)i0, facing(g0y + gx * fi) * torchAt(tt, tr, (float)x, zz));
+            if (TX == TX_PERSP) { const float iz = 1.f / maxF(z0y + zx * fi, zmin); u = (u0y + ux * fi) * iz, v = (v0y + vx * fi) * iz; }
+          }
+          int seg = S - (x & (S - 1));
           if (seg > n) seg = n;
-          const uint32_t zn = zz + dzx * (uint32_t)seg, ln = ll + dlx * (uint32_t)seg;
-          const float gn = g + gx * (float)seg;
-          const uint32_t lb = level(ln, facing(gn) * torchAt(tt, tr, (float)(x + seg), zn < 65536 ? 65536 : zn));
-          const uint32_t dl = seg == 8 ? (uint32_t)((int32_t)(lb - la) >> 3) : (uint32_t)((int32_t)(lb - la) / seg);
+          const int i1 = i0 + seg;
+          const float f1 = (float)i1;
+          const uint32_t zn = zz + dzx * (uint32_t)seg;
+          const uint32_t lb = level(li + dlx * (uint32_t)i1, facing(g0y + gx * f1) * torchAt(tt, tr, (float)(x + seg), zn < 65536 ? 65536 : zn));
+          const uint32_t dl = seg == S ? (uint32_t)((int32_t)(lb - la) >> sh) : (uint32_t)((int32_t)(lb - la) / seg);
           if (TX == TX_PERSP) {
-            const float fs = (float)seg;
-            fz = maxF(fz + zx * fs, zmin), fu += ux * fs, fv += vx * fs;
-            const float iz = 1.f / fz, ue = fu * iz, ve = fv * iz, is = seg == 8 ? .125f : 1.f / fs;
+            const float iz = 1.f / maxF(z0y + zx * f1, zmin), ue = (u0y + ux * f1) * iz, ve = (v0y + vx * f1) * iz, is = seg == 8 ? .125f : seg == 16 ? .0625f : 1.f / (float)seg;
             span<true, OP>(c, seg, zz, dzx, la, dl, ((uint32_t)roundI(v) << 16) + (uint32_t)roundI(u), ((uint32_t)roundI((ve - v) * is) << 16) + (uint32_t)roundI((ue - u) * is), tv, lut, alpha, 0);
             u = ue, v = ve;
           } else {
-            span<TX != TX_FLAT, OP>(c, seg, zz, dzx, la, dl, uvn, duvx, tv, lut, alpha, 0);
-            uvn += duvx * (uint32_t)seg;
+            span<TX != TX_FLAT, OP>(c, seg, zz, dzx, la, dl, uv + duvx * (uint32_t)(dx + i0), duvx, tv, lut, alpha, 0);
           }
-          c += seg, x += seg, n -= seg, zz = zn, ll = ln, la = lb, g = gn;
-        } while (n > 0);
+          if (!(n -= seg)) break;
+          c += seg, x += seg, i0 = i1, zz = zn, la = lb;
+        }
       } else
 #endif
       if (TX == TX_FLAT)
@@ -374,14 +384,25 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
 }
 
 typedef void (*FillFn)(const STri&, const Target&, int, int);
+#ifdef GP4_LUZ
+// Lo que llena la pantalla va en memoria interna; lo demas se ejecuta desde la PSRAM a traves de la cache
+template <int TX, int OP, bool TORCH = false>
+GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) { fillBody<TX, OP, TORCH>(t, T, yTop, yBot); }
+template <int TX, int OP, bool TORCH = false>
+void rare(const STri& t, const Target& T, int yTop, int yBot) { fillBody<TX, OP, TORCH>(t, T, yTop, yBot); }
+const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
+                            {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
+                            {rare<TX_FLAT, OP_BLEND>, rare<TX_AFFINE, OP_BLEND>, rare<TX_PERSP, OP_BLEND>},
+                            {rare<TX_FLAT, OP_SHADOW>, rare<TX_FLAT, OP_SHADOW>, rare<TX_FLAT, OP_SHADOW>},
+                            {rare<TX_FLAT, OP_LIGHT>, rare<TX_AFFINE, OP_LIGHT>, rare<TX_PERSP, OP_LIGHT>}};
+const FillFn kTorch[2][3] = {{rare<TX_FLAT, OP_SOLID, true>, fill<TX_AFFINE, OP_SOLID, true>, fill<TX_PERSP, OP_SOLID, true>},
+                             {rare<TX_FLAT, OP_SOLID, true>, rare<TX_AFFINE, OP_HOLES, true>, rare<TX_PERSP, OP_HOLES, true>}};
+#else
 const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
                             {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
                             {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
                             {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>},
                             {fill<TX_FLAT, OP_LIGHT>, fill<TX_AFFINE, OP_LIGHT>, fill<TX_PERSP, OP_LIGHT>}};
-#ifdef GP4_LUZ
-const FillFn kTorch[2][3] = {{fill<TX_FLAT, OP_SOLID, true>, fill<TX_AFFINE, OP_SOLID, true>, fill<TX_PERSP, OP_SOLID, true>},
-                             {fill<TX_FLAT, OP_SOLID, true>, fill<TX_AFFINE, OP_HOLES, true>, fill<TX_PERSP, OP_HOLES, true>}};
 #endif
 }  // namespace
 
@@ -416,6 +437,15 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
       const uint32_t x = t[u >> 8 & um];
       if (x == kHole) continue;
       const uint32_t s = *(const uint16_t*)(lut + x);
+#ifdef GP4_LUZ
+      if (OP == OP_BLEND) {  // sombra blanda: el brillo de la imagen dice cuanto tapa; no aporta color
+        const uint32_t dst = zd ? c[0] : *sky;
+        if (!zd) c[P] = (uint16_t)zi;
+        const uint32_t k = s >> 6 & 31;
+        c[0] = packed((spread(dst) * (32 - k) + 2 * k) >> 5);  // hacia un azul casi negro: hacia el negro, el redondeo tira a verde
+        continue;
+      }
+#endif
       if (OP == OP_HOLES) {
         c[P] = (uint16_t)zi, c[0] = (uint16_t)s;
         continue;

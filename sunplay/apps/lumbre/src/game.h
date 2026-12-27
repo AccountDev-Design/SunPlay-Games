@@ -41,6 +41,7 @@ class Game {
   bool quit = false, hasSave = false, saveFailed = false;
   const char* error = nullptr;
   float ran = 0;
+  struct Tally { uint32_t n = 0, late = 0; float ms = 0, work = 0, worst = 0; } tally;   // desde el ultimo punto de control
   float gapT = 0;                                   // tiempo esperando sectores
 
  private:
@@ -67,6 +68,10 @@ class Game {
   bool store();                                     // guarda `toSave_` ahora mismo; true si se ha releido bien
   std::atomic<uint8_t> saveReq_{0};                 // 0 nada, 1 pedido, 2 guardado y releido, 3 no se pudo
   Progress toSave_;
+  void note();                                      // apunta en medicion.csv como ha ido el tramo
+  char* csv_ = nullptr;
+  uint32_t csvN_ = 0;
+  static constexpr uint32_t kCsv = 8192;
   void add(int id, const char* label, const char* value = "", bool on = true);
   bool list(const Menu& m, int x, int y, int w, int h);   // navega; true si se activa la fila focus_
   void choose(int id, int dir);

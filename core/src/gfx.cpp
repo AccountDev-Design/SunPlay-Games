@@ -1186,7 +1186,7 @@ void Gfx::torch(const Torch& t, uint16_t* mem) {
     k[0] = dot(a, Z) + x * (.5f - halfW_) + y * (.5f - halfH_), k[1] = x, k[2] = y, k3 = dot(a, o);
   };
   axis(tr_, tv_.a, tv_.a3), axis(tu_, tv_.b, tv_.b3), axis(f, tv_.c, tv_.c3);
-  tv_.zs = zScale_ * 65536.f, tv_.inv = 1 / t.tanOut, tv_.att = att_, tv_.attK = 128 / t.range, tv_.shadow = mem;
+  tv_.zs = zScale_ * 65536.f, tv_.inv = 1 / t.tanOut, tv_.att = att_, tv_.attK = 128 / t.range, tv_.shadow = mem, tv_.step = t.step;
   for (int i = 0; i <= 128; ++i) { const float d = (float)i / 128, q = d * t.range * (1 / 11.f); att_[i] = t.power * 205.f * 65536.f * (1 - d * d) / (1 + q * q); }
   if (mem) memset(mem, 0xFF, kShadowMap * kShadowMap * 2);
 }

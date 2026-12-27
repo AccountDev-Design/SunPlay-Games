@@ -48,6 +48,7 @@ struct Torch {         // linterna: se calcula cada 8 pixeles, con sombras
   bool on = false;
   V3 p, dir{0, 0, 1};
   float tanOut = .42f, power = 1, range = 30;
+  int step = 8;        // 16: la mitad de calculos, bordes algo mas suaves
 };
 #endif
 
@@ -246,6 +247,7 @@ class Gfx {
     const float* att;          // intensidad segun la distancia
     float attK;
     const uint16_t* shadow;
+    int step;                  // cada cuantos pixeles se calcula la luz: 8, o 16 si hace falta tiempo
   };
  private:
   Lamp lamp_[kMaxLamps];

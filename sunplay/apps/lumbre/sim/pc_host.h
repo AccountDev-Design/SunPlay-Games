@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <malloc.h>
 #include <mutex>
 #include <string>
 #include "lb.h"
@@ -14,12 +15,13 @@ class PcHost : public Host {
   size_t bigUsed = 0, fastUsed = 0;
   uint64_t clock = 0;      // reloj simulado; 0 = el de verdad
   int writes = 0;
-  void* big(size_t n) override { return bigUsed += n, grab(n); }
+  size_t live = 0, most = 0;   // memoria grande en uso ahora, y lo mas que ha llegado a haber
+  void* big(size_t n) override { bigUsed += n; void* p = grab(n); live += malloc_usable_size(p), most = live > most ? live : most; return p; }
   void* fast(size_t n) override { return fastUsed += n, grab(n); }
   std::mutex m_;
   bool lock(bool w) override { return w ? (m_.lock(), true) : m_.try_lock(); }
   void unlock() override { m_.unlock(); }
-  void drop(void* p) override { free(p); }
+  void drop(void* p) override { if (p) live -= malloc_usable_size(p); free(p); }
   void show(const uint16_t*) override {}
   uint16_t* work() override { static uint16_t* w = (uint16_t*)grab(230400); return w; }
   uint64_t micros() override { return clock ? clock : (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch()).count(); }

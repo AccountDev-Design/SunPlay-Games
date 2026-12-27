@@ -26,10 +26,12 @@ class Audio : public Sounds {
   void frame();
   void silence();
   void mix(int16_t* stereo, int n);
+  static constexpr int kBlock = 128;                 // lo que se mezcla de una vez
   int active = 0;
   uint32_t starved = 0, streamed = 0, bytes = 0;     // starved: veces que un canal se quedo sin datos
 
  private:
+  void mixBlock(int16_t* out, int n);
   struct Voice {
     std::atomic<uint8_t> on{0};                      // 0 libre, 1 suena, 2 apagandose, 3 recien pedida
     uint8_t sfx = 0;
