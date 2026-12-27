@@ -428,7 +428,7 @@ void Missions::enter() {
     case Op::Checks:
       check_ = 0, raceT_ = 0;
       objective = q.b;
-      if (q.x > 0) timer = q.x; else circuitTimes(q.k, raceGold_, timer);
+      if (q.x > 0) timer = q.x; else circuitTimes(q.k, raceGold_, timer), timer *= 1.35f;  // en la historia, con margen
       timeout_ = "No llegaste a tiempo.";
       total = kCircuit[q.k].n, count = 0;
       setTarget(control(q.k, 0), 13, "control");

@@ -210,7 +210,7 @@ def main():
     S1 = Image.open(os.path.join(ASSETS, "png/arranque_s.png"))
     S2 = Image.open(os.path.join(ASSETS, "png/arranque_sunplay.png"))
     for s in SCALE:
-        for im, h in ((T, 92), (S1, 58), (S2, 19)):
+        for im, h in ((T, 82), (S1, 58), (S2, 19)):
             hh = round(h * s)
             ww = round(hh * im.width / im.height)
             while len(blob) % 4: blob.append(0)

@@ -119,7 +119,7 @@ struct Bot {
         if (reach(s, in, dt, m.target, 1.4f, false, true)) tap(A_USE, 1.5f);
         break;
       case Op::Leave:
-        if (s.inside() >= 0) { ap.walk(s, in, dt, {0, 0, s.col.room.d->d / 2 - .8f}, .7f, false); if (s.player.p.z > s.col.room.d->d / 2 - 1.2f) tap(A_USE, 2); }
+        if (s.inside() >= 0) { ap.walk(s, in, dt, {0, 0, s.col.room.d->d / 2 - .7f}, .3f, false); if (s.player.p.z > s.col.room.d->d / 2 - 1.2f) tap(A_USE, 2); }
         break;
       case Op::Checks:
         if (!anyCar(s, in, dt)) break;
