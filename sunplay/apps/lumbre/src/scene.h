@@ -22,6 +22,7 @@ class Scene {
   bool dark() const { return env_.night > .5f; }
   float night() const { return env_.night; }
   float rain = 0, rainWant = 0, wind = .3f, fogK = 1, fogWant = 1;   // fogK: estira (>1) o cierra (<1) la niebla
+  uint8_t bright = 1;                                // 0 oscuro, 1 normal, 2 claro
   float power = 1;                                   // luces de las casas del pueblo (0: apagon)
   float flash = 0;                                   // relampago en curso
   void lightning() { flash = 1; }

@@ -18,18 +18,23 @@ int Game::saveNow() {
   if (screen == Screen::Load || screen == Screen::Error || !hasSave) return 0;
   // Se conserva el ultimo punto de control con el equipo de ahora
   Progress p;
-  if (!loadProgress(p)) return -1;
-  p.docs |= prog.docs, p.names |= prog.names, p.seconds = prog.seconds;
-  return saveProgress(p) ? 1 : -1;
+  host->lock(true);
+  bool ok = saveReq_.load(std::memory_order_acquire) != 1 || saveProgress(toSave_);   // si habia uno pendiente, primero ese
+  if (ok) saveReq_.store(0, std::memory_order_release), ok = loadProgress(p);
+  if (ok) p.docs |= prog.docs, p.names |= prog.names, p.seconds = prog.seconds, ok = saveProgress(p);
+  host->unlock();
+  return ok ? 1 : -1;
 }
-bool Game::commit(const char* where) {
+void Game::commit(const char* where) {
   prog.battery = cast.pack.battery, prog.calm = maxF2(60, cast.calm), prog.spares = (int16_t)cast.pack.spares, prog.flares = (int16_t)cast.pack.flares, prog.torch = cast.pack.torch;
   if (where) snprintf(prog.where, sizeof prog.where, "%s", where);
   ++prog.saves;
-  const bool ok = !lost_ && saveProgress(prog);
-  saveT_ = 0, saveFailed = !ok;
-  if (ok) hasSave = true; else --prog.saves;
-  return ok;
+  toSave_ = prog, saveReq_.store(1, std::memory_order_release);
+}
+bool Game::store() { host->lock(true); const bool ok = !lost_ && saveProgress(toSave_); host->unlock(); return ok; }
+void Game::tune(float ms) {
+  if (settings.detail) { static const float D[4] = {1, .68f, .88f, 1.1f}; sc.detail = D[settings.detail & 3]; return; }
+  if (ms > 31.0f) sc.detail = maxF2(.60f, sc.detail - (ms > 36 ? .05f : .02f)); else if (ms < 27.5f) sc.detail = minF2(1.08f, sc.detail + .004f);
 }
 void Game::newGame(int level) { const uint32_t docs = 0; prog = Progress{}, prog.level = (uint8_t)level, prog.docs = docs; loadPoint(0, 0, true); }
 bool Game::resume() { if (!loadProgress(prog)) return hasSave = false; loadPoint(prog.episode, prog.point, false); return true; }
@@ -96,7 +101,9 @@ void Game::play(float dt) {
   if (s.readDoc >= 0) { readId_ = s.readDoc, s.readDoc = -1, readFrom_ = 0, open(Screen::Read), back_ = Screen::Play; return; }
   // Punto de control: no se da por hecho hasta que esta escrito y releido
   if (s.savePoint >= 0) { prog.episode = (uint8_t)script.episode, prog.point = (uint8_t)s.savePoint, s.savePoint = -1, pendingSave_ = true, saveTry_ = 0; }
-  if (pendingSave_ && (saveTry_ -= dt) <= 0) { if (commit(s.saveText)) pendingSave_ = false, audio.ui(SFX_SAVE, .4f); else saveTry_ = 4; }   // sin unidad: se reintenta
+  const uint8_t sr = saveReq_.load(std::memory_order_acquire);
+  if (sr >= 2) { saveReq_.store(0, std::memory_order_release), saveFailed = sr == 3, saveT_ = 0; if (sr == 2) pendingSave_ = false, hasSave = true, audio.ui(SFX_SAVE, .4f); else saveTry_ = 4; }   // sin unidad: se reintenta
+  else if (pendingSave_ && !sr && (saveTry_ -= dt) <= 0) commit(s.saveText);
   saveT_ += dt;
   if (s.nextEpisode >= 0 && s.fade >= .99f) {
     endTo_ = s.nextEpisode, s.nextEpisode = -1;
@@ -105,7 +112,7 @@ void Game::play(float dt) {
     open(Screen::Closing);
     return;
   }
-  if (s.credits) { s.credits = false, prog.finished = 1, prog.unlocked = kEpisodes, prog.episode = 5; commit("Fin"); open(Screen::Credits), creditsY_ = 0; return; }
+  if (s.credits) { s.credits = false, prog.finished = 1, prog.unlocked = kEpisodes, prog.episode = 5; commit("Fin"), open(Screen::Credits), creditsY_ = 0; return; }
   if (cast.dead && (deadT_ += dt) > 1.6f) { ++prog.deaths; open(Screen::Dead); }
 }
 void Game::ambience(float dt) {
@@ -146,13 +153,15 @@ void Game::render3d(float dt) {
   sc.gfx().crop(bar, kH - bar);
   sc.frame(c, cast.me().p, in);
   cast.draw();
+  // Luz de relleno: en las escenas de noche, la cara de quien habla; jugando, el rebote de la linterna
+  if (sc.night() > .4f) { if (cine) sc.lamp(c.eye + rgt(atan2f(cast.camDir.x, cast.camDir.z)) * .7f + V3{0, .5f, 0}, 4.6f, .30f); else sc.lamp(cast.me().p + V3{0, 1.9f, 0} - cast.camDir * .8f, 3.4f, cast.lit ? .17f : .10f); }
   for (const Thing& t : script.thing) if (t.on && t.kind != 5 && t.prop != Prop::Count) { if (t.kind || kProp[(int)t.prop].hx <= 0) sc.item(t.prop, t.p, ran + t.p.x); else { const float d = len(t.p - c.eye); if (d < 60) sc.prop(t.prop, bodyMatrix(t.p, t.yaw, 1), d); } }
   sc.endFrame();
   scene_ = true;
 }
 void Game::update(float dt) {
   ran += dt, t_ += dt, scene_ = false;
-  input.binds = settings.binds;
+  input.binds = settings.binds, sc.bright = settings.bright;
   if (goalShow_ > 0) goalShow_ -= dt;
   switch (screen) {
     case Screen::Load: {   // un paso por imagen, para que la barra avance
@@ -170,11 +179,7 @@ void Game::update(float dt) {
       return;
     }
     case Screen::Error: return;
-    case Screen::Play: {
-      play(dt);
-      if (screen != Screen::Play && screen != Screen::Pause && screen != Screen::Read && screen != Screen::Journal) break;
-      break;
-    }
+    case Screen::Play: play(dt); break;
     default: menus(dt); break;
   }
   world_.frame(dt);
@@ -201,6 +206,7 @@ bool Game::background() {
   if (screen == Screen::Load || screen == Screen::Error) return false;
   if (screen == Screen::Test) return audio.feed(), usbTestRead();
   const bool a = audio.feed();                       // el sonido, antes: si se queda sin datos se oye
+  if (saveReq_.load(std::memory_order_acquire) == 1) { saveReq_.store(store() ? 2 : 3, std::memory_order_release); return true; }
   const bool b = world_.solve();
   return world_.stream() || a || b;
 }

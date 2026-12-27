@@ -122,7 +122,7 @@ bool Script::exec(Thread& t, bool fast) {
     case Op::TITULO: if (!fast) stage.title = str(a[0]), stage.sub = str(a[1]), stage.titleT = 0; return go();
     case Op::LETRERO: if (!fast) stage.sign = str(a[0]), stage.signT = 0, stage.signMax = F(a[1]); return go();
     // ---- Personas ----
-    case Op::ACTOR: if (place(a[1], F(a[2]), p, yaw)) { Person& o = cast->spawn((Who)a[0], p, yaw); o.hold = (Gest)a[3], o.scripted = true, o.seated = false, o.nstop = 0, rigGesture(o.rig, o.hold), o.rig.mixG = 1; if (o.hold == Gest::Sit || o.hold == Gest::SitTalk) o.seated = true; } return go();
+    case Op::ACTOR: if (place(a[1], F(a[2]), p, yaw)) { p = cast->beside(p, yaw, cast->find((Who)a[0])); Person& o = cast->spawn((Who)a[0], p, yaw); o.hold = (Gest)a[3], o.scripted = true, o.seated = false, o.nstop = 0, rigGesture(o.rig, o.hold), o.rig.mixG = 1; if (o.hold == Gest::Sit || o.hold == Gest::SitTalk) o.seated = true; } return go();
     case Op::SIENTA: if (place(a[1], F(a[2]), p, yaw)) { Person& o = cast->spawn((Who)a[0], p, yaw); o.hold = (Gest)a[3], o.seated = true, o.seatY = o.p.y, rigGesture(o.rig, o.hold), o.rig.mixG = 1; } return go();
     case Op::QUITA_ACTOR: cast->remove((Who)a[0]); return go();
     case Op::VA: case Op::CORRE: if (Person* o = person(a[0])) if (place(a[1], F(a[2]), p, yaw)) { if (fast) { cast->warp(*o, p, yaw); if (o == &cast->me()) cast->camYaw = yaw; } else cast->walkTo(*o, p, op == Op::CORRE, yaw); } return go();
@@ -136,7 +136,7 @@ bool Script::exec(Thread& t, bool fast) {
     case Op::SIGUE: if (Person* o = person(a[0])) o->follow = a[1] ? 0 : -1, o->scripted = a[1] == 0, o->state = a[1] ? Npc::Following : Npc::Idle, o->arrived = true, o->hold = Gest::None, o->seated = false; return go();
     case Op::ESCONDE: if (Person* o = person(a[0])) o->hidden = a[1] != 0; return go();
     case Op::HABLAR: { for (Thing& o : thing) if (o.on && o.kind == 5 && o.person == (int)a[0]) o.on = false; if (a[1]) { Thing* o = addThing(); o->kind = 5, o->person = (int8_t)a[0], o->scene = a[1], o->prompt = a[2] == 0xFFFFFFFF ? "Hablar" : str(a[2]), o->name = whoHash((int)a[0]); } return go(); }
-    case Op::JUGADOR: if (place(a[0], F(a[1]), p, yaw)) { Person& o = cast->me(); if (!o.on) cast->spawn(o.who, p, yaw); o.hold = Gest::None, o.seated = false, rigGesture(o.rig, Gest::None), o.lookWho = -1; cast->warp(o, p, yaw); } return go();
+    case Op::JUGADOR: if (place(a[0], F(a[1]), p, yaw)) { Person& o = cast->me(); if (!o.on) cast->spawn(o.who, p, yaw); o.hold = Gest::None, o.seated = false, rigGesture(o.rig, Gest::None), o.lookWho = -1; cast->warp(o, cast->beside(p, yaw, &o), yaw); } return go();
     case Op::PROTAGONISTA: { Person& o = cast->me(); const V3 at = o.p; const float y = o.yaw; o = Person{}, o.who = (Who)a[0], o.on = true; cast->warp(o, at, y); return go(); }
     case Op::CONTROL: stage.control = a[0] != 0; if (stage.control) cast->me().lookWho = -1; return go();
     case Op::DI: case Op::PIENSA: {
@@ -161,7 +161,7 @@ bool Script::exec(Thread& t, bool fast) {
     // ---- Ambiente ----
     case Op::HORA: sc->mood((Mood)a[0], fast || stage.loading ? 0 : F(a[1])); return go();
     case Op::LLUVIA: sc->rainWant = F(a[0]); if (stage.loading || fast) sc->rain = sc->rainWant; return go();
-    case Op::NIEBLA: sc->fogWant = F(a[0]); if (stage.loading || fast) sc->fogK = sc->fogWant; return go();
+    case Op::NIEBLA: sc->fogWant = F(a[0]); if (stage.loading || fast || stage.fade > .95f) sc->fogK = sc->fogWant; return go();
     case Op::RAYO: if (!fast) sc->lightning(), snd->ui(SFX_THUNDER, .8f), cast->scare(cast->me().p, 30, 1.4f); return go();
     case Op::TIEMBLA: if (!fast) cast->shake = F(a[0]), snd->ui(SFX_RUMBLE, minF2(1, F(a[0]) + .3f)), cast->scare(cast->me().p, 30, 1.8f); return go();
     case Op::PUEBLO: sc->power = F(a[0]), world->group(LG_VILLAGE, F(a[0]) > .5f); return go();

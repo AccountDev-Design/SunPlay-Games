@@ -12,6 +12,11 @@ void Cast::reset() {
   for (int& s : foeSteps_) s = 0;
 }
 static RigIn rigIn(const Person& q) { return {q.p, q.vel, q.yaw, kCast[q.who].height / kHumanHeight, &kCast[q.who].style, &kHuman}; }
+// Si en el sitio ya hay alguien, se coloca a su lado
+V3 Cast::beside(V3 p, float yaw, const Person* me) const {
+  for (const Person& o : who) if (o.on && !o.hidden && &o != me && dist2(o.p, p) < .5f && fabsf(o.p.y - p.y) < 1.5f) { for (float s : {1.25f, -1.25f}) { V3 q = p + rgt(yaw) * s; if (world->walkable(q.x, q.z)) return q; } return p + rgt(yaw) * 1.0f; }
+  return p;
+}
 Person& Cast::spawn(Who w, V3 p, float yaw) {
   Person* q = find(w);
   if (!q) { int i = w == W_INES || w == W_NINA ? 0 : 1; while (i < kPeople - 1 && who[i].on) ++i; q = &who[i], *q = Person{}, q->who = w, q->rig.seed = hash01(w, 77); }
@@ -123,7 +128,7 @@ void Cast::player(const StepIn& in) {
       if (follow(q.p, q.yaw, q.vel, q.path, q.goal, q.run ? 3.9f : 1.45f, dt, .26f, q.nextT, 7)) q.arrived = true;
       const float d = sqrtf(dist2(q.p, q.goal)); if (d < q.lastD - .02f) q.lastD = d, q.stuckT = 0; else if ((q.stuckT += dt) > 5) q.p.x = q.goal.x, q.p.z = q.goal.z, q.p.y = world->floor(q.p.x, q.p.z, q.goal.y + .4f), q.arrived = true;
     }
-    else { q.vel = q.vel * maxF2(0, 1 - dt * 10); if (q.wantYaw < 90) q.yaw = turn(q.yaw, q.wantYaw, dt * 4); if (!q.seated) world->slide(q.p, .26f, 1.6f); }
+    else { if (!q.seated && q.lookWho != -1) { const V3 e = q.lookWho >= 0 ? who[q.lookWho].p : q.lookAt; if (fabsf(wrap(yawTo(q.p, e) - q.yaw)) > .75f && dist2(e, q.p) > .1f) q.wantYaw = yawTo(q.p, e); } q.vel = q.vel * maxF2(0, 1 - dt * 10); if (q.wantYaw < 90) q.yaw = turn(q.yaw, q.wantYaw, dt * 4); if (!q.seated) world->slide(q.p, .26f, 1.6f); }
     running = false, quiet = false;
   } else {
     float mx = (float)pad.is(Action::Right) - (float)pad.is(Action::Left), mz = (float)pad.is(Action::Forward) - (float)pad.is(Action::Back);
@@ -176,7 +181,7 @@ void Cast::player(const StepIn& in) {
   }
   if (pack.battery < 12 && focus < .1f) pack.battery = minF2(12, pack.battery + dt * .55f);        // nunca se queda a oscuras del todo
   // Temple: vuelve con la luz
-  if (!dead) { regenT_ = hitT; if (safe > .3f && hitT > 1.5f) calm = minF2(100, calm + dt * 9); else if (hitT > 7 && threats() == 0) calm = minF2(70, maxF2(calm, minF2(70, calm + dt * 2.2f))); }
+  if (!dead) { regenT_ = hitT; if (safe > .3f && hitT > 1.5f) calm = minF2(100, calm + dt * 9); else if (hitT > 7 && calm < 70 && threats() == 0) calm = minF2(70, calm + dt * 2.2f); }
   // Cuerpo
   Rig& r = q.rig;
   const bool up = lit && pack.torch && !gestWhole(r.gest) && r.gest != Gest::Use && r.gest != Gest::Stumble;
@@ -192,7 +197,7 @@ void Cast::player(const StepIn& in) {
   if (in.control) r.mood = approach(r.mood, threats() || calm < 40 ? -.9f : -.1f, dt);
   rigStep(r, rigIn(q), dt);
   walkSound(r.steps, lastSteps_[0], r.stepAt, r.run > .5f, quiet);
-  if (sc->night() > .5f && fmodf(now_, 3.2f - r.run * 1.6f) < dt) sc->puff(Puff::Breath, headOf(q) + fwd(q.yaw) * .16f + V3{0, -.06f, 0}, 1, fwd(q.yaw) * .3f);
+  if (sc->night() > .5f && q.p.y < 90 && world->buildingAt(q.p) < 0 && fmodf(now_, 3.2f - r.run * 1.6f) < dt) sc->puff(Puff::Breath, headOf(q) + fwd(q.yaw) * .16f + V3{0, -.06f, 0}, 1, fwd(q.yaw) * .3f);
 }
 Shot Cast::camera(float dt) {
   const Person& q = me();
@@ -303,6 +308,7 @@ void Cast::npc(int i, float dt) {
       break;
     default: if (q.nstop && !q.scripted) q.state = Npc::Waiting; break;
   }
+  if (q.scripted && !moving && !q.seated && q.lookWho != -1 && q.state == Npc::Idle) { const V3 e = q.lookWho >= 0 ? who[q.lookWho].p : q.lookAt; if (fabsf(wrap(yawTo(q.p, e) - q.yaw)) > .75f && dist2(e, q.p) > .1f) q.wantYaw = yawTo(q.p, e); }   // nadie habla de espaldas
   if (!moving) { q.vel = q.vel * maxF2(0, 1 - dt * 10); if (q.wantYaw < 90 && q.state != Npc::Reacting && q.state != Npc::Investigating && q.chat < 0) q.yaw = turn(q.yaw, q.wantYaw, dt * 3.5f); }
   if (q.seated) q.p.y = world->floor(q.p.x, q.p.z, q.p.y);
   // --- Cuerpo ---

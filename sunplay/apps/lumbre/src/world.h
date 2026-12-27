@@ -74,7 +74,7 @@ class World {
   const uint32_t* treeAt = nullptr;
   const FarTree* tree = nullptr;
   Mesh* far = nullptr;
-  Mesh* hills = nullptr;                            // relieve de 8 m de todos los sectores
+  Mesh *hills = nullptr, *hillsFar = nullptr;       // relieve de 8 y de 16 m de todos los sectores
   int nplace = 0, nbuilding = 0, nfar = 0, ndoor = 0, nlamp = 0;
   Door* door = nullptr;
   LampState* lamp = nullptr;

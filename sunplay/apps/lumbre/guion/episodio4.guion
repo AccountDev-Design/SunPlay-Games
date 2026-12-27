@@ -441,6 +441,7 @@ escena telefono
     lluvia 0
     grupo old 1
     musica old 1
+    niebla 4
     abre 1.2
     plano_viaje presa_centro:6 presa_mira:5 9 torre_fuera:6 vieja_plaza:2 44
     piensa "Arriba, en el pueblo nuevo, se han encendido las farolas."

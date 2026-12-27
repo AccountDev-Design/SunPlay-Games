@@ -50,7 +50,7 @@ int main(int c, char** v) {
   { Builder b;   // haz visible de la linterna: cono de 1 m de largo y 1 de radio, que el juego estira
     Mat m; m.tex = L_NONE, m.color = rgb(150, 142, 116), m.em = EM_ADD; b.mat = m;
     const int n = 10;
-    for (int i = 0; i < n; ++i) { const float a = 2 * PI * i / n, d = 2 * PI * (i + 1) / n; const V3 p{cosf(a), sinf(a), 1}, q{cosf(d), sinf(d), 1}, o{cosf(a) * .05f, sinf(a) * .05f, 0}, r{cosf(d) * .05f, sinf(d) * .05f, 0}; b.quad(o, r, q, p, {.30f, 0}, {.30f, 0}, {.0f, 0}, {.0f, 0}); b.quad(r, o, p, q, {.30f, 0}, {.30f, 0}, {.0f, 0}, {.0f, 0}); }
+    for (int i = 0; i < n; ++i) { const float a = 2 * PI * i / n, d = 2 * PI * (i + 1) / n; const V3 p{cosf(a), sinf(a), 1}, q{cosf(d), sinf(d), 1}, o{cosf(a) * .05f, sinf(a) * .05f, 0}, r{cosf(d) * .05f, sinf(d) * .05f, 0}; for (int s = 0; s < 3; ++s) { const float t0 = s / 3.f, t1 = (s + 1) / 3.f, i0 = .13f * (1 - t0) * (1 - t0), i1 = .13f * (1 - t1) * (1 - t1); b.quad(lerp(o, p, t0), lerp(r, q, t0), lerp(r, q, t1), lerp(o, p, t1), {i0, 0}, {i0, 0}, {i1, 0}, {i1, 0}); b.quad(lerp(r, q, t0), lerp(o, p, t0), lerp(o, p, t1), lerp(r, q, t1), {i0, 0}, {i0, 0}, {i1, 0}, {i1, 0}); } }
     addSet("haz", {b.finish(80)}, 0, 0, false);
     Builder s; Mat h; h.shadow = true; s.mat = h;   // mancha de sombra bajo los pies
     const int M = 12;

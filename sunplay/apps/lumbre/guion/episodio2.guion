@@ -421,7 +421,8 @@ escena cierre
     di PILAR "Asómate, hija. Asómate a la ventana."
     funde 0.6
     musica old 0.9
-    plano_viaje camino_vidal:9 orilla:14 9 vieja_plaza:3 torre_fuera:6 40
+    niebla 4
+    plano_viaje orilla:11 bajada:9 9 vieja_plaza:3 vieja_plaza:2 40
     grupo old 1
     abre 1.4
     espera 2.4

@@ -84,7 +84,7 @@ void Game::menus(float dt) {
     case Screen::Episodes: { y = 56, w = 270; Progress p = prog; if (!loadProgress(p)) p = Progress{}; for (int i = 0; i < kEpisodes; ++i) add(I_EP0 + i, script.epTitle(i), "", i < p.unlocked); add(I_BACK, "Volver"); break; }
     case Screen::Options:
       y = 40, w = 264, vis = 11;
-      add(I_CONTROLS, "Controles..."), add(I_SOUND, "Sonido..."), add(I_SUBS, "Subtítulos", ONOFF[settings.subtitles]), add(I_SKIP, "Saltar escenas con Espacio", ONOFF[settings.cineSkip]), add(I_LEVEL, "Dificultad", levelName(prog.level)), add(I_DETAIL, "Detalle", detailName(settings.detail)), add(I_CRISP, "Imagen", settings.crisp ? "640x360 nítida" : "800x450"), add(I_SHAKE, "Temblor de cámara", ONOFF[settings.shake]), add(I_METER, "Medidor de rendimiento", ONOFF[settings.meter]), add(I_TEST, "Prueba de los tres USB..."), add(I_BACK, "Volver");
+      add(I_CONTROLS, "Controles..."), add(I_SOUND, "Sonido..."), add(I_SUBS, "Subtítulos", ONOFF[settings.subtitles]), add(I_SKIP, "Saltar escenas con Espacio", ONOFF[settings.cineSkip]), add(I_LEVEL, "Dificultad", levelName(prog.level)), add(I_DETAIL, "Detalle", detailName(settings.detail)), add(I_CRISP, "Imagen", settings.crisp ? "640x360 nítida" : "800x450"), add(I_BRIGHT, "Brillo de la noche", settings.bright == 0 ? "Oscuro" : settings.bright == 1 ? "Normal" : "Claro"), add(I_SHAKE, "Temblor de cámara", ONOFF[settings.shake]), add(I_METER, "Medidor de rendimiento", ONOFF[settings.meter]), add(I_TEST, "Prueba de los tres USB..."), add(I_BACK, "Volver");
       break;
     case Screen::Sound: y = 56, w = 250; add(I_MUSIC, "Música", num(settings.music)), add(I_SFX, "Efectos", num(settings.sfx)), add(I_VOICE, "Voces", num(settings.voice)), add(I_SPEAKER, "Altavoz de la consola", ONOFF[settings.speaker]), add(I_BACK, "Volver"); break;
     case Screen::Controls: {
@@ -160,6 +160,7 @@ void Game::choose(int id, int dir) {
     case I_METER: settings.meter ^= 1; break;
     case I_SHAKE: settings.shake ^= 1; break;
     case I_CRISP: settings.crisp ^= 1; break;
+    case I_BRIGHT: settings.bright = (uint8_t)((settings.bright + (dir < 0 ? 2 : 1)) % 3); break;
     case I_DETAIL: settings.detail = (uint8_t)((settings.detail + (dir < 0 ? 3 : 1)) & 3); break;
     case I_LEVEL: prog.level = (uint8_t)((prog.level + (dir < 0 ? 2 : 1)) % 3), settings.level = prog.level; { static const float L[3] = {.65f, 1, 1.35f}; cast.level = L[prog.level]; } break;
     case I_MUSIC: bump(settings.music, 0, 10); break;

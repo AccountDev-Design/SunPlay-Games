@@ -21,7 +21,7 @@ const char* World::begin() {
   farMesh = (const SMesh*)(res + head->oFar), nfar = (int)head->nfar, treeAt = (const uint32_t*)(res + head->oTreeAt), tree = (const FarTree*)(res + head->oTree);
   far = bigNew<Mesh>((size_t)nfar);
   ndoor = (int)head->ndoor, nlamp = (int)head->nlamp, door = bigNew<Door>((size_t)ndoor), lamp = bigNew<LampState>((size_t)nlamp);
-  pool_ = bigNew<Hold>(kPool), hills = bigNew<Mesh>(kSectors), node_ = bigNew<Node>(220 * 220), heap_ = bigNew<uint32_t>(24000);
+  pool_ = bigNew<Hold>(kPool), hills = bigNew<Mesh>(kSectors * 2), hillsFar = hills + kSectors, node_ = bigNew<Node>(220 * 220), heap_ = bigNew<uint32_t>(24000);
   if (!far || !door || !lamp || !pool_ || !hills || !node_ || !heap_) return "no hay memoria para el valle";
   for (int i = 0; i < nfar; ++i) far[i] = makeMesh(farMesh[i], (const PVtx*)(res + head->oV), res + head->oIdx, (const Cluster*)(res + head->oCl)), far[i].scale = kMeshUnit;
   for (int i = 0; i < ndoor; ++i) { Door& d = door[i]; d.def = ((const DoorDef*)(res + head->oDoor))[i]; const V3 x{cosF(d.def.yaw), 0, -sinF(d.def.yaw)}; d.c = V3{d.def.x, d.def.y, d.def.z} + x * (kDoorW / 2), d.state = 255, setDoor(i, d.def.state, true); }
@@ -31,11 +31,12 @@ const char* World::begin() {
   if (!pack_) return "no hay memoria para el valle";
   // Relieve lejano: 8 m por casilla, para todo el valle
   PVtx* v = bigNew<PVtx>(kSectors * 25);
-  Cluster* cl = bigNew<Cluster>(kSectors);
-  uint8_t* id = (uint8_t*)host->big(96);
+  Cluster* cl = bigNew<Cluster>(kSectors * 2);
+  uint8_t* id = (uint8_t*)host->big(96 + 24);
   if (!v || !cl || !id) return "no hay memoria para el relieve";
   int k = 0;
   for (int j = 0; j < 4; ++j) for (int i = 0; i < 4; ++i) { const int a = j * 5 + i; for (int q : {a, a + 5, a + 6, a, a + 6, a + 1}) id[k++] = (uint8_t)q; }
+  for (int j = 0; j < 4; j += 2) for (int i = 0; i < 4; i += 2) { const int a = j * 5 + i; for (int q : {a, a + 10, a + 12, a, a + 12, a + 2}) id[k++] = (uint8_t)q; }
   for (int s = 0; s < kSectors; ++s) {
     const int gx = s % kSec * kCell, gz = s / kSec * kCell;
     int most[G_COUNT] = {};
@@ -56,6 +57,9 @@ const char* World::begin() {
     c.cx = ce.x, c.cy = ce.y, c.cz = ce.z, c.r = sqrtf(512 + (hi - lo) * (hi - lo) / 4) + .1f, c.coneSin = 255, c.alpha = 32, c.tex = mats[g].tex, c.pal = mats[g].pal, c.nv = 25, c.nt = 32, c.vofs = c.iofs = 0;
     Mesh& m = hills[s];
     m.scale = 1 / 128.f, m.bound = {ce, c.r}, m.v = v + s * 25, m.idx = id, m.cl = cl + s, m.nv = 25, m.nidx = 96, m.ncl = 1;
+    Cluster& f = cl[kSectors + s];
+    f = c, f.nt = 8;
+    hillsFar[s] = m, hillsFar[s].cl = &f, hillsFar[s].idx = id + 96, hillsFar[s].nidx = 24;
   }
   floorAt = floorHook;
   return nullptr;

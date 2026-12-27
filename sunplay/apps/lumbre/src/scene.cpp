@@ -3,7 +3,7 @@
 #include <new>
 namespace lb {
 const char* const kMoodName[(int)Mood::Count] = {"manana", "dia", "tarde", "noche", "niebla", "tormenta", "umbria", "pasado", "amanecer"};
-static constexpr int kMaxPal = 280, kMaxTris = 9000;
+static constexpr int kMaxPal = 280, kMaxTris = 13000;
 
 const char* Scene::begin() {
   uint32_t n = 0;
@@ -47,10 +47,10 @@ Environment Scene::preset(Mood m) {
     case Mood::Morning: e.sun = {1.0f, .86f, .66f}, e.ambient = {.42f, .46f, .52f}, e.fog = {.74f, .74f, .72f}, e.zenith = {.40f, .52f, .66f}, e.sunDir = {-.7f, .42f, .35f}, e.fogStart = 30, e.fogEnd = 330, e.cloudCover = .5f; break;
     case Mood::Day: e.sun = {.86f, .82f, .74f}, e.ambient = {.44f, .48f, .54f}, e.fog = {.66f, .69f, .71f}, e.zenith = {.42f, .50f, .58f}, e.cloud = {.86f, .87f, .88f}, e.sunDir = {.45f, .72f, .30f}, e.fogStart = 40, e.fogEnd = 400, e.cloudCover = .72f; break;
     case Mood::Dusk: e.sun = {1.02f, .58f, .30f}, e.ambient = {.30f, .29f, .40f}, e.fog = {.66f, .44f, .34f}, e.zenith = {.20f, .20f, .36f}, e.cloud = {.90f, .48f, .34f}, e.sunDir = {.85f, .20f, .25f}, e.fogStart = 30, e.fogEnd = 340, e.cloudCover = .55f, e.night = .45f, e.discDir = {.85f, .10f, .25f}, e.disc = {1, .72f, .42f}, e.discR = .04f; break;
-    case Mood::Night: night(), e.ambient = {.155f, .205f, .325f}, e.fog = {.040f, .058f, .096f}, e.zenith = {.012f, .018f, .045f}, e.cloud = {.09f, .11f, .16f}, e.fogStart = 10, e.fogEnd = 105, e.stars = .9f, e.cloudCover = .45f; break;
-    case Mood::Fog: night(), e.ambient = {.150f, .185f, .260f}, e.fog = {.078f, .098f, .128f}, e.zenith = {.035f, .045f, .065f}, e.cloud = {.09f, .11f, .14f}, e.fogStart = 2, e.fogEnd = 42, e.cloudCover = .9f, e.discR = 0; break;
-    case Mood::Storm: night(), e.ambient = {.120f, .155f, .250f}, e.fog = {.040f, .050f, .075f}, e.zenith = {.012f, .015f, .028f}, e.cloud = {.10f, .11f, .14f}, e.fogStart = 6, e.fogEnd = 70, e.cloudCover = 1, e.discR = 0, e.wet = 1; break;
-    case Mood::Shade: night(), e.ambient = {.140f, .125f, .215f}, e.fog = {.030f, .020f, .045f}, e.zenith = {.010f, .004f, .016f}, e.cloud = {.10f, .05f, .12f}, e.fogStart = 4, e.fogEnd = 52, e.cloudCover = .8f, e.discR = 0; break;
+    case Mood::Night: night(), e.ambient = {.215f, .275f, .420f}, e.fog = {.055f, .078f, .125f}, e.zenith = {.012f, .018f, .045f}, e.cloud = {.09f, .11f, .16f}, e.fogStart = 10, e.fogEnd = 105, e.stars = .9f, e.cloudCover = .45f; break;
+    case Mood::Fog: night(), e.ambient = {.215f, .260f, .350f}, e.fog = {.095f, .118f, .152f}, e.zenith = {.035f, .045f, .065f}, e.cloud = {.09f, .11f, .14f}, e.fogStart = 2, e.fogEnd = 42, e.cloudCover = .9f, e.discR = 0; break;
+    case Mood::Storm: night(), e.ambient = {.180f, .225f, .345f}, e.fog = {.055f, .068f, .100f}, e.zenith = {.012f, .015f, .028f}, e.cloud = {.10f, .11f, .14f}, e.fogStart = 6, e.fogEnd = 70, e.cloudCover = 1, e.discR = 0, e.wet = 1; break;
+    case Mood::Shade: night(), e.ambient = {.205f, .180f, .300f}, e.fog = {.048f, .034f, .070f}, e.zenith = {.010f, .004f, .016f}, e.cloud = {.10f, .05f, .12f}, e.fogStart = 4, e.fogEnd = 52, e.cloudCover = .8f, e.discR = 0; break;
     case Mood::Past: night(), e.ambient = {.250f, .220f, .250f}, e.fog = {.090f, .080f, .110f}, e.zenith = {.030f, .030f, .070f}, e.sun = {1.20f, .92f, .58f}, e.fogStart = 14, e.fogEnd = 120, e.stars = 1, e.cloudCover = .2f; break;
     case Mood::Dawn: e.sun = {1.06f, .78f, .52f}, e.ambient = {.40f, .42f, .52f}, e.fog = {.80f, .64f, .54f}, e.zenith = {.34f, .44f, .64f}, e.cloud = {1, .72f, .56f}, e.sunDir = {-.86f, .22f, .30f}, e.fogStart = 40, e.fogEnd = 420, e.cloudCover = .42f, e.night = .12f, e.discDir = {-.86f, .10f, .30f}, e.disc = {1, .90f, .70f}, e.discR = .045f; break;
     default: break;
@@ -77,6 +77,8 @@ void Scene::update(float dt, bool still) {
   if (rain > .2f && e.wet < rain) e.wet = rain;
   e.fogStart *= fogK, e.fogEnd *= fogK;
   for (float& g : e.glow) g = power;
+  static const float B[3] = {.78f, 1, 1.38f};                                 // brillo elegido por el jugador
+  e.ambient = e.ambient * B[bright % 3], e.fog = lerp(e.fog, e.fog * B[bright % 3], e.night);
   const float f = flash > .75f ? 1 : flash > .6f ? .15f : flash;             // doble destello
   e.flash = f * .8f;
   if (f > .01f) e.fog = lerp(e.fog, {.55f, .60f, .72f}, f * .6f), e.zenith = lerp(e.zenith, {.42f, .46f, .60f}, f * .6f);
@@ -141,7 +143,7 @@ void Scene::drawSector(int s, float d, bool in) {
   ++stats.sectors;
   const float fine = 34 * detail;
   if (!pocket) {
-    if (q && d < fine) gfx_->draw(q->ground[0], M, nullptr, true); else if (q && d < 84 * detail) gfx_->draw(q->ground[1], M, nullptr, true); else gfx_->draw(w.hills[s], M, nullptr, true);
+    if (q && d < fine) gfx_->draw(q->ground[0], M, nullptr, true); else if (q && d < 84 * detail) gfx_->draw(q->ground[1], M, nullptr, true); else gfx_->draw(d > 185 ? w.hillsFar[s] : w.hills[s], M, nullptr, true);
     if (d > fine - 24 && d < 110) gfx_->draw(w.hills[s], translate({x0, -.45f, z0}), nullptr, true);     // tapa las juntas entre niveles
   }
   const V3 e = cam_.eye;
@@ -232,11 +234,11 @@ void Scene::torch(const Torch& t, bool beam) {
   tor_ = t;
   if (!t.on || !beam || env_.night < .3f) return;
   const V3 z = norm(t.dir), x = norm(cross({0, 1, 0}, z)), y = cross(z, x);   // haz en el aire
-  const float L = minF2(t.range * .22f, 5.5f), r = L * t.tanOut * .62f;
+  const float L = minF2(t.range * .16f, 4.2f), r = L * t.tanOut * .50f;
   M4 m;
   m.m[0] = x.x * r, m.m[1] = x.y * r, m.m[2] = x.z * r, m.m[4] = y.x * r, m.m[5] = y.y * r, m.m[6] = y.z * r, m.m[8] = z.x * L, m.m[9] = z.y * L, m.m[10] = z.z * L, m.m[12] = t.p.x, m.m[13] = t.p.y, m.m[14] = t.p.z;
   gfx_->draw(*beamSet_->lod[0], m);
-  sprite(FX_GLOW, FP_WHITE, t.p + z * .06f + V3{0, -.16f, 0}, .16f, .32f, .8f);
+  sprite(FX_GLOW, FP_WHITE, t.p + z * .06f + V3{0, -.10f, 0}, .10f, .20f, .55f * t.power);
 }
 void Scene::castBody(const M4& m, const Pose& p, const Skeleton& sk, float th) {
   auto j = [&](int b, V3 o = {0, 0, 0}) { return m.point(p.bone[b].point(sk.j[b] + o)); };
@@ -316,10 +318,10 @@ void Scene::puff(Puff k, V3 p, int n, V3 dir) {
     s.on = true, s.fall = 0, s.a = 255;
     auto set = [&](Fx c, FxPal pal, V3 v, float life, float size, float grow, float fall, int al) { s.p = p + V3{r.x, 0, r.z} * .15f, s.v = v + dir, s.life = s.max = life * (.7f + .6f * q), s.size = size, s.grow = grow, s.fall = fall, s.cell = c, s.pal = pal, s.a = (uint8_t)al; };
     switch (k) {
-      case Puff::Smoke: set(FX_SMOKE, FP_MIST, V3{r.x * .4f, .4f + q * .4f, r.z * .4f}, 1.8f, .15f, .35f, 0, 150); break;
+      case Puff::Smoke: set(FX_SMOKE, FP_COLD, V3{r.x * .4f, .4f + q * .4f, r.z * .4f}, 1.8f, .15f, .35f, 0, 70); break;
       case Puff::Embers: set(FX_SPARK, FP_WARM, V3{r.x * 1.1f, .8f + q * 1.4f, r.z * 1.1f}, .7f, .035f, 0, -.4f, 255); break;
-      case Puff::Dust: set(FX_SMOKE, FP_MIST, V3{r.x * .7f, .25f * q, r.z * .7f}, .7f, .08f, .3f, 0, 110); break;
-      case Puff::Breath: set(FX_MIST, FP_MIST, V3{r.x * .05f, .06f, r.z * .05f}, .9f, .04f, .14f, 0, 90); break;
+      case Puff::Dust: set(FX_SMOKE, FP_COLD, V3{r.x * .7f, .25f * q, r.z * .7f}, .7f, .08f, .3f, 0, 36); break;
+      case Puff::Breath: set(FX_MIST, FP_COLD, V3{r.x * .05f, .06f, r.z * .05f}, .9f, .03f, .11f, 0, 46); break;
       case Puff::Splash: set(FX_DROP, FP_RAIN, V3{r.x, 1.6f * q + .5f, r.z}, .45f, .04f, 0, 6, 200); break;
       case Puff::Sparks: set(FX_SPARK, FP_WHITE, V3{r.x * 2.6f, q * 2.4f, r.z * 2.6f}, .5f, .035f, 0, 5, 255); break;
       case Puff::Shade: set(FX_SMOKE, FP_DARK, V3{r.x * 1.2f, .3f + q, r.z * 1.2f}, 1.3f, .22f, .5f, 0, 255); break;

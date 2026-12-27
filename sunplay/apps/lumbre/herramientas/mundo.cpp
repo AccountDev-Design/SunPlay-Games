@@ -236,8 +236,8 @@ void Map::village() {
          {Prop::STOVE, 5.7f, -3.5f, 0}, {Prop::TV, 1.2f, -3.5f, 0}, {Prop::PICTURE0, 6.42f, -1.2f, -90, 1.7f}, {Prop::PICTURE2, 2.4f, -3.92f, 0, 1.7f}, {Prop::CLOCK, 3.6f, -3.7f, 0}, {Prop::CLAMP, 0, 0, 0, 2.7f}, {Prop::CLAMP, 4, -.6f, 0, 2.7f},
          {Prop::BARREL, -6, 2.8f, 0}, {Prop::BARREL, -5.2f, 3.1f, 0}, {Prop::CRATE, -3.6f, 3.0f, 5}, {Prop::CRATE, -3.6f, 3.0f, 30, .78f}, {Prop::CABINET, -6.1f, -2, 90}, {Prop::SINK, -3.2f, -3.3f, 0}, {Prop::CLAMP, -4.6f, 0, 0, 2.7f}},
         {{"bar_l1", 0, 2.35f, 0, 8, .85f, LK_BULB, LG_BAR, true}, {"bar_l2", 4, 2.35f, -.6f, 8, .85f, LK_BULB, LG_BAR, true}, {"bar_l3", -4.6f, 2.35f, 0, 7, .7f, LK_BULB, LG_BAR, true}},
-        {{Prop::Count, 2, 6, 0}, {Prop::Count, 2, 3.2f, 180}, {Prop::Count, -1.35f, -.4f, 90}, {Prop::Count, .75f, -.2f, -90}, {Prop::Count, 3.6f, 1.6f, 45}, {Prop::Count, -5.3f, -2, -90}, {Prop::Count, -4.6f, .4f, 0}, {Prop::Count, -5, -5.6f, 180}, {Prop::Count, 2.8f, -2.4f, 90}, {Prop::Count, 4.4f, -2.4f, -90}, {Prop::Count, 4.6f, 1.4f, 180}},
-        {"bar_fuera", "bar_entrada", "bar_barra", "bar_cliente", "bar_mesa", "bar_cuadro", "bar_almacen_c", "bar_detras", "bar_s1", "bar_s2", "bar_s3"});
+        {{Prop::Count, 2, 6, 0}, {Prop::Count, 2, 3.2f, 180}, {Prop::Count, -1.35f, -.4f, 90}, {Prop::Count, .75f, -.2f, -90}, {Prop::Count, 3.6f, 1.6f, 45}, {Prop::Count, -5.3f, -2, -90}, {Prop::Count, -4.6f, .4f, 0}, {Prop::Count, -5, -5.6f, 180}, {Prop::Count, 2.8f, -2.4f, 90}, {Prop::Count, 4.4f, -2.4f, -90}, {Prop::Count, 4.6f, 1.4f, 180}, {Prop::Count, 3.4f, 8.0f, 200}},
+        {"bar_fuera", "bar_entrada", "bar_barra", "bar_cliente", "bar_mesa", "bar_cuadro", "bar_almacen_c", "bar_detras", "bar_s1", "bar_s2", "bar_s3", "bar_calle"});
   // Ayuntamiento, al norte
   Plan ay(26, 18);
   ay.room(1, 8, 24, 9).room(1, 1, 11, 6).room(13, 1, 12, 6).door(12, 17, 2, 1).door(5, 7, 2, 1).door(18, 7, 2, 1).win(4, 17, 4, 1).win(18, 17, 4, 1).win(0, 2, 1, 4).win(25, 2, 1, 4);

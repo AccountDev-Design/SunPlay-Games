@@ -57,6 +57,7 @@ class Cast {
   Person* find(Who w) { for (Person& q : who) if (q.on && q.who == w) return &q; return nullptr; }
   int indexOf(Who w) const { for (int i = 0; i < kPeople; ++i) if (who[i].on && who[i].who == w) return i; return -1; }
   Person& spawn(Who w, V3 p, float yaw);
+  V3 beside(V3 p, float yaw, const Person* me) const;
   void remove(Who w);
   void walkTo(Person& q, V3 to, bool run, float faceYaw = 99);
   void warp(Person& q, V3 p, float yaw);

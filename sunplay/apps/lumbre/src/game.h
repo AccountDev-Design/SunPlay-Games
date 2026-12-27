@@ -20,6 +20,7 @@ class Game {
   void lateInput(void (*fn)(void*), void* arg) { late_ = fn, lateArg_ = arg; }
   void presented(uint64_t now) { input.shown(now); }
   const uint16_t* pixels() const { return sc.color; }
+  void tune(float workMs);                          // control automatico del detalle, con lo que ha costado la imagen
   int saveNow();                                    // 1 guardado, 0 nada que guardar, -1 error
   void systemPause() { if (screen == Screen::Play && !script.stage.cine) open(Screen::Pause); audio.silence(); input.releaseAll(); }
   void systemResume() { input.releaseAll(); }
@@ -62,7 +63,10 @@ class Game {
   void ambience(float dt);
   void menus(float dt);
   void startWorld();
-  bool commit(const char* where);                   // guarda el progreso; false si no se pudo
+  void commit(const char* where);                   // pide guardar; lo escribe la tarea de fondo
+  bool store();                                     // guarda `toSave_` ahora mismo; true si se ha releido bien
+  std::atomic<uint8_t> saveReq_{0};                 // 0 nada, 1 pedido, 2 guardado y releido, 3 no se pudo
+  Progress toSave_;
   void add(int id, const char* label, const char* value = "", bool on = true);
   bool list(const Menu& m, int x, int y, int w, int h);   // navega; true si se activa la fila focus_
   void choose(int id, int dir);

@@ -189,7 +189,7 @@ escena bar_llegada
     suena spark 0.8 bar_cuadro
     espera 1.0
     mira AMPARO bar_cuadro
-    plano_dos INES AMPARO 200 2.2 46
+    plano_dos INES AMPARO 25 2.6 46
     di AMPARO "Ya estamos. Y eso que aún es de día." jarras
     di INES "¿Dónde tiene el cuadro?"
     di AMPARO "En el almacén. Pero a ese no hay quien lo entienda, hija."
