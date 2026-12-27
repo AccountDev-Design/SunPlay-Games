@@ -1,6 +1,7 @@
 // Interiores propios. Reutiliza las piezas de core/src/interiors.cpp y anade las viviendas de los protagonistas, el bar, el
 // motel, la oficina, la base de taxis y el varadero. La casa del cayo tiene tres etapas, que siguen a la historia.
 #include "../../../../core/src/interiors.cpp"
+#include "armas.h"
 #include "interiores.h"
 namespace gp4 {
 namespace {
@@ -111,6 +112,16 @@ Interior buildViInterior(const std::string& kind, uint32_t seed) {
     n.unlit = true;
     R.box(n, -2.2f, 2.9f, -4.95f, 5.6f, .07f, .05f, 0), n.color = rgb(70, 220, 240), R.b.mat = n, R.box(n, 6.44f, 2.7f, 0, .05f, .07f, 6.4f, 0);
     R.poster(1, 1.5f, 6), R.poster(1, -1.2f, 7), R.poster(2, 2.5f, 3);
+  } else if (kind == "armeria") {  // mostrador al fondo con los modelos en la pared; pasillo libre hasta la puerta
+    R.shell(11, 9.5f, 3.1f, T_CONCRETE, rgb(206, 204, 198), rgb(188, 200, 204), rgb(110, 132, 140));
+    R.counter(.4f, -2.4f, 5.6f), R.till(2.4f, -2.4f), R.spot(.4f, -3.3f, 0, USE_CLERK), R.spot(.4f, -1.45f, PI, USE_COUNTER);
+    R.box(tex(T_WOOD), .4f, .95f, -4.70f, 7.4f, 1.75f, .06f);
+    static const int Wall[8] = {0, 10, 21, 4, 11, 2, 24, 36};
+    for (int i = 0; i < 8; ++i) emitArm(R.b, kArm[Wall[i]], translate({-2.55f + 1.95f * (float)(i % 4), 1.28f + .72f * (float)(i / 4), -4.62f}), 1);
+    R.counter(-4.9f, -.4f, 4.2f, true), R.shelf(5.2f, .2f, 3.0f, true, false);
+    emitArm(R.b, kArm[29], translate({-4.9f, 1.05f, .3f}) * rotY(PI / 2) * rotX(PI / 2), 1);
+    R.spot(2.6f, 3.4f, PI, USE_PATRON, 2), R.spot(-3.7f, .3f, -PI / 2, USE_PATRON);
+    R.poster(2, 3.0f, 3), R.poster(1, 3.2f, 5), R.plant(4.9f, 4.1f);
   } else if (kind == "motel") {
     R.shell(6.5f, 6, 2.7f, T_FLOOR, rgb(206, 190, 170), rgb(232, 214, 190), rgb(176, 120, 104));
     R.bed(-1.6f, -1.7f, rgb(180, 92, 74), true), R.desk(1.9f, -2.5f, 0), tv(R, 2.9f, .8f, -PI / 2), R.plant(-2.8f, 2.4f), R.poster(1, -.4f, 1), lampFloor(R, -2.9f, .3f);

@@ -9,7 +9,7 @@
 #include "game/render.h"
 #include "gp4/hud.h"
 namespace gp4 {
-enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Loot, Rob, Count };
+enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Loot, Rob, Closed, Count };
 struct Prompt {  // lo que ofrece el sitio donde esta el jugador
   Do what = Do::None;
   int id = -1;
@@ -83,8 +83,7 @@ class Session {
     Economy eco;
     V3 p;
     float yaw = 0, health = 100;
-    uint8_t gear = 0;
-    int ammo = 0;
+    Bag bag;
     bool placed = false;
   } other;
   int otherPed = -1;                       // su cuerpo, cuando esta cerca
@@ -118,6 +117,7 @@ class Session {
     bool sit;
     int16_t folk = -1;
     int8_t anim = -1;                      // gesto fijo; -1: a su aire
+    float pace = 0;                        // con el gesto Move, a que velocidad va
     Face face;
     const char* name = nullptr;
     bool clerk = false, cop = false;       // atiende; agente que ha entrado

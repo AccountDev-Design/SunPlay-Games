@@ -12,6 +12,7 @@
 #include "gp4/city.h"
 #include "gp4/gfx.h"
 #include "gp4/world_format.h"
+#include "armas.h"
 #include "interiores.h"
 #include "personas.h"
 #include "texturas.h"
@@ -25,6 +26,7 @@ std::vector<PackSet> sets;
 uint16_t pal(int16_t t, uint16_t col, bool matcap = false, uint8_t em = 0, bool unlit = false) { Mat m; m.tex = t, m.color = col, m.matcap = matcap, m.em = em, m.unlit = unlit; return bk->palette(m); }
 template <class F> std::vector<Model> lods(int n, F f) { std::vector<Model> v; for (int i = 0; i < n; ++i) v.push_back(f(i)); return v; }
 // Los colores lisos casi iguales comparten paleta: cada una ocupa 4 KB de tablas de luz en la consola
+bool loose = true;  // false: no se crean colores nuevos, se usa el mas parecido
 void snap(Model& m) {
   static std::map<int, std::vector<uint16_t>> seen;
   for (Part& p : m.parts) {
@@ -33,7 +35,7 @@ void snap(Model& m) {
     std::vector<uint16_t>& l = seen[q.em * 4 + q.unlit * 2 + q.wet];
     auto far = [](uint16_t a, uint16_t b) { return abs((a >> 11) - (b >> 11)) * 8 + abs((a >> 5 & 63) - (b >> 5 & 63)) * 4 + abs((a & 31) - (b & 31)) * 8; };
     const uint16_t* best = nullptr;
-    for (const uint16_t& c : l) if (far(c, q.color) < 28 && (!best || far(c, q.color) < far(*best, q.color))) best = &c;
+    for (const uint16_t& c : l) if ((!loose || far(c, q.color) < 28) && (!best || far(c, q.color) < far(*best, q.color))) best = &c;
     if (best) q.color = *best; else l.push_back(q.color);
   }
 }
@@ -230,7 +232,7 @@ int main(int argc, char** argv) {
   radial([](float a, float b) { const float r = sqrtf(a * a + b * b), k = r < 1 ? .55f * (1 - r * r) : 0; return rgb((int)(200 * k), (int)(200 * k), (int)(204 * k)); }), quadSet("smoke", bk->addTexture(32, 32, h.data(), nullptr), true);
   radial([](float a, float b) { const float e = powf(fabsf(a), .55f) + powf(fabsf(b), .55f), k = clampf((1.02f - e) * 3.2f, 0, 1); return rgb((int)(255 * k), (int)(232 * k), (int)(140 * k)); }), quadSet("star", bk->addTexture(32, 32, h.data(), nullptr), true);
   // ---- Interiores: mallas sueltas que usan las paletas comunes ----
-  const char* const KI[] = {"casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero", "casa2", "casa3"};
+  const char* const KI[] = {"casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero", "casa2", "casa3", "armeria"};
   std::vector<std::vector<uint8_t>> rooms;
   std::vector<Tex8> t0;
   std::vector<uint8_t> none;
@@ -247,6 +249,10 @@ int main(int argc, char** argv) {
     std::vector<PackSet> s;
     rooms.push_back(chunk(m, s, &e));
   }
+  // ---- Armas (game/arsenal) y persiana de la armeria. Al final: todos sus colores salen de paletas que ya existen ----
+  loose = false;
+  add("colores", {colorModel()}, 0, 0, false), add("persiana", {shutterModel()}, 0, 0, false);
+  loose = true;
   // ---- Catalogo de coches ----
   std::ifstream cat(D + "coches.txt");
   struct Entry { std::string name; int kind, own; Prof p; CarTrait t; float scale = 1; };

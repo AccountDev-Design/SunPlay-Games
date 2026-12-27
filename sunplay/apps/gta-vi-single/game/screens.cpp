@@ -434,8 +434,14 @@ void Game::scrPhone() {
       ui.item(kGood[i].name, v, false);
     }
     if (e.worth()) { char q[40]; snprintf(q, sizeof q, "Para vender: unos %d $", e.worth()); ui.label(q, Sand); }
-    if (!any) ui.label("Vacía");
-    if (S.crime.gear) ui.label(CrimeSystem::gearName(S.crime.gear), Teal);
+    if (!any && !S.crime.arsenal.bag.count()) ui.label("Vacía");
+    Arsenal& A = S.crime.arsenal;
+    const Bag bag = A.stored();
+    for (int i = 0; i < Bag::kSlots; ++i) {  // elegir una la pone en la mano
+      if (!bag.slot[i].id) continue;
+      if (packOf(bag.slot[i].id)) snprintf(v, sizeof v, i == bag.now ? "%d <" : "%d", bag.slot[i].ammo); else snprintf(v, sizeof v, i == bag.now ? "<" : " ");
+      if (ui.item(armName(bag.slot[i].id), v)) A.select(i == bag.now ? -1 : i);
+    }
     home();
   } else if (page_ == 5) {  // lo que la policia tiene de el
     char q[64];
@@ -487,6 +493,8 @@ void Game::scrShop() {
     const float k = fmaxf(S.col.ray(c, eye, .15f), .45f);
     S.cam.forced = true;
     S.cam.manual = Camera{c + b * k, c + norm(V3{b.z, 0, -b.x}) * -1.5f, 54, .1f, 300};
+  } else if (is("armeria")) {
+    if (!page_ || page_ > (int)Family::Count) S.cam.forced = false;  // en una familia manda el escaparate
   } else if (is("clothes") || (home && page_ == 1)) {
     const V3 c = P.p + V3{0, 1.f, 0}, eye = c + f * 2.9f + V3{0, .35f, 0};
     const float k = fmaxf(S.col.ray(c, eye, .1f), .5f);
@@ -596,6 +604,34 @@ void Game::scrShop() {
     if (ui.item("Ver el catálogo", ">")) return ui.endList(), leaveShop(), open(Screen::Store);
     ui.label("Vender");
     carsPage(0, true);
+  } else if (is("armeria")) {
+    Arsenal& A = S.crime.arsenal;
+    if (S.crime.armory.busy()) return ui.endList(), leaveShop();
+    if (page_ > 0) {
+      const int f = page_ - 1;
+      if (f < (int)Family::Count) {
+        int row = 0;
+        for (int k = 0; k < 10; ++k) {
+          const int id = armId((Family)f, k);
+          if (arm(id).from != From::Shop) continue;
+          if (row++ == ui.selected()) S.crime.armory.display(id);
+          const bool mine = A.bag.find(id) >= 0;
+          if (!ui.item(arm(id).name, mine ? "tuya" : cash(arm(id).price, v), !mine)) continue;
+          if (A.bag.count() == Bag::kSlots) note("No te cabe otra: vende una");
+          else if (S.crime.armory.serve(id)) moneyWas_ = e.money, audio.play(Sfx::Cash); else note("No alcanza el dinero");
+        }
+      } else {
+        for (int i = 0; i < Bag::kSlots; ++i)
+          if (const int id = A.bag.slot[i].id; id && ui.item(armName(id), cash(priceOf(id) * 2 / 5, v))) { A.lose(i), e.earn(priceOf(id) * 2 / 5), moneyWas_ = e.money, audio.play(Sfx::Cash); break; }
+        if (!A.bag.count()) ui.label("No llevas nada");
+      }
+      if (ui.item("Volver") || ui.back()) page_ = 0;
+      return ui.endList();
+    }
+    for (int f = 0; f < (int)Family::Count; ++f) if (ui.item(kFamily[f], ">")) page_ = f + 1;
+    const int fill = A.refillCost();
+    if (ui.item("Cargas para todo", fill ? cash(fill, v) : "llenas", fill > 0) && buy(fill)) A.refill();
+    if (ui.item("Vender", ">", A.bag.count() > 0)) page_ = (int)Family::Count + 1;
   } else if (is("hospital")) {
     snprintf(m, sizeof m, "Salud: %d %%", (int)P.health);
     ui.label(m, P.health < 50 ? Coral : Green);
@@ -718,7 +754,7 @@ void Game::scrHelp() {
   const int t = ui.selected() < 13 ? ui.selected() : 0;
   ui.endList();
   switch (t) {
-    case 0: snprintf(body, sizeof body, "%s %s %s %s: caminar.\n%s: correr. %s: saltar.\nEl ratón mueve la cámara; la rueda la acerca.\n%s: cambiar de cámara. %s: mirar atrás.\n%s: cámara de cine.\n\nBotón izquierdo: golpear o usar el equipo. Botón derecho: cubrirse o apuntar.\nQuien cae se queda aturdido un rato y luego se levanta.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_RUN), key(5, A_JUMP), key(6, A_CAMERA), key(7, A_LOOKBACK), key(8, A_CINEMA)); break;
+    case 0: snprintf(body, sizeof body, "%s %s %s %s: caminar.\n%s: correr. %s: saltar.\nEl ratón mueve la cámara; la rueda la acerca.\n%s: cambiar de cámara. %s: mirar atrás.\n%s: cámara de cine.\n\nBotón izquierdo: golpear o usar el equipo. Botón derecho: cubrirse o apuntar.\nQuien cae se queda aturdido un rato y luego se levanta.\n\nA pie, las flechas izquierda y derecha cambian de arma, los números sacan la de su puesto y la de abajo la guarda. Las que lleves están en la mochila del teléfono.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_RUN), key(5, A_JUMP), key(6, A_CAMERA), key(7, A_LOOKBACK), key(8, A_CINEMA)); break;
     case 1: snprintf(body, sizeof body, "%s: subir o bajar.\n%s y %s: acelerar y frenar.\n%s: freno de mano. %s: bocina. %s: luces.\nFlechas izquierda y derecha: cambiar de emisora.\n\nCada modelo tiene su peso, su motor y su agarre. Los golpes se acumulan: primero pierde fuerza, luego echa humo y al final no arranca. En un taller queda como nuevo, y si te atascas aparece el icono de la grúa.\nEl depósito se llena en las gasolineras.", key(0, A_VEHICLE), key(1, A_FORWARD), key(2, A_BACK), key(3, A_BRAKE), key(4, A_HORN), key(5, A_LIGHTS)); break;
     case 2: snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s + %s oculta o muestra los iconos. La combinación se cambia en Configuración, Esquema de control, y se recuerda.", key(0, A_USE), key(1, A_VEHICLE), key(0, A_USE), key(2, A_PHONE), key(3, A_MAP), cfg.hudMod ? keyName(cfg.hudMod) : "", key(4, A_USE)), snprintf(k[5], sizeof k[5], "%s", keyName(cfg.hudKey)); break;
     case 3: snprintf(body, sizeof body, "%s abre el mapa de los 14 km2: calles, barrios, viviendas, locales, tu posición y lo pendiente.\n\nArrastra con el ratón o las flechas. La rueda acerca. Intro pone un marcador y traza la ruta; otra vez Intro sobre él lo quita. Caben ocho.\n%s: pantalla completa.\n\nEl minimapa gira contigo y se puede cambiar de tamaño o quitar en Configuración, Interfaz.", key(0, A_MAP), key(1, A_VEHICLE)); break;

@@ -7,6 +7,7 @@
 //
 // Vive dentro de Session (PSRAM) y no reserva memoria: todo son tablas de tamano fijo.
 #include "game/crime/cases.h"
+#include "game/arsenal/armory.h"
 #include "game/crime/police.h"
 namespace gp4 {
 class Session;
@@ -32,7 +33,7 @@ class CrimeSystem {
   void hurtPlayer(float dmg, V3 push, V3 from);
   void hitCar(int car, float dmg, V3 at, int16_t from);
   void fight(int a, int16_t foe);                 // el peaton `a` va contra `foe`
-  bool fire(V3 from, V3 at, float dmg, int16_t who, bool hot, float spread);
+  bool fire(V3 from, V3 at, float dmg, int16_t who, bool hot, float spread, float pitch = 1);
   float provoke = 0;                              // el jugador ha pegado hace poco
 
   // ---- Robo con conductor ----
@@ -60,14 +61,20 @@ class CrimeSystem {
     float t = 0;                                  // segundos que le quedan; <0: fija, esperando a reaparecer
     uint8_t gear = 0;                             // 0 = hueco libre
     bool fixed = false;
-  } box[10];
+    int16_t ammo = -1;                            // cargas; -1: una caja
+    int8_t stash = -1;                            // escondite al que pertenece
+  };
+  static constexpr int kFixed = 4, kBoxes = kFixed + Arsenal::kStashes + 10;  // de siempre, escondites y caidas
+  Box box[kBoxes];
   int boxNear(V3 p) const;
   void collect(int k);                            // se agacha a por el equipo de esa caja
   void take(int k);
-  void drop(uint8_t gear, V3 p);
-  uint8_t gear = 0;
+  void drop(uint8_t gear, V3 p, int ammo = -1, float time = 70);
+  uint8_t gear = 0;                               // en la mano; lo demas que lleva, en arsenal
   int ammo = 0;
   static const char* gearName(int g);
+  Arsenal arsenal;
+  Armory armory;
 
   // ---- Cosas ajenas (loot.cpp) ----
   struct Pockets { int cash = 0; int8_t good = -1, item = -1; };
@@ -112,6 +119,7 @@ class CrimeSystem {
 
  private:
   friend class Police;
+  friend class Armory;
   void playerFight(float dt, const Input& in, bool control);
   int target(float reach, float cone, float yaw) const;
   void strikeNow();

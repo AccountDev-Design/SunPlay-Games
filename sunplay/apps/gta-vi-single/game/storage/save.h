@@ -43,6 +43,10 @@ struct SaveData {
   Case cases[Cases::kMax];               // expedientes abiertos
   Shop shops[Cases::kShops];             // locales atracados
   int32_t looted = 0, robberies = 0, tickets = 0;
+  struct Arms { uint8_t id[8] = {}; uint16_t ammo[8] = {}; int32_t now = -1, on = 0; } arms[2];  // on 0: partida anterior al inventario, vale hero.gear
+  uint32_t stashes = 0;                  // escondites abiertos
+  float shopClosed = 0, shopGrudge[2] = {};  // armeria: horas desde el dia 0
+  int32_t shopIncidents = 0;
 };
 struct SaveFile {
   uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data

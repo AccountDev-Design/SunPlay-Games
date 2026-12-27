@@ -306,6 +306,7 @@ void Missions::finish() {
   s_->eco.earn(reward_);
   if (j == JobKind::Story) {
     done |= 1u << i;
+    s_->crime.arsenal.reward(i);  // algunos contactos dan algo mas que dinero
     if (kMission[i].hero == MH_ANY) s_->other.eco.earn(reward_);  // en lo que hacen juntos cobran los dos
   }
   cleanup();

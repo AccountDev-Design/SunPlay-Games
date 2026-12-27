@@ -36,7 +36,7 @@ rig::Style styleOf(const Look& l, bool elder) {
 uint8_t inHand(const Body& b, uint8_t gear) {
   auto during = [&](float a, float z) { return b.t > a && b.t < z; };
   switch (b.anim) {
-    case Anim::PickUp: return during(.62f, 1.46f) ? (uint8_t)G_LOOT : (uint8_t)0;
+    case Anim::PickUp: return isArm(gear) ? gear : during(.62f, 1.46f) ? (uint8_t)G_LOOT : (uint8_t)0;
     case Anim::Fridge: return during(1.02f, 2.6f) ? (uint8_t)G_CUP : (uint8_t)0;
     case Anim::Drink: return during(.12f, 1.5f) ? (uint8_t)G_CUP : (uint8_t)0;
     case Anim::Eat: return during(.12f, 1.4f) ? (uint8_t)G_FOOD : (uint8_t)0;
@@ -217,6 +217,7 @@ void Body::update(float dt, float speed, float steer) {
       for (int s = 0; s < 2; ++s) leg[s] = Leg{}, leg[s].at = goal[s], leg[s].yaw = yaw[s];
     else if (feet) stand(dt, goal, yaw);
   }
+  if (hold.kind || hold.grip > 0 || hold.reach > 0) hold.apply(g, anim, t, dt);
   if (fade < 1) {
     fade = fminf(1, fade + dt / (anim >= Anim::PunchR && anim <= Anim::Aim ? .06f : anim == Anim::Jump ? .09f : .2f));  // los golpes entran rapido
     cur = blend(from, g, smooth(0, 1, fade));
@@ -268,12 +269,13 @@ bool People::begin(const Assets* common) {
   static const char* const K[G_COUNT] = {nullptr, "gear1", "gear2", "gear3", "gear4", "cuffs", "prop0", "prop1", "prop2", "prop3", "prop4", "prop5", "prop6"};
   for (int i = 1; i < G_COUNT; ++i)
     if (!(gear_[i] = common->find(K[i]))) return false;
+  if (!forge.begin(common)) return false;
   return (shadow_ = common->find("sh_human")) != nullptr;
 }
 void People::held(Gfx& g, const WorldView&, uint8_t gear, int boost) {
   if (drawn_ && gear && gear < G_COUNT) g.draw(*gear_[gear]->lod[0], last_ * pose_[n_ - 1].bone[gear == G_BAG || gear == G_PAD ? B_HAND_L : B_HAND_R], nullptr, false, nullptr, 0, boost);
 }
-void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow, uint8_t gear, const Face* face) {
+void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost, bool shadow, uint8_t gear, const Face* face, float grip, uint8_t back) {
   drawn_ = false;
   const V3 p = m.pos();
   const float d = len(p - w.eye());
@@ -305,7 +307,11 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
     g.draw(*eye_[f.eye & 7]->lod[0], k * pose_[n_].bone[B_HEAD], nullptr, false, nullptr, 0, boost);
     g.draw(*mouth_[f.mouth & 7]->lod[0], k * pose_[n_].bone[B_HEAD], nullptr, false, nullptr, 0, boost);
   }
-  if (gear && gear < G_COUNT && d < 48) {
+  if (const Mesh* m2 = d < 30 ? weapon(back, d) : nullptr) g.draw(*m2, k * armOnBack(pose_[n_].bone[B_CHEST]), nullptr, false, nullptr, 0, boost);
+  if (isArm(gear) && d < 48) {
+    const M4 &r = pose_[n_].bone[B_HAND_R], &l = pose_[n_].bone[B_HAND_L];
+    if (const Mesh* m2 = weapon(gear, d)) g.draw(*m2, k * armInHands(r, r.point(kPalm), l.point({-kPalm.x, kPalm.y, kPalm.z}), grip), nullptr, false, nullptr, 0, boost);
+  } else if (gear && gear < G_COUNT && d < 48) {
     const M4* bone = pose_[n_].bone;
     if (gear == G_CUFFS) {  // entre las dos munecas
       const V3 a = bone[B_HAND_L].point({.226f, .90f, .01f}), b = bone[B_HAND_R].point({-.226f, .90f, .01f});

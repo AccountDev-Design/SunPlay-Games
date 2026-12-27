@@ -144,7 +144,7 @@ void Game::newGame() {
   s->eco.reset(), s->other = Session::HeroState{}, s->other.eco.reset();
   s->eco.money = 220, s->other.eco.money = 90;  // Lucia sale con lo puesto
   s->hero = 0, s->homeStage = 0;
-  s->crime.stats = {};
+  s->crime.stats = {}, s->crime.arsenal.found = 0, s->crime.armory.memo = {};
   s->intro = false, s->cam.forced = false;
   s->weather.frozen = false;
   s->cars.clear(), s->cars.fleet.reset(), s->crowd.clear(), s->crowd.folk.reset();
@@ -176,11 +176,11 @@ void Game::toMenu() {
   go(Screen::Main);
 }
 static SaveData::Car carOf(const OwnedCar& c) { return {c.kind, c.paint, c.on, c.tuned, c.model, 0, c.health, c.fuel}; }
-static void heroOut(SaveData::Hero& h, const Economy& e, V3 p, float yaw, float health, int gear, int ammo) {
+static void heroOut(SaveData::Hero& h, const Economy& e, V3 p, float yaw, float health, const Bag& bag) {
   h = SaveData::Hero{};
   h.x = p.x, h.y = p.y, h.z = p.z, h.yaw = yaw, h.health = health;
   h.money = e.money, h.bank = e.bank, h.debt = e.debt, h.earned = e.earned, h.spent = e.spent, h.fines = e.fines, h.visited = e.visited;
-  h.km = e.km, h.walked = e.walked, h.outfits = e.outfits, h.wearing = e.wearing, h.gear = gear, h.ammo = ammo, h.placed = 1;
+  h.km = e.km, h.walked = e.walked, h.outfits = e.outfits, h.wearing = e.wearing, h.gear = bag.now >= 0 ? bag.slot[bag.now].id : 0, h.ammo = bag.now >= 0 ? bag.slot[bag.now].ammo : 0, h.placed = 1;
   for (int i = 0; i < (int)Item::Count; ++i) h.items[i] = e.items[i];
   for (int i = 0; i < 8; ++i) h.garage[i] = carOf(e.garage[i]);
 }
@@ -207,8 +207,16 @@ void Game::capture(SaveData& d) const {
     if (S.player.car() >= 0) p = S.cars.door(b);  // al cargar aparece de pie junto a la puerta
   }
   d.who = S.hero;
-  heroOut(d.hero[S.hero], e, p, yaw, S.player.health, S.crime.gear, S.crime.ammo);
-  heroOut(d.hero[S.hero ^ 1], S.other.eco, S.other.p, S.other.yaw, S.other.health, S.other.gear, S.other.ammo);
+  heroOut(d.hero[S.hero], e, p, yaw, S.player.health, S.crime.arsenal.stored());
+  heroOut(d.hero[S.hero ^ 1], S.other.eco, S.other.p, S.other.yaw, S.other.health, S.other.bag);
+  for (int k = 0; k < 2; ++k) {
+    const Bag& b = k == S.hero ? S.crime.arsenal.bag : S.other.bag;
+    SaveData::Arms& a = d.arms[k];
+    a.on = 1, a.now = b.now;
+    for (int i = 0; i < Bag::kSlots; ++i) a.id[i] = b.slot[i].id, a.ammo[i] = b.slot[i].ammo;
+  }
+  const Armory::Memo& M = S.crime.armory.memo;
+  d.stashes = S.crime.arsenal.found, d.shopClosed = M.closed, d.shopGrudge[0] = M.grudge[0], d.shopGrudge[1] = M.grudge[1], d.shopIncidents = M.incidents;
   d.hour = S.weather.hour(), d.day = S.weather.day(), d.sky = (int)S.weather.sky(), d.played = played;
   d.missions = mis->done, d.spots = mis->spots, d.races = mis->races, d.scenes = scenesSeen, d.home = S.homeStage;
   for (int i = 0; i < SC_COUNT; ++i) d.choice[i] = mis->choice[i];
@@ -244,14 +252,26 @@ void Game::restore(const SaveData& d) {
   const SaveData::Hero &h = d.hero[S.hero], &o = d.hero[S.hero ^ 1];
   S.other = Session::HeroState{};
   heroIn(o, S.other.eco);
-  S.other.p = {good(o.x, 0, kWorldW, 1760), good(o.y, -10, 400, 5), good(o.z, 0, kWorldD, 2314)}, S.other.yaw = good(o.yaw, -10, 10, 0), S.other.health = good(o.health, 1, 100, 100), S.other.gear = (uint8_t)(o.gear > 0 && o.gear <= G_BURST ? o.gear : 0), S.other.ammo = o.ammo > 0 && o.ammo < 200 ? o.ammo : 0, S.other.placed = o.placed != 0;
+  S.other.p = {good(o.x, 0, kWorldW, 1760), good(o.y, -10, 400, 5), good(o.z, 0, kWorldD, 2314)}, S.other.yaw = good(o.yaw, -10, 10, 0), S.other.health = good(o.health, 1, 100, 100), S.other.placed = o.placed != 0;
+  auto bagIn = [&](int k) {
+    Bag b;
+    const SaveData::Arms& a = d.arms[k];
+    for (int i = 0; i < Bag::kSlots; ++i) b.slot[i].id = a.id[i], b.slot[i].ammo = a.ammo[i];
+    b.now = (int8_t)(a.now >= 0 && a.now < Bag::kSlots ? a.now : -1);
+    if (const SaveData::Hero& h = d.hero[k]; !a.on && h.gear >= G_BATON && h.gear <= G_BURST) b = Bag{}, b.slot[0].id = (uint8_t)h.gear, b.slot[0].ammo = (uint16_t)(h.ammo > 0 && h.ammo < 200 ? h.ammo : 0), b.now = 0;
+    return b;
+  };
+  S.crime.arsenal.set(bagIn(S.hero ^ 1)), S.other.bag = S.crime.arsenal.stored();  // set() descarta lo que no valga
+  const float hours = (float)d.day * 24 + 24 * 30;
+  S.crime.arsenal.found = d.stashes & ((1u << Arsenal::kStashes) - 1);
+  S.crime.armory.memo = {good(d.shopClosed, 0, hours, 0), {good(d.shopGrudge[0], 0, hours, 0), good(d.shopGrudge[1], 0, hours, 0)}, d.shopIncidents < 0 ? 0 : d.shopIncidents > 99 ? 99 : d.shopIncidents};
   S.homeStage = d.home < 0 ? 0 : d.home > 2 ? 2 : d.home;
   S.start({good(h.x, 0, kWorldW, 3166), good(h.y, -10, 400, 5) + .5f, good(h.z, 0, kWorldD, 3575)}, good(h.yaw, -10, 10, 0), good(d.hour, 0, 24, 9), (uint32_t)d.day * 31 + 7);
   heroIn(h, S.eco);
   S.weather.setDay(d.day);
   if (d.sky >= 0 && d.sky < (int)Sky::Count) S.weather.setSky((Sky)d.sky, 3), S.weather.snap();
   S.player.health = good(h.health, 1, 100, 100);
-  S.crime.gear = h.gear > 0 && h.gear <= G_BURST ? (uint8_t)h.gear : (uint8_t)0, S.crime.ammo = h.ammo > 0 && h.ammo < 200 ? h.ammo : 0;
+  S.crime.arsenal.set(bagIn(S.hero));
   for (int i = 0; i < (int)Good::Count; ++i) S.eco.goods[i] = std::min<uint8_t>(d.goods[S.hero][i], 99), S.other.eco.goods[i] = std::min<uint8_t>(d.goods[S.hero ^ 1][i], 99);
   S.crime.cases.clear();
   for (int i = 0; i < Cases::kMax; ++i)
@@ -438,7 +458,7 @@ void Game::chat(int i) {
 }
 
 // ---- Acciones ----------------------------------------------------------------------------------------------
-bool Game::swapAllowed() const { return playing && mis->canSwap() && !s->moving() && s->other.placed; }
+bool Game::swapAllowed() const { return playing && mis->canSwap() && !s->moving() && s->other.placed && !s->crime.armory.busy(); }
 void Game::prompts(const Input& in) {
   Session& S = *s;
   prompt_ = S.prompt();
@@ -688,7 +708,7 @@ void Game::sounds(float dt) {
 void Game::bust() {
   Session& S = *s;
   if (mis->active()) mis->abort("Detenido");
-  S.crime.gear = 0, S.crime.ammo = 0;
+  S.crime.arsenal.clear();
   S.player.health = 100;
   S.gps.clear();
   // Le quitan el botin y lo que no es suyo, y paga por todo lo que tenia abierto
