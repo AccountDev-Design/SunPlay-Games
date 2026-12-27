@@ -18,7 +18,8 @@ se levanta.
 Con el esquema de teclas *Flechas* se cambia con los números, porque las flechas ya sirven para andar.
 
 Se llevan hasta ocho. Con la mochila llena, al recoger otra se deja en el suelo la de la mano, con sus cargas. Jason y Lucía
-llevan cada uno lo suyo, y todo se guarda en la partida. Una detención lo quita todo, como antes.
+llevan cada uno lo suyo, y todo se guarda en la partida. Una detención quita las cargas, no
+las armas: se rellenan en la armería.
 
 En pantalla solo aparece la silueta y las cargas, menos de dos segundos, al cambiar, recoger o disparar; y mientras se apunta. El
 contador fijo que había junto al minimapa ya no está.

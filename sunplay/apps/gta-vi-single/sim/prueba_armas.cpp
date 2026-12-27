@@ -475,8 +475,16 @@ static void saves(Banco& B) {
   check(sane, "300 mochilas absurdas no rompen nada");
   A.set({}), s.crime.gear = G_BURST, s.crime.ammo = 9, B.C.wait(.1f);
   check(A.bag.count() == 1 && A.bag.now == 0, "si otro sistema pone algo en la mano, se incorpora");
-  g.bust(), B.C.settle();
-  check(!A.bag.count() && !B.gear(), "tras una detencion se queda sin equipo, como siempre");
+  A.set({}), A.give(armId(Family::Rifle, 0), 40), A.give(armId(Family::Shotgun, 1), 9, false), A.give(G_BATON, 0, false);
+  const Bag his = s.other.bag;
+  g.bust(), B.C.settle(), B.C.wait(.3f);
+  bool dry = true, same = true;
+  for (int i = 0; i < Bag::kSlots; ++i) dry &= !A.bag.slot[i].ammo, same &= his.slot[i].id == s.other.bag.slot[i].id && his.slot[i].ammo == s.other.bag.slot[i].ammo;
+  check(A.bag.count() == 3 && A.bag.find(armId(Family::Rifle, 0)) >= 0 && A.bag.find(armId(Family::Shotgun, 1)) >= 0, "una detencion no quita las armas", "%.0f de 3", A.bag.count());
+  check(dry && !B.gear() && !s.crime.ammo, "pero si todas las cargas, y amanece con las manos libres");
+  check(same, "las del otro protagonista no se tocan");
+  A.select(0), B.C.wait(1);
+  check(B.gear() == armId(Family::Rifle, 0) && !s.crime.ammo && A.refillCost() > 0, "se puede sacar descargada y rellenar en la armeria", "%.0f $", A.refillCost());
 }
 // Capturas de las posturas; solo con carpeta
 static void poses(Banco& B) {
