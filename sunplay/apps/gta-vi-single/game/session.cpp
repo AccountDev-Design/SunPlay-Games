@@ -486,8 +486,8 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   // La luz se recalcula poco a poco: cada 3 s empieza una vuelta con la hora actual.
   if (poi_ < 0) {
     relightT_ -= dt;
-    if (!g.relighting() && relightT_ <= 0) g.setEnvironment(environment(), 1), relightT_ = 3;
-    light(10);
+    if (!g.relighting() && relightT_ <= 0) g.setEnvironment(environment(), 1), relightT_ = 4;
+    light(4);
   }
   const bool frozen = black_ > .98f && atBlack_;
   const V3 focus = intro ? cam.camera().eye : where();
@@ -598,6 +598,14 @@ void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
 void Session::draw(const Camera& c) {
   Gfx& g = *r->gfx;
   g.beginFrame(c);
+  // Si el dibujo no llega a tiempo, la bruma se acerca despacio y con ella lo mas lejano que se dibuja
+  const float want = clampf(.36f + .64f * lod, .66f, 1);
+  far_ += clampf(want - far_, -.01f, .004f);
+  if (poi_ < 0) {
+    const Environment e = environment();
+    const float end = fminf(e.fogEnd, reach * far_);
+    g.fogRange(fminf(e.fogStart, end * .6f), end);
+  }
   WorldView::Params p;
   p.reach = fminf(reach, r->gfx->environment().fogEnd), p.lod = lod, p.night = weather.night(), p.time = water ? time : 3, p.rain = weather.rain(), p.interior = poi_ >= 0 && col.room.d;
   if (!p.interior) cars.fleet.look(c.eye);

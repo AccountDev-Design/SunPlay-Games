@@ -137,7 +137,7 @@ class Session {
   Obstacle obs_[Vehicles::kMax + Crowd::kMax + 2];
   Rng rng_{3};
   bool curb(V3 p, float half, bool onLane, V3* out, float* yaw) const;
-  float relightT_ = 0;
+  float relightT_ = 0, far_ = 1;
   bool lampOn_ = false;
   V3 rain_[110];
   bool rainInit_ = false;

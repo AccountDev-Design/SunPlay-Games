@@ -131,6 +131,7 @@ class Gfx {
   // Tras cada imagen: cuanto acabo el nucleo 0 despues del 1, respecto a lo que duro el dibujo (-1..1). Cada nucleo tiene
   // una franja grande, que apenas repite triangulos, y entre medias hay unas finas para el que acabe antes
 #ifdef GP4_TILES
+  void fogRange(float start, float end) { env_.fogStart = start, env_.fogEnd = end; }  // la bruma, sin tocar la luz
   void balance(float) {}   // las franjas del centro ya son finas
 #else
   void balance(float late) { half_ -= late * .22f, half_ = half_ < .15f ? .15f : half_ > .85f ? .85f : half_, cut(); }

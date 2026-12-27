@@ -1,0 +1,177 @@
+// GTA VI The Single Edition con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en varias
+// situaciones. El tiempo es una ESTIMACION (instrucciones x 1,7 / 360 MHz; geometria y relleno entre dos nucleos, franja a
+// franja, y un 14 % mas lentos cuando trabajan a la vez). No es una medida de la placa.
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "game/game.h"
+#include "game/opt/autopilot.h"
+using namespace gp4;
+uint64_t instret();
+void hostWrite(const char*, const void*, size_t);
+#ifdef PROFILE
+void profStart();
+void profStop(const char*);
+#else
+static void profStart() {}
+static void profStop(const char*) {}
+#endif
+struct Arg { uint32_t scene, frames, warm, mode, fixed; };  // fixed: sin resolucion automatica
+static const Arg& arg = *(const Arg*)0x9FF00000;
+static uint32_t bigUsed = 0, fastUsed = 0;
+namespace gp4 {
+void* bigAlloc(size_t n) { bigUsed += n; char* p = (char*)calloc(1, n + 128); return (void*)(((uintptr_t)p + 127) & ~(uintptr_t)127); }
+void* fastAlloc(size_t n) {
+  alignas(128) static char pool[320 << 10];
+  n = (n + 127) & ~(size_t)127;
+  if (fastUsed + n > sizeof pool) return nullptr;
+  return fastUsed += n, pool + fastUsed - n;
+}
+}  // namespace gp4
+static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x94000000}, {"gp4/interfaz.bin", 0x94800000}, {"gp4/audio.gp4", 0x95000000}, {"gp4/voces.bin", 0x96000000}};
+struct MemFs : FileSystem {  // antes de cada archivo, su tamano
+  int find(const char* p) { for (int i = 0; i < 7; ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
+  uint32_t len(int i) { return *(const uint32_t*)(uintptr_t)kFile[i].at; }
+  bool present() override { return true; }
+  int open(const char* p, bool w) override { return w ? -1 : find(p); }
+  int32_t read(int h, uint32_t o, void* d, uint32_t n) override { if (o >= len(h)) return 0; if (n > len(h) - o) n = len(h) - o; return memcpy(d, (const char*)(uintptr_t)kFile[h].at + 16 + o, n), (int32_t)n; }
+  bool write(int, const void*, uint32_t) override { return false; }
+  bool close(int) override { return true; }
+  int64_t size(const char* p) override { const int i = find(p); return i < 0 ? -1 : (int64_t)len(i); }
+  bool rename(const char*, const char*) override { return false; }
+  bool remove(const char*) override { return false; }
+  bool mkdir(const char*) override { return true; }
+  int list(const char*, char (*)[64], int) override { return 0; }
+  bool space(uint64_t& t, uint64_t& f) override { return t = f = 1000000000, true; }
+};
+struct Emu : Platform {
+  MemFs fs;
+  uint64_t us = 0;
+  FileSystem* usb() override { return &fs; }
+  bool loadConfig(void*, size_t) override { return false; }
+  bool saveConfig(const void*, size_t) override { return true; }
+  const char* version() override { return "qemu"; }
+  uint64_t micros() override { return us; }
+  bool hosted() override { return true; }
+} plat;
+static Game g;
+// Lo que cuesta rellenar cada objeto de la ultima imagen, uno a uno y con la profundidad de los demas ya puesta
+#ifdef OBJETOS
+static void objects() {
+  Gfx& G = *g.gfx();
+  struct Row { int o; uint32_t in; int tris; } r[1500];
+  int n = 0;
+  uint32_t total = 0;
+  for (int i = 0; i < G.nobj_; ++i) {
+    const auto& o = G.obj_[G.order_[i]];
+    const int a = o.firstRun, b = a + (o.m ? (int)o.m->ncl : 1);
+    int t = 0;
+    uint32_t c = 0;
+    for (int s = 0; s < G.strips_; ++s) {
+      const int y0 = G.cut_[s], y1 = G.cut_[s + 1];
+      uint16_t* const work = G.buf_.work - y0 * Gfx::kPitch * 2;
+      const uint64_t u = instret();
+      for (int k = a; k < b && k < G.nrun_; ++k) if (const auto& q = G.run_[k]; q.n && q.y0 < y1 && q.y1 > y0) G.rasterRun(q, y0, q.y1 < y1 ? q.y1 : y1, work);
+      c += (uint32_t)(instret() - u);
+      memset(G.buf_.work, 0, Gfx::kPitch * 2 * GP4_TILES * 2);
+    }
+    for (int k = a; k < b && k < G.nrun_; ++k) t += G.run_[k].n;
+    r[n++] = {G.order_[i], c, t}, total += c;
+  }
+  printf("%d objetos, %u mil instrucciones\n", n, (unsigned)(total / 1000));
+  for (int k = 0; k < 40; ++k) {
+    int best = -1;
+    for (int i = 0; i < n; ++i) if (r[i].in && (best < 0 || r[i].in > r[best].in)) best = i;
+    if (best < 0) break;
+    const auto& o = G.obj_[r[best].o];
+    printf("  %5u mil  %4d tri de %5d  a %4d m  %-14s en %.0f %.0f %.0f\n", (unsigned)(r[best].in / 1000), r[best].tris, o.m ? (int)o.m->nidx / 3 : 0, (int)o.dist, !o.m ? "sprite" : o.bones ? "persona" : "malla", (double)o.world.m[12], (double)o.world.m[13], (double)o.world.m[14]);
+    r[best].in = 0;
+  }
+}
+#endif
+static void mark(int k) { ((volatile uint32_t*)0x9FF01000)[k] = 0; }
+struct Place { const char* name; V3 p; float yaw, hour, turn; int kind; Sky sky; V3 to; };  // kind: 0 a pie, 1 al volante, 2 menu, 3 presentacion, 4 interior, 5 mapa
+static const Place L[] = {
+    {"centro, giro", {2324, 30, 1560}, 0, 9, 25, 0, Sky::Clear, {}}, {"centro, lluvia de noche", {2324, 30, 1560}, 0, 21, 25, 0, Sky::Rain, {}}, {"playa, giro", {3340, 20, 1500}, 0, 11, 25, 0, Sky::Clear, {}},
+    {"ciudad residencial, giro", {2280, 30, 2030}, 0, 18, 25, 0, Sky::Clear, {}}, {"industrial, giro", {2700, 20, 3200}, 0, 13, 25, 0, Sky::Clear, {}}, {"sierra, mirador", {1010, 300, 720}, 0, 15, 25, 0, Sky::Clear, {}},
+    {"financiero de noche, giro", {2700, 30, 2960}, 1, 20, 25, 0, Sky::Clear, {}}, {"al volante por el centro", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}}, {"al volante, autopista", {2145, 30, 2100}, 0, 12, 0, 1, Sky::Clear, {2145, 5, 1000}},
+    {"menu principal", {}, 0, 0, 0, 2, Sky::Clear, {}}, {"presentacion", {}, 0, 0, 0, 3, Sky::Clear, {}}, {"suburbio, giro", {1700, 30, 2350}, 0, 10, 25, 0, Sky::Clear, {}}};
+int main() {
+  g.instant = L[arg.scene].kind != 3;
+  const uint64_t t0 = instret();
+  if (!g.begin(&plat)) return puts("sin memoria"), 1;
+  Input in;
+  for (int i = 0; i < 400 && !(g.ready() && g.screen != Screen::Boot); ++i) { plat.us += 33333; g.update(1 / 30.f, in), g.overlay(1 / 30.f); while (g.io()) {} }
+  if (!g.ready()) return printf("no carga: %s\n", g.error ? g.error : "?"), 2;
+  const Place& q = L[arg.scene];
+  printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
+  g.cfg.res = (uint8_t)arg.mode, g.cfg.dynRes = !arg.fixed, g.applySettings(), g.r.setMode((int)arg.mode);
+  Session& s = *g.s;
+  if (q.kind < 2) {
+    g.newGame(), g.mis->abort(""), g.mis->giveUp(), g.mis->reset();
+    s.start(q.p, q.yaw, q.hour, 5);
+    s.weather.setSky(q.sky, 600), s.weather.snap();
+  }
+  Autopilot ap;
+  const int warm = (int)arg.warm, all = warm + (int)arg.frames;
+  double sum[5] = {}, worst = 0, idle = 0;
+  int n = 0, tri = 0, late = 0, drop = 0;
+  for (int f = 0; f < all; ++f) {
+    const bool on = f >= warm;
+    const float dt = 1 / 30.f;
+    in.pressed = 0, in.lookX = in.lookY = 0;
+    if (q.kind == 0) in.lookX = q.turn * PI / 180 / 30, in.held = f % 240 < 90 ? 1u << A_FORWARD : 0;
+    if (q.kind == 1 && s.ready()) {
+      if (!s.player.driving()) { static int car = -1; if (car < 0) car = s.deliver(CarKind::Sedan, 2, 100, 1); if (car >= 0) s.player.p = s.cars.door(car), in.pressed = f % 30 == 0 ? 1u << A_VEHICLE : 0; }
+      else { if (!s.gps.on) s.gps.set(q.to, "prueba"); ap.drive(s, in, dt, 5, 19); }
+    }
+    plat.us += 33333;
+    for (int k = 0; k < 6 && g.io(); ++k) {}
+    if (f == warm) profStart();
+    if (on) mark(0);
+    const uint64_t a = instret();
+    g.update(dt, in);
+    const uint64_t b = instret();
+    if (on) mark(1);
+    uint64_t p1 = b, c = b, d = b;
+    double fill = 0, geo = 0;
+    if (g.scene()) {
+      Gfx& G = *g.gfx();
+      G.endScene(), p1 = instret();
+      if (on) mark(3);
+      G.geometry(0); const uint64_t m = instret(); G.geometry(1), c = instret();
+      geo = (double)((m - p1) > (c - m) ? (m - p1) : (c - m));  // el mayor de los dos repartos
+      (void)geo;
+      if (on) mark(4);
+      double at[2] = {0, 0};
+      for (int t = 0, top = 0, low = G.strips_ - 1; t < G.strips_; ++t) {
+        const int core = at[1] <= at[0] ? 1 : 0, k = core ? low-- : top++;
+        G.taken_ = G.strips_ - 1, G.fromTop_ = k;
+        const uint64_t u = instret();
+        G.raster(0), at[core] += (double)(instret() - u);
+      }
+      d = instret(), fill = at[0] > at[1] ? at[0] : at[1];
+      if (on) idle += fabs(at[0] - at[1]) * 1.7 / 360e3;
+      drop += on ? (int)G.stats().trisDropped : 0;
+    }
+    if (on) mark(5);
+    g.overlay(dt);
+    const uint64_t e = instret();
+    mark(7);
+    const double z = 1.7 / 360e3, p[5] = {(double)(b - a) * z, (double)(p1 - b) * z, (double)(c - p1) * z / 1.75, fill * z * 2 / 1.75, (double)(e - d) * z};
+    const double w = p[0] + p[1] + p[2] + p[3] + p[4];
+    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w > 33.3; }
+    PerfMonitor& P = g.perf;
+    P.add(Phase::Logic, (uint32_t)(p[0] * 1000)), P.add(Phase::Prepare, (uint32_t)(p[1] * 1000)), P.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), P.add(Phase::Raster, (uint32_t)(p[3] * 1000)), P.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
+    P.endFrame((uint32_t)(w * 1000), g.budget());
+  }
+  profStop("prof.bin");
+#ifdef OBJETOS
+  objects();
+#endif
+  hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
+  printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; perdidos %d\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, drop);
+  printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.w(), g.r.h(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  return 0;
+}

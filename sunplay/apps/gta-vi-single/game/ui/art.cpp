@@ -46,16 +46,16 @@ float Art::width(const char* s, FontId f, int n) const {
   const Font& F = fonts_[mode_ * 3 + f];
   int w = 0;
   for (uint32_t c; n && (c = utf8Next(s)); --n) w += glyph(F, c).adv;
-  return (float)w / k_;
+  return (float)w / (4 * k_);   // los avances van en cuartos de pixel
 }
 void Art::text(float x, float y, const char* s, uint16_t c, FontId f, int a, int n) const {
   if (!ready()) { h_.text(u(x), u(y), s, c, f == F_BIG ? 2 : 1); return; }
   const Font& F = fonts_[mode_ * 3 + f];
-  int X = u(x);
+  int X = u(x) * 4 + 2;
   const int Y = u(y) + F.asc;
   for (uint32_t cp; n && (cp = utf8Next(s)); --n) {
     const Glyph& g = glyph(F, cp);
-    if (g.w) alpha(X + g.x, Y + g.y, g.w, g.h, blob_ + g.ofs, c, a);
+    if (g.w) alpha((X >> 2) + g.x, Y + g.y, g.w, g.h, blob_ + g.ofs, c, a);
     X += g.adv;
   }
 }
@@ -82,7 +82,7 @@ float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, 
       const uint32_t cp = utf8Next(q);
       if (!cp || cp == '\n') { cut = e, ncut = n; break; }
       if (cp == ' ') cut = e, ncut = n;
-      used += F ? (float)glyph(*F, cp).adv / k_ : 6;
+      used += F ? (float)glyph(*F, cp).adv / (4 * k_) : 6;
       if (used > w && cut) break;
       e = q, ++n;
     }

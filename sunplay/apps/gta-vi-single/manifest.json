@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "id": "gta-vi-single-edition",
+  "name": "GTA VI The Single Edition",
+  "version": "1.0.0",
+  "developer": "SunPlay Games",
+  "description": "Mundo abierto de 14 km² en una costa del sur inventada: dos protagonistas, campaña de cinco capítulos y 23 misiones, 1.000 vehículos, 2.500 vecinos con rutina y voz propias. Proyecto personal de aficionados, sin relación con Rockstar Games ni Take-Two Interactive.",
+  "min_os": "1.0.0",
+  "arch": "esp32p4",
+  "exec": "juego.spx",
+  "icon": "icon.png",
+  "cover": "cover.png",
+  "requires": { "psram_kb": 20500, "fast_kb": 80, "keyboard": true, "mouse": true },
+  "video": { "w": 400, "h": 240, "system_resolution": false }
+}

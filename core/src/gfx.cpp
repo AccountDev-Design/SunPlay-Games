@@ -307,15 +307,16 @@ static void makeTone() {
   }
 }
 #ifdef GP4_TILES
-// Seis franjas: grandes en los extremos, donde cada nucleo empieza, y finas en el centro, donde se encuentran
+// Ocho franjas: grandes en los extremos, donde cada nucleo empieza, y finas en el centro, donde se encuentran
 void Gfx::cut() {
   const int half = H_ / 2;
   int a = half * 54 / 100, b;
   a = a > GP4_TILES ? GP4_TILES : a;
-  b = (half - a) * 58 / 100, b = b > GP4_TILES ? GP4_TILES : b;
-  const int c[7] = {0, a, a + b, half, H_ - a - b, H_ - a, H_};
-  strips_ = 6;
-  for (int i = 0; i < 7; ++i) cut_[i] = (int16_t)c[i];
+  b = (half - a) * 54 / 100, b = b > GP4_TILES ? GP4_TILES : b;
+  const int d = a + b + (half - a - b) * 56 / 100;
+  const int c[9] = {0, a, a + b, d, half, H_ - d, H_ - a - b, H_ - a, H_};
+  strips_ = 8;
+  for (int i = 0; i < 9; ++i) cut_[i] = (int16_t)c[i];
 }
 void Gfx::resize(int w, int h) {
   W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1;

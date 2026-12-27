@@ -710,7 +710,7 @@ void Game::doPhoto(void* g) {  // tarea de almacenamiento: BMP de 16 bits, que a
     auto put = [&](int at, uint32_t v) { memcpy(head + at, &v, 4); };
     put(2, 70 + (uint32_t)(W * H) * 2), put(10, 70), put(14, 56), put(18, (uint32_t)W), put(22, (uint32_t)-H), put(26, 1 | 16 << 16), put(30, 3), put(34, (uint32_t)(W * H) * 2), put(38, 2835), put(42, 2835), put(54, 0xF800), put(58, 0x07E0), put(62, 0x001F);
     ok = fs.write(h, head, 70);
-    for (int o = 0; ok && o < W * H; o += 8192) ok = fs.write(h, G.shot_ + o, (uint32_t)std::min(8192, W * H - o) * 2);
+    for (int o = 0; ok && o < W * H; o += 8192) ok = fs.write(h, G.shot_ + o, (uint32_t)std::min<int>(8192, W * H - o) * 2);
     ok = fs.close(h) && ok;
     if (ok && fs.size(p) >= 0) ok = fs.remove(p);
     ok = ok && fs.rename(t, p);
@@ -737,7 +737,7 @@ void Game::doView(void* g) {
   int32_t W = 0, H = 0;
   if (ok) memcpy(&W, head + 18, 4), memcpy(&H, head + 22, 4), H = -H;
   ok = ok && W > 0 && H > 0 && W <= kScreenW && H <= kScreenH;
-  for (int o = 0; ok && o < W * H; o += 8192) { const uint32_t n = (uint32_t)std::min(8192, W * H - o) * 2; ok = fs.read(h, 70 + (uint32_t)o * 2, G.shot_ + o, n) == (int32_t)n; }
+  for (int o = 0; ok && o < W * H; o += 8192) { const uint32_t n = (uint32_t)std::min<int>(8192, W * H - o) * 2; ok = fs.read(h, 70 + (uint32_t)o * 2, G.shot_ + o, n) == (int32_t)n; }
   if (h >= 0) fs.close(h);
   G.shotW_ = W, G.shotH_ = H;
   G.photoState_.store(ok ? 5 : 6, std::memory_order_release);

@@ -7,7 +7,7 @@ B := $(R)/build/sim_vi$(if $(SAN),_san)
 include $(A)/fuentes.mk
 comma := ,
 SF := $(if $(SAN),-fsanitize=address$(comma)undefined -fno-omit-frame-pointer)
-F := -std=gnu++2b -O2 -g $(SF) -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation $(OPC)
+F := -fno-access-control -std=gnu++2b -O2 -g $(SF) -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation $(OPC)
 EXTRA := $(addprefix $(R)/core/src/,props.cpp vehicles.cpp model.cpp buildings.cpp human.cpp) $(R)/game/storage/posix_fs.cpp
 TODO := $(CORE) $(MUNDO) $(GAME) $(EXTRA)
 name = $(B)/$(subst /,_,$(patsubst $(R)/%,%,$(1:.cpp=.o)))

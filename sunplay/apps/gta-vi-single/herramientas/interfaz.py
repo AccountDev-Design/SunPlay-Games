@@ -197,7 +197,12 @@ def main():
                     ImageDraw.Draw(im).text((-box[0], -box[1]), ch, font=f, fill=255, anchor="ls")
                     im = im.point(lambda v: min(255, int(255 * (v / 255) ** .8)))   # algo mas de cuerpo: a este tamano la letra fina se pierde
                     blob += pack4(im)
-                glyphs.append((ord(ch), gw, gh, box[0], box[1], max(1, round(f.getlength(ch)), round(size * s * .30) if ch == ' ' else 1), ofs))
+                    if size * s < 11:       # letra muy pequena: un pixel justo entre trazo y trazo, sin fracciones que junten unas y separen otras
+                        col = [max(im.crop((x, 0, x + 1, gh)).getdata()) for x in range(gw)]
+                        lit = [x for x, v in enumerate(col) if v > 70]
+                        glyphs.append((ord(ch), gw, gh, -lit[0], box[1], (lit[-1] - lit[0] + 2) * 4, ofs))
+                        continue
+                glyphs.append((ord(ch), gw, gh, box[0], box[1], min(127, max(4, round(f.getlength(ch) * 4), round(size * s * (.36 if s < 1 else .31) * 4) if ch == ' ' else 4)), ofs))
             fonts.append((asc, asc + desc, glyphs))
     ic, size = icons(), [round(15 * s) for s in SCALE]
     icon_ofs = []
