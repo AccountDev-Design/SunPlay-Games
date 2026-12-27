@@ -1,0 +1,108 @@
+// Estabilidad: horas de juego sin parar por toda la ciudad, cambiando de protagonista, de clima y de hora, entrando en locales,
+// guardando, cargando y con tirones de cable. Comprueba en cada tramo que nada crece, se pierde ni se sale de su sitio.
+//   prueba_larga RAIZ [MINUTOS] [SEMILLA]
+#include "bot.h"
+#include "consola.h"
+static int bad = 0;
+#define CHECK(c, ...) ((c) ? (void)0 : (void)(++bad, printf("FALLO: " __VA_ARGS__), puts("")))
+int main(int argc, char** argv) {
+  static Consola C(argv[1]);
+  Game& g = C.g;
+  const int minutes = argc > 2 ? atoi(argv[2]) : 60;
+  if (!C.begin()) return puts(g.error ? g.error : "no arranca"), 1;
+  C.wait(1);
+  g.newGame(), C.settle();
+  g.mis->abort(""), g.mis->giveUp();
+  Session& s = *g.s;
+  Rng r((uint32_t)(argc > 3 ? atoi(argv[3]) : 1) * 77 + 5);
+  Bot bot;
+  Input in;
+  const size_t mem = gUsed;
+  bool sector[64] = {};
+  int trips = 0, reached = 0, rooms = 0, loads = 0, pulls = 0, swaps = 0, arrests = 0, tris = 0, drop = 0, noRoad = 0;
+  double sum = 0, worst = 0, km = 0;
+  uint32_t n = 0;
+  V3 to = s.player.p, last = to;
+  float left = 0;
+  const int all = minutes * 60 * 30;
+  for (int f = 0; f < all; ++f) {
+    const float dt = 1 / 30.f;
+    if (g.screen == Screen::Lost) { C.frame({}, false); continue; }
+    if (g.screen != Screen::Play) { if (g.screen == Screen::Main) { CHECK(false, "ha vuelto al menu"); break; } C.tap(A_CANCEL); ++f; continue; }
+    left -= dt;
+    const bool there = Bot::flat(s.player.pos(), to) < 14;
+    if (left <= 0 || there) {  // otro destino: un cruce cualquiera del mapa
+      if (trips) reached += there;
+      if (trips && !there && getenv("DONDE")) {
+        const V3 p = s.player.pos();
+        const int c = s.player.car();
+        printf("  t %d: no llega a %.0f %.0f %.0f; esta en %.0f %.1f %.0f (estado %d, coche %d salud %.0f, prestado %d, gps %.0f m, estrellas %d, %s)\n", f / 30, to.x, to.y, to.z, p.x, p.y, p.z, (int)s.player.state, c, c >= 0 ? s.cars[c].health : 0, bot.helper, s.gps.on ? s.gps.meters : -1, s.crime.wanted.stars(), s.inside() >= 0 ? "dentro" : "fuera");
+        if (bot.helper >= 0 && c < 0) {
+          const Vehicle& h = s.cars[bot.helper];
+          const V3 d = s.cars.door(bot.helper);
+          printf("     prestado en %.1f %.1f %.1f guinada %.2f modo %d, puerta %.1f %.1f; el mas cercano %d; pantalla %d, control %d\n", h.p.x, h.p.y, h.p.z, h.yaw, (int)h.mode, d.x, d.z, s.cars.nearest(p, 2.4f), (int)g.screen, (int)in.held);
+          if (getenv("FOTO")) C.frame(in, true), C.shot(getenv("FOTO"));
+        }
+      }
+      ++trips, left = 240;
+      const WNode& q = s.world->node[r.i(s.world->nnode)];
+      to = {q.x, q.y, q.z};
+      if (r.i(6) == 0) { s.go(Session::Go::Place, -1, to + V3{0, 1, 0}, r.r(-3, 3)), C.settle(); continue; }  // de golpe a la otra punta
+      switch (r.i(9)) {
+        case 0: s.weather.setSky((Sky)r.i((int)Sky::Count), 60); break;
+        case 1: s.weather.setHour(r.r(0, 24)); break;
+        case 2: if (!s.crime.wanted.stars()) s.swapHero(), ++swaps, C.settle(), bot.helper = -1; break;
+        case 3: if (!s.player.driving() && s.player.state == PState::Foot) {  // un local cualquiera
+          const int k = r.i(s.world->npoi);
+          if (s.roomOf(k) < 0) break;
+          s.go(Session::Go::Enter, k), C.settle();
+          ++rooms, C.wait(3, true);
+          CHECK(s.inside() == k, "no entra en %s", s.world->str(s.world->poi[k].name));
+          s.go(Session::Go::Leave, -1), C.settle();
+          CHECK(s.inside() < 0, "no sale del local");
+          bot.helper = -1;
+        } break;
+        case 4: if (g.saveSlot(1, true)) { for (int i = 0; i < 60; ++i) C.frame({}, false); CHECK(g.saves.lastOk(), "no guarda"); CHECK(g.loadSlot(1), "no carga"); C.settle(), ++loads, bot.helper = -1; } break;
+        case 5: C.fs.on = false; for (int i = 0; i < 150; ++i) C.frame({}, false); C.fs.on = true; for (int i = 0; i < 200 && g.screen != Screen::Play; ++i) C.frame({}, false); ++pulls; CHECK(g.screen == Screen::Play, "no vuelve tras reconectar (pantalla %d)", (int)g.screen); break;
+        case 6: s.crime.wanted.set(1 + r.i(3), s.player.pos()); break;
+        default: break;
+      }
+    }
+    bot.taps = 0, bot.wait -= dt, bot.t += dt;
+    in.lookX = in.lookY = 0;
+    if (!s.moving() && s.player.state != PState::Held) {
+      if (s.crime.wanted.stars()) bot.escape(s, in, dt); else bot.reach(s, in, dt, to, 14, true, false);
+      if (s.player.stuck > 14 && s.player.driving()) bot.tap(A_USE, 1);
+    } else bot.release(in);
+    Input now_ = in;
+    now_.held |= bot.taps, now_.pressed = bot.taps;
+    const double t0 = now();
+    C.frame(now_, f % 10 == 0);
+    const double ms = now() - t0;
+    if (f % 10) sum += ms, worst = fmax(worst, ms), ++n;
+    if (f % 10 == 0) tris = std::max(tris, (int)g.gfx()->stats().trisOut), drop += (int)g.gfx()->stats().trisDropped;
+    const V3 p = s.player.pos();
+    CHECK(p.x == p.x && p.y == p.y && p.x > -20 && p.z > -20 && p.x < kWorldW + 20 && p.z < kWorldD + 20 && p.y > -30 && p.y < 420, "el jugador esta en %.0f %.0f %.0f", p.x, p.y, p.z);
+    if (bad > 8) break;
+    if (const float d = Bot::flat(p, last); d < 5) km += d / 1000;
+    last = p;
+    sector[std::min(63, std::max(0, (int)(p.x / (kWorldW / 8))) + 8 * std::max(0, (int)(p.z / (kWorldD / 8))))] = true;
+    if (f % 900 == 0) {
+      s.cars.fleet.count();
+      const auto& F = s.cars.fleet.stats;
+      CHECK(F.light + F.active + F.parked + F.shop == 1000, "el parque suma %d", F.light + F.active + F.parked + F.shop);
+      for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& c = s.cars[i]; c.mode != CarMode::None) CHECK(c.p.x == c.p.x && c.p.y > -40 && c.p.y < 420 && c.yaw == c.yaw, "coche %d en %.0f %.0f %.0f", i, c.p.x, c.p.y, c.p.z);
+      for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& q = s.crowd.ped[i]; q.on) CHECK(q.p.x == q.p.x && q.p.y > -40 && q.p.y < 420, "vecino %d en %.0f %.0f %.0f", i, q.p.x, q.p.y, q.p.z);
+      noRoad += s.world->nearestEdge(p.x, p.z, 200) < 0;
+    }
+  }
+  int seen = 0;
+  for (bool b : sector) seen += b;
+  arrests = s.crime.stats.arrests;
+  CHECK(gUsed == mem, "la memoria crece: %zu y %zu", mem, gUsed);
+  CHECK(!g.unvoiced, "%d frases sin voz: %s", g.unvoiced, g.unvoicedText);
+  CHECK(!drop, "%d triangulos perdidos", drop);
+  printf("%d min de juego, %.0f km, %d de 64 sectores pisados; %d viajes (%d llegan), %d locales, %d cargas, %d desconexiones, %d cambios de protagonista, %d detenciones\n", minutes, km, seen, trips, reached, rooms, loads, pulls, swaps, arrests);
+  printf("logica %.2f ms de media en el PC, peor %.1f; hasta %d triangulos; memoria %zu KB, sin crecer\n%s\n", sum / n, worst, tris, gUsed >> 10, bad ? "MAL" : "OK");
+  return bad != 0;
+}

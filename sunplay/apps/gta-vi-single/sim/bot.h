@@ -28,8 +28,10 @@ struct Bot {
   static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
   void tap(Action a, float pause = 1) { if (wait <= 0) taps |= 1u << a, wait = pause; }
   void release(Input& in) { ap.release(in); }
+  // Lo que quedara pulsado del volante no debe seguir pulsado a pie
+  void walk(Session& s, Input& in, float dt, V3 to, float r, bool run = true) { back = jam = 0, Autopilot::key(in, A_BACK, false), Autopilot::key(in, A_BRAKE, false), ap.walk(s, in, dt, to, r, run); }
   bool getOut(Session& s, Input& in) {  // true cuando esta a pie
-    if (s.player.state == PState::Foot) return true;
+    if (s.player.state == PState::Foot) { if (back > 0 || jam > 0) back = jam = 0, release(in); return true; }
     if (s.player.driving()) {
       release(in);
       if (fabsf(s.player.speed()) > 1) Autopilot::key(in, A_BRAKE, true); else tap(A_VEHICLE, 1.2f);
@@ -40,9 +42,10 @@ struct Bot {
     if (s.player.driving() && s.player.car() == car) return true;
     if (!getOut(s, in) && s.player.driving()) return false;
     if (s.player.state != PState::Foot) return release(in), false;
+    if (back > 0 || jam > 0) back = jam = 0, release(in);  // no se lleva puesta la marcha atras
     const V3 d = s.cars.door(car);
     if (flat(d, s.player.p) < 1.3f || flat(s.cars[car].p, s.player.p) < 2.1f) release(in), tap(A_VEHICLE, 1.5f);
-    else ap.walk(s, in, dt, d, .8f, flat(d, s.player.p) > 6);
+    else walk(s, in, dt, d, .8f, flat(d, s.player.p) > 6);
     return false;
   }
   bool anyCar(Session& s, Input& in, float dt) {
@@ -65,7 +68,8 @@ struct Bot {
       return d < r;
     }
     if (needCar || d > 130) return anyCar(s, in, dt), false;
-    ap.walk(s, in, dt, to, fmaxf(.8f, r * .7f));
+    if (back > 0 || jam > 0) back = jam = 0, release(in);
+    walk(s, in, dt, to, fmaxf(.8f, r * .7f));
     return d < r;
   }
   // Pega a quien tenga mas cerca; si va mal de salud, se cubre y se aparta
@@ -77,7 +81,7 @@ struct Bot {
     if (best < 0) return release(in);
     if (!getOut(s, in)) return;
     const V3 q = s.crowd.ped[best].p;
-    if (bd > 1.7f) { ap.walk(s, in, dt, q, 1.2f, bd > 5); return; }
+    if (bd > 1.7f) { walk(s, in, dt, q, 1.2f, bd > 5); return; }
     release(in);
     const float e = Autopilot::wrap(atan2f(q.x - s.player.p.x, q.z - s.player.p.z) - s.cam.yaw);
     in.lookX = -clampf(e, -dt * 9, dt * 9);
@@ -136,7 +140,7 @@ struct Bot {
         if (reach(s, in, dt, m.target, 1.4f, false, true)) tap(A_USE, 1.5f);
         break;
       case Op::Leave:
-        if (s.inside() >= 0) { ap.walk(s, in, dt, {0, 0, s.col.room.d->d / 2 - .7f}, .3f, false); if (s.player.p.z > s.col.room.d->d / 2 - 1.2f) tap(A_USE, 2); }
+        if (s.inside() >= 0) { walk(s, in, dt, {0, 0, s.col.room.d->d / 2 - .7f}, .3f, false); if (s.player.p.z > s.col.room.d->d / 2 - 1.2f) tap(A_USE, 2); }
         break;
       case Op::Checks:
         if (!anyCar(s, in, dt)) break;

@@ -156,9 +156,11 @@ void Game::newGame() {
   played = 0, playing = true;
   autoT_ = 0, lastZone_ = -1, moneyWas_ = s->eco.money, objWas_ = nullptr, tvOn_ = false;
   go(Screen::Play);
+  if (cfg.autosave && !saves.busy()) capture(*saves.draft()), saves.write(0);  // salir a mitad de la primera mision no obliga a empezar de cero
   mis->startStory(0);  // la historia empieza sola
 }
 void Game::toMenu() {
+  if (film.playing()) film.update(0, *s, true);
   if (mis->active()) mis->abort("");
   mis->giveUp();
   quiet(9);
@@ -490,6 +492,7 @@ void Game::prompts(const Input& in) {
   }
   if (!in.hit(A_USE) || prompt_.what == Do::None) return;
   const Prompt p = prompt_;
+  if (p.what == Do::Mission && p.id >= 100) autosave();  // justo antes de cada mision
   if (mis->act(p)) {
     if (p.id == 1) audio.play(Sfx::Photo), flashT_ = 1;
     return;

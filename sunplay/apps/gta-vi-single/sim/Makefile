@@ -28,4 +28,18 @@ $(B)/$(1): $(foreach f,$(TODO) $(A)/sim/$(1).cpp,$(call name,$(f)))
 	g++ $(SF) -pthread $$^ -o $$@
 endef
 $(foreach p,$(PROG),$(eval $(call prog,$(p))))
--include $(wildcard $(B)/*.d)
+# La consola entera: SunPlay OS con este juego dentro. Antes: make -C sunplay -j4
+#   build/sim_vi/consola CARPETA ordenes...      ordenes en sunplay/sim/main.cpp
+SP := $(R)/sunplay
+SO := $(R)/build/sunplay$(if $(SAN),_san)
+.PHONY: all consola
+consola: $(B)/consola
+$(B)/sp/consola.o: $(A)/sim/consola/consola.cpp
+	@mkdir -p $(B)/sp
+	g++ -std=c++20 -O2 -g $(SF) -DSUNPLAY=1 -I$(SP) -I$(SP)/sdk/include -MMD -c $< -o $@
+$(B)/sp/puerto.o: $(A)/puerto.cpp
+	@mkdir -p $(B)/sp
+	g++ $(F) -DSUNPLAY=1 -DGP4_VERSION='"1.0.0"' -I$(SP)/sdk/include -MMD -c $< -o $@
+$(B)/consola: $(B)/sp/consola.o $(B)/sp/puerto.o $(foreach f,$(filter-out %/posix_fs.cpp,$(TODO)),$(call name,$(f)))
+	g++ $(SF) $^ $(SO)/sim/main.o $(SO)/tests/juego_prueba.o $$(find $(SO)/os -name '*.o') $(SO)/liblvgl.a -o $@ -lz -lcrypto -lpthread
+-include $(wildcard $(B)/sp/*.d) $(wildcard $(B)/*.d)
