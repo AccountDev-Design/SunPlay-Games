@@ -339,7 +339,7 @@ const Step L8[] = {  // Cara a cara
     {Op::Say, "Lucía", "Mi mamá dice que nunca acepte dulces de extraños."},
     {Op::Say, "Aurelio", "Entonces le ofrezco una patrulla. Ya viene en camino."},
     {Op::Cut},
-    {Op::Heat, nullptr, nullptr, 0, 0, 3},
+    {Op::Heat, nullptr, nullptr, 0, 0, 2},
     {Op::Lose},
     {Op::Say, "Lucía", "Jason, soy yo. Tenías razón en una cosa: hay que acabarlo. Pero juntos."},
     {Op::End}};
@@ -414,7 +414,7 @@ const Step A5[] = {  // Pleamar
     {Op::Car, "#Puerto Industrial", "el coche negro", 0, 0, car(CarKind::Sedan, 4, 9)},
     {Op::Board, "Subir al coche negro"},
     {Op::Pick, nullptr, "Esperar a Lucía"},
-    {Op::Heat, nullptr, nullptr, 0, 0, 3},
+    {Op::Heat, nullptr, nullptr, 0, 0, 2},
     {Op::Say, "Lucía", "Hombres de Montt, patrullas y amanecer. No nos falta nada. ¡Vamos!"},
     {Op::Lose},
     {Op::If, nullptr, nullptr, 1, 2, SC_ENDING},

@@ -139,11 +139,11 @@ int main() {
     if (g.scene()) {
       Gfx& G = *g.gfx();
       G.endScene(), p1 = instret();
-      if (on) mark(3);
+      if (on) mark(2);
       G.geometry(0); const uint64_t m = instret(); G.geometry(1), c = instret();
       geo = (double)((m - p1) > (c - m) ? (m - p1) : (c - m));  // el mayor de los dos repartos
       (void)geo;
-      if (on) mark(4);
+      if (on) mark(3);
       double at[2] = {0, 0};
       for (int t = 0, top = 0, low = G.strips_ - 1; t < G.strips_; ++t) {
         const int core = at[1] <= at[0] ? 1 : 0, k = core ? low-- : top++;
@@ -155,7 +155,7 @@ int main() {
       if (on) idle += fabs(at[0] - at[1]) * 1.7 / 360e3;
       drop += on ? (int)G.stats().trisDropped : 0;
     }
-    if (on) mark(5);
+    if (on) mark(4);
     g.overlay(dt);
     const uint64_t e = instret();
     mark(7);

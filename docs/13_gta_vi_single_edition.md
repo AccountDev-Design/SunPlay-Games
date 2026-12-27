@@ -1,0 +1,232 @@
+# GTA VI The Single Edition
+
+Mundo abierto para un jugador, sin conexión, instalable en SunPlay OS desde una memoria USB. Vive en
+`sunplay/apps/gta-vi-single/`.
+
+**Estado:** se puede jugar de principio a fin y está probado en simulación. **Nada de lo que sigue se ha
+comprobado en la placa:** ni la velocidad, ni el sonido, ni los tres aparatos USB con este juego. Los 30
+fotogramas por segundo son un objetivo con una estimación detrás, no una medida.
+
+**Aviso.** Es un proyecto personal de aficionado. El nombre es una denominación interna. Historia, ciudad,
+misiones, diálogos, arte, música y voces están hechos para esta edición, y no se usa ningún material de Rockstar
+Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
+respalda. Antes de distribuirlo en público, cámbiale el nombre.
+
+![Capturas del simulador](img/gta_vi.png)
+
+## Jugar
+
+1. Copia `sunplay/bin/gta-vi-single-edition-1.0.0.spg` (31 MB) a una memoria USB en FAT32 con tabla MBR.
+2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
+   memoria USB como destino, y *Jugar*.
+
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 50 MB, así que no cabe en
+el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
+diga la configuración de SunPlay OS.
+
+Con un concentrador la memoria va a 1 MB/s. A esa velocidad, la instalación tardaría entre uno y dos minutos y
+la carga del juego, unos 8 segundos (cálculo, no medida).
+
+| Tecla | A pie | En vehículo |
+|---|---|---|
+| W A S D · Ratón | Caminar · Cámara | Conducir · Cámara |
+| Mayús · Espacio | Correr · Saltar | — · Freno de mano |
+| E · F | Hablar, entrar, usar · Subir | Grúa si está atascado · Bajar |
+| Botón izquierdo · derecho | Golpear o usar el equipo · Cubrirse o apuntar | — |
+| Tab · M · T | Teléfono · Mapa · Cambiar de protagonista | Igual |
+| H · L | — | Bocina · Luces |
+| V · C · B · R | Cámara · Mirar atrás · Cámara de cine · Centrar | Igual |
+| Ctrl + G | Ocultar o mostrar los iconos de acción | Igual |
+| Esc · F3 | Pausa, o saltar la cinemática · Medidor | Igual |
+
+Todo se cambia en *Configuración*, y se recuerda.
+
+## Qué hay
+
+- **Ciudad** de 14,02 km² en 64 sectores: 127 km de calles, 3.175 edificios, 41 locales con interior, río, playa,
+  dos cayos, puerto, aeropuerto, bosque, humedales, y una sierra de 300 m con túnel.
+- **1.000 vehículos** registrados de **500 modelos** con carrocería distinta, dos iguales como mucho y ningún
+  deportivo de competición. Cada uno tiene su barrio. Cinco estados de daño.
+- **2.500 vecinos** con nombre, aspecto, carácter, trabajo, horario y memoria: reaccionan a lo que haces y no lo
+  olvidan al alejarte ni al guardar.
+- **Jason y Lucía**, cada uno con su dinero, ropa, equipo y garaje. Se cambia de uno a otro cuando la historia lo permite.
+- **Campaña** de cinco capítulos y 23 misiones, tres decisiones y dos finales; 13 cinemáticas con el propio motor.
+- Taxi, repartos, cuatro circuitos, 14 lugares por descubrir, 18 clases de local, tienda, galería y estudio de fotos.
+- **28 minutos de voz** en español latino: 775 frases con movimiento de boca y subtítulos.
+- **Interfaz de iconos** en el borde derecho. Durante la partida no hay avisos, barras de detención ni tutoriales: lo
+  que pasa se ve, se oye o lo dice alguien. Las explicaciones están en *Ayuda*.
+
+![Plano del mundo](img/gta_vi_mapa.png)
+
+| Zona | Pedido (km²) | Hecho |
+|---|---|---|
+| Downtown · Financial District | 1,2 · 0,5 | 1,27 · 0,59 |
+| Residential City · Suburban City | 2,0 · 1,2 | 1,82 · 1,24 |
+| Vice Beach · Industrial y aeropuerto | 0,9 · 1,1 | 0,98 · 1,01 |
+| Bosques · Montañas | 2,4 · 3,0 | 2,40 · 2,96 |
+| Agua · Parques y humedales | 0,9 · 0,8 | 1,29 · 0,47 |
+
+## Qué está comprobado
+
+| Sistema | En simulación | En la placa |
+|---|---|---|
+| Un solo `.spg`: detección, instalación, biblioteca y ejecución desde la memoria | Sí, en la consola simulada; el `.spx` real, en QEMU | No |
+| Memoria USB, teclado y ratón a la vez, y sacar la memoria jugando | Sí, con aparatos simulados | No |
+| Los 64 sectores y las calles, sin huecos, agua ni obstáculos | Sí, 90.700 puntos | No |
+| Campaña entera, las dos decisiones | Sí, jugada por un robot con las mismas teclas | No |
+| Menús, 109 ajustes, 18 locales, fotos y galería | Sí | No |
+| Partidas con cortes de corriente y archivos dañados | Sí, 351 cortes y 4.000 daños | No |
+| Tareas en paralelo, sin carreras | Sí, con detector | No |
+| Resolución y detalle automáticos | Sí, con una carga fingida | No |
+| Sonido y voces | Que cada frase tiene grabación. **Nadie las ha escuchado en la consola** | No |
+| 30 fotogramas por segundo | Solo estimado | No |
+
+Resultados de la última pasada:
+
+| Prueba | Resultado |
+|---|---|
+| Campaña completa sin nadie a los mandos | Terminada en 8 de 8 partidas (las dos decisiones, ocho semillas), en unos 95 minutos de juego. Alguna misión necesita uno o dos reintentos |
+| Estabilidad: tres horas de juego en cuatro partidas | 146 km, sin memoria nueva ni estados imposibles; 90 de 99 viajes llegan a tiempo |
+| Cuatro tareas reales a la vez | 53.500 imágenes, 1.185 lecturas, 0 errores; 0 carreras |
+| Detector de errores de memoria | Limpio en menús, cinemáticas, guardado y ocho misiones |
+| Pruebas de SunPlay OS y del concentrador | Siguen pasando |
+| GTA Retro P4 y NEON REQUIEM | El motor compilado es idéntico byte a byte al de antes |
+
+## Rendimiento estimado
+
+La imagen interna es de 400 × 240 y sube a 474 × 284 en *Alto*; si algo no llega a tiempo, primero baja el detalle
+y la distancia, y después la resolución, hasta 320 × 192. Siempre llena los 800 × 480. No es 480 × 288 exactos
+porque el amplificador del P4 solo admite pasos de 1/16.
+
+Código máquina del P4 en QEMU, con dos modelos. El *simple* cuenta 1,7 ciclos por instrucción; el *de cachés*, además,
+lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 ms.
+
+| Escena | Simple: media · peor | De cachés: media · pesimista |
+|---|---|---|
+| Centro | 25,2 · 28,0 | 17,6 · 20,6 |
+| Centro de noche con lluvia | 23,1 · 26,0 | 16,1 · 18,9 |
+| Playa | 27,2 · 30,7 | 21,5 · 24,9 |
+| Ciudad residencial | 26,3 · 30,8 | 20,1 · 23,6 |
+| Industrial | 24,6 · 29,6 | 20,9 · 24,5 |
+| Sierra | 21,7 · 23,6 | 15,8 · 18,4 |
+| Financiero de noche | 20,6 · 27,1 | 14,8 · 17,3 |
+| Al volante por el centro | 23,6 · **38,4** | 27,2 · 31,7 |
+| Al volante por la autopista | 26,9 · 30,3 | 21,0 · 24,4 |
+| Suburbio | 26,0 · 28,9 | 20,9 · 24,3 |
+
+Conducir por el centro es lo más justo: en su peor tramo, el modelo simple da 34,5 ms de media, es decir, 29
+imágenes por segundo. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
+*Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo.
+
+| Memoria | Uso |
+|---|---|
+| PSRAM | 19,1 MB, más 0,7 de programa; no crece jugando |
+| Interna | 39 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
+| Flash | Nada: jugando no se escribe |
+
+La PSRAM es ajustada: calculo que SunPlay OS deja unos 22 MB libres, y la placa puede dejar menos. Si no hay sitio, el
+sistema lo dice en vez de abrir el juego.
+
+## Pruebas físicas
+
+En este orden. Si falla una, no sigas: mándame qué has visto y una foto del medidor (F3).
+
+| N.º | Prueba | Debe pasar |
+|---|---|---|
+| 1 | Copiar el `.spg` a la memoria y conectarla | Aparece *Listo para instalar* |
+| 2 | Instalar en la propia memoria y *Jugar* | Llega al menú. **Es la clave:** ejecuta el juego desde la PSRAM |
+| 3 | F3 en la calle, conduciendo por Downtown cinco minutos | Apunta imágenes por segundo y resolución |
+| 4 | Memoria, teclado y ratón en el concentrador, y jugar | Los tres responden a la vez |
+| 5 | Sacar la memoria jugando y volver a ponerla | Se para, espera y sigue |
+| 6 | Desenchufar y enchufar teclado y ratón | Vuelven solos |
+| 7 | Escuchar una conversación, un coche y la radio | Se entienden y no se cortan |
+| 8 | Guardar, apagar, encender y cargar | La partida sigue igual |
+| 9 | Una hora seguida | Sin reinicios ni tirones que vayan a más |
+
+Usa un concentrador **con alimentación propia** si la memoria se desconecta sola o el teclado se apaga: el consumo de
+los tres juntos no está medido. Los detalles del concentrador están en [09](09_usb_hub.md).
+
+## Lo que no es como se pidió
+
+| Pedido | Qué hay |
+|---|---|
+| 480 × 288 | 474 × 284, por el amplificador; por defecto, 400 × 240 |
+| Lista cerrada de superficies por zona | Diferencias de hasta 0,4 km²: más agua y menos parques |
+| Vecinos y coches a la vista | Hasta 24 vecinos y 26 coches con cuerpo; el resto sigue su vida sin dibujarse |
+| Reflejos | Agua, cristales y suelo mojado con un reflejo aproximado, no de la escena real |
+| Voz de cada vecino | Seis voces con tono y ritmo variados, más ocho de personajes |
+| Tienda en línea | No: la tienda es del juego, con dinero del juego |
+
+**Pendiente:** todo lo de la placa; escuchar las voces y ajustar volúmenes; y comprobar que la historia engancha
+jugándola una persona, que un robot no lo sabe.
+
+## Historia: qué es oficial y qué no
+
+Los nombres de Jason y Lucía y su punto de partida salen de la web oficial
+([Jason](https://www.rockstargames.com/VI/jason), [Lucía](https://www.rockstargames.com/VI/lucia)):
+él pasó por el ejército y trabaja en los cayos; ella sale de prisión y busca la vida que soñaba su madre.
+
+**Todo lo demás es interpretación de esta edición**, sin nada tomado del guion: la bahía y sus barrios, Teo, Marisol,
+Nadia, Chispa, la inspectora Salgado, Aurelio Montt, las misiones y los finales. También la **casa compartida**: no
+consta que vivan juntos. Aquí empiezan cada uno en su sitio y la casa del cayo aparece en el capítulo 4.
+
+Los delitos son mecánicas de juego abstractas, sin métodos reales. El equipo de combate es ficticio, no hay sangre y
+quien cae se levanta.
+
+## Para programar
+
+### Auditoría de partida
+
+El repositorio ya tenía motor propio, tráfico, policía, misiones, guardado seguro, SunPlay OS con su SDK y dos juegos
+terminados en simulación. Se ha reutilizado todo; no se ha cambiado ninguna dependencia ni SunPlay OS. El mundo anterior
+medía 2 km² y cargaba ciudad ya dibujada: a 14 km² no cabía, y por eso el mundo es nuevo.
+
+### Piezas
+
+| Pieza | Carpeta | Qué hace |
+|---|---|---|
+| Jugabilidad | `game/` | Lo que está aquí sustituye al archivo de `/game` con la misma ruta; lo demás se compila tal cual (`fuentes.mk`) |
+| Mundo | `src/` | Construye edificios y suelo en la consola a partir de 5 MB de datos |
+| Recursos | `herramientas/` | Generan ciudad, coches, personas, interiores, letra y voces |
+| Consola | `puerto.cpp` | Lo único que conoce SunPlay OS |
+| Pruebas | `sim/` | Simulador, robot, detectores y QEMU |
+
+El motor `core/` tiene opciones nuevas que solo se activan con `GP4_VI`: relleno por ventanas, para que 474 × 284
+quepan en los 225 KB internos que ya había; carrocerías con variantes; y bruma que se acerca si falta tiempo.
+
+**Dos cosas que no se ven en el PC.** En la PSRAM del P4 no funcionan las operaciones atómicas compuestas (`++`,
+`exchange`): lo que las use va en memoria interna. Y la tarea que construye la ciudad lee sectores que el juego pone y
+quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada una.
+
+### Construir
+
+```
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.0.0.spg
+sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
+```
+
+Hacen falta Python 3 con numpy, scipy, pillow, shapely 2.1 y fonttools; g++; y el compilador de ESP-IDF 5.5. Las voces
+se toman del paquete ya hecho si no se graban otra vez.
+
+### Probar
+
+```
+make -C sunplay/apps/gta-vi-single/sim -j4       # SAN=1: errores de memoria; TSAN=1: carreras
+build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recursos (build/apps/gta-vi-single/datos)
+```
+
+| Prueba (`sim/`) | Comprueba |
+|---|---|
+| `prueba_calles` · `prueba_vida` · `prueba_escenas` | Red de calles · tráfico y vecinos · cinemáticas |
+| `prueba_campana` · `prueba_menus` · `prueba_guardado` | Historia · pantallas y ajustes · partidas |
+| `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
+| `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
+| `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |
+
+`prueba_calles` señala un desnivel de casi un metro en una carretera de sierra y lo cruza con un coche en los dos sentidos: pasa sin daños.
+
+## Licencias
+
+Letra Figtree (SIL OFL 1.1). Voces generadas en el PC con modelos de Piper: `ald` (es_MX, dominio público), `claude`
+(es_MX, Apache-2.0) y `daniela` (es_AR, CC BY-SA 4.0). No imitan a ningún actor. La lista completa está en
+[NOTICE](../NOTICE) y en los créditos del juego.

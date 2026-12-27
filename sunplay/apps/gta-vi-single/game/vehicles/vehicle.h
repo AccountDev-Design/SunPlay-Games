@@ -48,7 +48,7 @@ class Vehicles {
  public:
   static constexpr int kMax = 48;
   int full = 8, fine = 2;                     // ajustes: cuantos sueltos con fisica completa y pasos por imagen
-  float harm = 1;                             // cuanto dano hacen los golpes
+  float harm = 1, ease = 1;                   // cuanto dano hacen los golpes; ease: al empezar una huida de la historia, menos
   bool begin(const WorldData* w, const Collision* c, const Assets* common);
   void clear();
   int spawn(ModelKind k, int paint, V3 p, float yaw, CarMode m);  // -1 si no hay sitio

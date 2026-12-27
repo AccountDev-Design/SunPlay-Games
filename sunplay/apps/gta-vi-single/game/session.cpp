@@ -485,7 +485,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   ev.thunder = weather.thunder();
   // La luz se recalcula poco a poco: cada 3 s empieza una vuelta con la hora actual.
   if (poi_ < 0) {
-    relightT_ -= dt, grace = fmaxf(0, grace - dt);
+    relightT_ -= dt, grace = fmaxf(0, grace - dt), cars.ease = grace > 0 ? .35f : 1;
     if (!g.relighting() && relightT_ <= 0) g.setEnvironment(environment(), 1), relightT_ = 4;
     light(4);
   }

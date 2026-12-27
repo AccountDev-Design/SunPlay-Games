@@ -50,3 +50,19 @@ SunPlay OS (sunplay/)
   Tipografia Figtree: SIL Open Font License 1.1 (sunplay/assets/fonts/OFL.txt).
   sunplay/bin/esp32-c6-2.13.1.bin contiene el firmware de ESP-Hosted para el
   ESP32-C6, sin cambios.
+
+GTA VI The Single Edition (sunplay/apps/gta-vi-single/)
+  Proyecto personal de aficionado. Historia, ciudad, misiones, dialogos, arte,
+  musica y voces son propios; no se usa ningun material de Rockstar Games ni de
+  Take-Two Interactive, que no tienen relacion con el juego ni lo respaldan.
+  "Grand Theft Auto" y "GTA" son marcas de Take-Two Interactive.
+  Letra: Figtree, de Erik Kennedy, SIL Open Font License 1.1
+    (sunplay/assets/fonts/OFL.txt).
+  Voces: grabaciones generadas en el PC con sherpa-onnx (Apache-2.0,
+  https://github.com/k2-fsa/sherpa-onnx) y estos modelos de Piper, con tono y
+  ritmo cambiados. Los modelos no se incluyen. Ninguna voz imita a un actor.
+    es_MX "ald" (medium), de rmcpantoja: dominio publico (Unlicense).
+    es_MX "claude" (high), de HirCoir: Apache-2.0.
+    es_AR "daniela" (high), de larcanio, a partir de OpenSLR 61 (Google):
+      CC BY-SA 4.0. Las frases grabadas con esta voz se distribuyen con la
+      misma licencia.

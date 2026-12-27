@@ -198,7 +198,7 @@ def main():
                     im = im.point(lambda v: min(255, int(255 * (v / 255) ** .8)))   # algo mas de cuerpo: a este tamano la letra fina se pierde
                     blob += pack4(im)
                     if size * s < 11:       # letra muy pequena: un pixel justo entre trazo y trazo, sin fracciones que junten unas y separen otras
-                        col = [max(im.crop((x, 0, x + 1, gh)).getdata()) for x in range(gw)]
+                        col = [max(im.crop((x, 0, x + 1, gh)).tobytes()) for x in range(gw)]
                         lit = [x for x, v in enumerate(col) if v > 70]
                         glyphs.append((ord(ch), gw, gh, -lit[0], box[1], (lit[-1] - lit[0] + 2) * 4, ofs))
                         continue
