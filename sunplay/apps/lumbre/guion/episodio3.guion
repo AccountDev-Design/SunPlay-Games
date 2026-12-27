@@ -1,0 +1,476 @@
+# EPISODIO 3 · LA LINEA
+# De dia en el ayuntamiento; por la tarde, con Bruno, bajo las torres; de noche, solo con lo que oye el zahori.
+
+ronda pilar_m plaza_sur brazos_cruzados 12, pozo piensa 9, bar_fuera nada 7
+ronda lola_m pozo jarras 9, plaza_norte mira_alrededor 5, plaza brazos_cruzados 9
+ronda eladio_m plaza se_apoya 20, plaza_sur nada 10
+ronda marisa_m alcaldia_silla lee 12, alcaldia_silla radio 7, alcaldia_silla piensa 9
+
+escena _manana
+  hora manana 0
+  ambiente amb_wind 0.3
+  pueblo 0
+  linterna 1
+  puede_nombrar
+  actor PILAR plaza_sur
+  rutina PILAR pilar_m
+  actor LOLA pozo
+  rutina LOLA lola_m
+  actor ELADIO plaza
+  rutina ELADIO eladio_m
+  actor MARISA alcaldia_silla lee
+  actor TASIO ayto_entrada jarras
+  hablar PILAR habla_pilar
+  hablar LOLA habla_lola
+  hablar ELADIO habla_eladio
+  hablar TASIO habla_tasio
+  documento actas archivo_mesa:0.8
+  nombre 4 plaza_norte:0
+  objeto pilas ayto_entrada:0
+fin
+
+escena inicio
+  llama _manana
+  actor AMPARO bar_fuera brazos_cruzados
+  jugador plaza
+  musica valley 0.8
+  cine
+    plano_viaje bajada:22 orilla:16 9 torre_fuera:12 plaza:4 46
+    abre 2.5
+    titulo "LA LÍNEA" "Episodio 3"
+    piensa "Con sol, el fondo del embalse es solo barro. Doce casas, una iglesia y nada más."
+    espera 1.5
+    jugador plaza_sur
+    gira INES bar_fuera
+    va INES bar_fuera
+    plano_fijo plaza:2.2 INES 50
+    espera 2.5
+    mira INES AMPARO
+    mira AMPARO INES
+    plano_hombro INES AMPARO 40
+    di AMPARO "Goyo no ha abierto. Y Julián no ha venido a su silla." niega
+    plano INES 1.1 14 0 36
+    di INES "¿Desde cuándo?"
+    plano_dos INES AMPARO 15 2.4 42
+    di AMPARO "Desde anoche. Anoche estabas tú en la casa de Casilda, con la luz puesta. Hasta ahí llegó la luz. Hasta ahí." senala
+    plano INES 0.95 -10 0 32
+    di INES "Una ventana no basta. Hay que devolverle la corriente a todo el pueblo."
+    di AMPARO "Pues eso se lo cuentas a la alcaldesa. A ver qué cara te pone." hombros
+  fin_cine
+  ve punto1
+fin
+
+escena punto1
+  punto 1 "La mañana siguiente"
+  alcargar
+    llama _manana
+    actor AMPARO bar_fuera brazos_cruzados
+    jugador bar_fuera
+    musica valley 0.6
+    abre 1
+  fin
+  objetivo "Habla con la alcaldesa. El ayuntamiento está al otro lado de la plaza." ayto_entrada
+  puerta alcaldia_puerta abierta
+  zona alcaldia alcaldia_mesa 2.2 alcaldesa
+fin
+escena habla_pilar
+  di PILAR "He puesto una vela en mi ventana. Mi marido dice que malgasto. Mi marido duerme."
+fin
+escena habla_lola
+  di LOLA "Yo me voy. Tengo una hermana en Oviedo. Me voy, vamos. Mañana." hombros
+fin
+escena habla_eladio
+  di ELADIO "De día no hay cuidado. De día se les olvida hasta que están muertos."
+fin
+escena habla_tasio
+  si bandera tasio3
+    di TASIO "No me mire así."
+  sino
+    pon tasio3
+    di TASIO "Dicen que anoche hubo luces abajo. Yo hice la ronda y no vi nada." niega
+    di INES "¿Y lo ha puesto por escrito?"
+    espera 0.6
+    di TASIO "Yo ya puse por escrito una vez que no había nadie."
+  fin
+fin
+escena alcaldesa
+  cine
+    jugador alcaldia_mesa
+    guion TASIO 1
+    actor MARISA alcaldia_silla lee
+    plano_viaje ayto_entrada:2.1 alcaldia_mesa:2.2 3.5 alcaldia_silla:1.4 MARISA:0 48
+    mira INES MARISA
+    mira MARISA INES
+    di MARISA "Si es por la luz, la compañía está avisada."
+    gesto MARISA nada
+    plano_hombro INES MARISA 40
+    di INES "La compañía cerró en el noventa y tres. ¿A quién ha avisado?" habla
+    plano MARISA 1.05 12 0 34
+    di MARISA "Mira, Inés. Siento lo de tu abuela. Firma lo de la casa, te damos un buen precio y vuelves a tu vida." habla
+    plano INES 1.0 -14 0 34
+    di INES "Faltan dos vecinos."
+    plano MARISA 0.9 -8 0 32
+    animo MARISA -0.6
+    di MARISA "Habrán bajado a mirar. La gente es curiosa. Por eso puse el bando." brazos_cruzados
+    plano_dos INES MARISA 20 2.5 44
+    di INES "Son veinticuatro, ¿verdad? Los que no salieron."
+    espera 1.0
+    plano MARISA 0.75 6 0 28
+    di MARISA "¿Quién te ha dicho un número?"
+    actor BRUNO ayto_entrada
+    va BRUNO alcaldia_mesa
+    suena door_open 0.9 ayto_entrada
+    plano_dos INES MARISA 200 2.8 48
+    di BRUNO "Perdón. La línea está muerta desde la torre cinco. Y no la ha tirado el viento."
+    mira INES BRUNO
+    mira MARISA BRUNO
+    plano BRUNO 1.2 14 0 38
+    di BRUNO "Bruno Ibarra, el guarda. Tú eres la electricista. Dime que eres la electricista."
+    plano INES 0.95 10 0 32
+    animo INES 0.5
+    di INES "Soy la electricista."
+    di BRUNO "Pues ponte otras botas." asiente
+    funde 0.8
+  fin_cine
+  ve punto2
+fin
+
+# ---- El bosque ----
+escena _tarde
+  hora tarde 0
+  ambiente amb_forest 0.6
+  pueblo 0
+  linterna 1
+  puede_nombrar
+  documento informe bosque_a:0
+  documento zahori humilladero:0.6
+  objeto pilas torre4:0
+  objeto bengalas torre5:0
+  nombre 5 torre3:0
+  nombre 6 claro:0
+fin
+escena punto2
+  punto 2 "Bajo las torres"
+  llama _tarde
+  quita_actor PILAR
+  quita_actor LOLA
+  quita_actor ELADIO
+  quita_actor MARISA
+  quita_actor TASIO
+  quita_actor AMPARO
+  jugador bosque_entrada
+  actor BRUNO bosque_entrada
+  sigue BRUNO si
+  musica valley 0.6
+  abre 1.2
+  letrero "Monte del Sorna. 16:20" 5
+  objetivo "Sigue la línea eléctrica con Bruno hasta la torre cinco." cuadro_bosque
+  zona b1 torre3 13 charla1
+  zona b2 bosque_a 10 charla2
+  zona b3 torre4 12 charla3
+  zona torre cuadro_bosque 3.4 en_la_torre
+fin
+escena charla1
+  di BRUNO "¿Tú crees en estas cosas?"
+  di INES "Yo creo en los diferenciales. Si salta, es por algo."
+  di BRUNO "Yo hice física. Dos años. Y mira, ahora cuento corzos."
+  espera 1
+  di BRUNO "Contaba."
+fin
+escena charla2
+  luz farola_bosque_a 1
+  suena switch 0.7 bosque_a
+  di BRUNO "Esa farola no está conectada a nada. Lo comprobé yo."
+  di INES "Entonces es de las nuestras."
+fin
+escena charla3
+  suena crack 0.8 torre5
+  espera 0.8
+  di BRUNO "Para."
+  espera 1.2
+  suena zahori_click 0.6 torre5
+  espera 0.9
+  suena zahori_click 0.6 torre5
+  di BRUNO "¿Lo oyes? Como un bastón de ciego. Si suena, no corras. Hagas lo que hagas, no corras."
+fin
+escena en_la_torre
+  cine
+    guion BRUNO 1
+    sigue BRUNO no
+    jugador cuadro_bosque
+    actor BRUNO torre5
+    mira INES torre5:9
+    mira BRUNO INES
+    plano_viaje torre5:14 torre5:3 5 cuadro_bosque:1 cuadro_bosque:1.4 50
+    di BRUNO "Aquí. El cuadro está vivo, pero se le va todo por algún sitio."
+    plano INES 1.2 20 0 38
+    di INES "Lo reparto y le quito la fuga. Diez minutos." 
+    plano BRUNO 1.1 -14 0 36
+    mira BRUNO bosque_c
+    di BRUNO "Que sean cinco. Se nos va el sol."
+  fin_cine
+  cosa cuadro_t nada cuadro_bosque "Abrir el cuadro" cuadro_torre
+  objetivo "Repara el cuadro de la torre." cuadro_bosque
+fin
+escena cuadro_torre
+  cuadro linea1 9 14 6 17 5 12 32
+  quita_cosa cuadro_t
+  cumplido
+  suena hum 0.8
+  hora niebla 6
+  musica nada
+  ambiente amb_night 0.6
+  espera 1.5
+  piensa "Diez minutos. He tardado diez minutos y ya no hay sol."
+  ve cae_la_noche
+fin
+escena cae_la_noche
+  cine
+    jugador cuadro_bosque
+    actor BRUNO torre5
+    ente 1 zahori bosque_b quieto
+    mira INES BRUNO
+    mira BRUNO INES
+    plano_dos INES BRUNO 20 2.8 44
+    di BRUNO "Apaga eso." asustado
+    enciende 0
+    suena zahori_click 1 bosque_b
+    espera 1.2
+    mira INES bosque_b
+    mira BRUNO bosque_b
+    plano_viaje cuadro_bosque:1.7 cuadro_bosque:1.6 4 bosque_b:2 ente1:0 34
+    suena zahori_click 1 bosque_b
+    espera 1.4
+    suena zahori_click 1 bosque_b
+    espera 1.6
+    plano BRUNO 0.85 10 0 32
+    di BRUNO "(susurro) No ve. Oye. Y nota el calor. Mi cabaña está siguiendo la pista. Tú ve despacio."
+    plano INES 0.85 -10 0 32
+    di INES "(susurro) ¿Y tú?"
+    plano BRUNO 0.75 6 0 30
+    di BRUNO "(susurro) Yo corro muy bien."
+    corre BRUNO torre4
+    espera 0.6
+    suena zahori_cry 1 bosque_b
+    musica chase 1
+    plano_fijo cuadro_bosque:2.4 BRUNO 50
+    di BRUNO "¡Eh! ¡Eh, tú! ¡Por aquí!"
+    espera 1.6
+    quita_ente 1
+    quita_actor BRUNO
+    musica tension 0.8
+  fin_cine
+  ve punto3
+fin
+escena punto3
+  punto 3 "Sin correr"
+  alcargar
+    llama _tarde
+    hora niebla 0
+    ambiente amb_night 0.6
+    jugador cuadro_bosque
+    musica tension 0.8
+    enciende 0
+    abre 1
+  fin
+  objetivo "Llega a la cabaña de Bruno. Sin correr. Sin luz." cabana_fuera
+  nota "C o Ctrl: sigilo. El zahorí no ve, pero oye tus pasos y siente el calor de la linterna. Una bengala lo distrae." 10
+  ente 2 zahori bosque_c ronda
+  ente 3 zahori claro ronda
+  zona pre bosque_b 9 aviso_z
+  zona cab cabana_fuera 4 cabana
+  cosa humi nada humilladero "Encender el candil del humilladero" enciende_humi
+fin
+escena aviso_z
+  piensa "Tac. Tac. Tac. Está entre la cabaña y yo."
+fin
+escena enciende_humi
+  quita_cosa humi
+  luz humilladero 1
+  suena name 0.6
+  piensa "Una luz fija. A eso no se acercan. Y si se acercan, peor para ellos."
+fin
+
+escena cabana
+  cine
+    funde 0.5
+    quita_entes
+    jugador cabana_radio
+    puerta cabana_puerta cerrada
+    ambiente amb_indoor 0.5
+    musica house 0.6
+    abre 0.8
+    plano_viaje cabana_dentro:2.2 cabana_centro:1.7 5 cabana_radio:1.4 INES:0 50
+    suena spark 0.5 cabana_radio
+    di BRUNO "(radio) ¿...cabaña? Cabaña, aquí Bruno. ¿Hay alguien?"
+    gesto INES radio
+    plano INES 1.0 18 0 34
+    di INES "¡Bruno! ¿Dónde estás?"
+    di BRUNO "(radio) En el aserradero. Me he hecho daño en la pierna. Está aquí dentro conmigo. Lo oigo respirar."
+    plano INES 0.85 -10 0 32
+    di INES "No hables más. Dime solo cómo enciendo esto."
+    di BRUNO "(radio) El generador. Fuera, a la izquierda. Pero hace mucho ruido, Inés. Van a venir los otros."
+    espera 0.6
+    di INES "¿Qué otros?"
+    suena growl 1 cabana_fuera
+    gesto INES nada
+    espera 1
+    plano_fijo cabana_centro:1.9 INES 46
+    di BRUNO "(radio) Los que dan vueltas."
+  fin_cine
+  ve punto4
+fin
+escena _cabana
+  llama _tarde
+  hora niebla 0
+  ambiente amb_night 0.5
+  luz cabana_estufa 1
+  documento serrador cabana_silla:0.8
+  objeto bengalas cabana_centro:0
+  objeto pilas cabana_dentro:0
+fin
+escena punto4
+  punto 4 "Los que dan vueltas"
+  alcargar
+    llama _cabana
+    jugador cabana_radio
+    abre 1
+  fin
+  documento serrador cabana_silla:0.8
+  objeto bengalas cabana_centro:0
+  objeto pilas cabana_dentro:0
+  musica tension 0.8
+  objetivo "Arranca el generador, junto a la cabaña." generador
+  cosa gen nada generador "Arrancar el generador" arranca
+fin
+escena arranca
+  quita_cosa gen
+  cumplido
+  revive
+  suena generator 1 generador
+  tiembla 0.2
+  musica chase 1
+  objetivo "Aguanta hasta que el foco se caliente." generador
+  nota "Dan vueltas fuera del haz y atacan por la espalda. Alúmbralos con el haz concentrado cuando salten." 9
+  ente 5 can bosque_d surge
+  ente 6 can cabana_fuera:0 surge
+  espera 14
+  suena generator 0.8 generador
+  oleada can 1 generador 13
+  espera 13
+  suena spark 1 generador
+  luz cabana_foco 1
+  luz cabana_luz 1
+  suena hum 0.9
+  quita_entes
+  musica nada
+  cumplido
+  espera 1.5
+  piensa "Funciona. Huelen la luz y se van. Como los perros de verdad con los petardos."
+  polillas 1
+  espera 1.2
+  piensa "Y con la luz vienen las polillas. Qué bien. Cientos. Me tapan la linterna."
+  nota "Las polillas ahogan el haz. Acércate a una luz fuerte, o apaga la linterna, y se irán." 8
+  ve punto5
+fin
+escena punto5
+  punto 5 "El aserradero"
+  alcargar
+    llama _cabana
+    luz cabana_foco 1
+    luz cabana_luz 1
+    jugador generador
+    musica tension 0.6
+    abre 1
+  fin
+  objetivo "Ve al aserradero a por Bruno." aserradero_fuera
+  musica tension 0.7
+  actor BRUNO aserradero_rincon encogido
+  luz farola_bosque_b 1
+  ente 8 callado aserradero_camino acecha
+  ente 9 callado bosque_c acecha
+  objeto pilas aserradero_camino:0
+  nombre 7 aserradero_fuera:0
+  zona aser aserradero_fuera 4.5 aserradero
+fin
+escena aserradero
+  cumplido
+  cine
+    quita_entes
+    enciende 0
+    jugador aserradero_fuera
+    actor BRUNO aserradero_rincon encogido
+    ente 10 zahori aserradero_dentro quieto
+    plano_viaje aserradero_fuera:1.9 aserradero_dentro:2.6 5 aserradero_dentro:1.8 aserradero_rincon:0.6 50
+    suena zahori_click 1 aserradero_dentro
+    espera 1.5
+    suena zahori_click 1 aserradero_dentro
+    espera 1.8
+    plano BRUNO 1.4 20 0.3 42
+    animo BRUNO -1
+    di BRUNO "(susurro) Hay un interruptor al fondo, a la derecha. El tubo del techo es de los de antes. Los fríe."
+    plano INES 1.0 10 0 34
+    di INES "(susurro) No te muevas."
+  fin_cine
+  revive
+  ente 10 zahori aserradero_dentro ronda
+  objetivo "Llega al cuadro del aserradero en silencio y enciende el tubo." aserradero_cuadro
+  nota "Con el tubo encendido, haz ruido para que venga debajo." 7
+  cosa tubo nada aserradero_cuadro "Dar la luz" da_la_luz
+fin
+escena da_la_luz
+  quita_cosa tubo
+  luz aserradero_l 1
+  suena lever 1 aserradero_cuadro
+  suena hum 1 aserradero_cuadro
+  objetivo "Atráelo bajo la luz del tubo." aserradero_dentro
+  musica chase 0.9
+  espera_deshechas 1
+  musica nada
+  cumplido
+  espera 1.5
+  ve rescate
+fin
+escena rescate
+  cine
+    jugador aserradero_dentro
+    actor BRUNO aserradero_rincon arrodillado
+    mira INES BRUNO
+    mira BRUNO INES
+    musica memory 0.7
+    plano_dos INES BRUNO 20 3.0 44
+    di INES "¿Puedes andar?"
+    gesto BRUNO se_levanta
+    di BRUNO "Puedo cojear con dignidad."
+    plano BRUNO 1.1 12 0 36
+    gesto BRUNO nada
+    di BRUNO "He seguido la línea hasta el final, Inés. No baja al pueblo. Sube." senala
+    plano INES 0.95 -12 0 32
+    di INES "¿Sube adónde?"
+    plano BRUNO 0.9 -10 0 32
+    di BRUNO "A la central. Lleva cerrada desde el ochenta y nueve. Y está gastando luz como una ciudad."
+    funde 0.6
+    hora tormenta 0
+    lluvia 1
+    musica final 0.8
+    jugador bosque_g
+    actor BRUNO bosque_g
+    ente 20 capataz presa_centro quieto
+    plano_viaje bosque_f:12 bosque_g:4 8 presa_centro:3 presa_centro:2 40
+    abre 0.8
+    suena thunder 1
+    espera 2
+    rayo
+    di INES "Hay alguien encima de la presa."
+    plano_viaje presa_este:2.2 presa_este:2.0 6 ente20:0 ente20:0 24
+    rayo
+    espera 2.0
+    suena capataz_breath 1
+    di BRUNO "Ahí arriba no hay nadie desde hace treinta y cinco años."
+    rayo
+    espera 1.2
+    di INES "Pues lleva escafandra."
+    funde 1.2
+  fin_cine
+  capitulo 3
+fin

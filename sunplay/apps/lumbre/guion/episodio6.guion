@@ -1,0 +1,505 @@
+# EPISODIO 6 · LA VELADA
+# Subir, convencer al pueblo, encender las ventanas y volver a bajar para decir el ultimo nombre.
+
+escena _umbria
+  hora umbria 0
+  pueblo 0
+  linterna 1
+  puede_nombrar
+  ambiente amb_shade 0.7
+  objeto pilas vieja_calle:0
+  objeto pilas bajada:0
+  objeto bengalas orilla:0
+  objeto pilas plaza_sur:0
+  objeto bengalas pozo:0
+  nombre 16 vieja_entrada:0
+  nombre 17 orilla:0
+  nombre 18 callejon:0
+  nombre 19 bar_detras:0
+  nombre 20 tras_plaza:0
+  nombre 21 iglesia_fuera:0
+fin
+escena inicio
+  llama _umbria
+  jugador iglesia_centro
+  actor MATEO altar
+  mira INES MATEO
+  mira MATEO INES
+  musica memory 0.8
+  cine
+    plano_dos INES MATEO 20 3.2 46
+    abre 2
+    titulo "LA VELADA" "Episodio 6"
+    espera 3
+    di INES "Ven conmigo. Sube conmigo ahora mismo."
+    plano MATEO 0.95 10 0 32
+    di MATEO "No puedo salir hasta que lo digan. Y arriba no lo dice nadie, porque la abuela no quería que te dieras cuenta." niega
+    plano INES 0.85 -10 0 30
+    di INES "Lo digo yo. Mateo. Mateo Vidal."
+    espera 1.4
+    suena rumble 0.8
+    plano MATEO 0.85 -8 0 30
+    di MATEO "Uno solo no pesa nada. Tienen que ser todos los nombres. Y todas las ventanas. Como antes."
+    plano_dos INES MATEO 200 3.0 46
+    di MATEO "Se está despertando. Corre, Inés. Yo te la aguanto un poco. Ya sé."
+    tiembla 0.8
+    suena drone_hit 1
+  fin_cine
+  ve punto1
+fin
+escena punto1
+  punto 1 "Hacia arriba"
+  alcargar
+    llama _umbria
+    jugador iglesia_centro
+    actor MATEO altar
+    abre 1
+  fin
+  puerta iglesia_puerta abierta
+  musica chase 1
+  objetivo "Sube al pueblo. No te pares." orilla
+  nota "Corre. La umbría sube detrás de ti." 5
+  oleada callado 2 torre_fuera 12
+  zona s1 vieja_plaza 12 sube1
+  zona s2 bajada 12 sube2
+  zona s3 orilla 7 arriba
+fin
+escena sube1
+  tiembla 0.5
+  oleada callado 2 vieja_norte 12
+  di TASIO "(megafono) Atención. Atención, vecinos. Les habla la Guardia. Enciendan lo que tengan."
+fin
+escena sube2
+  suena bark 1 bajada
+  ente 5 can bajada surge
+  di TASIO "(megafono) Hay una persona subiendo desde el embalse. Repito: hay una persona. Esta vez lo digo."
+fin
+escena arriba
+  quita_entes
+  cine
+    musica nada
+    jugador orilla
+    actor ELADIO orilla
+    actor BRUNO camino_eladio
+    corre BRUNO orilla
+    plano INES 1.6 20 0 42
+    gesto INES se_apoya
+    di INES "Todas... Todas las ventanas. Como antes."
+    gesto INES nada
+    mira INES ELADIO
+    mira ELADIO INES
+    plano ELADIO 1.0 10 0 34
+    di ELADIO "Hace treinta y cinco años que espero a que alguien diga eso." asiente
+    di BRUNO "Están todos en el bar. No se atreven ni a salir ni a quedarse."
+    funde 0.6
+  fin_cine
+  ve en_el_bar
+fin
+
+# ---- La asamblea ----
+escena en_el_bar
+  cine
+    quita_actor MATEO
+    grupo bar 1
+    actor AMPARO bar_barra
+    sienta PILAR bar_s1 sentado
+    sienta LOLA bar_s2 sentado
+    actor MARISA bar_mesa brazos_cruzados
+    actor ELADIO bar_cliente
+    actor BRUNO bar_entrada
+    jugador bar_entrada
+    puerta bar_puerta cerrada
+    ambiente amb_indoor 0.5
+    musica house 0.8
+    plano_viaje bar_entrada:2.3 bar_mesa:2.2 6 bar_mesa:1.3 bar_barra:1.4 58
+    abre 0.8
+    mira MARISA INES
+    mira AMPARO INES
+    mira PILAR INES
+    mira LOLA INES
+    espera 1
+    di LOLA "¿Y qué hacemos? ¿Ponemos velitas?" sentado_habla
+    plano INES 1.2 12 0 38
+    di INES "Sí. Eso hacemos. Una luz en cada ventana, y los veinticuatro nombres en voz alta." habla_firme
+    plano PILAR 1.1 14 0 38
+    di PILAR "Los nombres no están. Los quitaron del registro."
+    espera 0.8
+    plano MARISA 1.1 -14 0 36
+    di MARISA "Están."
+    espera 0.8
+    mira MARISA bar_barra
+    animo MARISA -1
+    plano MARISA 0.8 8 0 30
+    di MARISA "Los tiene el Ayuntamiento desde el cinco de noviembre del ochenta y nueve. Los he tenido yo. En la caja fuerte."
+    plano AMPARO 1.0 12 0 34
+    di AMPARO "Marisa. Yo te he puesto el café veinte años."
+    plano MARISA 0.75 -6 0 28
+    di MARISA "El que cerró las compuertas era mi tío. El que firmó era mi padre. Yo tenía seis años y aprendí a no preguntar." pena
+    espera 1.0
+    plano INES 0.9 -10 0 32
+    di INES "Yo tenía ocho y apagué una vela. Aquí todos hemos apagado algo."
+    espera 1.2
+    plano_dos INES MARISA 20 3.2 50
+    di MARISA "¿Qué hay que hacer?"
+    plano INES 1.1 14 0 36
+    animo INES 0.4
+    di INES "Primero, la plaza. Bruno ha traído corriente de la central. Hay cuatro farolas que cebar a mano. Mientras las enciendo, cada uno a su ventana."
+    plano ELADIO 0.95 8 0 32
+    di ELADIO "Y no abran si llaman dos veces." senala
+  fin_cine
+  lee lista
+  ve punto2
+fin
+escena _plaza
+  llama _umbria
+  grupo bar 1
+  actor AMPARO bar_barra
+  actor MARISA ayto_fuera
+  actor PILAR bar_mesa
+fin
+escena punto2
+  punto 2 "Cuatro farolas"
+  alcargar
+    llama _plaza
+    abre 1
+  fin
+  jugador bar_fuera
+  abre 1
+  quita_actor LOLA
+  quita_actor BRUNO
+  quita_actor ELADIO
+  ambiente amb_shade 0.7
+  fija farolas 0
+  musica final 0.9
+  objetivo "Enciende las cuatro farolas de la plaza." pozo
+  cosa f0 nada farola_a "Cebar la farola" f_0
+  cosa f1 nada farola_b "Cebar la farola" f_1
+  cosa f2 nada farola_c "Cebar la farola" f_2
+  cosa f3 nada farola_d "Cebar la farola" f_3
+  oleada callado 2 plaza 15
+fin
+escena f_0
+  quita_cosa f0
+  gesto INES palanca
+  suena spark 1 farola_a
+  espera 1.4
+  luz farola0 1
+  di PILAR "(lejos) ¡Aurelia Prieto! ¡Benigno Lobo! ¡Casto Rivas!"
+  ve otra_farola
+fin
+escena f_1
+  quita_cosa f1
+  gesto INES palanca
+  suena spark 1 farola_b
+  espera 1.4
+  luz farola1 1
+  di AMPARO "(lejos) ¡Nicanor Ortega! ¡Nicanor! ¡Estoy aquí!"
+  ve otra_farola
+fin
+escena f_2
+  quita_cosa f2
+  gesto INES palanca
+  suena spark 1 farola_c
+  espera 1.4
+  luz farola2 1
+  di LOLA "(lejos) ¡Remigio, Severina y Teófilo Haro! ¡Vamos!"
+  ve otra_farola
+fin
+escena f_3
+  quita_cosa f3
+  gesto INES palanca
+  suena spark 1 farola_d
+  espera 1.4
+  luz farola3 1
+  di MARISA "(lejos) ¡Ulpiano Rey! ¡Tío! ¡Ya está! ¡Ya puedes subir!"
+  ve otra_farola
+fin
+escena otra_farola
+  suma farolas 1
+  suena name 0.8
+  si var farolas >= 4
+    lanza plaza_encendida
+  sino
+    si var farolas >= 3
+      ente 60 can plaza_norte surge
+      ente 61 can plaza_sur surge
+    sino
+      si var farolas >= 2
+        oleada callado 3 pozo 14
+      sino
+        oleada callado 1 pozo 13
+      fin
+    fin
+    objetivo "Enciende las farolas que faltan."
+  fin
+fin
+escena plaza_encendida
+  cumplido
+  quita_entes
+  pueblo 1
+  grupo hall 1
+  grupo vidal 1
+  grupo eladio 1
+  suena bell 1 campanario:20
+  musica old 1
+  espera 1.5
+  cine
+    jugador pozo
+    plano_viaje plaza_sur:12 plaza_norte:16 9 plaza:2 orilla:2 56
+    piensa "Una ventana. Otra. La de Lola, que se iba a Oviedo. La del ayuntamiento."
+    piensa "Todo el pueblo encendido, y por los altavoces de la presa, Tasio leyendo la lista."
+    di TASIO "(megafono) Paulino Marcos. Quintina Lobo. Ursicino Peña. Valeriana Peña. Zósimo Vega."
+    espera 0.6
+    jugador bar_fuera
+    actor ELADIO bar_entrada
+    plano ELADIO 1.1 14 0 36
+    mira ELADIO INES
+    mira INES ELADIO
+    di ELADIO "Falta uno. Y ese no lo podemos decir nosotros."
+    gesto ELADIO usa
+    suena pick 0.8
+    di ELADIO "Lléveselo. Es el mío. No se ha apagado nunca, y mire que he bebido."
+    plano INES 0.9 -10 0 32
+    di INES "¿Y si se me apaga?"
+    plano ELADIO 0.85 6 0 30
+    di ELADIO "Entonces lo enciende. Es lo que nadie entiende de este oficio." hombros
+  fin_cine
+  ve punto3
+fin
+escena _luces
+  llama _umbria
+  pueblo 1
+  grupo bar 1
+  grupo hall 1
+  grupo vidal 1
+  grupo eladio 1
+  grupo old 1
+  puerta iglesia_puerta abierta
+  documento velador eladio_fuera:0
+fin
+escena punto3
+  punto 3 "La última bajada"
+  alcargar
+    llama _luces
+    jugador bar_fuera
+    musica old 0.9
+    abre 1
+  fin
+  llama _luces
+  temple 100
+  bateria 100
+  musica old 0.9
+  objetivo "Baja al altar con el candil de Eladio." altar
+  zona l1 orilla 10 voces1
+  zona l2 bajada 10 voces2
+  zona l3 vieja_plaza 11 voces3
+  zona l4 iglesia_entrada 3 ultima_puerta
+fin
+escena voces1
+  di TASIO "(megafono) Dolores Cid. Eutimio Sanz. Fermina Sanz."
+  piensa "Los padres de Eladio."
+fin
+escena voces2
+  ente 70 callado bajada quieto
+  ente 71 callado vieja_entrada quieto
+  di TASIO "(megafono) Isidro, Jacinta y Leandra Calvo. Laureano Gil."
+  piensa "No me atacan. Están escuchando."
+  espera 2
+  quita_entes
+  suena name 0.8
+fin
+escena voces3
+  di TASIO "(megafono) Herminia Rubio. Gumersindo Paz. Obdulia Marcos."
+  suena wail 0.8 lavadero
+  espera 1.2
+  piensa "Obdulia cantaba. Es verdad."
+fin
+escena ultima_puerta
+  cumplido
+  cine
+    jugador iglesia_entrada
+    musica final 1
+    hora umbria 0
+    niebla 0.7
+    plano_viaje iglesia_entrada:1.8 iglesia_centro:2.4 4 altar:1 altar:3 52
+    suena rumble 1
+    tiembla 0.8
+    espera 1.5
+    di MATEO "(lejos) ¡Date prisa! ¡Las tres! ¡Tienes que encender las tres!"
+  fin_cine
+  ve punto4
+fin
+escena punto4
+  punto 4 "Las tres luces"
+  alcargar
+    llama _luces
+    jugador iglesia_entrada
+    musica final 1
+    niebla 0.7
+    abre 1
+  fin
+  revive
+  fija luces 0
+  puerta iglesia_puerta llave
+  musica final 1
+  ambiente amb_shade 1
+  objetivo "Enciende las dos velas y el candil del altar." velas_a
+  cosa a1 nada velas_a "Encender las velas" luz_a
+  cosa a2 nada velas_b "Encender las velas" luz_b
+  ente 80 callado iglesia_centro surge
+  ente 81 callado iglesia_entrada surge
+fin
+escena luz_a
+  quita_cosa a1
+  gesto INES usa
+  luz velas_a 1
+  suena name 0.9
+  ente 82 callado iglesia_entrada surge
+  ente 85 can iglesia_centro surge
+  ve otra_luz
+fin
+escena luz_b
+  quita_cosa a2
+  gesto INES usa
+  luz velas_b 1
+  suena name 0.9
+  ente 83 callado iglesia_centro surge
+  ente 84 callado iglesia_entrada surge
+  ve otra_luz
+fin
+escena otra_luz
+  suma luces 1
+  si var luces >= 2
+    objetivo "El candil del altar. El último." altar
+    cosa a3 nada altar "Encender el candil del altar" luz_final
+  sino
+    objetivo "Las otras velas."
+  fin
+fin
+
+# ---- Final ----
+escena luz_final
+  quita_cosa a3
+  cumplido
+  quita_entes
+  musica nada
+  cine 0
+    jugador altar
+    actor MATEO iglesia_centro
+    gesto INES levanta_luz
+    plano INES 1.4 30 0.2 44 5 1.0 10 0
+    espera 1.0
+    luz altar_candil 1
+    suena torch_on 1
+    musica memory 1
+    espera 1.8
+    gesto INES nada
+    gira INES MATEO
+    mira INES MATEO
+    mira MATEO INES
+    plano INES 0.9 -8 0 32
+    di INES "Mateo Vidal."
+    espera 1.0
+    di INES "Doce años. Bajó a por su perro. Era mi hermano."
+    espera 0.8
+    plano INES 0.7 8 0 28
+    animo INES -0.7
+    di INES "Y la luz la apagué yo."
+    espera 2.0
+    suena drone_hit 0.8
+    niebla 2.2
+    hora amanecer 14
+    suena bell 1 campanario:20
+    plano MATEO 0.95 10 0 32
+    animo MATEO 0.8
+    di MATEO "Ya está. ¿Ves? Ya está dicho."
+    espera 0.8
+    plano_dos INES MATEO 15 3.0 44
+    di INES "Te estuve esperando. Aunque no me acordara. Dormía con la luz encendida y no sabía por qué."
+    di MATEO "Ya. La veía."
+    espera 1.0
+    plano MATEO 0.8 -6 0 28
+    di MATEO "Oye. Cuántas farolas hay en el pueblo nuevo."
+    plano INES 0.75 6 0 28
+    animo INES 0.8
+    di INES "Once."
+    plano MATEO 0.9 8 0 30
+    di MATEO "Te has dejado una." saluda
+    espera 1.6
+    suena name 1
+    blanco 1
+    esconde MATEO 1
+    espera 2.5
+    quita_actor MATEO
+    plano_fijo iglesia_entrada:2.6 INES 46
+    espera 2.0
+    si nombres >= 20
+      di INES "Aurelia, Benigno, Casto, Dolores, Eutimio, Fermina... Todos. Os llevo a todos."
+      suena bell 0.8
+      espera 1.5
+    fin
+    funde 2.5
+    musica dawn 1
+  fin_cine
+  lee final6
+  espera 0.4
+  ve epilogo
+fin
+escena epilogo
+  cine 0
+    lluvia 0.6
+    niebla 1
+    ambiente amb_wind 0.3
+    hora amanecer 0
+    grupo old 0
+    jugador plaza
+    actor AMPARO pozo
+    actor ELADIO plaza
+    actor TASIO plaza_norte
+    actor MARISA plaza_sur
+    actor PILAR bar_fuera
+    sigue TASIO no
+    plano_viaje mirador:16 bajada:26 11 torre_fuera:16 torre_fuera:20 48
+    abre 3
+    piensa "Llovió nueve días seguidos."
+    espera 0.6
+    piensa "El embalse volvió a subir. Despacio, sin prisa, como quien arropa a alguien."
+    espera 1.0
+    plano_fijo plaza_sur:2.6 INES 52
+    mira INES ELADIO
+    mira ELADIO INES
+    di ELADIO "Entonces, ¿se marcha usted hoy?"
+    plano INES 1.1 14 0 36
+    di INES "Hoy no. He visto una farola a la que le falla el portalámparas." hombros
+    animo INES 0.7
+    plano ELADIO 1.0 -10 0 34
+    animo ELADIO 1
+    di ELADIO "¿Cuál?"
+    di INES "La doce."
+    espera 1.0
+    funde 1.5
+    hora noche 0
+    lluvia 0
+    grupo vidal 1
+    luz vidal_candil_ab 1
+    jugador vidal_abuela_c
+    ambiente amb_indoor 0.5
+    abre 2
+    plano INES 1.8 150 0.2 46 10 1.1 120 0.1
+    espera 2.0
+    piensa "Aurelia Prieto. Benigno Lobo. Casto Rivas. Sin prisa. Que hay noche de sobra."
+    espera 1.5
+    suena phone 1
+    espera 2.2
+    gesto INES radio
+    plano INES 0.9 14 0 32
+    espera 0.8
+    di INES "Aquí Valdehondo."
+    espera 1.6
+    animo INES 0.9
+    di INES "Sí. Hay luz."
+    espera 1.8
+    funde 3
+  fin_cine
+  creditos
+fin

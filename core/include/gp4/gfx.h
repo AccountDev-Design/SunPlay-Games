@@ -34,7 +34,22 @@ struct Environment {             // luz y atmosfera de un momento del dia
   float wet = 0;                             // 0 seco .. 1 mojado
   V3 discDir{0, -1, 0}, disc{1, .95f, .8f};  // sol o luna visible en el cielo
   float discR = 0, stars = 0;                // radio en radianes (0 = no se dibuja)
+#ifdef GP4_LUZ
+  float ambGain = 1, sunGain = 1;            // de noche, la luna modela dentro de la zona de sombra y no gasta la de las lamparas
+  float flash = 0;                           // relampago: claridad que se suma a todo, 0..1
+#endif
 };
+#ifdef GP4_LUZ  // Luces moviles. Solo LUMBRE las usa; sin definirla, el motor es el de siempre
+struct Lamp {          // luz puntual: aclara los vertices que alcanza
+  V3 p;
+  float r, power;      // alcance en metros; 1 = tan clara como el sol
+};
+struct Torch {         // linterna: se calcula cada 8 pixeles, con sombras
+  bool on = false;
+  V3 p, dir{0, 0, 1};
+  float tanOut = .42f, power = 1, range = 30;
+};
+#endif
 
 struct Sprite {  // imagen siempre de cara a la camara: arboles lejanos, humo, halos
   V3 base;       // centro de la base
@@ -70,8 +85,15 @@ struct STri {
   int16_t uv[3][2];
   uint8_t l[3];  // luz: nivel*8
   uint8_t info;  // bits 0-2 nivel de mip, bit 3 perspectiva
+#ifdef GP4_LUZ
+  uint8_t f[3], pad;  // cuanto mira cada vertice hacia la linterna
+#endif
 };
+#ifdef GP4_LUZ
+static_assert(sizeof(STri) == 44, "STri debe ocupar 44 bytes");
+#else
 static_assert(sizeof(STri) == 40, "STri debe ocupar 40 bytes");
+#endif
 
 struct GfxBuffers {           // los aporta quien llama (SRAM interna en la placa)
   uint16_t* color = nullptr;  // imagen final, W*H (puede cambiar en cada frame)
@@ -121,6 +143,14 @@ class Gfx {
     draw(m, world);
     if (nobj_ > n) obj_[n].dist = dist, obj_[n].bottom = (int16_t)(bottom < 0 ? 0 : bottom > 16000 ? 16000 : bottom);
   }
+#endif
+#ifdef GP4_LUZ
+  // Entre beginFrame() y endScene(). `mem`: kShadowMap^2 valores; debe durar hasta terminar raster()
+  static constexpr int kShadowMap = 64, kMaxLamps = 20;
+  void lamp(const Lamp& l) { if (nlamp_ < kMaxLamps && l.power > .01f) lamp_[nlamp_++] = l; }
+  void torch(const Torch& t, uint16_t* mem);
+  void torchCaster(V3 a, V3 b, float ra, float rb);   // capsula que da sombra a la luz de la linterna
+  void crop(int top, int bottom) { top_ = top, bottom_ = bottom; }   // bandas de cine: fuera de [top, bottom) no se dibuja
 #endif
   // Lote de imagenes con una misma textura. `s` debe vivir hasta terminar geometry().
   void sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float dist);
@@ -186,6 +216,9 @@ class Gfx {
     int16_t y0, y1;
     uint16_t n;
     uint8_t flags, alpha;
+#ifdef GP4_LUZ
+    uint8_t torch;
+#endif
   };
   struct Core {
     int used = 0, cap = 0;
@@ -205,6 +238,25 @@ class Gfx {
   void rasterRun(const Run& r, int y0, int y1);
 
   int W_ = 0, H_ = 0, strips_ = 6;
+#ifdef GP4_LUZ
+ public:
+  struct TorchView {           // linterna en coordenadas de la camara, lista para el relleno
+    float a[3], b[3], c[3];    // cada eje de la luz = w * (k0 + k1 * x + k2 * y) - k3
+    float a3, b3, c3, zs, inv; // inv = 1 / tanOut
+    const float* att;          // intensidad segun la distancia
+    float attK;
+    const uint16_t* shadow;
+  };
+ private:
+  Lamp lamp_[kMaxLamps];
+  int nlamp_ = 0, top_ = 0, bottom_ = 1 << 14;
+  Torch torch_;
+  TorchView tv_;
+  V3 tr_, tu_;                 // ejes de la linterna en el mundo
+  uint16_t* shadowMap_ = nullptr;
+  float att_[129];
+  bool torchHits(V3 c, float r) const;
+#endif
 #ifdef GP4_NEON
   int16_t cut_[17];              // donde empieza cada franja
   float half_ = .5f;             // reparto entre los dos nucleos: parte de la imagen que toca al 0

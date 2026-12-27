@@ -1,0 +1,452 @@
+# EPISODIO 4 · LA CENTRAL
+# Tormenta. La coronacion de la presa, el guardia que firmo, la sala de turbinas y el encargado que no subio.
+
+escena _tormenta
+  hora tormenta 0
+  lluvia 1
+  viento 2.5
+  pueblo 0
+  linterna 1
+  puede_nombrar
+  ambiente amb_wind 0.7
+  documento denuncia presa_oeste:0
+  objeto pilas presa_mira:0
+  objeto bengalas central_camino:0
+  nombre 8 presa_este:0
+  nombre 9 trafo:0
+fin
+escena inicio
+  llama _tormenta
+  jugador presa_este
+  actor BRUNO presa_este
+  musica tension 0.8
+  cine
+    plano_viaje bosque_g:9 presa_este:3 7 presa_centro:2 presa_centro:6 52
+    abre 2
+    titulo "LA CENTRAL" "Episodio 4"
+    suena thunder 1
+    espera 3.5
+    mira INES BRUNO
+    mira BRUNO INES
+    plano_dos INES BRUNO 15 2.4 44
+    di BRUNO "Se baja por el otro lado. Hay que cruzar entera la coronación." senala
+    di INES "Quédate aquí con la radio. Si me paso de media hora..."
+    di BRUNO "Si te pasas de media hora, bajo. Cojeando." asiente
+    rayo
+  fin_cine
+  ve punto1
+fin
+escena punto1
+  punto 1 "La coronación"
+  alcargar
+    llama _tormenta
+    jugador presa_este
+    actor BRUNO presa_este
+    musica tension 0.8
+    abre 1
+  fin
+  objetivo "Cruza la presa." presa_oeste
+  ente 1 callado presa_mira surge
+  zona medio presa_centro 9 tasio_cierra
+  zona truena presa_este 24 truenos
+fin
+escena truenos
+  rayo
+  espera 9
+  rayo
+  espera 14
+  rayo
+fin
+escena tasio_cierra
+  cine
+    quita_entes
+    actor TASIO presa_mira jarras
+    gira TASIO INES
+    mira TASIO INES
+    mira INES TASIO
+    jugador presa_centro
+    plano_fijo presa_centro:3.2 TASIO 50
+    rayo
+    di TASIO "¡Hasta aquí!" habla_firme
+    plano_hombro INES TASIO 42
+    di INES "Tasio, apártese. Hay que parar lo que esté gastando ahí abajo." 
+    plano TASIO 1.05 12 0 34
+    di TASIO "No se puede bajar. Está prohibido. Lo prohibí yo."
+    plano INES 0.95 -10 0 32
+    di INES "Usted lo firmó. Usted firmó que no quedaba nadie."
+    espera 1.2
+    plano TASIO 0.8 8 0 30
+    animo TASIO -1
+    di TASIO "Tenía diecinueve años." pena
+    di TASIO "Llamé a dos puertas. A dos. Llovía como hoy. En la segunda había luz, y pensé: se la habrán dejado encendida."
+    rayo
+    plano_dos INES TASIO 200 2.6 46
+    di TASIO "Oí a un niño llamar a su perro. Lo oigo todos los días. No hay día."
+    espera 0.8
+    plano INES 0.85 12 0 30
+    di INES "Yo soy la hermana de ese niño."
+    espera 1.4
+    plano TASIO 0.85 -8 0 30
+    di TASIO "Ya lo sé. Desde que bajó de la furgoneta."
+    gesto TASIO usa
+    suena pick 0.8
+    di TASIO "Tenga. La llave de la central. Yo me quedo aquí arriba. Esta vez, si veo a alguien, lo digo."
+  fin_cine
+  puerta central_puerta cerrada
+  ve punto2
+fin
+escena punto2
+  punto 2 "La llave de Tasio"
+  alcargar
+    llama _tormenta
+    jugador presa_centro
+    actor TASIO presa_mira pena
+    musica tension 0.8
+    abre 1
+  fin
+  puerta central_puerta cerrada
+  objetivo "Baja a la central por el camino del lado oeste." central_patio
+  zona baja central_camino 9 perros
+  zona patio central_patio 6 en_el_patio
+  documento buceo central_patio:0
+fin
+escena perros
+  suena bark 1 central_patio
+  ente 2 can central_patio surge
+  espera 1.5
+  ente 3 can trafo surge
+  musica chase 0.9
+  espera_entes 0
+  musica tension 0.6
+fin
+escena en_el_patio
+  objetivo "Entra en la central." central_entrada
+  zona dentro central_entrada 2 en_la_sala
+fin
+
+# ---- La sala de turbinas ----
+escena _sala
+  llama _tormenta
+  lluvia 0.4
+  puerta central_puerta cerrada
+  ambiente amb_hall 0.7
+  documento turbinas oficina_mesa:0.8
+  documento orden control_mesa:0.95
+  objeto pilas oficina_centro:0
+  objeto bengalas central_medio:0
+  nombre 10 oficina_centro:0
+  nombre 11 galeria_a:0
+fin
+escena en_la_sala
+  quita_entes
+  letrero "Central hidroeléctrica del Sorna" 5
+  ve punto3
+fin
+escena punto3
+  punto 3 "La sala de turbinas"
+  llama _sala
+  alcargar
+    jugador central_entrada
+    musica tension 0.4
+    abre 1
+  fin
+  quita v3
+  quita v1
+  quita v2
+  objetivo "Pon en marcha las turbinas. Tiene que haber instrucciones en la oficina." oficina_mesa
+  cosa val1 nada turbina1 "Abrir la válvula 1" abre1
+  cosa val2 nada turbina2 "Abrir la válvula 2" abre2
+  cosa val3 nada valvula3 "Abrir la válvula 3" abre3
+  zona respira central_fondo 4 respira
+  zona lee1 oficina_mesa 2 tras_leer
+fin
+escena tras_leer
+  espera 1
+  objetivo "Abre las tres válvulas en orden: la 3, la 1 y la 2." valvula3
+fin
+escena respira
+  suena capataz_breath 1 galeria_c
+  espera 2.5
+  suena capataz_step 0.9 galeria_c
+  espera 1.0
+  piensa "Detrás de esa puerta hay alguien muy grande andando muy despacio."
+fin
+escena _mal
+  suena valve 1
+  suena water_rush 1
+  tiembla 0.6
+  quita v3
+  quita v1
+  quita v2
+  oleada callado 1 central_medio 9
+  piensa "En ese orden no. Se ha descargado todo. A empezar."
+  objetivo "Abre las válvulas en orden: la 3, la 1 y la 2." valvula3
+fin
+escena abre3
+  quita_zona lee1
+  gesto INES manivela
+  suena valve 1 valvula3
+  espera 1.6
+  gesto INES nada
+  si bandera v3
+  sino
+    pon v3
+    suena water_rush 0.6 valvula3
+    piensa "La del fondo, abierta."
+    objetivo "Ahora la válvula 1." turbina1
+  fin
+fin
+escena abre1
+  gesto INES manivela
+  suena valve 1 turbina1
+  espera 1.6
+  gesto INES nada
+  si bandera v3
+    si bandera v1
+    sino
+      pon v1
+      suena water_rush 0.7 turbina1
+      objetivo "Y la 2, la última." turbina2
+    fin
+  sino
+    llama _mal
+  fin
+fin
+escena abre2
+  gesto INES manivela
+  suena valve 1 turbina2
+  espera 1.6
+  gesto INES nada
+  si bandera v1
+    si bandera v2
+    sino
+      pon v2
+      quita_cosa val1
+      quita_cosa val2
+      quita_cosa val3
+      suena water_rush 0.9 turbina2
+      puerta central_control abierta
+      cumplido
+      piensa "Hay agua en la tubería. Ahora, a repartirla."
+      objetivo "Ajusta el cuadro de la sala de control." control_mesa
+      cosa cuadro_c nada control_mesa "Abrir el cuadro" cuadro_central
+    fin
+  sino
+    llama _mal
+  fin
+fin
+escena cuadro_central
+  cuadro linea2 13 7 21 16 9 11 50
+  quita_cosa cuadro_c
+  cumplido
+  suena breaker 1
+  objetivo "Baja la palanca grande de la sala." central_palanca
+  cosa palanca nada central_palanca "Bajar la palanca" la_palanca
+fin
+escena la_palanca
+  quita_cosa palanca
+  gesto INES palanca
+  espera 0.7
+  suena lever 1
+  espera 0.6
+  suena turbine 1 turbina1
+  tiembla 0.4
+  luz central_t1 1
+  espera 0.5
+  luz central_t2 1
+  espera 0.5
+  luz central_t3 1
+  luz control_luz 1
+  luz oficina_luz 1
+  cumplido
+  ambiente turbine 0.5
+  espera 1.5
+  piensa "Canta. Es verdad que canta."
+  espera 1.0
+  ve sale_el_capataz
+fin
+escena sale_el_capataz
+  cine
+    jugador central_palanca
+    ente 30 capataz galeria_entrada quieto
+    suena capataz_step 1 central_fondo
+    tiembla 0.4
+    espera 1.1
+    suena capataz_step 1 central_fondo
+    tiembla 0.5
+    mira INES central_fondo
+    plano INES 1.1 14 0 36
+    espera 1
+    suena metal_door 1 central_fondo
+    puerta central_galeria abierta
+    quita_ente 30
+    ente 30 capataz central_fondo quieto
+    musica final 1
+    plano_viaje central_medio:0.7 central_medio:0.9 4.5 central_fondo:1.4 central_fondo:2 42
+    suena capataz_breath 1 central_fondo
+    espera 2.4
+    plano_fijo central_panel:2.8 ente30:0 44
+    espera 0.8
+  fin_cine
+  ve punto4
+fin
+escena punto4
+  punto 4 "El encargado"
+  alcargar
+    llama _sala
+    puerta central_control abierta
+    puerta central_galeria abierta
+    luz control_luz 1
+    jugador central_palanca
+    musica final 1
+    ambiente turbine 0.5
+    abre 1
+  fin
+  revive
+  quita_ente 30
+  ente 31 capataz central_fondo surge
+  luz central_t1 0
+  luz central_t2 0
+  luz central_t3 0
+  luz control_luz 0
+  luz oficina_luz 0
+  suena spark 1
+  objetivo "La linterna no le hace nada. Llévalo bajo los tubos y dales corriente."
+  nota "Espera junto a un interruptor. Cuando esté debajo del tubo, púlsalo. Hacen falta tres descargas." 10
+  cosa s1 nada turbina1 "Dar corriente al tubo" descarga1
+  cosa s2 nada turbina2 "Dar corriente al tubo" descarga2
+  cosa s3 nada central_panel "Dar corriente al tubo" descarga3
+  espera_deshechas 1
+  quita_cosa s1
+  quita_cosa s2
+  quita_cosa s3
+  musica nada
+  ve cae_el_capataz
+fin
+escena descarga1
+  quita_cosa s1
+  suena switch 1 turbina1
+  luz central_t1 1
+  espera 4.5
+  suena spark 1 turbina1
+  luz central_t1 0
+  espera 4
+  cosa s1 nada turbina1 "Dar corriente al tubo" descarga1
+fin
+escena descarga2
+  quita_cosa s2
+  suena switch 1 turbina2
+  luz central_t2 1
+  espera 4.5
+  suena spark 1 turbina2
+  luz central_t2 0
+  espera 4
+  cosa s2 nada turbina2 "Dar corriente al tubo" descarga2
+fin
+escena descarga3
+  quita_cosa s3
+  suena switch 1 central_panel
+  luz central_t3 1
+  espera 4.5
+  suena spark 1 central_panel
+  luz central_t3 0
+  espera 4
+  cosa s3 nada central_panel "Dar corriente al tubo" descarga3
+fin
+escena cae_el_capataz
+  luz control_luz 1
+  luz central_t1 1
+  luz central_t2 1
+  luz central_t3 1
+  cine
+    jugador central_medio
+    musica memory 1
+    plano INES 1.4 20 0 42 6 1.0 8 0
+    espera 1
+    di INES "Ulpiano. Ulpiano Rey. Es usted."
+    suena capataz_breath 0.7
+    espera 1.6
+    di JULIAN "(casco) Veintitrés. Me falta uno. Me falta el niño."
+    plano INES 0.9 -10 0 32
+    animo INES -0.8
+    espera 0.8
+    di INES "Treinta y cinco años buscándolos."
+    di JULIAN "(casco) Cerré yo. Cerré con la mano. Luego oí al perro."
+    espera 1.0
+    plano_fijo central_entrada:2.4 INES 40
+    di INES "Suba usted ya. Yo busco al que falta."
+    suena name 1
+    blanco 1
+    espera 1.8
+  fin_cine
+  si bandera ulpiano
+  sino
+    pon ulpiano
+    nombre 22 central_medio:0
+  fin
+  ve punto5
+fin
+escena punto5
+  punto 5 "La luz vuelve"
+  alcargar
+    llama _sala
+    puerta central_control abierta
+    luz central_t1 1
+    luz central_t2 1
+    luz central_t3 1
+    luz control_luz 1
+    jugador central_medio
+    abre 1
+  fin
+  musica memory 0.6
+  grupo dam 1
+  objetivo "Suena el teléfono de la sala de control." control_mesa
+  lanza timbre
+  zona tel control_mesa 1.8 telefono
+fin
+escena timbre
+  suena phone 1 control_mesa
+  espera 2.5
+  suena phone 1 control_mesa
+  espera 2.5
+  suena phone 1 control_mesa
+  espera 2.5
+  suena phone 1 control_mesa
+fin
+escena telefono
+  para timbre
+  cumplido
+  cine
+    jugador control_mesa
+    gesto INES radio
+    plano INES 1.2 22 0 38 8 0.75 6 0
+    di INES "Mateo."
+    di MATEO "(radio) Has encendido una luz muy grande. La he visto desde aquí."
+    di INES "¿Dónde es aquí?"
+    di MATEO "(radio) En casa. En casa de antes. Hay otros. Ya casi no me queda vela."
+    espera 0.6
+    di INES "Voy a bajar."
+    espera 0.8
+    di MATEO "(radio) Vale. Pero esta vez no la apagues."
+    espera 0.6
+    animo INES -1
+    plano INES 0.62 -6 0 26
+    di INES "¿Qué quieres decir con que no la apague?"
+    suena whisper1 0.8
+    espera 1.4
+    funde 0.5
+    gesto INES nada
+    pueblo 1
+    hora noche 0
+    lluvia 0
+    grupo old 1
+    musica old 1
+    abre 1.2
+    plano_viaje presa_centro:6 presa_mira:5 9 torre_fuera:6 vieja_plaza:2 44
+    piensa "Arriba, en el pueblo nuevo, se han encendido las farolas."
+    piensa "Y abajo, una por una, han contestado las otras."
+    espera 1.0
+    funde 1.4
+  fin_cine
+  capitulo 4
+fin

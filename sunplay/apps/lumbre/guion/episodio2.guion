@@ -1,0 +1,437 @@
+# EPISODIO 2 · LA CASA DE LA ABUELA
+# Noche. Pilar le abre la puerta, la casa cambia por dentro y en el desvan esta el cuaderno de los nombres.
+
+ronda pilar_cocina vidal_cocina_c usa 5, vidal_cocina_c nada 6, vidal_silla nada 5
+
+escena _noche
+  hora noche 0
+  pueblo 0
+  grupo bar 0
+  grupo hall 0
+  ambiente amb_night 0.5
+  linterna 1
+  documento actas ayto_fuera:0
+  objeto pilas tras_plaza:0
+  objeto bengalas camino_vidal:0
+  nombre 1 cementerio:0
+  nombre 2 pozo:0
+fin
+
+escena inicio
+  llama _noche
+  grupo vidal 1
+  bengalas 0
+  jugador eladio_mesa
+  actor ELADIO eladio_silla
+  mira ELADIO INES
+  mira INES ELADIO
+  musica house 0.8
+  cine
+    plano_dos INES ELADIO 15 2.5 42
+    abre 2
+    titulo "LA CASA DE LA ABUELA" "Episodio 2"
+    espera 3
+    di INES "Mi hermano murió en el ochenta y nueve. Se ahogó. Eso me dijeron." habla
+    plano ELADIO 1.0 14 0 34
+    di ELADIO "Eso nos dijeron a todos."
+    plano INES 0.95 -12 0 32
+    di INES "Tenía doce años. Y esa voz tenía doce años."
+    plano_dos INES ELADIO 195 2.3 42
+    di ELADIO "Suba a la casa. Casilda guardaba un cuaderno. Ponga su candil en la ventana y ábralo. En ese orden." senala
+    di INES "¿Y si no encuentro el cuaderno?"
+    plano ELADIO 0.9 -8 0 32
+    di ELADIO "Entonces el cuaderno la encontrará a usted. Es una casa muy suya." hombros
+  fin_cine
+  ve punto1
+fin
+
+escena punto1
+  punto 1 "Camino de la casa Vidal"
+  alcargar
+    llama _noche
+    grupo vidal 1
+    jugador eladio_mesa
+    actor ELADIO eladio_silla
+    musica tension 0.5
+    abre 1
+  fin
+  musica tension 0.5
+  objetivo "Cruza el pueblo y sube a la casa de la abuela. Es la única ventana con luz." vidal_fuera
+  zona camino1 plaza_norte 14 sombra_plaza
+  zona camino2 camino_vidal 9 subida
+  zona vidal vidal_fuera 4 pilar_abre
+  ente 9 callado plaza quieto
+fin
+escena sombra_plaza
+  quita_ente 9
+  suena whisper1 0.9 plaza
+  revive
+  oleada callado 2 plaza_norte 13
+  musica tension 1
+  espera_deshechas 2
+  musica tension 0.4
+  piensa "Van dos. No sé a cuántos he alumbrado ya. Debería estar contándolos."
+fin
+escena subida
+  suena dog_far 0.8 vidal_detras
+  espera 1.2
+  oleada callado 1 camino_vidal 11
+  espera 2
+  suena child 0.6 vidal_fuera
+  piensa "Hay luz arriba. La abuela lleva trece días muerta, y hay luz."
+fin
+
+# ---- Un vecino te deja entrar ----
+escena pilar_abre
+  quita_zona camino1
+  quita_zona camino2
+  cine
+    quita_entes
+    musica nada
+    jugador vidal_fuera
+    actor PILAR vidal_entrada
+    va INES vidal_fuera
+    plano_viaje vidal_fuera:3 vidal_fuera:1.8 5 vidal_entrada:2 vidal_entrada:1.6 52
+    suena knock 0.8 vidal_entrada
+    espera 2
+    puerta vidal_puerta abierta
+    mira PILAR INES
+    mira INES PILAR
+    espera 0.8
+    plano_hombro INES PILAR 40
+    di PILAR "¡Ay, hija! Pasa, pasa. Que se escapa el calor y entra lo otro."
+    plano_hombro PILAR INES 40
+    di INES "¿Pilar? ¿Qué hace usted aquí a estas horas?"
+    plano PILAR 1.0 10 0 34
+    di PILAR "Le prometí a tu abuela tener la casa con luz. Pero yo los nombres no me los sé." niega
+    plano_dos INES PILAR 20 2.4 44
+    di PILAR "Voy a poner agua a calentar. Tú mira lo que quieras. Es todo tuyo."
+    funde 0.5
+    jugador vidal_entrada
+    puerta vidal_puerta cerrada
+    actor PILAR vidal_cocina_c
+    rutina PILAR pilar_cocina
+    ambiente amb_indoor 0.6
+    musica house 0.8
+    abre 0.8
+  fin_cine
+  ve punto2
+fin
+escena _casa
+  llama _noche
+  grupo vidal 1
+  actor PILAR vidal_cocina_c
+  rutina PILAR pilar_cocina
+  puerta vidal_puerta llave
+  ambiente amb_indoor 0.6
+fin
+escena punto2
+  punto 2 "Dentro de la casa"
+  alcargar
+    llama _casa
+    jugador vidal_entrada
+    musica house 0.8
+    abre 1
+  fin
+  puerta vidal_puerta llave
+  fija registro 0
+  hablar PILAR habla_pilar
+  objetivo "Busca el cuaderno de Casilda. Mira en las habitaciones." vidal_centro
+  documento velada vidal_comoda:0.96
+  cosa comoda nada vidal_comoda "Mirar la cómoda" mira_comoda
+  cosa camas nada vidal_ninos_c "Mirar las camas" mira_camas
+  cosa radio2 nada vidal_sillon "Escuchar la radio" mira_radio
+  objeto pilas vidal_sofa:0
+fin
+escena habla_pilar
+  mira PILAR INES
+  di PILAR "Tu abuela dormía con la ventana abierta en enero. Por si llamaban."
+  mira_nada PILAR
+fin
+escena mira_comoda
+  quita_cosa comoda
+  suma registro 1
+  piensa "Su candil. Está vacío. Huele a ella: a cera y a anís."
+  ve busca_mas
+fin
+escena mira_camas
+  quita_cosa camas
+  suma registro 1
+  piensa "Las dos camas hechas. Las dos. Treinta y cinco años cambiando las sábanas de un niño que no venía."
+  documento nana vidal_ninos_c:0
+  ve busca_mas
+fin
+escena mira_radio
+  quita_cosa radio2
+  suma registro 1
+  suena whisper0 0.8 vidal_sillon
+  espera 1.5
+  piensa "Está desenchufada."
+  ve busca_mas
+fin
+escena busca_mas
+  si var registro >= 3
+    si bandera casa_cambia
+    sino
+      pon casa_cambia
+      lanza la_casa_cambia
+    fin
+  fin
+fin
+
+# ---- El suceso: la casa cambia mientras andas por ella ----
+escena la_casa_cambia
+  espera 2.5
+  musica nada
+  suena clock 1 vidal_salon_c
+  espera 2.2
+  suena clock 0.6 vidal_salon_c
+  espera 2.6
+  cumplido
+  piensa "El reloj se ha parado."
+  espera 1.0
+  luz vidal_cocina_l 0
+  suena glass 1 vidal_cocina_c
+  quita_actor PILAR
+  espera 1.2
+  di PILAR "(lejos) ¿Inés? Inés, aquí no hay pared."
+  espera 0.6
+  luz vidal_salon 0
+  luz vidal_hall 0
+  luz vidal_pasillo 0
+  luz vidal_fuego 0
+  suena drone_hit 1
+  tiembla 0.5
+  puerta vidal_desvan abierta
+  objetivo "Encuentra a Pilar." vidal_fondo
+  musica tension 0.8
+  zona fondo vidal_fondo 1.4 entra_pasillo
+  ente 5 callado vidal_salon_c surge
+fin
+escena entra_pasillo
+  cumplido
+  quita_entes
+  cine 0
+    funde 0.6
+    suena door_close 1
+    jugador pasillo_a
+    puerta pasillo_puerta llave
+    musica nada
+    ambiente amb_shade 0.7
+    enciende 1
+    abre 0.8
+  fin_cine
+  ve punto3
+fin
+escena punto3
+  punto 3 "El pasillo que no acaba"
+  alcargar
+    llama _casa
+    quita_actor PILAR
+    grupo vidal 0
+    luz vidal_fuego 0
+    jugador pasillo_a
+    puerta pasillo_puerta llave
+    ambiente amb_shade 0.7
+    enciende 1
+    abre 1
+  fin
+  fija vueltas 0
+  objetivo "Sigue el pasillo."
+  piensa "La casa no tiene este pasillo. La casa no mide esto."
+  zona vuelta pasillo_c 1.8 vuelta 0
+fin
+escena vuelta
+  si var vueltas >= 3
+  sino
+    suma vueltas 1
+    funde 0.25
+    jugador pasillo_a
+    suena door_close 0.8
+    abre 0.35
+    si var vueltas >= 3
+      lanza tercera
+    sino
+      si var vueltas >= 2
+        luz pasillo_0 0
+        luz pasillo_2 0
+        luz pasillo_3 0
+        luz pasillo_5 0
+        suena callado 0.9 pasillo_b
+        ente 6 callado pasillo_c quieto
+        piensa "Los retratos. Antes miraban a la pared de enfrente. Ahora me miran a mí."
+        quita_ente 6
+      sino
+        luz pasillo_1 0
+        luz pasillo_4 0
+        piensa "Otra vez la misma puerta. Otra vez el mismo reloj."
+      fin
+    fin
+  fin
+fin
+escena tercera
+  grupo pocket 0
+  luz pasillo_0 0
+  luz pasillo_1 0
+  musica chase 0.8
+  ente 7 callado pasillo_c surge
+  ente 8 callado pasillo_b surge
+  suena callado_near 1 pasillo_b
+  espera 3
+  di MATEO "(lejos) Apágala, Inés. No la mires a ella. Mírame a mí."
+  objetivo "Apaga la linterna."
+  nota "F apaga la linterna." 6
+  espera_apagada
+  quita_entes
+  musica memory 0.8
+  suena name 0.8
+  luz pasillo_7 1
+  cumplido
+  espera 1.0
+  di MATEO "(lejos) Eso es. Cuenta las bombillas. Una."
+  luz pasillo_6 1
+  espera 1
+  puerta pasillo_fondo abierta
+  objetivo "Ve hacia la luz." pasillo_c
+  quita_zona vuelta
+  zona salida pasillo_c 1.6 al_desvan
+fin
+escena al_desvan
+  cumplido
+  cine 0
+    funde 0.6
+    jugador desvan_entrada
+    puerta desvan_puerta cerrada
+    ambiente amb_indoor 0.5
+    abre 1
+  fin_cine
+  ve punto4
+fin
+escena punto4
+  punto 4 "El desván"
+  alcargar
+    llama _casa
+    quita_actor PILAR
+    grupo vidal 0
+    luz vidal_fuego 0
+    jugador desvan_entrada
+    musica memory 0.7
+    ambiente amb_indoor 0.5
+    abre 1
+  fin
+  objetivo "Mira qué hay en el desván." desvan_comoda
+  cosa cuaderno documento desvan_comoda:0.96 "Coger el cuaderno" coge_cuaderno
+  nombre 3 desvan_armario:0
+  objeto bengalas desvan_entrada:0
+fin
+escena coge_cuaderno
+  quita_cosa cuaderno
+  cumplido
+  cine
+    luz desvan_candil 1
+    jugador desvan_comoda
+    gesto INES lee
+    musica memory 1
+    plano INES 1.5 30 0.1 42 8 1.0 12 0.05
+    di INES "Aurelia Prieto. Benigno Lobo. Casto Rivas... Son todos de abajo."
+    plano INES 0.8 -10 0 30
+    di INES "Veintitrés. Aquí pone veinticuatro, y hay veintitrés."
+    espera 0.8
+    gesto INES piensa
+    di INES "¿A quién no eras capaz de escribir, abuela?"
+    gesto INES nada
+    suena knock 0.9 desvan_entrada
+    espera 0.4
+    suena knock 0.9 desvan_entrada
+    espera 0.4
+    suena knock 0.9 desvan_entrada
+    plano INES 1.1 160 0.1 40
+    mira INES desvan_entrada
+    espera 0.6
+    di INES "Tres veces."
+  fin_cine
+  puede_nombrar
+  lee cuaderno
+  pon tiene_cuaderno
+  suena name 0.6
+  objetivo "Baja y enciende el candil de la ventana." desvan_entrada
+  zona baja desvan_entrada 1.3 baja_casa
+fin
+escena baja_casa
+  cine 0
+    funde 0.5
+    jugador vidal_fondo
+    puerta vidal_desvan cerrada
+    ambiente amb_shade 0.5
+    abre 0.8
+  fin_cine
+  ve punto5
+fin
+escena punto5
+  punto 5 "Decir su nombre"
+  alcargar
+    llama _casa
+    quita_actor PILAR
+    grupo vidal 0
+    luz vidal_fuego 0
+    jugador vidal_fondo
+    ambiente amb_shade 0.5
+    puede_nombrar
+    abre 1
+  fin
+  revive
+  musica tension 0.9
+  objetivo "Enciende el candil de la cómoda de la abuela." vidal_comoda
+  cosa candil nada vidal_comoda "Encender el candil" enciende_candil
+  ente 11 callado vidal_salon_c surge
+  ente 12 callado vidal_cocina_c surge
+  nota "Quémalos con la luz. Cuando se arrodillen, acércate y pulsa E para decir su nombre: recuperas temple y pila." 10
+fin
+escena enciende_candil
+  quita_cosa candil
+  suena torch_on 0.8
+  luz vidal_candil_ab 1
+  luz vidal_candil 1
+  pon candil_puesto
+  musica house 0.7
+  ambiente amb_indoor 0.5
+  quita_entes
+  suena name 1
+  grupo vidal 1
+  cumplido
+  espera 1.5
+  piensa "Ya está, abuela. Hay luz."
+  actor PILAR vidal_cocina_c encogido
+  objetivo "Pilar está en la cocina." vidal_silla
+  zona pilar vidal_cocina_c 3 cierre
+fin
+escena cierre
+  cumplido
+  cine
+    jugador vidal_silla
+    actor PILAR vidal_cocina_c asustado
+    mira INES PILAR
+    mira PILAR INES
+    plano_dos INES PILAR 20 2.4 44
+    di PILAR "Había una puerta. Y detrás estaba mi cocina. La de abajo. Con el mantel puesto." 
+    plano INES 1.0 12 0 34
+    di INES "Ya ha pasado. Está encendido. Estamos aquí las dos." asiente
+    plano PILAR 0.95 -12 0 32
+    gesto PILAR senala
+    di PILAR "Asómate, hija. Asómate a la ventana."
+    funde 0.6
+    musica old 0.9
+    plano_viaje camino_vidal:9 orilla:14 9 vieja_plaza:3 torre_fuera:6 40
+    grupo old 1
+    abre 1.4
+    espera 2.4
+    piensa "Luces. En el fondo del embalse. Encendiéndose de una en una, como si alguien fuera casa por casa."
+    espera 1.2
+    suena phone 0.8
+    espera 1.6
+    di MATEO "(radio) Estamos abajo, Inés. Hace mucho que estamos abajo."
+    funde 1.5
+    espera 0.5
+  fin_cine
+  capitulo 2
+fin

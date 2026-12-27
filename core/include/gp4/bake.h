@@ -38,7 +38,8 @@ class Baker {
   explicit Baker(const Texture* t);  // T_COUNT texturas RGB565
   // ao: calcula luz ambiental por trazado de rayos contra la propia malla.
   // scale: 0 = la justa para la malla; fija (p. ej. 1/256 m) para que piezas vecinas encajen al bit.
-  void bake(const Model& m, BakedMesh& out, bool ao = true, float scale = 0);
+  // around: lo que rodea a la malla y tambien le quita luz (el interior de una casa y sus muros).
+  void bake(const Model& m, BakedMesh& out, bool ao = true, float scale = 0, const Model* around = nullptr);
   uint16_t palette(const Mat& m);  // material -> paleta (la crea si no existe)
   // Textura nueva a partir de una imagen; `hole` marca los pixeles transparentes.
   int16_t addTexture(int w, int h, const uint16_t* px, const uint8_t* hole);

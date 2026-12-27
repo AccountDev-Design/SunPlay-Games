@@ -1,0 +1,454 @@
+# EPISODIO 1 · BAJO MINIMOS
+# Tarde: Ines llega al pueblo, repara el cuadro del bar y busca a Eladio. Al anochecer se van las luces.
+
+ronda pilar_plaza plaza_sur mira_alrededor 6, pozo brazos_cruzados 12, plaza_norte nada 7
+ronda goyo_plaza pozo se_apoya 14, plaza_sur jarras 9, tras_plaza nada 8
+ronda lola_plaza bar_fuera nada 8, plaza mira_alrededor 5, plaza_norte brazos_cruzados 9
+ronda tasio_plaza ayto_fuera jarras 10, plaza_norte mira_alrededor 6, bar_fuera brazos_cruzados 9
+ronda amparo_bar bar_barra limpia 11, bar_barra nada 4, bar_almacen_c usa 5
+
+# ---- Montaje comun de la tarde ----
+escena _tarde
+  hora tarde 0
+  ambiente amb_wind 0.35
+  pueblo 1
+  actor PILAR pozo
+  rutina PILAR pilar_plaza
+  actor GOYO plaza_sur
+  rutina GOYO goyo_plaza
+  actor LOLA plaza
+  rutina LOLA lola_plaza
+  actor TASIO ayto_fuera
+  rutina TASIO tasio_plaza
+  actor AMPARO bar_barra limpia
+  rutina AMPARO amparo_bar
+  sienta JULIAN bar_s3 sentado
+  guion JULIAN 0
+  hablar PILAR habla_pilar
+  hablar GOYO habla_goyo
+  hablar LOLA habla_lola
+  hablar TASIO habla_tasio
+  hablar JULIAN habla_julian
+  documento bando plaza_norte:0
+  documento parte caseta_fuera:0
+  objeto pilas cementerio:0
+  objeto pilas bar_detras:0
+  nombre 0 tumbas:0
+  zona cuervos cementerio 9 cuervos
+  zona campana orilla 14 campana
+fin
+
+escena inicio
+  llama _tarde
+  linterna 0
+  pilas 1
+  jugador furgoneta
+  musica valley 0.9
+  cine
+    abre 3
+    plano_viaje bosque_entrada:46 mirador:34 11 torre_fuera:30 torre_fuera:24 46
+    suena bell 0.35
+    piensa "Hay pueblos que se mueren de viejos. El mío lo ahogaron."
+    espera 0.6
+    piensa "Treinta y cinco años bajo el agua. Y este otoño el agua se ha ido."
+    plano_viaje fondo_oeste:5 vieja_norte:9 9 torre_fuera:16 torre_fuera:24 50
+    piensa "Mi abuela no salió nunca de este valle. Yo salí con ocho años y no volví. Ni para el entierro."
+    titulo "LUMBRE" "Episodio 1 · Bajo mínimos"
+    musica title 0.8
+    espera 5.5
+    musica valley 0.8
+    plano INES 3.4 35 0.1 44 7 2.0 20 0.05
+    di INES "Vale, Inés. Coges las llaves, miras la casa, y mañana estás en la autopista." jarras
+    gesto INES mira_alrededor
+    espera 1.2
+    plano INES 1.3 -20 0 38
+    di INES "Mira qué bien. Ni una farola a derechas."
+    gesto INES nada
+  fin_cine
+  letrero "Valdehondo el Nuevo. 17:40" 5
+  lee carta
+  ve punto1
+fin
+
+escena punto1
+  punto 1 "La plaza"
+  alcargar
+    llama _tarde
+    jugador furgoneta
+    musica valley 0.8
+    abre 1
+  fin
+  objetivo "Entra en el bar y pregunta por las llaves de la abuela." bar_entrada
+  nota "W A S D para andar. Ratón para mirar. Mayús para correr." 7
+  zona bar bar_entrada 1.6 bar_llegada
+fin
+
+# ---- Vecinos ----
+escena habla_pilar
+  mira PILAR INES
+  si bandera pilar1
+    di PILAR "Ve con Dios, hija. Y vuelve antes de que se haga de noche."
+  sino
+    pon pilar1
+    di PILAR "Tú eres la pequeña de Casilda. Tienes su misma manera de mirar las bombillas."
+    di INES "Es deformación profesional. Soy electricista."
+    di PILAR "Pues ya podías haber venido antes." niega
+  fin
+  mira_nada PILAR
+fin
+escena habla_goyo
+  mira GOYO INES
+  si bandera goyo1
+    di GOYO "Yo no he visto luces. Yo no he visto nada."
+  sino
+    pon goyo1
+    di GOYO "Se me han muerto las gallinas. Todas de pie. Mirando para el embalse." senala
+    di INES "¿De qué?"
+    di GOYO "De noche."
+  fin
+  mira_nada GOYO
+fin
+escena habla_lola
+  mira LOLA INES
+  si bandera lola1
+    di LOLA "Si se va la luz, no corras. Bueno, sí. Corre." hombros
+  sino
+    pon lola1
+    di LOLA "¿Eres de la compañía? Porque llevo tres neveras tiradas este mes." habla_firme
+    di INES "No soy de la compañía."
+    di LOLA "Mejor. Aquí a los de la compañía no les ponemos ni agua. Y nunca mejor dicho." hombros
+  fin
+  mira_nada LOLA
+fin
+escena habla_tasio
+  mira TASIO INES
+  si bandera tasio1
+    di TASIO "Circule."
+  sino
+    pon tasio1
+    di TASIO "La furgoneta, ahí, no molesta. Pero mañana, sí." jarras
+    di INES "Mañana me voy."
+    di TASIO "Eso está bien." asiente
+  fin
+  mira_nada TASIO
+fin
+escena habla_julian
+  mira JULIAN INES
+  di JULIAN "Yo pescaba encima del campanario. En barca. Ahora me da vergüenza mirarlo."
+  mira_nada JULIAN
+fin
+escena cuervos
+  suena crow 0.9 cementerio:3
+  suena crow 0.7 tumbas:4
+  espera 1.5
+  piensa "Tumbas nuevas para muertos viejos. Los subieron del cementerio de abajo antes de cerrar la presa."
+  espera 0.8
+  piensa "A casi todos."
+fin
+escena campana
+  suena bell 0.7 campanario:20
+  tiembla 0.15
+  espera 3
+  piensa "¿Una campana? La torre está vacía. La bajaron antes de llenar el embalse."
+fin
+
+# ---- En el bar ----
+escena bar_llegada
+  quita_zona cuervos
+  cine
+    guion AMPARO 1
+    actor AMPARO bar_barra limpia
+    jugador bar_entrada
+    va INES bar_cliente
+    plano_fijo bar_mesa:2.2 INES 58
+    ambiente amb_indoor 0.5
+    espera 1.6
+    plano_hombro INES AMPARO 40
+    gira AMPARO INES
+    mira AMPARO INES
+    mira INES AMPARO
+    di AMPARO "Está cerrado."
+    plano_hombro AMPARO INES 40
+    di INES "Hay un señor sentado."
+    plano AMPARO 1.1 12 0 34
+    di AMPARO "Ese señor lleva sentado desde el noventa y dos." hombros
+    espera 0.5
+    animo AMPARO 0.5
+    plano AMPARO 1.4 -18 0 38 6 0.95 -8 0
+    di AMPARO "Madre mía. Inés. La niña de las farolas."
+    plano INES 1.0 15 0 34
+    di INES "Me ha escrito un tal Eladio. Dice que tiene usted las llaves de la abuela."
+    plano_dos INES AMPARO 10 2.4 42
+    di AMPARO "Tu abuela se sentaba en esa mesa todas las tardes. Se tomaba un anís, y a las siete se levantaba. Llueva o truene." habla
+    di AMPARO "Decía que tenía que encender."
+    plano INES 0.9 -14 0 32
+    di INES "¿Encender qué?"
+    luz bar_l1 0
+    luz bar_l2 0
+    luz bar_l3 0
+    suena spark 0.8 bar_cuadro
+    espera 1.0
+    mira AMPARO bar_cuadro
+    plano_dos INES AMPARO 200 2.2 46
+    di AMPARO "Ya estamos. Y eso que aún es de día." jarras
+    di INES "¿Dónde tiene el cuadro?"
+    di AMPARO "En el almacén. Pero a ese no hay quien lo entienda, hija."
+    di INES "Yo entiendo mejor a los cuadros que a la gente." hombros
+  fin_cine
+  ve punto2
+fin
+
+escena punto2
+  punto 2 "El bar de Amparo"
+  alcargar
+    llama _tarde
+    guion AMPARO 1
+    actor AMPARO bar_barra limpia
+    jugador bar_cliente
+    luz bar_l1 0
+    luz bar_l2 0
+    luz bar_l3 0
+    ambiente amb_indoor 0.5
+    musica valley 0.6
+    abre 1
+  fin
+  puerta bar_almacen abierta
+  objetivo "Arregla el cuadro eléctrico del almacén." bar_cuadro
+  cosa cuadro1 nada bar_cuadro "Abrir el cuadro" cuadro_bar
+fin
+escena cuadro_bar
+  cuadro bar_luz 5 8 3 11 6 4 20
+  quita_cosa cuadro1
+  grupo bar 1
+  cumplido
+  suena switch 0.8
+  espera 1
+  piensa "Mira tú. Todo bien conectado. No falta corriente. Es como si alguien se la bebiera."
+  objetivo "Vuelve con Amparo." bar_cliente
+  hablar AMPARO llaves
+fin
+escena llaves
+  hablar AMPARO -
+  cumplido
+  cine
+    jugador bar_cliente
+    mira INES AMPARO
+    mira AMPARO INES
+    gesto AMPARO nada
+    plano_dos INES AMPARO 15 2.3 42
+    di AMPARO "Bendita seas. Toma. Las llaves de Casilda."
+    gesto AMPARO usa
+    suena pick 0.7
+    plano AMPARO 1.0 10 0 34
+    di AMPARO "Pero no subas de noche. Vete primero a ver a Eladio. La casa de la orilla, la que siempre tiene luz."
+    plano INES 1.0 -12 0 34
+    di INES "¿Qué pasa de noche, Amparo?"
+    plano AMPARO 0.85 6 0.02 30 5 0.7 4 0
+    animo AMPARO -0.7
+    di AMPARO "Que se cuentan los que faltan."
+    espera 0.8
+    mira AMPARO bar_mesa
+    di AMPARO "Mi marido se llamaba Nicanor. Dilo. Por favor."
+    plano INES 0.95 10 0 32
+    di INES "Nicanor."
+    plano AMPARO 1.2 -10 0 36
+    animo AMPARO 0.3
+    di AMPARO "Gracias. Corre, que se te va el sol." asiente
+  fin_cine
+  pon llave_vidal
+  ve punto3
+fin
+
+escena punto3
+  punto 3 "Cae la tarde"
+  alcargar
+    llama _tarde
+    guion AMPARO 1
+    actor AMPARO bar_barra limpia
+    jugador bar_entrada 
+    musica valley 0.6
+    abre 1
+  fin
+  ambiente amb_wind 0.4
+  objetivo "Baja a la casa de Eladio, junto a la orilla. Es la que tiene luz." eladio_fuera
+  nota "TAB vuelve a enseñar el objetivo. J abre el cuaderno." 6
+  zona apagon camino_eladio 27 apagon
+  zona apagon2 eladio_fuera 20 apagon
+fin
+
+# ---- El suceso: las farolas se apagan de una en una mientras anda ----
+escena apagon
+  quita_zona campana
+  quita_zona apagon
+  quita_zona apagon2
+  quita_actor PILAR
+  quita_actor GOYO
+  quita_actor LOLA
+  quita_actor TASIO
+  hora noche 7
+  musica nada
+  suena owl 0.5
+  espera 1.6
+  luz farola9 0
+  luz farola4 0
+  espera 0.7
+  luz farola6 0
+  suena switch 0.7
+  espera 0.6
+  luz farola2 0
+  luz farola0 0
+  espera 0.5
+  luz farola1 0
+  luz farola3 0
+  suena spark 0.6
+  espera 0.4
+  pueblo 0
+  grupo bar 0
+  suena drone_hit 0.9
+  espera 0.8
+  piensa "No. No, no, no. Todas a la vez no se van."
+  suena child 0.7 plaza_norte
+  espera 1.2
+  ente 1 callado callejon surge
+  musica tension 1
+  cine
+    jugador camino_eladio
+    gira INES callejon
+    mira INES callejon
+    gesto INES asustado
+    plano_viaje camino_eladio:2.1 camino_eladio:1.9 3.4 callejon:1.4 ente1:0 34
+    suena callado 1 callejon
+    espera 3.2
+    plano INES 1.0 18 0 34
+    animo INES -1
+    di INES "¿Oiga? ¿Está usted bien?"
+    plano_fijo callejon:2.4 INES 40
+    suena callado_near 1 callejon
+    espera 1.6
+    gesto INES nada
+  fin_cine
+  ente 1 callado callejon persigue
+  objetivo "¡Corre! La casa de Eladio tiene luz." eladio_entrada
+  nota "Mayús para correr. Espacio para esquivar. La luz fija te protege." 7
+  musica chase 1
+  zona eladio eladio_fuera 3.2 eladio_abre
+fin
+
+escena eladio_abre
+  cine 0
+    funde 0.5
+    quita_entes
+    suena door_open 0.9
+    musica nada
+    puerta eladio_puerta cerrada
+    jugador eladio_mesa
+    actor ELADIO eladio_taller
+    va ELADIO eladio_silla
+    grupo eladio 1
+    ambiente amb_fire 0.6
+    mira INES ELADIO
+    mira ELADIO INES
+    plano_fijo eladio_sillon:1.9 INES 54
+    abre 1.2
+    suena knock 0.8 eladio_fuera
+    di ELADIO "No abra. Llaman dos veces. Los nuestros llaman tres." 
+    musica house 0.7
+    plano_hombro INES ELADIO 38
+    di INES "¿Qué era eso? ¿Quién era eso?" habla_manos
+    plano ELADIO 1.1 12 0 34
+    di ELADIO "Esa es la pregunta buena, señorita. Quién. Casi todos preguntan qué." habla
+    plano_dos INES ELADIO 20 2.3 42
+    di ELADIO "Aquí les decimos callados. Eran vecinos. Ya no se acuerdan, y por eso andan."
+    plano INES 0.95 -14 0 32
+    di INES "Mire, yo arreglo cuadros eléctricos. Yo a esto no..." niega
+    di ELADIO "Su abuela encendía una luz cada noche y decía sus nombres. Sus nombres, señorita. Veinticuatro." senala
+    plano ELADIO 1.3 -20 0 38 7 0.95 -10 0
+    di ELADIO "Hace trece días que no los dice nadie."
+    gesto ELADIO usa
+    suena pick 0.8
+    plano_dos INES ELADIO 15 2.0 40
+    di ELADIO "Esto era de ella. Pesa, pero no falla."
+    di ELADIO "Acuérdese de una cosa: no alumbre para ver. Alumbre para que se vean ellos."
+  fin_cine
+  ve punto4
+fin
+
+escena _eladio_noche
+  hora noche 0
+  pueblo 0
+  grupo bar 0
+  ambiente amb_night 0.5
+  actor ELADIO eladio_silla
+  puerta eladio_puerta cerrada
+fin
+escena punto4
+  linterna 1
+  bateria 100
+  punto 4 "La linterna de Casilda"
+  alcargar
+    llama _eladio_noche
+    jugador eladio_mesa
+    musica house 0.6
+    linterna 1
+    abre 1
+  fin
+  objetivo "Sal y ahuyenta a los callados con la luz." eladio_fuera
+  nota "F enciende la linterna. Mantén el botón derecho para concentrar el haz: quema más y gasta más." 9
+  hablar ELADIO eladio_consejo
+  zona patio eladio_fuera 4.5 primera_noche
+fin
+escena eladio_consejo
+  di ELADIO "Apunte al pecho y no se mueva. Cuando se arrodillan es que están recordando."
+fin
+escena primera_noche
+  revive
+  musica tension 1
+  oleada callado 2 eladio_fuera 12
+  suena drone_hit 0.9
+  espera_deshechas 2
+  musica nada
+  cumplido
+  suena name 0.7
+  espera 1.5
+  piensa "Se ha arrodillado. Me ha mirado, sin cara, y me ha mirado."
+  espera 1.0
+  suena phone 1 eladio_taller
+  espera 1.5
+  piensa "Un teléfono. No hay luz en todo el valle y suena un teléfono."
+  objetivo "Vuelve con Eladio." eladio_mesa
+  zona telefono eladio_mesa 1.8 telefono
+fin
+escena telefono
+  cumplido
+  cine
+    jugador eladio_mesa
+    mira INES ELADIO
+    mira ELADIO INES
+    puerta eladio_puerta cerrada
+    suena phone 1
+    plano_dos INES ELADIO 200 2.4 44
+    di ELADIO "Yo no lo cojo. A mí nunca me llama nadie que conozca." niega
+    plano INES 1.4 24 0 40 6 0.8 10 0
+    va INES eladio_taller
+    espera 1.5
+    gesto INES radio
+    suena pick 0.6
+    di INES "¿Sí?"
+    espera 0.8
+    suena whisper0 0.7
+    musica memory 0.7
+    plano INES 0.7 -8 0 30
+    di MATEO "(radio) ¿Inés? ¿Sigue encendida?"
+    espera 1.2
+    animo INES -1
+    plano INES 0.62 14 0 28
+    di INES "¿Mateo?"
+    espera 1.0
+    di MATEO "(radio) Has apagado la luz."
+    suena sting 0.9
+    blanco 1
+    funde 0.3
+    espera 1.6
+  fin_cine
+  capitulo 1
+fin

@@ -1,0 +1,247 @@
+# Lo que comparten los seis episodios: titulos, papeles que se encuentran y los veinticuatro nombres.
+episodio "BAJO MÍNIMOS" "Una carta, un embalse seco y un pueblo que no quiere hablar."
+episodio "LA CASA DE LA ABUELA" "Alguien ha dejado la puerta abierta. Y la luz, apagada."
+episodio "LA LÍNEA" "Doce torres de alta tensión cruzan el bosque. Algo camina debajo."
+episodio "LA CENTRAL" "Lo que se cerró en 1989 lleva treinta y cinco años respirando."
+episodio "EL PUEBLO DE ABAJO" "Nadie se olvida del todo de una casa."
+episodio "LA VELADA" "Una noche. Veinticuatro nombres. Una luz en cada ventana."
+
+nombre "Aurelia Prieto"
+nombre "Benigno Lobo"
+nombre "Casto Rivas"
+nombre "Dolores Cid"
+nombre "Eutimio Sanz"
+nombre "Fermina Sanz"
+nombre "Gumersindo Paz"
+nombre "Herminia Rubio"
+nombre "Isidro Calvo"
+nombre "Jacinta Calvo"
+nombre "Leandra Calvo"
+nombre "Laureano Gil"
+nombre "Nicanor Ortega"
+nombre "Obdulia Marcos"
+nombre "Paulino Marcos"
+nombre "Quintina Lobo"
+nombre "Remigio Haro"
+nombre "Severina Haro"
+nombre "Teófilo Haro"
+nombre "Ursicino Peña"
+nombre "Valeriana Peña"
+nombre "Zósimo Vega"
+nombre "Ulpiano Rey"
+nombre "Mateo Vidal"
+
+texto carta 1 "Carta de Eladio"
+Señorita Inés:
+
+Usted no se acordará de mí. Yo sí me acuerdo de usted, con un jersey rojo, contando farolas.
+
+Su abuela Casilda se nos fue el día dos. Se fue como quería, sentada junto a la ventana. Lo que no quería era dejar la ventana a oscuras.
+
+Desde entonces en Valdehondo se va la luz. Primero un rato. Luego media noche. El embalse está seco y se ve el pueblo. Ya sabe qué pueblo.
+
+Venga. Traiga pilas.
+
+Eladio Sanz, velador
+fin
+
+texto bando 1 "Bando municipal"
+Por orden de la Alcaldía se recuerda a los vecinos:
+
+1. Queda prohibido bajar al vaso del embalse mientras dure la sequía.
+2. Los cortes de luz se deben a la compañía. No llamen al Ayuntamiento.
+3. Las luces que algunos dicen ver abajo son reflejos.
+
+La alcaldesa, Marisa Rey
+
+(Alguien ha escrito a lápiz: ¿reflejos de QUÉ, si no hay agua?)
+fin
+
+texto parte 1 "Parte de averías"
+Día 9. Corte de 21:10 a 23:40. Sin causa.
+Día 11. Corte de 20:55 a 02:15. Sin causa.
+Día 12. Corte de 20:30 al alba. Sin causa.
+Día 14. Me asomo a la caseta. El transformador está perfecto. No falta corriente: alguien se la lleva.
+
+La aguja del contador va al revés.
+fin
+
+texto velada 2 "Qué es la Velada"
+Me lo pregunta la niña y se lo escribo, que hablando no me sale.
+
+Cuando no había electricidad, cada noche le tocaba a una casa. Se ponía un candil en la ventana y se decían los nombres: los de los que se habían ido y los de los que no habían vuelto. Todos. Sin prisa.
+
+No es religión. Es educación. A la gente hay que nombrarla para que sepa por dónde se vuelve.
+
+Lo que hay al fondo del valle no es malo. Tiene hambre de lo que nadie recuerda. La umbría se queda con lo que dejamos a oscuras.
+fin
+
+texto nana 2 "Papel en un libro de cuentos"
+Letra de Mateo, con faltas:
+
+REGLAS DE LA LUZ
+1. No se sopla.
+2. No se tapa.
+3. Si tienes miedo miras la llama y no la pared.
+4. Si se va alguien se deja hasta que buelva.
+5. Inés puede dormir con ella encendida aunque sea malgastar.
+fin
+
+texto cuaderno 2 "Cuaderno de los nombres"
+Veinticuatro. Los cuento cada noche para no dejarme ninguno.
+
+La compañía dijo que abajo no quedaba nadie. El papel lo firmó la Guardia. En el registro ya no están: ni nacidos, ni casados, ni muertos.
+
+Si los digo, descansan. Si me salto uno, lo oigo andar por el tejado.
+
+Al último no lo digo nunca en voz alta. Que me perdone. No es por él. Es por la niña.
+fin
+
+texto informe 3 "Informe del guarda forestal"
+Zona: línea eléctrica, torres 3 a 9.
+
+- Animales: ninguno. No es que haya pocos. Ninguno.
+- Marcas en los troncos, a dos metros y medio, como de una vara.
+- El 12 oigo golpes de noche. Tac. Tac. Tac. Se paran si me paro. Apago la linterna y pasa de largo a un palmo. No tiene ojos. Olía a pozo.
+
+Conclusión: que nadie corra. Que nadie corra.
+
+B. Ibarra
+fin
+
+texto zahori 3 "Recorte: EL ZAHORÍ DEL SORNA"
+«…contrató la compañía en 1961 a un zahorí para señalar dónde debía anclarse la presa. El hombre recorrió el valle tres días con su vara y volvió demudado. "Hay agua", dijo, "pero no es agua lo que tira de la vara". Cobró, y nadie lo vio marcharse…»
+
+Al margen, a bolígrafo: Oye mejor que ve. Y el calor le llama. Llévalo bajo una luz fuerte.
+fin
+
+texto serrador 3 "Pintado en una tabla"
+SI ESTÁS LEYENDO ESTO:
+los perros no son perros.
+Dan vueltas fuera de la luz y esperan a que les des la espalda.
+NO LES DES LA ESPALDA.
+Se asustan si les alumbras justo cuando saltan.
+A la tercera ya no vuelven.
+fin
+
+texto actas 3 "Acta del pleno, 1988"
+La compañía ofrece por cada casa ciento cuarenta mil pesetas.
+
+Votan a favor: 9.
+En contra: 24.
+
+El representante de la compañía hace constar que la votación es consultiva.
+
+El alcalde, don Honorio Rey, hace constar que él ya ha firmado.
+fin
+
+texto orden 4 "Orden de cierre"
+HIDROELÉCTRICA DEL SORNA
+3 de noviembre de 1989
+
+A la atención de D. Ulpiano Rey, encargado de compuertas.
+
+Se adelanta el cierre a ESTA NOCHE, a las 22:00. La compañía entiende que el pueblo está vacío. Si el encargado entiende otra cosa, que entienda también que su hermano es el alcalde y que tiene una hija pequeña.
+
+Quémese después de leer.
+
+(No está quemada. Está doblada en ocho, y mojada.)
+fin
+
+texto turbinas 4 "Puesta en marcha, a mano"
+Tres válvulas, una palanca. SIEMPRE EN ESTE ORDEN:
+
+La del fondo primero: la 3.
+Después la 1.
+La 2 la última.
+
+Si te equivocas, se descarga todo y vuelta a empezar.
+Luego el cuadro de control. Luego la palanca grande.
+
+Ulpiano dice que la turbina canta cuando va bien. Ulpiano dice muchas cosas.
+fin
+
+texto buceo 4 "Libro de inmersiones"
+4 nov 1989. La compuerta 2 no cierra: hay algo dentro. Bajo yo.
+Es una mochila amarilla. De niño.
+5 nov. Vuelvo a bajar.
+6 nov. Vuelvo a bajar.
+7 nov. Los demás se han ido. Vuelvo a bajar.
+8 nov. No subo hasta que los encuentre a todos.
+
+(No hay más anotaciones.)
+fin
+
+texto denuncia 4 "Atestado, 5-11-1989"
+El agente que suscribe hace constar que recorrió el casco antiguo de Valdehondo el día 3 a las 21:00 y que no halló en él persona alguna.
+
+Firmado: Anastasio Merino, de 19 años.
+
+(Debajo, con otra tinta y mucha fuerza: MENTIRA MENTIRA MENTIRA)
+fin
+
+texto cartel5 5 "Pizarra de la escuela"
+Todavía se lee la fecha: 3 de noviembre de 1989.
+
+Dictado:
+«El valle tiene una sombra
+y la sombra tiene un valle.
+Si dejas luz en la puerta
+no se queda nadie en la calle.»
+fin
+
+texto pared 5 "Escrito en un muro"
+Las letras están talladas desde dentro, a la altura de un niño. Hay treinta y cinco rayas al lado. Una por año.
+
+SIGO AQUÍ
+SIGO AQUÍ
+SIGO AQUÍ
+NO TENGO MIEDO
+SIGO AQUÍ
+fin
+
+texto casilda 5 "Carta sin enviar"
+Inés, hija:
+
+Hoy hace veinte años. Has llamado para preguntar por el tiempo. Hemos hablado del tiempo.
+
+Tú no te acuerdas y yo te dije que fue el viento. Fue una mentira buena, y las mentiras buenas también pesan. Tenías ocho años y miedo a las sombras de la pared. Cualquiera habría soplado.
+
+No fue culpa tuya. Pero no te lo puedo perdonar yo, porque no hay nada que perdonar, y no te lo puedes perdonar tú, porque no lo sabes.
+
+Si algún día vuelves, lo dejo escrito.
+
+Tu abuela, que te quiere con la luz puesta.
+fin
+
+texto lista 6 "La lista de Marisa"
+La he tenido en la caja fuerte toda la vida. Mi padre lloraba al mirarla.
+
+Son veinticuatro. Mi tío Ulpiano está el penúltimo. Lo añadí yo.
+
+Nunca he sabido si odiarlo o pedirle perdón. Supongo que esta noche hay que decirlos a todos. A él también.
+
+M. Rey
+fin
+
+texto velador 6 "Oficio de velador"
+Se hereda sin querer.
+
+Encender a la caída del sol. Decir los nombres. No contar los pasos que se oyen. Si llaman a la puerta tres veces, son los tuyos. Si llaman dos, espera.
+
+El velador no salva a nadie. El velador está.
+
+E. Sanz
+fin
+
+texto final6 6 "Nota en la mochila"
+Para Inés, por si me canso de esperar:
+
+Abajo no hace frío. He tenido el candil encendido todo lo que he podido.
+
+No estoy enfadado. Al principio sí, un rato.
+
+La próxima vez cuento yo las farolas.
+
+M.
+fin

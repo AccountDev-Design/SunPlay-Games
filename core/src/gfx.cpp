@@ -12,7 +12,11 @@ struct TVert {
   float iw;      // 1/w; <0 si esta detras del plano cercano
   int16_t u, v;
   uint8_t l, oc;  // luz y codigo de recorte
+#ifdef GP4_LUZ
+  uint8_t f, pad;  // cuanto mira hacia la linterna
+#else
   uint16_t pad;
+#endif
 };
 static_assert(sizeof(TVert) == 16, "TVert debe ocupar 16 bytes");
 
@@ -23,6 +27,9 @@ constexpr float kAmbientLevel = .42f;  // fraccion de la escala de luz reservada
 struct Xf {                // transformacion de un objeto o de un hueso
   float m[12];             // filas: x*16, y*16, w (posicion en unidades de PVtx)
   int32_t lx, ly, lz, up;  // sol y vertical en espacio del modelo
+#ifdef GP4_LUZ
+  int32_t amb;             // luz de sombra
+#endif
 };
 
 inline uint16_t pack565(float r, float g, float b) {
@@ -31,6 +38,16 @@ inline uint16_t pack565(float r, float g, float b) {
   return (uint16_t)(R << 11 | G << 5 | B);
 }
 
+#ifdef GP4_LUZ
+float gAmb = 1, gSun = 1, gFlash = 0;  // ganancias de la escena en curso
+// Una direccion del mundo, en espacio del modelo, con |v| = k para una normal de 127
+void toModel(const M4& w, V3 d, float k, int32_t* out) {
+  for (int i = 0; i < 3; ++i) {
+    const V3 c{w.m[i * 4], w.m[i * 4 + 1], w.m[i * 4 + 2]};
+    out[i] = (int32_t)(dot(c, d) / sqrtf(dot(c, c) + 1e-12f) * k);
+  }
+}
+#endif
 void makeXf(Xf& x, const float* vp, const M4& w, float s, V3 sun) {
   for (int r = 0; r < 3; ++r) {
     const float a = vp[r * 4], b = vp[r * 4 + 1], c = vp[r * 4 + 2];
@@ -38,19 +55,31 @@ void makeXf(Xf& x, const float* vp, const M4& w, float s, V3 sun) {
     x.m[r * 4 + 3] = a * w.m[12] + b * w.m[13] + c * w.m[14] + vp[r * 4 + 3];
   }
   int32_t* out = &x.lx;
+#ifdef GP4_LUZ
+  const float k = (1 - kAmbientLevel) * 255.f / 127.f * 256.f * gSun;
+  x.amb = (int32_t)(kAmbientLevel * .78f * 255 * gAmb + gFlash * 150);
+#else
   const float k = (1 - kAmbientLevel) * 255.f / 127.f * 256.f;
+#endif
   for (int i = 0; i < 3; ++i) {
     V3 c{w.m[i * 4], w.m[i * 4 + 1], w.m[i * 4 + 2]};
     float inv = 1.f / sqrtf(dot(c, c) + 1e-12f);
     out[i] = (int32_t)(dot(c, sun) * inv * k);
     if (i == 1) x.up = (int32_t)(c.y * inv * kAmbientLevel * .22f * 255.f / 127.f * 256.f);
+#ifdef GP4_LUZ
+    if (i == 1) x.up = (int32_t)((float)x.up * gAmb);
+#endif
   }
 }
 
 inline int lightOf(const PVtx& v, const Xf& x, bool twoSided) {
   int d = (v.nx * x.lx + v.ny * x.ly + v.nz * x.lz) >> 8;
   if (d < 0) d = twoSided ? -d : 0;
+#ifdef GP4_LUZ
+  int a = x.amb + ((v.ny * x.up) >> 8);
+#else
   int a = (int)(kAmbientLevel * .78f * 255) + ((v.ny * x.up) >> 8);
+#endif
   int l = ((a + d) * (v.ao + 1)) >> 8;
   return l < 2 ? 2 : l > 252 ? 252 : l;  // margen para el redondeo al interpolar
 }
@@ -71,6 +100,9 @@ GP4_HOT void transformRigid(const PVtx* v, int n, const Xf& x, TVert* o, float z
       o->oc = OC_NEAR;
       o->u = v->u;
       o->v = v->v;
+#ifdef GP4_LUZ
+      o->l = (uint8_t)lightOf(*v, x, two);
+#endif
       continue;
     }
     const float iw = 1.f / w;
@@ -119,6 +151,9 @@ GP4_HOT void transformSkinned(const PVtx* v, int n, const Xf* bx, TVert* o, floa
     if (w < zn) {
       o->iw = -1;
       o->oc = OC_NEAR;
+#ifdef GP4_LUZ
+      o->l = (uint8_t)l;
+#endif
       continue;
     }
     const float iw = 1.f / w;
@@ -197,6 +232,11 @@ struct Emitter {  // salida de triangulos de un grupo
     t->l[0] = a->l;
     t->l[1] = b->l;
     t->l[2] = c->l;
+#ifdef GP4_LUZ
+    t->f[0] = a->f;
+    t->f[1] = b->f;
+    t->f[2] = c->f;
+#endif
     if (a->y < ymin) ymin = a->y;
     if (c->y > ymax) ymax = c->y;
     int info = 0;
@@ -220,12 +260,19 @@ struct Emitter {  // salida de triangulos de un grupo
 struct CVert {
   float x, y, w, u, v, l;
   const TVert* same;
+#ifdef GP4_LUZ
+  float f = 0;
+#endif
 };  // antes de dividir, para recortar
 // `same`: vertice original sin tocar. Se reutiliza su proyeccion exacta para que el
 // triangulo recortado encaje al milimetro con sus vecinos sin recortar.
 CVert mixC(const CVert& a, const CVert& b, float t) {
   return {mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.w, b.w, t), mix(a.u, b.u, t),
-          mix(a.v, b.v, t), mix(a.l, b.l, t), nullptr};
+          mix(a.v, b.v, t), mix(a.l, b.l, t), nullptr
+#ifdef GP4_LUZ
+          , mix(a.f, b.f, t)
+#endif
+          };
 }
 inline float side(const CVert& p, int plane, float zn) {
   switch (plane) {
@@ -278,6 +325,9 @@ void clipAndEmit(CVert* in, Emitter& e, float zn, bool two) {
     t[i].u = (int16_t)p[i].u;
     t[i].v = (int16_t)p[i].v;
     t[i].l = (uint8_t)p[i].l;
+#ifdef GP4_LUZ
+    t[i].f = (uint8_t)p[i].f;
+#endif
   }
   for (int i = 2; i < n; ++i) {
     const TVert &a = t[0], &b = t[i - 1], &c = t[i];
@@ -368,7 +418,9 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
 // Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
 static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
-#ifdef GP4_NEON  // tonos de ventana de Neon Requiem
+#ifdef GP4_LUZ   // bombillas y candiles
+  static const float kGlowRgb[kGlowGroups][3] = {{255, 196, 112}, {255, 214, 150}, {255, 160, 84}, {190, 208, 232}};
+#elif defined(GP4_NEON)  // tonos de ventana de Neon Requiem
   static const float kGlowRgb[kGlowGroups][3] = {{255, 184, 104}, {176, 214, 255}, {255, 66, 184}, {54, 224, 250}};
 #else
   static const float kGlowRgb[kGlowGroups][3] = {{255, 206, 128}, {255, 232, 190}, {250, 176, 92}, {176, 206, 255}};
@@ -430,6 +482,10 @@ void Gfx::beginFrame(const Camera& c) {
 #endif
   nobj_ = nrun_ = nocc_ = 0;
   total_ = GfxStats{};
+#ifdef GP4_LUZ
+  nlamp_ = 0, torch_.on = false, shadowMap_ = nullptr;
+  gAmb = env_.ambGain, gSun = env_.sunGain, gFlash = env_.flash;
+#endif
   const float ty = tanf(c.fovY * PI / 360);
   halfW_ = W_ * .5f;
   halfH_ = H_ * .5f;
@@ -821,6 +877,9 @@ GP4_HOT void Gfx::processSprites(const Object& o, Core& core) {
   run.tri = first;
   run.n = (uint16_t)n;
   run.flags = o.flags;
+#ifdef GP4_LUZ
+  run.torch = 0;
+#endif
 #ifdef GP4_NEON
   run.alpha = tx ? 24 | 0x80 : 24;  // la marca dice que son rectangulos: se rellenan por otro camino mas corto
 #else
@@ -866,6 +925,34 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
   if (o.bones)
     for (int i = 0; i < 16; ++i) makeXf(bx[i], vp_, w * o.bones[i], m.scale, env_.sunDir);
 
+#ifdef GP4_LUZ
+  // Que lamparas llegan al objeto. `one`: es pequeno, y le llegan como una sola direccion
+  const V3 wc = w.point(m.bound.c);
+  const float wr = m.bound.r * smax;
+  const bool one = o.bones || wr < 1.3f || !uniform;
+  uint8_t near[kMaxLamps];
+  int nl = 0;
+  V3 sum{0, 0, 0};
+  float flat = 0;
+  for (int i = 0; i < nlamp_; ++i) {
+    const V3 e = lamp_[i].p - wc;
+    const float d2 = dot(e, e), reach = lamp_[i].r + wr;
+    if (d2 > reach * reach) continue;
+    near[nl++] = (uint8_t)i;
+    if (one) { const float t = maxF(0, 1 - d2 / (lamp_[i].r * lamp_[i].r)), g = t * t * lamp_[i].power; sum = sum + e * (g / sqrtf(d2 + .01f)), flat += g; }
+  }
+  int32_t lb[16][3], tb[16][3];
+  const bool plus = one && nl && flat > .004f;
+  const int soft = (int)(flat * 40);
+  if (plus || (one && torch_.on)) {
+    const V3 e = norm(torch_.p - wc);
+    for (int i = 0; i < (o.bones ? 16 : 1); ++i) {
+      const M4 b = o.bones ? w * o.bones[i] : w;
+      if (plus) toModel(b, sum, 190.f / 127.f * 256.f, lb[i]);
+      if (torch_.on) toModel(b, e, 229.f / 127.f * 256.f, tb[i]);
+    }
+  }
+#endif
   for (uint32_t ci = 0; ci < m.ncl; ++ci) {
     const Cluster& c = m.cl[ci];
     Run& run = run_[o.firstRun + ci];
@@ -924,6 +1011,60 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     else
       transformRigid<false>(v, c.nv, x, tv, zn, W16, H16, two);
 
+#ifdef GP4_LUZ
+    const V3 cw = o.bones || !uniform ? wc : w.point({c.cx, c.cy, c.cz});
+    const float cr = o.bones ? wr : c.r * smax;
+    const bool lit = !(c.flags & (CF_UNLIT | CF_SHADOW));
+    // Lamparas cercanas. A lo pequeno y a los personajes les llega como una sola direccion
+    if (lit && nl) {
+      if (one) {
+        if (plus) for (int i = 0; i < c.nv; ++i) {
+          const int32_t* L = o.bones ? lb[v[i].bones >> 4] : lb[0];
+          int d = (v[i].nx * L[0] + v[i].ny * L[1] + v[i].nz * L[2]) >> 8;
+          if (d < 0) d = two ? -d : 0;
+          const int l = tv[i].l + (((d + soft) * (v[i].ao + 256)) >> 9);
+          tv[i].l = (uint8_t)(l > 252 ? 252 : l);
+        }
+      } else for (int k = 0; k < nl; ++k) {
+        const Lamp& q = lamp_[near[k]];
+        const V3 e = q.p - cw;
+        const float reach = q.r + cr;
+        if (dot(e, e) > reach * reach) continue;
+        const V3 r0 = q.p - w.pos();
+        const float ms = 1 / (smax * m.scale), is = 1 / (smax * smax);   // lampara en unidades de la malla
+        const V3 L{dot(r0, {w.m[0], w.m[1], w.m[2]}) * is / m.scale, dot(r0, {w.m[4], w.m[5], w.m[6]}) * is / m.scale, dot(r0, {w.m[8], w.m[9], w.m[10]}) * is / m.scale};
+        const float R = q.r * ms, iR2 = 1 / (R * R), gain = q.power * 190.f, bias = .22f * gain;
+        for (int i = 0; i < c.nv; ++i) {
+          const float x0 = L.x - asFloat(v[i].x), y0 = L.y - asFloat(v[i].y), z0 = L.z - asFloat(v[i].z), d2 = x0 * x0 + y0 * y0 + z0 * z0, t = 1 - d2 * iR2;
+          if (t <= 0) continue;
+          float n = (asFloat(v[i].nx) * x0 + asFloat(v[i].ny) * y0 + asFloat(v[i].nz) * z0) * (1 / 127.f) / sqrtf(d2 + 1.f);
+          if (n < 0) n = two ? -n : 0;
+          const int l = tv[i].l + ((int)(t * t * (bias + n * gain)) * (v[i].ao + 256) >> 9);
+          tv[i].l = (uint8_t)(l > 252 ? 252 : l);
+        }
+      }
+    }
+    run.torch = lit && torch_.on && !(c.flags & CF_BLEND) && torchHits(cw, cr);
+    if (run.torch) {
+      if (one) for (int i = 0; i < c.nv; ++i) {
+        const int32_t* L = o.bones ? tb[v[i].bones >> 4] : tb[0];
+        int d = 26 + ((v[i].nx * L[0] + v[i].ny * L[1] + v[i].nz * L[2]) >> 8);
+        if (d < 0) d = two ? -d : 0;
+        tv[i].f = (uint8_t)(d > 255 ? 255 : d);
+      } else {
+        const V3 r0 = torch_.p - w.pos();
+        const float is = 1 / (smax * smax * m.scale);
+        const V3 L{dot(r0, {w.m[0], w.m[1], w.m[2]}) * is, dot(r0, {w.m[4], w.m[5], w.m[6]}) * is, dot(r0, {w.m[8], w.m[9], w.m[10]}) * is};
+        for (int i = 0; i < c.nv; ++i) {
+          const float x0 = L.x - asFloat(v[i].x), y0 = L.y - asFloat(v[i].y), z0 = L.z - asFloat(v[i].z);
+          float n = (asFloat(v[i].nx) * x0 + asFloat(v[i].ny) * y0 + asFloat(v[i].nz) * z0) * (215.f / 127.f) / sqrtf(x0 * x0 + y0 * y0 + z0 * z0 + 1.f);
+          if (n < 0) n = two ? -n : n * .3f;
+          const int d = 40 + (int)n;
+          tv[i].f = (uint8_t)(d < 0 ? 0 : d);
+        }
+      }
+    }
+#endif
     if (o.boost)
       for (int i = 0; i < c.nv; ++i) {
         const int l = tv[i].l + o.boost;
@@ -988,9 +1129,13 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
             cv[k].u = t.u;
             cv[k].v = t.v;
             cv[k].same = t.oc & (OC_NEAR | OC_GUARD) ? nullptr : &t;
+#ifdef GP4_LUZ
+            cv[k].l = t.l, cv[k].f = t.f;   // ya con lamparas: tambien se calculan detras de la camara
+#else
             cv[k].l = c.flags & CF_UNLIT    ? 252
                       : c.flags & CF_SHADOW ? p.ao
                                             : lightOf(p, o.bones ? bx[p.bones >> 4] : x, two);
+#endif
           }
           clipAndEmit(cv, e, zn, two);
           continue;
@@ -1027,6 +1172,55 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
   }
 }
 
+#ifdef GP4_LUZ
+// ---- Linterna --------------------------------------------------------------------------------
+void Gfx::torch(const Torch& t, uint16_t* mem) {
+  torch_ = t, torch_.dir = norm(t.dir), shadowMap_ = mem;
+  if (!t.on) return;
+  const V3 f = torch_.dir;
+  tr_ = norm(cross(fabsf(f.y) > .95f ? V3{1, 0, 0} : V3{0, 1, 0}, f)), tu_ = cross(f, tr_);
+  const float* v = view_.m;
+  const V3 X{v[0], v[4], v[8]}, Y{v[1], v[5], v[9]}, Z{-v[2], -v[6], -v[10]}, o = t.p - cam_.eye;
+  auto axis = [&](V3 a, float* k, float& k3) {   // P = eye + w * (Z + X * (x - cx) / f - Y * (y - cy) / f)
+    const float x = dot(a, X) / focal_, y = -dot(a, Y) / focal_;
+    k[0] = dot(a, Z) + x * (.5f - halfW_) + y * (.5f - halfH_), k[1] = x, k[2] = y, k3 = dot(a, o);
+  };
+  axis(tr_, tv_.a, tv_.a3), axis(tu_, tv_.b, tv_.b3), axis(f, tv_.c, tv_.c3);
+  tv_.zs = zScale_ * 65536.f, tv_.inv = 1 / t.tanOut, tv_.att = att_, tv_.attK = 128 / t.range, tv_.shadow = mem;
+  for (int i = 0; i <= 128; ++i) { const float d = (float)i / 128, q = d * t.range * (1 / 11.f); att_[i] = t.power * 205.f * 65536.f * (1 - d * d) / (1 + q * q); }
+  if (mem) memset(mem, 0xFF, kShadowMap * kShadowMap * 2);
+}
+bool Gfx::torchHits(V3 c, float r) const {
+  const V3 d = c - torch_.p;
+  const float z = dot(d, torch_.dir);
+  if (z < -r || z > torch_.range + r) return false;
+  const float a = dot(d, tr_), b = dot(d, tu_), side = sqrtf(a * a + b * b);
+  return side < maxF(z, 0) * torch_.tanOut + r * sqrtf(1 + torch_.tanOut * torch_.tanOut);
+}
+void Gfx::torchCaster(V3 a, V3 b, float ra, float rb) {
+  if (!torch_.on || !shadowMap_) return;
+  const V3 f = torch_.dir;
+  V3 p = a - torch_.p, q = b - torch_.p;
+  float zp = dot(p, f), zq = dot(q, f);
+  if ((zp < .35f && zq < .35f) || minF(zp, zq) > torch_.range * .8f) return;
+  if (zp < .35f) { const float t = (.35f - zp) / (zq - zp); p = lerp(p, q, t), ra = mix(ra, rb, t), zp = .35f; }
+  if (zq < .35f) { const float t = (.35f - zq) / (zp - zq); q = lerp(q, p, t), rb = mix(rb, ra, t), zq = .35f; }
+  const float k = kShadowMap * .5f / torch_.tanOut, h = kShadowMap * .5f;
+  const float x0 = h + dot(p, tr_) / zp * k, y0 = h + dot(p, tu_) / zp * k, r0 = ra / zp * k, x1 = h + dot(q, tr_) / zq * k, y1 = h + dot(q, tu_) / zq * k, r1 = rb / zq * k, rm = maxF(r0, r1);
+  int xa = (int)maxF(0, minF(x0, x1) - rm), xb = (int)minF(kShadowMap - 1, maxF(x0, x1) + rm + 1), ya = (int)maxF(0, minF(y0, y1) - rm), yb = (int)minF(kShadowMap - 1, maxF(y0, y1) + rm + 1);
+  const float dx = x1 - x0, dy = y1 - y0, l2 = dx * dx + dy * dy, il = l2 > 1e-4f ? 1 / l2 : 0;
+  for (int y = ya; y <= yb; ++y) {
+    uint16_t* row = shadowMap_ + y * kShadowMap;
+    for (int x = xa; x <= xb; ++x) {
+      const float px = (float)x + .5f - x0, py = (float)y + .5f - y0;
+      const float t = clampf((px * dx + py * dy) * il, 0, 1), ex = px - dx * t, ey = py - dy * t, r = r0 + (r1 - r0) * t;
+      if (ex * ex + ey * ey > r * r) continue;
+      const int z = (int)((zp + (zq - zp) * t) * 256);
+      if (z < row[x]) row[x] = (uint16_t)z;
+    }
+  }
+}
+#endif
 GfxStats Gfx::stats() const {
   GfxStats s = total_;
   for (auto& c : core_) {

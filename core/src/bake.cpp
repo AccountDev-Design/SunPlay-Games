@@ -441,7 +441,7 @@ TexBank Baker::bank() const {
   return b;
 }
 
-void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
+void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale, const Model* around) {
   out = BakedMesh{};
   float ext = 1e-3f;
   std::vector<Tri> all;
@@ -451,6 +451,11 @@ void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
       for (size_t i = 0; i < p.idx.size(); i += 3)
         all.push_back({{p.v[p.idx[i]].p, p.v[p.idx[i + 1]].p, p.v[p.idx[i + 2]].p}});
   }
+  if (around && ao)
+    for (auto& p : around->parts)
+      if (p.mat.alpha == 255 && !p.mat.shadow)
+        for (size_t i = 0; i < p.idx.size(); i += 3)
+          all.push_back({{p.v[p.idx[i]].p, p.v[p.idx[i + 1]].p, p.v[p.idx[i + 2]].p}});
   const float sc = fixedScale > 0 ? fixedScale : ext * 1.001f / 32767;
   if (ext / sc > 32767) {
     fprintf(stderr, "bake: malla demasiado grande para la escala fija (%.1f m)\n", ext);

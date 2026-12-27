@@ -23,6 +23,9 @@ struct Target {
   uint32_t alpha;
   const uint16_t* skyFlat;
   int skyStride;  // color del cielo por fila (cristal contra el cielo)
+#ifdef GP4_LUZ
+  const Gfx::TorchView* torch;
+#endif
 };
 
 inline uint32_t spread(uint32_t c) { return (c | c << 16) & 0x07E0F81Fu; }
@@ -142,9 +145,30 @@ GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, ui
 }
 
 inline int32_t fix16(float v) { return roundI(v * 65536.f); }
+#ifdef GP4_LUZ
+// Luz de la linterna en un punto de la pantalla a profundidad z (16.16), en la escala de `l` (16.16)
+struct TorchRow { float a, b, c; };
+GP4_INLINE float torchAt(const Gfx::TorchView& t, const TorchRow& r, float x, uint32_t z) {
+  const float w = t.zs / (float)z, c = w * (r.c + t.c[1] * x) - t.c3;
+  if (c < .15f) return 0;
+  const float q = t.inv / c, u = (w * (r.a + t.a[1] * x) - t.a3) * q, v = (w * (r.b + t.b[1] * x) - t.b3) * q, k = 1 - u * u - v * v;
+  const float d = c * t.attK;
+  if (k <= 0 || d >= 128) return 0;
+  float i = t.att[(int)d] * k * (.30f + .70f * k);
+  if (t.shadow) {
+    const int s = t.shadow[(int)((v + 1) * (Gfx::kShadowMap * .5f)) * Gfx::kShadowMap + (int)((u + 1) * (Gfx::kShadowMap * .5f))];
+    if ((int)(c * 256) > s + 90) i *= .10f;
+  }
+  return i;
+}
+#endif
 
 
+#ifdef GP4_LUZ
+template <int TX, int OP, bool TORCH = false>
+#else
 template <int TX, int OP>
+#endif
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
@@ -178,6 +202,10 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   const uint32_t dlx = (uint32_t)fix16(lx), dly = (uint32_t)fix16(ly);
   uint32_t l = (uint32_t)fix16(l0 + lx * rx + ly * ry) + dly * (uint32_t)skip;
 
+#ifdef GP4_LUZ
+  const float g0 = t.f[0] * (1 / 255.f), gd1 = (float)(t.f[1] - t.f[0]) * (1 / 255.f), gd2 = (float)(t.f[2] - t.f[0]) * (1 / 255.f), gx = gd1 * k1 - gd2 * k2, gy = gd2 * k3 - gd1 * k4,
+              gr = g0 + gx * rx + gy * ry;
+#endif
   TexView tv{nullptr, 0, 0, 0};
   uint32_t uv = 0, duvx = 0, duvy = 0;
   float ur = 0, vr = 0, ux = 0, uy = 0, vx = 0, vy = 0, zr = 0, zmin = 0, fr = (float)skip;
@@ -258,6 +286,46 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
       const uint32_t zi = z + dzx * (uint32_t)dx;
       const uint32_t li = l + dlx * (uint32_t)dx;
       const uint32_t sky = OP == OP_BLEND || OP == OP_LIGHT ? T.skyFlat[y * T.skyStride] : 0;
+#ifdef GP4_LUZ
+      if (TORCH) {  // tramos de 8 pixeles alineados: la luz se calcula en los extremos
+        const Gfx::TorchView& tt = *T.torch;
+        const float fy = (float)y;
+        const TorchRow tr{tt.a[0] + tt.a[2] * fy, tt.b[0] + tt.b[2] * fy, tt.c[0] + tt.c[2] * fy};
+        uint16_t* c = row + x0;
+        uint32_t zz = zi, ll = li, uvn = uv + duvx * (uint32_t)dx;
+        float g = gr + gx * (float)dx + gy * (float)(y - yFirst);
+        float fz = 0, fu = 0, fv = 0, u = 0, v = 0;
+        if (TX == TX_PERSP) {
+          const float fx = (float)dx;
+          fz = maxF(zr + zx * fx + zy * fr, zmin), fu = ur + ux * fx + uy * fr, fv = vr + vx * fx + vy * fr;
+          const float iz = 1.f / fz;
+          u = fu * iz, v = fv * iz;
+        }
+        auto level = [&](uint32_t base, float add) { const float s = (float)base + add; return (uint32_t)(int32_t)(s > 16515072.f ? 16515072.f : s); };
+        int x = x0;
+        auto facing = [](float k) { return k < 0 ? 0.f : k > 1 ? 1.f : k; };
+        uint32_t la = level(ll, facing(g) * torchAt(tt, tr, (float)x, zz));
+        do {
+          int seg = 8 - (x & 7);
+          if (seg > n) seg = n;
+          const uint32_t zn = zz + dzx * (uint32_t)seg, ln = ll + dlx * (uint32_t)seg;
+          const float gn = g + gx * (float)seg;
+          const uint32_t lb = level(ln, facing(gn) * torchAt(tt, tr, (float)(x + seg), zn < 65536 ? 65536 : zn));
+          const uint32_t dl = seg == 8 ? (uint32_t)((int32_t)(lb - la) >> 3) : (uint32_t)((int32_t)(lb - la) / seg);
+          if (TX == TX_PERSP) {
+            const float fs = (float)seg;
+            fz = maxF(fz + zx * fs, zmin), fu += ux * fs, fv += vx * fs;
+            const float iz = 1.f / fz, ue = fu * iz, ve = fv * iz, is = seg == 8 ? .125f : 1.f / fs;
+            span<true, OP>(c, seg, zz, dzx, la, dl, ((uint32_t)roundI(v) << 16) + (uint32_t)roundI(u), ((uint32_t)roundI((ve - v) * is) << 16) + (uint32_t)roundI((ue - u) * is), tv, lut, alpha, 0);
+            u = ue, v = ve;
+          } else {
+            span<TX != TX_FLAT, OP>(c, seg, zz, dzx, la, dl, uvn, duvx, tv, lut, alpha, 0);
+            uvn += duvx * (uint32_t)seg;
+          }
+          c += seg, x += seg, n -= seg, zz = zn, ll = ln, la = lb, g = gn;
+        } while (n > 0);
+      } else
+#endif
       if (TX == TX_FLAT)
         span<false, OP>(row + x0, n, zi, dzx, li, dlx, 0, 0, tv, lut, alpha, sky);
       else if (TX == TX_AFFINE)
@@ -311,6 +379,10 @@ const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>,
                             {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
                             {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>},
                             {fill<TX_FLAT, OP_LIGHT>, fill<TX_AFFINE, OP_LIGHT>, fill<TX_PERSP, OP_LIGHT>}};
+#ifdef GP4_LUZ
+const FillFn kTorch[2][3] = {{fill<TX_FLAT, OP_SOLID, true>, fill<TX_AFFINE, OP_SOLID, true>, fill<TX_PERSP, OP_SOLID, true>},
+                             {fill<TX_FLAT, OP_SOLID, true>, fill<TX_AFFINE, OP_HOLES, true>, fill<TX_PERSP, OP_HOLES, true>}};
+#endif
 }  // namespace
 
 #ifdef GP4_NEON
@@ -381,13 +453,22 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1) {
   }
 #endif
   const Target T{
-      buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)};
+      buf_.work, W_, zScale_, r.lut, r.texels, r.tex, r.alpha, &skyRow_[0].flat, (int)(sizeof(SkyRow) / 2)
+#ifdef GP4_LUZ
+      , &tv_
+#endif
+  };
   const int op = (r.flags & CF_LIGHT) == CF_LIGHT ? OP_LIGHT
                  : r.flags & CF_SHADOW  ? OP_SHADOW
                  : r.flags & CF_BLEND ? OP_BLEND
                  : r.flags & CF_HOLES ? OP_HOLES
                                       : OP_SOLID;
+#ifdef GP4_LUZ
+  const FillFn* const F = r.torch && op <= OP_HOLES ? kTorch[op] : kFill[op];
+  const FillFn flat = F[0], affine = F[1], persp = F[2];
+#else
   const FillFn flat = kFill[op][0], affine = kFill[op][1], persp = kFill[op][2];
+#endif
   const bool tex = r.tex != nullptr;
   const int lo = y0 * 16 + 8, hi = y1 * 16 - 8;  // centros de la primera y la ultima fila
   for (const STri *t = r.tri, *e = t + r.n; t != e; ++t) {
@@ -402,7 +483,14 @@ GP4_HOT void Gfx::raster(int core) {
     const int s = core == 0 ? fromTop_.fetch_add(1, std::memory_order_relaxed)
                             : strips_ - 1 - fromBottom_.fetch_add(1, std::memory_order_relaxed);
 #ifdef GP4_NEON
+#ifdef GP4_LUZ
+    int y0 = cut_[s], y1 = cut_[s + 1];
+    if (y0 < top_) memset(buf_.color + y0 * W_, 0, (size_t)((top_ < y1 ? top_ : y1) - y0) * W_ * 2), y0 = top_;
+    if (y1 > bottom_) { const int from = bottom_ > y0 ? bottom_ : y0; if (from < y1) memset(buf_.color + from * W_, 0, (size_t)(y1 - from) * W_ * 2); y1 = bottom_; }
+    if (y0 >= y1) continue;
+#else
     const int y0 = cut_[s], y1 = cut_[s + 1];
+#endif
 #else
     const int y0 = H_ * s / strips_, y1 = H_ * (s + 1) / strips_;
 #endif
