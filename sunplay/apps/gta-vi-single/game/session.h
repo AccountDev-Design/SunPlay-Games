@@ -68,6 +68,8 @@ class Session {
   float time = 0, dt = 0;
   float lod = 1;                           // lo ajusta el medidor de rendimiento
   bool intro = false;                      // la camara manda: sin protagonista
+  float grace = 0;                     // segundos en los que la policia aun no puede echarle mano: al empezar una huida de la historia
+  bool brawl = false;                      // pelea de la historia: nadie llama a la policia por ella
   bool heroHidden = false;                 // cinematica dentro de un local: el protagonista es un figurante mas
   bool heroShown = false;                  // en la intro, mostrar tambien al protagonista
   int hero = 0;                            // 0 Jason, 1 Lucia

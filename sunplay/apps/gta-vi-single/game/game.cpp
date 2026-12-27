@@ -336,6 +336,7 @@ void Game::speak(const char* t, const char* who, int voice, float pitch, int ped
   if (!q) for (Talk& k : talk_) if (k.prio < prio) { audio.hush(k.voz), q = &k; break; }
   if (!q) return;
   *q = Talk{};
+  if (audio.length(t, voice) <= 0) ++unvoiced, unvoicedText = t;
   q->on = q->wait = true, q->text = t, q->who = who, q->voice = voice, q->pitch = pitch, q->ped = ped, q->room = room, q->hero = hero, q->close = close, q->radio = radio, q->prio = prio;
   q->left = speechTime(t, voice) / pitch;
 }

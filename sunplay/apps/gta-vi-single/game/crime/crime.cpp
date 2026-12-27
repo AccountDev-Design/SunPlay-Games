@@ -68,7 +68,7 @@ bool CrimeSystem::facing(V3 p, float yaw, V3 to) const {
 
 // ---- Infracciones -----------------------------------------------------------------------------
 void CrimeSystem::commit(Crime c, V3 at, int victim, float scale) {
-  if (!on || holds() || s_->inside() >= 0 || again_[(int)c] > 0) return;
+  if (!on || holds() || s_->inside() >= 0 || again_[(int)c] > 0 || (s_->brawl && c < Crime::RamPolice)) return;
   again_[(int)c] = kScene[(int)c].again;
   if (fresh_[(int)c] > 0) scale *= .4f;
   fresh_[(int)c] = 9;
@@ -366,7 +366,7 @@ void CrimeSystem::fighters(float dt) {
     p.cool -= dt;
     if (p.hitT > 0 && (p.hitT -= dt) <= 0 && d < 2 && facing(p.p, p.yaw, q)) {  // conecta el golpe
       const V3 u = norm(V3{q.x - p.p.x, 0, q.z - p.p.z} + V3{1e-4f, 0, 0});
-      const float dmg = p.gear == G_BATON ? (cop ? 9 : 11) : p.role == Role::Civil ? 5 : 8;
+      const float dmg = p.gear == G_BATON ? (cop ? 9 : 11) : p.role == Role::Civil ? 5 : 6;
       if (me) hurtPlayer(dmg, u * 2.4f, p.p);
       else hurtPed(p.foe, dmg * 1.5f, u * 2.4f, (int16_t)i);
       continue;
@@ -396,7 +396,7 @@ void CrimeSystem::fighters(float dt) {
     const Anim a = p.gear == G_BATON ? Anim::Swing : rng_.f() < .2f ? Anim::Kick : rng_.f() < .5f ? Anim::PunchR : Anim::PunchL;
     C.act(i, a, .42f);
     p.hitT = .19f;
-    p.cool = p.role == Role::Civil ? rng_.r(1.3f, 2.2f) : rng_.r(.9f, 1.7f);
+    p.cool = p.role == Role::Civil ? rng_.r(1.3f, 2.2f) : rng_.r(1.2f, 2.1f);
     cue.add(Sfx::Punch, p.p, .4f, rng_.r(.85f, 1.1f), 25);
   }
 }

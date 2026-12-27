@@ -16,7 +16,7 @@ struct Actor {
   const char* who;
   float x, z, yaw;                     // yaw: respecto al sitio; 0 mira hacia fuera
   Anim anim;
-  int8_t last = 99;                    // ultimo plano en el que sale
+  int8_t last = 99, first = 0;         // planos en los que sale
 };
 struct SceneDef {
   const char* place;

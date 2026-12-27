@@ -589,7 +589,7 @@ void Police::orders(float dt) {
   const PState st = S.player.state;
   const bool foot = st == PState::Foot || st == PState::Down;
   bool close = false;
-  if (n && !c_->holds()) {
+  if (n && !c_->holds() && S.grace <= 0) {
     const Ped& p = S.crowd.ped[o[0].i];
     close = foot && o[0].d < 1.6f && p.actT <= 0 && fabsf(p.p.y - P.y) < 1.5f && (p.foe != kPlayer || S.player.health < 36 || st == PState::Down) && c_->provoke < 1.2f;
     if (close) {

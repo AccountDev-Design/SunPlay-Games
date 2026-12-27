@@ -9,6 +9,21 @@ struct Bot {
   float wait = 0, t = 0, fast = 19, hide = 0;
   int rescues = 0, helper = -1;      // helper: coche prestado para llegar a los sitios
   int choose = 1;
+  float jam = 0, back = 0;           // atascado al volante: marcha atras girando y otra vez adelante, como haria una persona
+  int side = 1;
+  bool drive(Session& s, Input& in, float dt, float r, float v, float patience) {
+    const bool there = ap.drive(s, in, dt, r, v);
+    if (back > 0) {
+      back -= dt, release(in);
+      const bool rev = back > .9f;
+      Autopilot::key(in, rev ? A_BACK : A_FORWARD, true), Autopilot::key(in, (side > 0) == rev ? A_LEFT : A_RIGHT, true);
+      if (back <= 0) side = -side, jam = 0;
+      return false;
+    }
+    jam = !there && fabsf(s.player.speed()) < 1.3f ? jam + dt : fmaxf(0, jam - dt * 2);
+    if (jam > patience) back = 2.6f;
+    return there;
+  }
   uint32_t taps = 0;                 // acciones que se pulsan en esta imagen
   static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
   void tap(Action a, float pause = 1) { if (wait <= 0) taps |= 1u << a, wait = pause; }
@@ -46,7 +61,7 @@ struct Bot {
     if (s.player.driving()) {
       if (needFoot && d < 48) return getOut(s, in), false;
       if (!s.gps.on || flat(s.gps.to, to) > 4) s.gps.set(to, "bot");
-      ap.drive(s, in, dt, fmaxf(3, r * .6f), fast);
+      drive(s, in, dt, fmaxf(3, r * .6f), fast, 10);
       return d < r;
     }
     if (needCar || d > 130) return anyCar(s, in, dt), false;
@@ -80,7 +95,7 @@ struct Bot {
       V3 to{clampf(p.x + sinF(a) * 900, 200, kWorldW - 200), p.y, clampf(p.z + cosF(a) * 900, 200, kWorldD - 200)};
       s.gps.set(to, "huida"), hide = 25;
     }
-    ap.drive(s, in, dt, 5, 26);
+    drive(s, in, dt, 5, 26, 1.6f);
   }
   // Una imagen. `in` conserva las teclas mantenidas.
   void update(float dt, Game& G, Input& in) {
@@ -112,7 +127,9 @@ struct Bot {
         break;
       case Op::Board: getIn(s, in, dt, own); break;
       case Op::Go:
-        if (q->k & GF_OWN && !(s.player.driving() && s.player.car() == own)) getIn(s, in, dt, own);
+        if (q->k & GF_OWN && !(s.player.driving() && s.player.car() == own)) {  // si quedo lejos, vuelve a por el en otro coche
+          if (const V3 c = s.cars[own].p; flat(c, s.player.pos()) > 60) reach(s, in, dt, c, 12, false, true); else getIn(s, in, dt, own);
+        }
         else reach(s, in, dt, m.target, q->x, q->k & (GF_CAR | GF_OWN), q->k & GF_FOOT);
         break;
       case Op::Enter:

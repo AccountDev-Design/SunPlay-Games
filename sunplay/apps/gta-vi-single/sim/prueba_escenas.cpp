@@ -1,10 +1,13 @@
 // Reproduce todas las cinematicas y guarda una imagen de cada plano: prueba_escenas RAIZ CARPETA [ESCENA]
+// LIMPIO=1 delante: a 474x284 y sin franjas negras, para la portada
 #include "game/intro/scene.h"
 #include "host.h"
 int main(int argc, char** argv) {
   static Partida P(argv[1]);
   Session& s = P.s;
   int bad = 0;
+  const bool clean = getenv("LIMPIO");
+  if (clean) P.r.setMode(2);
   s.start({3166, 20, 3575}, 0, 9, 3);
   P.settle();
   static ScenePlayer E;
@@ -16,7 +19,8 @@ int main(int argc, char** argv) {
     while (E.playing() && ++frames < 6000) {
       if (!E.update(1 / 20.f, s, false)) break;
       for (int k = 0; k < 12 && s.stream.step(); ++k) {}
-      held = E.showing() ? held + 1 / 20.f : 0;
+      static int was = -1;
+      held = E.showing() && E.take() == was ? held + 1 / 20.f : 0, was = E.take();
       const bool snap = E.showing() && E.take() != shot && held > kScene[id].take[E.take()].time * .5f;
       if (!snap && frames % 4) continue;
       s.drawPlay();
@@ -24,7 +28,7 @@ int main(int argc, char** argv) {
       g.endScene(), g.geometry(0), g.geometry(1), g.raster(0), g.raster(1);
       if (!snap) continue;
       shot = E.take(), held = 0;
-      E.overlay(Hud{P.r.gfx->pixels(), P.r.w(), P.r.h()});
+      if (!clean) E.overlay(Hud{P.r.gfx->pixels(), P.r.w(), P.r.h()});
       char b[200];
       snprintf(b, sizeof b, "%s/e%02d_%d.ppm", argv[2], id, shot), P.shot(b);
     }

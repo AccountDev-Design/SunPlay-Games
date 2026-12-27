@@ -14,7 +14,9 @@ const Take kIntro[] = {
     {{10, 24, 60}, {0, 4, -60}, {-20, 16, 10}, {-10, 2, -120}, 4.2f, 50, N, nullptr, "#Interestatal del Sol", 11},
     {{-10, 5, -7}, {500, 60, 320}, {-2, 9, -2}, {560, 50, 360}, 5, 46, N, nullptr, "#Mirador Centella", 17.2f},
     {{70, 9, -40}, {-20, 9, 10}, {48, 7, -10}, {-30, 12, 0}, 4.2f, 46, N, nullptr, "#Puerto Industrial", 19},
-    {{26, 3, 10}, {-20, 6, -40}, {14, 2.4f, 0}, {-30, 8, -60}, 4.4f, 50, N, nullptr, "Bar La Sirena", 21.4f}};
+    {{42.5f, 1.3f, 5.2f}, {36.2f, 1.5f, 1.4f}, {41.2f, 1.5f, 3.6f}, {36.2f, 1.45f, 1.4f}, 4.6f, 38, N, nullptr, "#Playa del Lido", 6.75f},
+    {{38.7f, 1.55f, 1.15f}, {36.2f, 1.42f, 1.4f}, {38.25f, 1.56f, 1.5f}, {36.2f, 1.45f, 1.42f}, 4.2f, 32, N, nullptr, nullptr, H}};
+const Actor kA0[] = {{"Lucía", 36.3f, .95f, 1.45f, Anim::Idle, 99, 6}, {"Jason", 36.1f, 1.9f, 1.65f, Anim::Idle, 99, 6}};
 // ---- 1: Jason ----------------------------------------------------------------------------------------------
 const Actor kA1[] = {{"Jason", .5f, 7.6f, .35f, Anim::Idle}, {"Teo", -1.1f, 7.9f, 1.4f, Anim::Idle}};
 const Take kT1[] = {
@@ -105,7 +107,7 @@ const Take kT12[] = {
 #define CAST(a) a, (int)(sizeof a / sizeof *a)
 }  // namespace
 const SceneDef kScene[] = {
-    {"#Playa del Lido", false, 6.6f, Sky::Clear, nullptr, nullptr, nullptr, 0, CAST(kIntro), Track::Intro},
+    {"#Playa del Lido", false, 6.6f, Sky::Clear, nullptr, nullptr, CAST(kA0), CAST(kIntro), Track::Intro},
     {"Varadero Sur", false, 6.9f, Sky::Clear, "CAPÍTULO 1", "Marea baja", CAST(kA1), CAST(kT1), Track::None},
     {"Depto de Lucía", false, 17.4f, Sky::Clear, "CAPÍTULO 1", "Marea baja", CAST(kA2), CAST(kT2), Track::None},
     {"Taller Ancla", false, 15.5f, Sky::Cloudy, nullptr, nullptr, CAST(kA3), CAST(kT3), Track::Tension},
@@ -163,7 +165,7 @@ void ScenePlayer::cast(Session& s) {
   if (inside_) s.nroom = 0;
   for (int k = 0; k < d.nactor && k < 6; ++k) {
     const Actor& a = d.actor[k];
-    if (i_ > a.last) continue;
+    if (i_ > a.last || i_ < a.first) continue;
     const Look l = character(a.who).look;
     V3 p = world({a.x, 0, a.z});
     if (inside_) {

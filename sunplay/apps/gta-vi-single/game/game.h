@@ -60,6 +60,8 @@ class Game {
   bool ready() const { return loaded_; }
   void applySettings();
   uint32_t scenesSeen = 0;
+  int unvoiced = 0;                              // frases dichas sin grabacion (deberia ser 0) y la ultima de ellas
+  const char* unvoicedText = nullptr;
 
  private:
   friend struct GameTest;

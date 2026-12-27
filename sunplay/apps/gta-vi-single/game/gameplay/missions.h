@@ -90,6 +90,7 @@ class Missions {
   void drawWorld(Gfx& g, WorldView& w) const;
   V3 anchor(const char* a, float* yaw = nullptr) const;
   V3 kerb(V3 p) const;
+  void freeTail(float pause);
   void stageTail(const Step& q);            // el coche al que se seguira espera ya en la calle
   V3 control(int circuit, int i) const;     // punto de control, siempre sobre la calzada
   void circuitTimes(int circuit, float& gold, float& limit) const;

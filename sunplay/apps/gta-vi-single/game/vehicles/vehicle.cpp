@@ -338,7 +338,8 @@ int Vehicles::nearest(V3 p, float maxD) const {
     if (c.mode == CarMode::None || c.flooded || fabsf(c.p.y - p.y) > 2) continue;
     const CarDims& d = dims(c.kind);
     const float dx = p.x - c.p.x, dz = p.z - c.p.z, a = fmaxf(fabsf(dx * sinF(c.yaw) + dz * cosF(c.yaw)) - d.length / 2, 0), b = fmaxf(fabsf(dx * cosF(c.yaw) - dz * sinF(c.yaw)) - d.width / 2, 0);
-    const float q = sqrtf(a * a + b * b);
+    float q = sqrtf(a * a + b * b);
+    if (q < maxD && c.mission) q -= maxD;       // entre dos pegados, el de la mision
     if (q < bd) bd = q, best = i;
   }
   return best;

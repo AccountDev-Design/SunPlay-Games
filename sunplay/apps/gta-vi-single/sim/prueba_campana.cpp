@@ -48,11 +48,18 @@ int main(int argc, char** argv) {
       const double dt = now() - t0;
       cost += dt, worst = fmax(worst, dt);
       reach = fmaxf(reach, m.timer);
+      if (int fm, fs; getenv("FOTO") && sscanf(getenv("FOTO"), "%d:%d", &fm, &fs) == 2 && fm == m.index && C.frames - f0 == fs * 30) C.frame(in, true), C.shot("foto.ppm");
       if (getenv("TRAZA") && (C.frames - f0) % (30 * atoi(getenv("TRAZA"))) == 0) {
         const V3 p = s.player.pos();
         const int c = s.player.car();
         const int e = s.world->nearestEdge(p.x, p.z, 60, nullptr, nullptr, p.y);
         printf("  t %4d paso %2d (%.0f %.1f %.0f) %s v %.1f salud %.0f/%.0f gps %.0f m tramo %d cls %d estr %d atasco %.0f\n", (C.frames - f0) / 30, m.step() ? (int)m.step()->op : -1, p.x, p.y, p.z, s.inside() >= 0 ? "dentro" : c >= 0 ? "coche" : "a pie", s.player.speed(), c >= 0 ? s.cars[c].health : 0, s.player.health, s.gps.on ? s.gps.meters : -1, e, e >= 0 ? s.world->edge[e].cls : -1, s.crime.wanted.stars(), bot.ap.stuck);
+        if (getenv("CERCA") && c >= 0)  // quien esta alrededor
+          for (int i = 0; i < Vehicles::kMax; ++i) {
+            const Vehicle& v = s.cars[i];
+            if (v.mode == CarMode::None || i == c || Bot::flat(v.p, p) > 28) continue;
+            printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d\n", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet);
+          }
       }
       if (m.failed()) {
         why = m.why ? m.why : "?";
@@ -77,6 +84,7 @@ int main(int argc, char** argv) {
     while (g.screen != Screen::Play && C.frames < 1 << 24) C.tap(A_CANCEL);
     s.crime.clear(), s.player.health = 100, bot.helper = -1;
   }
+  if (g.unvoiced) ++bad, printf("FALLO: %d frases sin voz, la ultima: %s\n", g.unvoiced, g.unvoicedText);
   printf("campana: misiones %x, casa %d, %d imagenes, %.2f ms de media, peor %.1f\n%s\n", m.done, s.homeStage, C.frames, cost / C.frames, worst, bad ? "MAL" : "OK");
   return bad != 0;
 }

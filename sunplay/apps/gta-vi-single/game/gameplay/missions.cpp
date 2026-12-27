@@ -43,6 +43,14 @@ V3 Missions::kerb(V3 p) const {
 }
 // El coche al que habra que seguir espera aparcado delante del sitio, en el mismo sentido en
 // que llega el jugador: asi arranca por delante y no hay que dar la vuelta para seguirlo.
+// El coche al que se seguia vuelve al trafico: parado para siempre en su destino atascaria la calle
+void Missions::freeTail(float pause) {
+  if (tail_ >= 0 && s_->traffic.driver(tail_).on) {
+    Driver& d = s_->traffic.driver(tail_);
+    d.job = Job::Wander, d.npath = 0, d.pace = 1, d.arrived = false, d.goalS = -1, d.pause = pause;
+  }
+  tail_ = camCar = -1;
+}
 void Missions::stageTail(const Step& q) {
   const WorldData& w = *s_->world;
   const int dir = s_->gps.goalDir();
@@ -94,8 +102,7 @@ void Missions::cleanup() {
     if (f >= 0 && s_->crowd.ped[f].on && s_->crowd.ped[f].role == Role::Crew) s_->crowd.ped[f].foe = kNobody, s_->crowd.ped[f].role = Role::Civil, s_->crowd.dismiss(f);
     f = -1;
   }
-  if (tail_ >= 0 && s_->traffic.driver(tail_).on) s_->traffic.driver(tail_).job = Job::Wander, s_->traffic.driver(tail_).npath = 0, s_->traffic.driver(tail_).pace = 1;
-  tail_ = camCar = -1;
+  freeTail(0);
   if (car_ >= 0) s_->cars[car_].mission = false;
   car_ = -1;
   timer = -1, fragile_ = 0, timeout_ = nullptr;
@@ -456,7 +463,7 @@ void Missions::enter() {
       if (!cut_) s.cam.forced = skip_ = false, s.cam.reset(s.player.target());
       next();
       break;
-    case Op::Heat: s.crime.wanted.set(q.k, s.player.pos()); next(); break;
+    case Op::Heat: s.crime.wanted.set(q.k, s.player.pos()), s.grace = 20; next(); break;
     case Op::Lose: objective = "Despistar a la policía"; break;
     case Op::Fight: {
       const V3 p = at(q.a);
@@ -622,6 +629,7 @@ void Missions::update(float dt, const Input& in) {
   Session& s = *s_;
   found = false;
   s.traffic.ease = job == JobKind::Race ? .4f : 1;
+  s.brawl = st_ && st_->op == Op::Fight;
   // Lugares por descubrir
   if (s.inside() < 0 && !s.moving())
     for (int i = 0; i < kSpots; ++i)
@@ -760,7 +768,7 @@ void Missions::update(float dt, const Input& in) {
       if (fmodf(t_, 1.f) < dt) s.gps.set(p, "coche");
       hasTarget = true, target = p, targetR = 0;
       if (s.traffic.driver(tail_).arrived) {
-        tail_ = camCar = -1;
+        freeTail(9);
         count = total = 0;
         clearTarget();
         next();
