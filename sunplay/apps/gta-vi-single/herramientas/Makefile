@@ -5,9 +5,9 @@ R := $(abspath ../../../..)
 O ?= $(R)/build/apps/gta-vi-single/datos
 B := $(O)/obj
 F := -std=c++20 -O2 -Wall -Wextra -Wno-missing-field-initializers -Wno-unused-function -DGP4_NEON -DGP4_VI -DGP4_SKY_ROWS=128 -I../include -I$(R)/core/include -I$(R) -I..
-SRC := recursos.cpp texturas.cpp personas.cpp interiores.cpp $(addprefix $(R)/core/src/,bake.cpp model.cpp textures.cpp textures_world.cpp pack.cpp hud.cpp pose.cpp props.cpp gfx.cpp gfx_raster.cpp gear.cpp city.cpp buildings.cpp human.cpp)
+SRC := recursos.cpp texturas.cpp personas.cpp interiores.cpp armas.cpp ../game/arsenal/catalog.cpp $(addprefix $(R)/core/src/,bake.cpp model.cpp textures.cpp textures_world.cpp pack.cpp hud.cpp pose.cpp props.cpp gfx.cpp gfx_raster.cpp gear.cpp city.cpp buildings.cpp human.cpp)
 OBJ := $(addprefix $(B)/,$(notdir $(SRC:.cpp=.o)))
-VPATH := .:$(R)/core/src
+VPATH := .:$(R)/core/src:../game/arsenal
 all: $(O)/mundo.bin $(O)/comun.gp4 $(O)/interfaz.bin $(O)/audio.gp4
 $(B)/%.o: %.cpp | $(B)
 	g++ $(F) -MMD -c $< -o $@

@@ -162,13 +162,35 @@ const Key kBeckon[] = {  // venga, vamos
     {60, 0, 0, 0, -10, 0, -14, 100, -30, 130, 38, 0, 22, 92, 6, 0},
     {78, 0, 0, 0, -10, 0, -14, 100, -24, 148, 20, 0, 22, 92, 6, 0},
     {110, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0}};
+const Key kShove[] = {  // empujon con las dos manos
+    {0, -3, 0, 6, 0, 0, 0, 100, -13, 124, 36, 100, 13, 124, 36, 0},
+    {16, -6, -4, -4, 0, -4, 0, 100, -17, 122, 22, 100, 17, 122, 22, 0},
+    {28, -4, 8, 20, 0, -4, 0, 100, -14, 130, 54, 100, 14, 130, 54, 0},
+    {46, -3, 6, 14, 0, 0, 0, 100, -15, 126, 48, 100, 15, 126, 48, 0},
+    {85, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0}};
+const Key kPush[] = {  // lo lleva agarrado por el pecho
+    {0, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0},
+    {22, -4, 4, 12, 0, 0, 0, 100, -13, 126, 46, 100, 13, 126, 46, 0},
+    {42, -6, 7, 17, 5, -2, 0, 100, -12, 129, 50, 100, 13, 127, 46, 0},
+    {64, -4, 4, 12, -3, 0, 0, 100, -13, 126, 46, 100, 12, 129, 49, 0},
+    {84, -6, 7, 17, -5, -2, 0, 100, -13, 127, 46, 100, 12, 129, 50, 0},
+    {106, -4, 4, 12, 0, 0, 0, 100, -13, 126, 46, 100, 13, 126, 46, 0}};
+const Key kStumble[] = {  // de espaldas y sin equilibrio: los brazos buscan donde agarrarse
+    {0, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0},
+    {14, -5, -3, -13, 6, 12, 0, 90, -46, 128, 22, 80, 36, 108, 30, 0},
+    {34, -9, -5, -20, -10, 16, 8, 100, -40, 150, 6, 100, 48, 124, 26, 0},
+    {54, -5, -3, -12, 10, 12, -6, 100, -50, 122, 28, 100, 40, 152, 4, 0},
+    {74, -9, -5, -19, -8, 16, 6, 100, -42, 148, 8, 100, 48, 122, 26, 0},
+    {94, -5, -3, -13, 6, 12, 0, 100, -46, 128, 22, 100, 40, 150, 6, 0}};
 #define CLIP(a, loop) {a, (int)(sizeof a / sizeof a[0]), loop}
 const Clip* clip(Anim a) {
   static const Clip c[] = {CLIP(kPickUp, false), CLIP(kCheck, false), CLIP(kDoorPull, false), CLIP(kDoorPush, false), CLIP(kFridge, false), CLIP(kDrink, false), CLIP(kEat, false), CLIP(kRemote, false),
                            CLIP(kWardrobe, false), CLIP(kRummage, false), CLIP(kPin, false), CLIP(kWash, false), CLIP(kPay, false), CLIP(kGive, false), CLIP(kBag, true), CLIP(kThreat, true),
                            CLIP(kWrite, true), CLIP(kRadio, false), CLIP(kPoint, false), CLIP(kBeckon, false)};
   static const Clip use = CLIP(kUse, false);
+  static const Clip shove[3] = {CLIP(kShove, false), CLIP(kPush, true), CLIP(kStumble, true)};
   if (a == Anim::Use) return &use;
+  if (a >= Anim::Shove && a <= Anim::Stumble) return &shove[(int)a - (int)Anim::Shove];
   return a >= Anim::PickUp && a <= Anim::Beckon ? &c[(int)a - (int)Anim::PickUp] : nullptr;
 }
 #undef CLIP

@@ -425,8 +425,14 @@ void Game::scrPhone() {
       snprintf(v, sizeof v, "x%d", e.items[i]);
       if (ui.item(kItem[i].name, v)) useItem((Item)i);
     }
-    if (!any) ui.label("Vacía");
-    if (S.crime.gear) ui.label(CrimeSystem::gearName(S.crime.gear), Teal);
+    if (!any && !S.crime.arsenal.bag.count()) ui.label("Vacía");
+    Arsenal& A = S.crime.arsenal;
+    const Bag bag = A.stored();
+    for (int i = 0; i < Bag::kSlots; ++i) {  // elegir una la pone en la mano
+      if (!bag.slot[i].id) continue;
+      if (packOf(bag.slot[i].id)) snprintf(v, sizeof v, i == bag.now ? "%d <" : "%d", bag.slot[i].ammo); else snprintf(v, sizeof v, i == bag.now ? "<" : " ");
+      if (ui.item(armName(bag.slot[i].id), v)) A.select(i == bag.now ? -1 : i);
+    }
     home();
   } else {
     for (int i = 0; i < kCircuits; ++i) {
@@ -465,6 +471,8 @@ void Game::scrShop() {
     const float k = fmaxf(S.col.ray(c, eye, .15f), .45f);
     S.cam.forced = true;
     S.cam.manual = Camera{c + b * k, c + norm(V3{b.z, 0, -b.x}) * -1.5f, 54, .1f, 300};
+  } else if (is("armeria")) {
+    if (!page_ || page_ > (int)Family::Count) S.cam.forced = false;  // en una familia manda el escaparate
   } else if (is("clothes") || (home && page_ == 1)) {
     const V3 c = P.p + V3{0, 1.f, 0}, eye = c + f * 2.9f + V3{0, .35f, 0};
     const float k = fmaxf(S.col.ray(c, eye, .1f), .5f);
@@ -558,6 +566,34 @@ void Game::scrShop() {
     if (ui.item("Ver el catálogo", ">")) return ui.endList(), leaveShop(), open(Screen::Store);
     ui.label("Vender");
     carsPage(0, true);
+  } else if (is("armeria")) {
+    Arsenal& A = S.crime.arsenal;
+    if (S.crime.armory.busy()) return ui.endList(), leaveShop();
+    if (page_ > 0) {
+      const int f = page_ - 1;
+      if (f < (int)Family::Count) {
+        int row = 0;
+        for (int k = 0; k < 10; ++k) {
+          const int id = armId((Family)f, k);
+          if (arm(id).from != From::Shop) continue;
+          if (row++ == ui.selected()) S.crime.armory.display(id);
+          const bool mine = A.bag.find(id) >= 0;
+          if (!ui.item(arm(id).name, mine ? "tuya" : cash(arm(id).price, v), !mine)) continue;
+          if (A.bag.count() == Bag::kSlots) note("No te cabe otra: vende una");
+          else if (S.crime.armory.serve(id)) moneyWas_ = e.money, audio.play(Sfx::Cash); else note("No alcanza el dinero");
+        }
+      } else {
+        for (int i = 0; i < Bag::kSlots; ++i)
+          if (const int id = A.bag.slot[i].id; id && ui.item(armName(id), cash(priceOf(id) * 2 / 5, v))) { A.lose(i), e.earn(priceOf(id) * 2 / 5), moneyWas_ = e.money, audio.play(Sfx::Cash); break; }
+        if (!A.bag.count()) ui.label("No llevas nada");
+      }
+      if (ui.item("Volver") || ui.back()) page_ = 0;
+      return ui.endList();
+    }
+    for (int f = 0; f < (int)Family::Count; ++f) if (ui.item(kFamily[f], ">")) page_ = f + 1;
+    const int fill = A.refillCost();
+    if (ui.item("Cargas para todo", fill ? cash(fill, v) : "llenas", fill > 0) && buy(fill)) A.refill();
+    if (ui.item("Vender", ">", A.bag.count() > 0)) page_ = (int)Family::Count + 1;
   } else if (is("hospital")) {
     snprintf(m, sizeof m, "Salud: %d %%", (int)P.health);
     ui.label(m, P.health < 50 ? Coral : Green);

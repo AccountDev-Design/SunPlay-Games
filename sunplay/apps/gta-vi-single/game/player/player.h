@@ -25,8 +25,10 @@ class Player {
   void hold(Anim a, float toYaw);                // rendido o esposado: no obedece a los mandos
   void release();
   bool busy() const { return gestT_ > 0; }
+  void gestT(float t) { gestT_ = t; }              // alarga o acorta el gesto en marcha
   bool guard = false;                            // se cubre o apunta
   uint8_t gear = 0;                              // lo que lleva en la mano (Gear)
+  uint8_t back = 0;                              // arma guardada a la espalda
   void ejectAt(V3 p, float yaw);                 // sale sin animacion (rescate, avisos)
   void sit(V3 p, float yaw);                     // va hasta el asiento, se da la vuelta y se sienta
   void stand();

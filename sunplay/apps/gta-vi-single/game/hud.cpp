@@ -11,7 +11,8 @@ constexpr Place kPlace[] = {{"gas", I_PGAS, c565(232, 104, 70), "Gasolinera"}, {
                             {"clothes", I_PCLOTHES, c565(214, 104, 196), "Ropa"}, {"cafe", I_PCAFE, c565(190, 136, 90), "Café"}, {"food", I_PFOOD, c565(226, 150, 60), "Restaurante"}, {"garage", I_PGARAGE, c565(160, 164, 176), "Taller"},
                             {"dealer", I_PDEALER, c565(110, 140, 230), "Vehículos"}, {"hospital", I_PHOSPITAL, c565(236, 74, 84), "Hospital"}, {"police", I_PPOLICE, c565(84, 120, 240), "Comisaría"}, {"bank", I_PBANK, c565(76, 184, 140), "Banco"},
                             {"gym", I_PGYM, c565(170, 110, 226), "Gimnasio"}, {"taxi", I_PTAXI, c565(236, 200, 60), "Taxis"}, {"bar", I_PBAR, c565(240, 110, 160), "Bar"}, {"motel", I_PMOTEL, c565(120, 200, 200), "Motel"},
-                            {"oficina", I_POFFICE, c565(170, 170, 200), "Imprenta"}, {"varadero", I_PBOAT, c565(90, 190, 220), "Varadero"}};
+                            {"oficina", I_POFFICE, c565(170, 170, 200), "Imprenta"}, {"varadero", I_PBOAT, c565(90, 190, 220), "Varadero"},
+                            {"armeria", I_PARMS, c565(214, 92, 60), "Armería"}};
 constexpr uint16_t kRoute = c565(226, 96, 236);
 float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
 }  // namespace
@@ -36,6 +37,7 @@ void Game::actions(float) {
     int e = -1;
     switch (prompt_.what) {
       case Do::Door: e = I_DOOR; break;
+      case Do::Closed: e = I_CLOCK; break;
       case Do::Leave: e = I_EXIT; break;
       case Do::Counter: e = strcmp(S.inside() >= 0 ? S.poiType(S.inside()) : "", "gym") ? I_CART : I_PGYM; break;
       case Do::Seat: case Do::Bench: e = I_SIT; break;
@@ -56,7 +58,7 @@ void Game::actions(float) {
       }
       default: break;
     }
-    if (e >= 0) add(e, A_USE);
+    if (e >= 0) add(e, A_USE, prompt_.what != Do::Closed);
     if (P.driving()) add(I_EXIT, A_VEHICLE, fabsf(P.speed()) < 3);
     else if (P.state == PState::Foot && S.inside() < 0) {
       bool car = prompt_.what == Do::EnterCar || prompt_.what == Do::Jack;
@@ -256,10 +258,7 @@ void Game::hud(float dt) {
     float iy = y - 7;
     if (const int k = S.crime.wanted.stars())  // busqueda: un escudo pequeno por nivel; se apagan al esconderse
       for (int i = 0; i < k; ++i) art.iconHalf(x + 5 + (float)i * 9, iy, I_POLICE, i == k - 1 && S.crime.wanted.phase == Wanted::Phase::Search && fmodf(time_, .8f) < .4f ? Off : White);
-    if (S.crime.gear && !P.driving()) {
-      art.iconHalf(x + W - 14, iy, I_BOX, Teal);
-      if (S.crime.ammo > 0) snprintf(b, sizeof b, "%d", S.crime.ammo), art.shade(x + W - 8, iy - 5, b, White);
-    }
+    if (!P.driving()) S.crime.arsenal.overlay(art, x + W, iy, P.guard && isGun(P.gear));  // solo un instante
     if (mis->timer >= 0) {
       const int t = (int)ceilf(mis->timer);
       snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
@@ -454,7 +453,7 @@ void Game::scrMap() {
     art.round(302, 6, 94, 228, Night, 26);
     art.text(309, 9, mapPick_ ? "¿Adónde vamos?" : "Mapa", Sand, F_HEAD);
     float y = 31;
-    auto row = [&](Icon i, uint16_t c, const char* t) { art.iconHalf(313, y, i, c), art.text(321, y - 6, t, Dim), y += 10.2f; };
+    auto row = [&](Icon i, uint16_t c, const char* t) { art.iconHalf(313, y, i, c), art.text(321, y - 6, t, Dim), y += 9.7f; };
     for (const Place& q : kPlace) if (strcmp(q.type, "depto")) row(q.icon, q.color, q.label);
     row(I_STAR, Gold, "Historia"), row(I_EYE, Teal, "Lugar visto"), row(I_PIN, Teal, "Marcador");
   }

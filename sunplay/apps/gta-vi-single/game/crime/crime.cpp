@@ -18,12 +18,13 @@ constexpr struct {
 }  // namespace
 
 const char* CrimeSystem::gearName(int g) {
+  if (isArm(g)) return arm(g).name;
   static const char* const N[G_COUNT] = {"Puños", "Bastón de luz", "Pulsor", "Ráfaga", "", ""};
   return N[g < 0 || g >= G_COUNT ? 0 : g];
 }
 void CrimeSystem::begin(Session* s) {
   s_ = s;
-  police.begin(s, this);
+  police.begin(s, this), arsenal.begin(s, this), armory.begin(s, this);
   const WorldData& w = *s->world;
   nhome_ = 0;
   for (int e = 0; e < w.nedge && nhome_ < 4; ++e) {  // rincones de la zona industrial
@@ -55,6 +56,7 @@ void CrimeSystem::clear() {
     const auto& q = w.place[i * 2];
     box[i].p = {q.x + 5, q.y, q.z + 4}, box[i].gear = G[i], box[i].fixed = true;
   }
+  arsenal.hide(), armory.reset();
   cue.n = 0;
   line = who = note = nullptr;
   if (s_->player.state == PState::Held) s_->player.release();
@@ -181,7 +183,7 @@ void CrimeSystem::hurtPed(int i, float dmg, V3 push, int16_t from) {
     p.v = push * .5f, p.kick = {};
     p.body.set(Anim::Fall);
     fx.burst(at, 9, 4.2f, .42f), fx.puff(p.p + V3{0, .3f, 0}, .9f);
-    if (p.gear >= G_BATON && p.gear <= G_BURST && rng_.f() < .75f) drop(p.gear, p.p + V3{.5f, 0, .3f});
+    if (carriable(p.gear) && rng_.f() < .75f) drop(p.gear, p.p + V3{.5f, 0, .3f}, packOf(p.gear) / 2);
     p.gear = 0, p.foe = kNobody;
     if (mine) ++stats.knocked, commit(cop ? Crime::KnockOutCop : Crime::KnockOut, p.p, i, p.role == Role::Crew ? .4f : 1);
     return;
@@ -277,11 +279,11 @@ int CrimeSystem::target(float reach, float cone, float yaw) const {
   }
   return b;
 }
-bool CrimeSystem::fire(V3 from, V3 at, float dmg, int16_t w, bool hot, float spread) {
+bool CrimeSystem::fire(V3 from, V3 at, float dmg, int16_t w, bool hot, float spread, float pitch) {
   V3 d = norm(at - from);
   d = norm(d + V3{rng_.r(-spread, spread), rng_.r(-spread, spread) * .4f, rng_.r(-spread, spread)});
   if (!fx.shoot(from, d * (w == kPlayer ? 34.f : 21.f), dmg, w, hot)) return false;  // los ajenos van despacio: se pueden esquivar
-  cue.add(Sfx::Pulse, from, .75f, (hot ? 1.25f : 1.f) * rng_.r(.95f, 1.06f), 80);
+  if (pitch > 0) cue.add(Sfx::Pulse, from, .75f, (hot ? 1.25f : 1.f) * pitch * rng_.r(.95f, 1.06f), 80);
   return true;
 }
 void CrimeSystem::strikeNow() {
@@ -301,7 +303,7 @@ void CrimeSystem::strikeNow() {
 }
 void CrimeSystem::playerFight(float dt, const Input& in, bool control) {
   Player& P = s_->player;
-  const bool can = control && P.state == PState::Foot && P.ground && !holds() && !s_->moving();
+  const bool can = control && P.state == PState::Foot && P.ground && !holds() && !s_->moving() && arsenal.ready() && !armory.busy();
   P.gear = gear;
   P.guard = can && in.on(A_BLOCK) && !P.busy();
   lock = P.guard && gear >= G_PULSE && ammo > 0 ? target(30, .30f, s_->cam.yaw) : -1;
@@ -313,7 +315,7 @@ void CrimeSystem::playerFight(float dt, const Input& in, bool control) {
   }
   if (hitT_ > 0 && (hitT_ -= dt) <= 0) strikeNow();
   const bool gun = gear >= G_PULSE && ammo > 0;
-  if (cool_ > 0 || !(in.hit(A_ATTACK) || (gear == G_BURST && gun && in.on(A_ATTACK)))) return;
+  if (cool_ > 0 || !(in.hit(A_ATTACK) || (gun && repeats(gear) && in.on(A_ATTACK)))) return;
   const float cam = s_->cam.yaw;
   if (police.nearest(P.p, 5) >= 0) provoke = fmaxf(provoke, 1.5f);
   if (gun) {
@@ -324,8 +326,15 @@ void CrimeSystem::playerFight(float dt, const Input& in, bool control) {
     V3 to = from + V3{look.x, fmaxf(look.y + .06f, -.25f), look.z} * 25.f;
     if (t >= 0) to = s_->crowd.ped[t].p + V3{0, 1.15f, 0} + s_->crowd.ped[t].v * (flat(s_->crowd.ped[t].p, P.p) / 34);
     P.strike(Anim::Aim, .14f, cam, 0);
-    fire(from, to, gear == G_BURST ? 13 : 22, kPlayer, gear == G_BURST, .012f);
-    cool_ = gear == G_BURST ? .15f : .40f;
+    if (isArm(gear)) {
+      const ArmDef& a = arm(gear);
+      for (int i = 0; i < a.shots; ++i) fire(from, to, a.dmg, kPlayer, a.hot, a.spread, i ? 0.f : clampf(1.5f - .010f * (float)(a.dmg * a.shots), .6f, 1.4f));
+      P.gestT(fmaxf(.14f, fminf(a.gap, .22f))), P.body.hold.kick = 1, cool_ = a.gap;
+    } else {
+      fire(from, to, gear == G_BURST ? 13 : 22, kPlayer, gear == G_BURST, .012f);
+      cool_ = gear == G_BURST ? .15f : .40f;
+    }
+    arsenal.fired();
     if (--ammo <= 0) tell("Sin energía: solo sirve para dar golpes", true);
     commit(Crime::Shots, P.p);
     return;
@@ -373,8 +382,8 @@ void CrimeSystem::fighters(float dt) {
       continue;
     }
     if (p.actT > 0) continue;
-    if (p.gear >= G_PULSE && p.gear <= G_BURST) {
-      const bool hot = p.gear == G_BURST;
+    if (isGun(p.gear)) {
+      const bool hot = repeats(p.gear);
       ++guns;
       p.pose = Anim::Aim;
       p.goal = q, p.halt = 9, p.pace = d > 13 ? 4.6f : 0;
@@ -679,7 +688,7 @@ void CrimeSystem::crew(float dt) {
         GroundHit g;
         if (s_->col.ground(q.x, q.z, q.y + 2, g)) q.y = g.y;
         gang_[k] = (int16_t)C.agent(Role::Crew, l, q, a + PI);
-        if (gang_[k] >= 0) C.ped[gang_[k]].gear = k == 0 ? G_PULSE : k == 1 ? G_BATON : G_NONE, C.ped[gang_[k]].pose = k ? Anim::Idle : Anim::Talk;
+        if (gang_[k] >= 0) C.ped[gang_[k]].gear = k == 0 ? issued(G_PULSE, (uint32_t)h, true) : k == 1 ? (uint8_t)G_BATON : (uint8_t)G_NONE, C.ped[gang_[k]].pose = k ? Anim::Idle : Anim::Talk;
       }
       at_ = h, stareT_ = 0;
       break;
@@ -728,7 +737,7 @@ void CrimeSystem::crew(float dt) {
 }
 
 // ---- Equipo en el suelo ----------------------------------------------------------------------------
-void CrimeSystem::drop(uint8_t g, V3 p) {
+void CrimeSystem::drop(uint8_t g, V3 p, int n, float time) {
   Box* q = nullptr;
   for (Box& b : box)
     if (!b.fixed && (!q || b.gear == 0 || b.t < q->t)) {
@@ -737,29 +746,21 @@ void CrimeSystem::drop(uint8_t g, V3 p) {
     }
   GroundHit h;
   if (s_->col.ground(p.x, p.z, p.y + 1, h)) p.y = h.y;
-  if (q) *q = {p, 70, g, false};
+  if (q) *q = {p, time, g, false, (int16_t)n};
 }
 int CrimeSystem::boxNear(V3 p) const {
-  for (int i = 0; i < 10; ++i)
+  for (int i = 0; i < kBoxes; ++i)
     if (box[i].gear && box[i].t >= 0 && flat(box[i].p, p) < 1.7f && fabsf(box[i].p.y - p.y) < 2.5f) return i;
   return -1;
 }
 void CrimeSystem::take(int k) {
-  Box& b = box[k];
-  static const int A[G_COUNT] = {0, 0, 14, 36, 0, 0};
-  ammo = gear == b.gear ? std::min(ammo + A[b.gear], A[b.gear] * 3) : A[b.gear];
-  gear = b.gear;
-  if (A[gear]) snprintf(text_, sizeof text_, "Tienes: %s, %d cargas", gearName(gear), ammo);
-  else snprintf(text_, sizeof text_, "Tienes: %s", gearName(gear));
-  tell(text_);
-  cue.add(Sfx::Pickup, b.p, .8f);
-  s_->player.gesture(Anim::Use, .35f);
-  if (b.fixed) b.t = -240;
-  else b = Box{};
+  arsenal.pick(k);  // se agacha: la coge cuando la mano llega al suelo
 }
 void CrimeSystem::boxes(float dt) {
   for (Box& b : box) {
     if (!b.gear) continue;
+    if (GroundHit h; b.fixed && fabsf(b.p.x - s_->player.p.x) + fabsf(b.p.z - s_->player.p.z) < 90 && s_->col.ground(b.p.x, b.p.z, b.p.y + 3, h))
+      b.p.y = h.y, s_->col.push(b.p, .5f, 1.5f);  // el centro del lugar puede estar a otra altura, o tener un banco encima
     if (b.fixed) {
       if (b.t < 0) b.t = fminf(0, b.t + dt);
     } else if ((b.t -= dt) <= 0)
@@ -836,11 +837,13 @@ void CrimeSystem::arresting(float dt) {
 }
 
 // ---- Paso y dibujo --------------------------------------------------------------------------------------
-void CrimeSystem::indoors(float dt) {  // la calle esta parada, pero el tiempo corre
+void CrimeSystem::indoors(float dt, const Input& in, bool control) {  // la calle esta parada, pero el tiempo corre
   cue.n = 0, line = who = note = nullptr;
   hitT_ = 0, flash = fmaxf(0, flash - dt * 2);
-  s_->player.guard = false, s_->player.gear = 0;
+  s_->player.guard = false, s_->player.gear = 0, s_->player.back = 0;
+  s_->player.body.hold.kind = 0, s_->player.body.hold.reach = 0;
   if (!on) return;
+  armory.indoors(dt, in, control);
   wanted.update(dt, false, s_->where(), 0);
   if (wanted.dropped) cue.add(Sfx::StarDown, s_->player.pos(), .7f);
   if (wanted.escaped) ++stats.escapes, spree = 0, tell("Les has dado esquinazo");
@@ -863,7 +866,13 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
   }
   calls();
   jack(dt, in);
+  for (Ped& p : C.ped) {  // la policia lleva modelos del catalogo, siempre el mismo cada agente
+    if (p.on && p.role != Role::Civil && p.role != Role::Crew && (p.gear == G_PULSE || p.gear == G_BURST)) p.gear = issued(p.gear, p.badge, false);
+    p.body.hold.kind = p.on && isArm(p.gear) ? 1 : 0;
+  }
   playerFight(dt, in, control);
+  arsenal.update(dt, in, control && !holds() && !armory.busy());
+  armory.update(dt);
   fighters(dt);
   shots(dt);
   cars(dt);
@@ -900,11 +909,17 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
 void CrimeSystem::draw(WorldView& w, Gfx& g) const {
   if (lock >= 0 && s_->crowd.ped[lock].up()) w.halo(s_->crowd.ped[lock].p + V3{0, 2.15f + .06f * sinF(s_->time * 9), 0}, .5f, 1, HC_RED);  // a quien apunta
   fx.draw(w, s_->time, s_->crowd);
+  armory.draw(w, g, false);
   const ObjSet* o = nullptr;
   for (const Box& b : box) {
     if (!b.gear || b.t < 0) continue;
     const float d = len(b.p - w.eye());
     if (d > 70 || !g.visible({b.p.x, b.p.y + .4f, b.p.z}, .8f)) continue;
+    if (isArm(b.gear) && (b.fixed || b.t >= 6 || fmodf(b.t, .4f) >= .16f)) {  // el arma, tumbada en el suelo
+      if (const Mesh* m = s_->people.weapon(b.gear, d)) g.draw(*m, translate(b.p + V3{0, .06f, 0}) * rotY(b.p.x * 1.7f + b.p.z) * rotX(PI / 2), nullptr, false, nullptr, 0, 40);
+      w.halo(b.p + V3{0, .2f, 0}, b.stash >= 0 ? 1.1f : .8f, .28f + .12f * sinF(s_->time * 3), b.stash >= 0 ? HC_WARM : HC_BLUE);
+    }
+    if (isArm(b.gear)) continue;
     if (!o && !(o = w.set("gearbox"))) return;
     if (!b.fixed && b.t < 6 && fmodf(b.t, .4f) < .16f) continue;  // parpadea antes de irse
     g.draw(*o->lod[0], translate(b.p + V3{0, .12f + .07f * sinF(s_->time * 2.4f), 0}) * rotY(s_->time * 1.1f), nullptr, false, nullptr, 0, 40);

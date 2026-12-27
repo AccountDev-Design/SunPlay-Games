@@ -33,7 +33,7 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   player = Player{};
   player.look = heroLook(hero), slow = 0;
   player.begin(&col, &cars);
-  crime.gear = 0, crime.ammo = 0;
+  crime.arsenal.clear();
   crime.clear();
   go_ = Go::None;
   black_ = 1, wantBlack_ = true, atBlack_ = false;
@@ -41,12 +41,12 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
 }
 void Session::swapHero(V3 at, float yaw) {
   HeroState me;
-  me.eco = eco, me.p = poi_ >= 0 ? outside(poi(poi_)) : player.pos(), me.yaw = player.heading(), me.health = player.health, me.gear = crime.gear, me.ammo = crime.ammo, me.placed = true;
+  me.eco = eco, me.p = poi_ >= 0 ? outside(poi(poi_)) : player.pos(), me.yaw = player.heading(), me.health = player.health, me.bag = crime.arsenal.stored(), me.placed = true;
   if (player.car() >= 0) me.p = cars.door(player.car());
   if (otherPed >= 0) crowd.dismiss(otherPed), crowd.drop(crowd.ped[otherPed]), otherPed = -1;
   const HeroState to = other;
   other = me, hero ^= 1;
-  eco = to.eco, crime.gear = to.gear, crime.ammo = to.ammo;
+  eco = to.eco, crime.arsenal.set(to.bag);
   player.health = to.health;
   player.look = heroLook(hero), player.look.top = kOutfit[eco.wearing].top, player.look.bottom = kOutfit[eco.wearing].bottom;
   const bool given = at.x >= 0;
@@ -288,7 +288,7 @@ void Session::rescue(const char*) {
 void Session::findPrompt() {
   prompt_ = Prompt{};
   Prompt& q = prompt_;
-  if (moving() || intro) return;
+  if (moving() || intro || crime.armory.busy()) return;
   const V3 p = player.pos();
   if (player.driving()) {
     const Vehicle& c = cars[player.car()];
@@ -339,6 +339,10 @@ void Session::findPrompt() {
     if (flat(at, p) < 1.9f && fabsf(at.y - p.y) < 2 && poi(i).interior >= 0) {
       if (!crime.canHide()) {
         snprintf(q.text, sizeof q.text, "Aquí no te dejan entrar así");
+        return;
+      }
+      if (crime.armory.here(i) && crime.armory.closed()) {
+        q.what = Do::Closed;
         return;
       }
       q.what = Do::Door, q.id = i;
@@ -414,6 +418,8 @@ bool Session::act(const Prompt& q) {
   switch (q.what) {
     case Do::Door: go(Go::Enter, q.id), ev.door = true; return true;
     case Do::Leave: go(Go::Leave, -1); return true;
+    case Do::Closed: crime.armory.rattle(); return true;
+    case Do::Counter: return crime.armory.here(poi_) && crime.armory.refuses() && (crime.armory.refuse(), true);
     case Do::Bench: {
       const WProp& b = world->prop[q.id];
       const float y = b.yaw * (2 * PI / 256);
@@ -553,12 +559,12 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       if (player.driving()) gps.update(dt, player.pos(), player.heading(), true);
       else gps.update(dt, player.pos(), player.yaw, false);
     } else {
-      crime.indoors(dt);
+      crime.indoors(dt, in, control && !wantBlack_);
       for (int i = 0; i < nroom; ++i) {
         RoomPed& q = room[i];
         q.body.seed = (uint32_t)(q.folk >= 0 ? q.folk : q.look.body * 13 + i) * 7u + 3;
         if (q.anim >= 0) {
-          q.body.set((Anim)q.anim), q.body.track(q.p, q.yaw, dt), q.body.update(dt, 0);
+          q.body.set((Anim)q.anim), q.body.track(q.p, q.yaw, dt), q.body.update(dt, q.pace);
           continue;
         }
         q.body.set(q.sit ? Anim::Sit : fmodf(time + i * 2.7f, 9) < 3.6f ? Anim::Talk : Anim::Idle);
@@ -639,6 +645,7 @@ void Session::draw(const Camera& c) {
       for (int i = 0; i < a->meshes(); ++i) g.draw(a->mesh(i), M4{});
     for (int i = 0; i < nroom; ++i) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw), 0, true, 0, &room[i].face);
     for (int i = 0; i < nshow; ++i) cars.show(g, view, showcase[i]);
+    crime.armory.draw(view, g, true);
     if (!heroHidden) player.draw(g, view, people);
   } else {
     if (!intro || heroShown) player.draw(g, view, people);

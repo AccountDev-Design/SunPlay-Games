@@ -610,6 +610,10 @@ pois.insert(0, ["Casa del cayo", "casa", JASON])
 pois.append(["Varadero Sur", "varadero", YARD])
 for i, b in enumerate(gas_b):
     pois.append([f"Gasolinera {['Bosque', 'Esmeralda', 'Flamenco', 'Ceiba', 'Costanera', 'Lido', 'Arrecife', 'Industrial'][i]}", "gas", b])
+# La armeria va la ultima: los demas locales conservan su sitio y su numero. En la avenida Poniente, cerca de la interestatal.
+ARMS = min((b for b in buildings if id(b) not in used and b["style"] in (ST["Shops"], ST["Corner"], ST["Walkup"], ST["Row"]) and min(b["w"], b["d"]) > 7), key=lambda b: math.hypot(b["x"] - 2010, b["z"] - 2790))
+used.add(id(ARMS))
+pois.append(["Armería Ceiba", "armeria", ARMS])
 for i, p in enumerate(pois):
     p[2]["sign"] = i + 1
 places += [("Aeropuerto Bahía", 700, 3320), ("Mirador Centella", 1010, 720), ("Mirador del Viento", 1400, 520), ("Mirador del Halcón", 900, 330), ("Laguna del Monte", 470, 1960), ("Laguna Escondida", 1560, 1335), ("Playa del Lido", 3612, 1900), ("Muelle del Cayo", 3230, 3602), ("Humedal del Sur", 330, 3130),
@@ -1290,7 +1294,7 @@ print("padron:", len(folk), {FOLK[z][0]: sum(f[4] == z for f in folk) for z in r
 
 # ---- 15. Escritura ----------------------------------------------------------------------------------------------------------------------------------------
 count = lambda L, f: np.searchsorted([f(p) for p in L], np.arange(SUBS * SUBS + 1)).astype(np.uint32).tobytes()
-KINDS = ["casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero"]
+KINDS = ["casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero", "casa2", "casa3", "armeria"]
 poi_b = b""
 for name, kind, b in pois:
     i = next(j for j, q in enumerate(buildings) if q is b)

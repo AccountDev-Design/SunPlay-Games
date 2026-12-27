@@ -2,6 +2,8 @@
 // Personas: aspecto (cuerpo + colores), animacion con mezcla y dibujo. Lo comparten el
 // protagonista, los peatones y los personajes de las misiones.
 #include "game/world/view.h"
+#include "game/arsenal/forge.h"
+#include "game/arsenal/hold.h"
 #include "game/player/gestures.h"
 namespace gp4 {
 struct Look {
@@ -19,7 +21,8 @@ struct Face {
   float turn = 0, tilt = 0;  // giro de cabeza: hacia donde mira
 };
 
-enum Gear : uint8_t { G_NONE, G_BATON, G_PULSE, G_BURST, G_PHONE, G_CUFFS, G_COUNT };  // lo que se ve en las manos: equipo de fantasia
+enum Gear : uint8_t { G_NONE, G_BATON, G_PULSE, G_BURST, G_PHONE, G_CUFFS, G_COUNT };  // lo que se ve en las manos: equipo de fantasia. Desde kFirstArm (== G_COUNT), las armas de game/arsenal
+static_assert(kFirstArm == G_COUNT);
 // Estado de animacion. Un cambio de gesto se funde en 0,2 s, y los pies no dependen de ese fundido: cada uno sabe en que punto
 // del suelo esta apoyado y se queda ahi hasta que le toca dar el paso. Quien mueve el cuerpo llama antes a track().
 struct Body {
@@ -29,6 +32,7 @@ struct Body {
   rig::Style style;
   uint32_t seed = 0;                 // de aqui salen sus manias
   bool stepped = false;              // un pie acaba de tocar el suelo
+  Hold hold;                         // arma que lleva a dos manos
   void set(Anim a) {
     if (a == anim) return;
     from = cur;
@@ -66,9 +70,11 @@ class People {
   static constexpr int kCivil = 24, kJason = 24, kLucia = 25, kPolice = 26, kSpecial = 27, kBodies = 34;
   bool begin(const Assets* common);
   // m: pies en el suelo, mirando a +Z. `slot` guarda los huesos hasta acabar el frame.
-  void draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost = 0, bool shadow = true, uint8_t gear = 0, const Face* face = nullptr);
+  void draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost = 0, bool shadow = true, uint8_t gear = 0, const Face* face = nullptr, float grip = 0, uint8_t back = 0);  // grip: Hold::grip; back: arma a la espalda
+  const Mesh* weapon(int gear, float d = 0) { return forge.mesh(gear, d > 7); }
+  Forge forge;
   float faceRange = 9;       // hasta donde se dibujan ojos y boca (ajustes)
-  void beginFrame() { n_ = 0; }
+  void beginFrame() { n_ = 0, forge.frame(); }
 
  private:
   static constexpr int kPool = 52;

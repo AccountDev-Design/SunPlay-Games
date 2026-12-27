@@ -501,6 +501,6 @@ void Player::draw(Gfx& g, WorldView& w, People& q) const {
   M4 m = translate(p) * rotY(yaw);
   if (state == PState::Drive) v_->seat(car_, &m);
   const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down ? gear : (uint8_t)0;
-  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand, &face);
+  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down ? back : (uint8_t)0);
 }
 }  // namespace gp4
