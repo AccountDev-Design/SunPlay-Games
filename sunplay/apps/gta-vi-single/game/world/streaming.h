@@ -39,8 +39,8 @@ class Streamer {
   struct Slot {
     std::atomic<uint8_t> state{FREE};            // solo lecturas y escrituras simples: puede vivir en PSRAM
     int16_t chunk = -1;
-    float prio = 0;
-    uint32_t used = 0;
+    std::atomic<float> prio{0};
+    std::atomic<uint32_t> used{0};
     uint8_t* data = nullptr;
     Assets pack;
   };
@@ -61,6 +61,8 @@ class Streamer {
   uint32_t frame_ = 0;
   V3 focus_;
   bool active_ = false;
+  // Solo lecturas y escrituras simples: esto vive en PSRAM, donde sumar de forma atomica no funciona
+  template <class T, class N> static void add(std::atomic<T>& a, N n) { a.store(a.load(std::memory_order_relaxed) + (T)n, std::memory_order_relaxed); }
   std::atomic<int> errors_{0};
   std::atomic<uint32_t> loads_{0}, bytes_{0}, crcErrors_{0};
 };

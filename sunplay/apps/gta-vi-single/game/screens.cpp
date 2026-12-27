@@ -550,7 +550,7 @@ void Game::scrShop() {
     if (ui.item("Armario", ">")) page_ = 1;
     if (ui.item("Guardar partida", nullptr, !mis->active())) return ui.endList(), leaveShop(), go(Screen::Pause), saveMode_ = 1, open(Screen::Slots);
   } else if (is("garage") || is("varadero")) {
-    ui.label("Entra con el vehículo por la puerta", Sand), ui.label("para repararlo o pintarlo.", Sand);
+    ui.label("Entra en coche por la puerta", Sand), ui.label("para repararlo o pintarlo.", Sand);
     stock(Item::Fuel);
     ui.label("Tus vehículos");
     carsPage(0, false);
@@ -581,7 +581,7 @@ void Game::scrShop() {
   } else if (is("taxi")) {
     if (ui.item("Pedir un taxi para salir", nullptr, S.taxiCar < 0)) { if (S.taxi() >= 0) out = true; else note("No hay taxis libres ahora"); }
   } else
-    ui.label("Hoy no hay nada más que hacer aquí.");
+    ui.label("Hoy no hay nada más aquí.");
   if (screen != Screen::Shop) return ui.endList();
   if (ui.item("Salir") || ui.back()) out = true;
   ui.endList();

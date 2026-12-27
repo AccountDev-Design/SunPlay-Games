@@ -5,10 +5,18 @@
 #include "fachadas.h"
 namespace vi {
 struct Tree8 { uint16_t x, z; int16_t y; uint8_t kind, look; };   // x, z: 1/256 m desde la esquina del trozo; look: giro y tamano
+// Puerta entre el hilo del juego y la tarea de archivos: quien reparte los huecos la tiene unos microsegundos, y si esta ocupada se
+// vuelve a intentar luego; nadie espera. Es una operacion atomica compuesta: debe estar en memoria interna (en PSRAM no funcionan).
+struct Gate {
+  std::atomic<uint32_t> v{0};
+  bool enter() { uint32_t e = 0; return v.compare_exchange_strong(e, 1, std::memory_order_acquire); }
+  void leave() { v.store(0, std::memory_order_release); }
+};
+// Los campos atomicos de los huecos solo se leen y se escriben: esos si pueden vivir en PSRAM.
 struct NearSlot {
-  std::atomic<uint8_t> state{0}, busy{0};        // 0 libre, 1 pedido, 2 listo; busy: la tarea lo esta construyendo
+  std::atomic<uint8_t> state{0};                 // 0 libre, 1 pedido, 2 listo, 3 se esta construyendo: es de la tarea
   int16_t sub = -1;
-  float urgency = 0;
+  std::atomic<float> urgency{0};
   uint32_t used = 0;
   uint8_t* mem = nullptr;
   Mesh pave, land;
@@ -20,7 +28,7 @@ struct NearSlot {
 struct DetailSlot {
   std::atomic<uint8_t> state{0};
   int16_t building = -1;
-  float urgency = 0;
+  std::atomic<float> urgency{0};
   uint32_t used = 0;
   uint8_t* mem = nullptr;
   Mesh mesh;
@@ -36,13 +44,20 @@ class Obra {
   const NearSlot* near(int sub) const { const int k = nearOf_[sub]; return k >= 0 && near_[k].state.load(std::memory_order_acquire) == 2 ? near_ + k : nullptr; }
   const Mesh* detail(int building, float dist, bool ask);
   bool forget(int big);                          // ese sector se va a soltar: olvida sus trozos. false: hay uno a medio construir
+  // Mientras se construye se leen los sectores: no se puede poner ni quitar ninguno. Quien lo necesita, pide paso
+  void begin() { ask_.store(0, std::memory_order_release); }   // al empezar cada imagen, con la puerta
+  bool free() { const bool ok = !building_.load(std::memory_order_acquire); ask_.store(!ok, std::memory_order_release); return ok; }
   bool settled(V3 at, float r) const;
   // Tarea de archivos
-  bool build();                                  // un trabajo; false: nada pendiente
+  struct Job { NearSlot* near = nullptr; DetailSlot* detail = nullptr; };
+  bool pick(Job& j);                             // con la puerta: elige lo mas urgente. false: nada pendiente
+  void make(const Job& j);                       // sin ella: lo construye
+  bool build();                                  // las dos cosas; false: nada pendiente
+  Gate* gate = nullptr;
   const Mesh& farLand(int sub) const { return far_[sub]; }
   const Mesh* farBuilding(int id) const { return tall_[id] >= 0 ? far_ + kSectors + tall_[id] : nullptr; }
   uint32_t farBytes = 0;
-  int pending = 0, late = 0, built = 0;
+  std::atomic<int> pending{0}, late{0}, built{0};  // solo los escribe la tarea
 
  private:
   void buildNear(NearSlot& n);
@@ -55,5 +70,6 @@ class Obra {
   int16_t nearOf_[kSectors];
   int8_t* detailOf_ = nullptr;
   uint32_t frame_ = 1;
+  std::atomic<uint8_t> building_{0}, ask_{0};
 };
 }  // namespace vi

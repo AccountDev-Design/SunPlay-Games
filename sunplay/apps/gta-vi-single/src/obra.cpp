@@ -5,6 +5,11 @@
 namespace vi {
 bool Obra::begin(const Extra* x) {
   x_ = x;
+  if (!gate) {                                   // memoria interna: ver Gate
+    void* g = fastAlloc(sizeof(Gate));
+    if (!g) return false;
+    gate = new (g) Gate;
+  }
   if (!mesher_.create()) return false;
   for (int16_t& k : nearOf_) k = -1;
   for (NearSlot& n : near_) if (!(n.mem = (uint8_t*)bigAlloc(kNearBytes))) return false;
@@ -33,7 +38,7 @@ bool Obra::far(void (*progress)(int)) {
       buildSilhouette(mesher_, id++, {}, true);
     }
     if (progress && !(i & 31)) progress(i * 100 / n);
-    late += mesher_.dropped;
+    late = late + mesher_.dropped;
     const uint32_t k = mesher_.finish(tmp, kNearBytes, far_[i]);
     if (!k) continue;
     if (k > left) {
@@ -77,8 +82,9 @@ void Obra::want(V3 e, V3 look, float want) {
     for (int j = 0; j < kNear; ++j) {
       const NearSlot& q = near_[j];
       if (q.sub < 0) { best = j; break; }
-      if (q.state.load(std::memory_order_acquire) == 1 && q.used + 40 > frame_) continue;
-      if (q.used < old && q.state.load(std::memory_order_acquire) == 2) old = q.used, best = j;
+      const uint8_t st = q.state.load(std::memory_order_acquire);
+      if (st == 3 || (st == 1 && q.used + 40 > frame_)) continue;
+      if (q.used < old) old = q.used, best = j;
     }
     if (best < 0) break;
     NearSlot& q = near_[best];
@@ -90,7 +96,7 @@ void Obra::want(V3 e, V3 look, float want) {
 bool Obra::forget(int big) {
   for (NearSlot& q : near_) {
     if (q.sub < 0 || (q.sub / kSectorsX / 4) * kBigX + q.sub % kSectorsX / 4 != big) continue;
-    if (q.busy.load(std::memory_order_acquire)) return false;
+    if (q.state.load(std::memory_order_acquire) == 3) return false;
     q.state.store(0, std::memory_order_release);
     nearOf_[q.sub] = -1, q.sub = -1;
   }
@@ -103,20 +109,21 @@ const Mesh* Obra::detail(int id, float dist, bool ask) {
     t.used = frame_, t.urgency = dist;
     return t.state.load(std::memory_order_acquire) == 2 && t.mesh.ncl ? &t.mesh : nullptr;
   }
-  if (!ask) return nullptr;
+  if (!ask || !gate->enter()) return nullptr;
   int best = -1;
   uint32_t old = frame_ - 2;
   for (int j = 0; j < kDetail; ++j) {
     const DetailSlot& t = detail_[j];
     if (t.building < 0) { best = j; break; }
-    if (t.state.load(std::memory_order_acquire) == 1) continue;
+    if (const uint8_t st = t.state.load(std::memory_order_acquire); st == 1 || st == 3) continue;
     if (t.used < old) old = t.used, best = j;
   }
-  if (best < 0) return nullptr;
+  if (best < 0) return gate->leave(), nullptr;
   DetailSlot& t = detail_[best];
   if (t.building >= 0) detailOf_[t.building] = -1;
   t.building = (int16_t)id, t.used = frame_, t.urgency = dist, detailOf_[id] = (int8_t)best;
   t.state.store(1, std::memory_order_release);
+  gate->leave();
   return nullptr;
 }
 bool Obra::settled(V3 at, float r) const {
@@ -142,17 +149,18 @@ void Obra::buildNear(NearSlot& n) {
   at += buildPaving(x_->mat, s, n.mem + at, kNearBytes - at, n.pave);
   mesher_.begin(x_->mat);
   buildLand(mesher_, s, n.step);
-  late += mesher_.dropped;
+  late = late + mesher_.dropped;
   at += mesher_.finish(n.mem + at, kNearBytes - at, n.land);
   for (int i = 0; i < n.nbld; ++i) {
     mesher_.begin(x_->mat);
     buildBuilding(mesher_, (int)b0 + i, 1);
     const uint32_t k = mesher_.finish(n.mem + at, kNearBytes - at, n.bld[i]);
-    if (!k) ++late;
+    if (!k) late = late + 1;
     at += k;
   }
 }
-bool Obra::build() {
+bool Obra::pick(Job& w) {
+  if (ask_.load(std::memory_order_acquire)) return false;   // el juego quiere poner o quitar un sector
   NearSlot* a = nullptr;
   DetailSlot* d = nullptr;
   int left = 0;
@@ -160,17 +168,28 @@ bool Obra::build() {
   for (DetailSlot& t : detail_) if (t.state.load(std::memory_order_acquire) == 1) { ++left; if (!d || t.urgency < d->urgency) d = &t; }
   pending = left;
   if (!a && !d) return false;
-  if (d && (!a || d->urgency < a->urgency)) {
+  if (d && (!a || d->urgency < a->urgency)) a = nullptr; else d = nullptr;
+  (a ? a->state : d->state).store(3, std::memory_order_release);
+  building_.store(1, std::memory_order_release);
+  return w = {a, d}, true;
+}
+void Obra::make(const Job& w) {
+  if (DetailSlot* d = w.detail) {
     mesher_.begin(x_->mat);
     buildBuilding(mesher_, d->building, 0);
-    if (!mesher_.finish(d->mem, kDetailBytes, d->mesh)) ++late;
+    if (!mesher_.finish(d->mem, kDetailBytes, d->mesh)) late = late + 1;
     d->state.store(2, std::memory_order_release);
-  } else {
-    a->busy.store(1, std::memory_order_seq_cst);
-    if (a->state.load(std::memory_order_seq_cst) == 1) buildNear(*a), a->state.store(2, std::memory_order_release);
-    a->busy.store(0, std::memory_order_release);
-  }
-  ++built;
-  return true;
+  } else
+    buildNear(*w.near), w.near->state.store(2, std::memory_order_release);
+  building_.store(0, std::memory_order_release);
+  built = built + 1;
+}
+bool Obra::build() {
+  Job j;
+  if (!gate->enter()) return false;
+  const bool ok = pick(j);
+  gate->leave();
+  if (ok) make(j);
+  return ok;
 }
 }  // namespace vi

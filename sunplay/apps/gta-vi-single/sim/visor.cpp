@@ -59,7 +59,7 @@ int main(int c, char** v) {
   g.endScene(), g.geometry(0), g.geometry(1), g.raster(0);
   const GfxStats st = g.stats();
   printf("%dx%d edificios %d ocultos %d detalle %d objetos %d arboles %d sprites %d trozos %d | obj %d tapados %d tris %d perdidos %d verts %d | lejos %.0f ms %u KB, memoria %zu KB, tarde %d\n", W, H, view.stats.buildings, view.stats.hidden, view.stats.details,
-         view.stats.props, view.stats.trees, view.stats.sprites, view.stats.sectors, st.objects, st.occluded, st.trisOut, st.trisDropped, st.verts, std::chrono::duration<double, std::milli>(t1 - t0).count(), s.obra.farBytes >> 10, gUsed >> 10, s.obra.late);
+         view.stats.props, view.stats.trees, view.stats.sprites, view.stats.sectors, st.objects, st.occluded, st.trisOut, st.trisDropped, st.verts, std::chrono::duration<double, std::milli>(t1 - t0).count(), s.obra.farBytes >> 10, gUsed >> 10, s.obra.late.load());
   FILE* o = fopen(v[2], "wb");
   if (!o) return 1;
   fprintf(o, "P6 %d %d 255\n", W, H);

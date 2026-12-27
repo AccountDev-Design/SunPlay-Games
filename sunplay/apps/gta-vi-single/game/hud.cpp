@@ -458,7 +458,7 @@ void Game::scrMap() {
     for (const Place& q : kPlace) if (strcmp(q.type, "depto")) row(q.icon, q.color, q.label);
     row(I_STAR, Gold, "Historia"), row(I_EYE, Teal, "Lugar visto"), row(I_PIN, Teal, "Marcador");
   }
-  const char* help = mapPick_ ? "Intro elegir   + - zoom   Esc cancelar" : "Intro marcar   + - zoom   R tu sitio   F pantalla completa";
+  const char* help = mapPick_ ? "Intro elegir   + - zoom   Esc cancelar" : "Intro marcar   + - zoom   R tu sitio   F ampliar";
   if (!full) art.round(6, 220, 290, 14, Night, 23), art.text(12, 221.5f, help, Dim);
   if (in_.hit(A_RESETCAM)) mapX_ = p.x, mapZ_ = p.z;
   const bool pick = ui.ok() || ui.clicked(0, 0, 400, 240);
@@ -508,7 +508,7 @@ void Game::perfPanel() {
   for (int i = 0; i < (int)Phase::Count; ++i) snprintf(b, sizeof b, "%s  %.1f  (máx %.1f) ms", N[i], (float)P.avg[i] / 1000, (float)P.peak[i] / 1000), line(i == (int)Phase::Total ? White : Dim, b);
   const GfxStats g = r.gfx->stats();
   snprintf(b, sizeof b, "%dx%d  tri %d  obj %d  det %.2f", h_.w, h_.h, g.trisOut, g.objects, lod.value), line(Sand, b);
-  if (loaded_) snprintf(b, sizeof b, "sect %d +%d  leído %u MB  mallas +%d", s->stream.stats.ready, s->stream.stats.pending, (unsigned)(s->stream.stats.bytes >> 20), s->stream.obra.pending), line(Sand, b);
+  if (loaded_) snprintf(b, sizeof b, "sect %d +%d  leído %u MB  mallas +%d", s->stream.stats.ready, s->stream.stats.pending, (unsigned)(s->stream.stats.bytes >> 20), s->stream.obra.pending.load()), line(Sand, b);
   if (loaded_) snprintf(b, sizeof b, "coches %d  gente %d  sonidos %d", s->traffic.stats.active, s->crowd.stats.active, audio.stats.active), line(Sand, b);
   const MemoryInfo m = plat->memory();
   snprintf(b, sizeof b, "interna %u K (mín %u)", (unsigned)(m.fastFree >> 10), (unsigned)(m.fastMin >> 10)), line(Sand, b);

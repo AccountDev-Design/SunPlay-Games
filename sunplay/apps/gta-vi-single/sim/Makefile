@@ -3,10 +3,10 @@
 #   make -C sim SAN=1 -j4      con detector de errores de memoria, en build/sim_vi_san
 R := $(abspath ../../../..)
 A := $(abspath ..)
-B := $(R)/build/sim_vi$(if $(SAN),_san)
+B := $(R)/build/sim_vi$(if $(SAN),_san)$(if $(TSAN),_tsan)
 include $(A)/fuentes.mk
 comma := ,
-SF := $(if $(SAN),-fsanitize=address$(comma)undefined -fno-omit-frame-pointer)
+SF := $(if $(SAN),-fsanitize=address$(comma)undefined -fno-omit-frame-pointer)$(if $(TSAN),-fsanitize=thread)
 F := -fno-access-control -std=gnu++2b -O2 -g $(SF) -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation $(OPC)
 EXTRA := $(addprefix $(R)/core/src/,props.cpp vehicles.cpp model.cpp buildings.cpp human.cpp) $(R)/game/storage/posix_fs.cpp
 TODO := $(CORE) $(MUNDO) $(GAME) $(EXTRA)
@@ -31,7 +31,7 @@ $(foreach p,$(PROG),$(eval $(call prog,$(p))))
 # La consola entera: SunPlay OS con este juego dentro. Antes: make -C sunplay -j4
 #   build/sim_vi/consola CARPETA ordenes...      ordenes en sunplay/sim/main.cpp
 SP := $(R)/sunplay
-SO := $(R)/build/sunplay$(if $(SAN),_san)
+SO := $(R)/build/sunplay$(if $(SAN),_san)$(if $(TSAN),_tsan)
 .PHONY: all consola
 consola: $(B)/consola
 $(B)/sp/consola.o: $(A)/sim/consola/consola.cpp

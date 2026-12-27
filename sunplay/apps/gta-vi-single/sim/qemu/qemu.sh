@@ -5,6 +5,7 @@
 #   sim/qemu/qemu.sh SALIDA perfil ESCENA        en que funciones se va el tiempo
 #   sim/qemu/qemu.sh SALIDA cache "0 7"          con el modelo de caches de tools/qemu/cache.c
 #   sim/qemu/qemu.sh SALIDA objetos ESCENA       que objetos cuesta mas pintar
+#   sim/qemu/qemu.sh SALIDA atomicas ["0 7"]     operaciones atomicas compuestas sobre PSRAM, que en la placa no funcionan
 #   MODO=2 FIJO=1 delante: resolucion (0 320x192, 1 400x240, 2 474x284) y sin bajarla. CALOR=120 N=90: imagenes antes de medir y medidas
 set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=$R/build/apps/gta-vi-single/datos; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf}
@@ -27,6 +28,11 @@ if [ "$2" = cache ]; then
   a() { "$X-nm" "$D/juego" | awk -v s="$1" '$3==s{print $1}'; }
   G="-plugin $O/cache.so,fast=$(a __iram_start)-$(a __iram_end),fast=$(a __bss_start)-$(a __bss_end),fast=8ff00000-90000000"; export G
 fi
+if [ "$2" = atomicas ]; then
+  gcc -O2 -fPIC -shared -fvisibility=hidden "$S/sim/qemu/atomicas.c" -o "$O/atomicas.so"
+  a() { "$X-nm" "$D/juego" | awk -v s="$1" '$3==s{print $1}'; }
+  G="-plugin $O/atomicas.so,fast=$(a __iram_start)-$(a __iram_end),fast=$(a __bss_start)-$(a __bss_end),fast=8ff00000-90000000"; export G
+fi
 corre() ( # escena nombre
   mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-1}" "${FIJO:-0}"
   L="-device loader,force-raw=on,file=$O"
@@ -39,5 +45,6 @@ case "$2" in
   perfil) corre "$3" "p$3"; tail -2 "$O/rp$3/salida.txt"; python3 tools/qemu/prof.py "$X-addr2line" "$D/juego" "$O/rp$3/prof.bin" 45;;
   objetos) corre "$3" "o$3"; cat "$O/ro$3/salida.txt";;
   cache) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; python3 tools/qemu/cache.py "$X-addr2line" "$D/juego" "$O" $L;;
+  atomicas) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; for k in $L; do echo "escena $k: $(head -1 "$O/r$k/atomicas.txt")"; tail -n +2 "$O/r$k/atomicas.txt" | while read -r pc resto; do echo "  $("$X-addr2line" -Cfse "$D/juego" "0x$pc" | paste -sd' ') $resto"; done; done;;
   *) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; echo "$H"; for k in $L; do grep -h '^FILA' "$O/r$k/salida.txt" | tr -d '\r' | cut -c6- || tail -2 "$O/r$k/salida.txt"; done; head -2 "$O/r${L%% *}/salida.txt";;
 esac

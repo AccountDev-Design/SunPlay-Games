@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
   CHECK(moved > 50, "pocos ajustes responden");
   C.tap(A_CANCEL);
   CHECK(!C.cfg.empty(), "los ajustes no se guardan");
-  g.cfg.defaults(), g.applySettings();
+  g.cfg.defaults(), g.cfg.res = (uint8_t)(getenv("RES") ? atoi(getenv("RES")) : g.cfg.res), g.applySettings(), g.r.setMode(g.cfg.res);
   CHECK(g.screen == Screen::Main, "no vuelve al menu");
   // Partida nueva: cinematica, conversacion y juego
   g.newGame();
@@ -149,6 +149,17 @@ int main(int argc, char** argv) {
   Input in; in.toggleHud = true; C.frame(in);
   CHECK(!g.cfg.hud, "la combinacion no oculta los iconos");
   C.wait(.5f, true), shot("sin_iconos");
+  in = Input{}, in.toggleHud = true, C.frame(in);
+  CHECK(g.cfg.hud, "la combinacion no los vuelve a ensenar");
+  // Detalle automatico: si las imagenes cuestan de mas, baja; si sobra tiempo, vuelve. Y apagado, no toca nada
+  g.cfg.res = 2, g.applySettings(), g.r.setMode(2);
+  C.load = 50000, C.wait(12);
+  CHECK(g.r.mode == 0 && g.lod.value < 1, "con 50 ms por imagen sigue a %dx%d (detalle %.2f)", g.r.w(), g.r.h(), g.lod.value);
+  C.load = 9000, C.wait(90);
+  CHECK(g.r.mode == 2 && g.lod.value > .95f, "con 9 ms no recupera: %dx%d (detalle %.2f)", g.r.w(), g.r.h(), g.lod.value);
+  g.cfg.dynamic = 0, C.load = 50000, C.wait(8);
+  CHECK(g.r.mode == 2, "apagado, cambia la resolucion");
+  C.load = 0, g.cfg.dynamic = 1, g.cfg.res = 1, g.applySettings(), g.r.setMode(1), C.wait(2);
   // La unidad se va y vuelve
   C.fs.on = false, C.wait(.5f, true), shot("sin_unidad");
   CHECK(g.screen == Screen::Lost, "no se entera de que falta la unidad");
