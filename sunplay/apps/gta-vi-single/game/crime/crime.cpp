@@ -14,13 +14,13 @@ V3 dir(float yaw) { return {sinF(yaw), 0, cosF(yaw)}; }
 // Radio en que se enteran los vecinos y espera antes de volver a contar la misma infraccion.
 constexpr struct {
   float scare, again;
-} kScene[(int)Crime::Count] = {{12, 6}, {16, 1.5f}, {16, 1.2f}, {9, 1}, {24, .4f}, {20, .7f}, {42, 2.6f}, {26, 1}, {22, .4f}, {24, 1.4f}, {26, .8f}, {26, .5f}};
+} kScene[(int)Crime::Count] = {{12, 6}, {16, 1.5f}, {16, 1.2f}, {9, 1}, {24, .4f}, {20, .7f}, {42, 2.6f}, {26, 1}, {22, .4f}, {14, .5f}, {20, 4}, {24, 1.4f}, {26, .8f}, {26, .5f}};
 }  // namespace
 
 const char* CrimeSystem::gearName(int g) {
   if (isArm(g)) return arm(g).name;
-  static const char* const N[G_COUNT] = {"Puños", "Bastón de luz", "Pulsor", "Ráfaga", "", ""};
-  return N[g < 0 || g >= G_COUNT ? 0 : g];
+  static const char* const N[] = {"Puños", "Bastón de luz", "Pulsor", "Ráfaga"};
+  return N[g < 0 || g > G_BURST ? 0 : g];
 }
 void CrimeSystem::begin(Session* s) {
   s_ = s;
@@ -45,7 +45,9 @@ void CrimeSystem::clear() {
   for (float& a : again_) a = 0;
   for (float& a : fresh_) a = 0;
   cool_ = hitT_ = comboT_ = safe_ = hornT_ = sceneT_ = 0;
-  jackCar_ = cop_ = lastEnter_ = -1, wasJack_ = false;
+  jackCar_ = cop_ = lastEnter_ = pulled_ = prey_ = crate_ = -1, wasJack_ = false;
+  heist_ = Heist{}, late_ = Late{}, tab_ = worst_ = 0;
+  s_->player.bag = s_->player.menace = false;
   combo = spree = 0;
   at_ = -1, gangT_ = 2, stareT_ = 0, brawlT_ = 95;
   for (int16_t& g : gang_) g = -1;
@@ -96,8 +98,15 @@ void CrimeSystem::commit(Crime c, V3 at, int victim, float scale) {
     if (who1 >= 0 && C.ped[who1].st != PedDo::Call && rng_.f() > .45f + grave * .025f) who1 = -1;  // no todo el mundo llama
     if (who1 < 0 && spare >= 0 && rng_.f() < .55f) who1 = spare;
   }
+  // Que se le ve: la ropa si va a pie, el coche si conduce; de cerca, hasta la matricula
+  const Seen me = appearance();
+  const float dw = who1 >= 0 ? flat(C.ped[who1].p, P) : 20;
+  const uint8_t clues = me.inCar ? (uint8_t)(CLUE_CAR | (dw < 10 && rng_.f() < .45f ? CLUE_PLATE : 0)) : dw < 24 ? CLUE_CLOTHES : 0;
+  const int due = (int)((float)kCrime[(int)c].fine * scale);
   if (cop) {
     ++stats.seen;
+    tab_ += due, worst_ = std::max(worst_, (int)kCrime[(int)c].heat);
+    if (c >= Crime::Theft) cases.report(c, at.x, at.z, -1, me, me.inCar ? CLUE_CAR | CLUE_PLATE : CLUE_CLOTHES, clock(), scale);
     wanted.commit(c, P, true, scale);
     if (c >= Crime::RamPolice) police.provoked(at);
   } else {
@@ -111,7 +120,7 @@ void CrimeSystem::commit(Crime c, V3 at, int victim, float scale) {
         if (q.mode == CarMode::Rail && q.driver && !q.police && i != victim && flat(q.p, at) < 26 && rng_.f() < .3f && los(q.p, at)) driver = i;
       }
     if (slot >= 0 && (who1 >= 0 || driver >= 0)) {
-      pend_[slot] = {c, at, who1 >= 0 ? (int16_t)who1 : kPlayer, scale * .85f, who1 >= 0 ? 14.f : 5.f};
+      pend_[slot] = {c, at, who1 >= 0 ? (int16_t)who1 : kPlayer, scale * .85f, who1 >= 0 ? 14.f : 5.f, me, clues};
       if (who1 >= 0 && C.ped[who1].st != PedDo::Call && !(C.ped[who1].st == PedDo::Startle && C.ped[who1].then == PedDo::Call)) {
         C.react(who1, PedDo::Call, at, .4f);
         if (!wanted.stars()) tell("Un testigo está llamando a la policía", true);
@@ -139,6 +148,8 @@ void CrimeSystem::calls() {  // avisos que terminan o se cortan
     if (done) {
       ++stats.reported;
       wanted.commit(q.c, q.at, false, q.scale);
+      tab_ += (int)((float)kCrime[(int)q.c].fine * q.scale), worst_ = std::max(worst_, (int)kCrime[(int)q.c].heat);
+      if (q.c >= Crime::Theft) cases.report(q.c, q.at.x, q.at.z, -1, q.look, q.clues, clock(), q.scale);
       cue.add(Sfx::Radio, s_->player.pos(), .5f, 1, 200);
     }
     if (done || lost) q.caller = kNobody;
@@ -185,6 +196,7 @@ void CrimeSystem::hurtPed(int i, float dmg, V3 push, int16_t from) {
     fx.burst(at, 9, 4.2f, .42f), fx.puff(p.p + V3{0, .3f, 0}, .9f);
     if (carriable(p.gear) && rng_.f() < .75f) drop(p.gear, p.p + V3{.5f, 0, .3f}, packOf(p.gear) / 2);
     p.gear = 0, p.foe = kNobody;
+    p.mine = mine;
     if (mine) ++stats.knocked, commit(cop ? Crime::KnockOutCop : Crime::KnockOut, p.p, i, p.role == Role::Crew ? .4f : 1);
     return;
   }
@@ -220,7 +232,7 @@ void CrimeSystem::hurtPlayer(float dmg, V3 push, V3 from) {
     cue.add(Sfx::Bump, c.p, .5f, 1.2f, 40);
     return;
   }
-  if (P.state != PState::Foot) {
+  if (P.state != PState::Foot && P.state != PState::Stoop) {
     P.health = fmaxf(5, P.health - dmg);
     return;
   }
@@ -573,7 +585,7 @@ void CrimeSystem::jack(float dt, const Input& in) {
   if (how == Driver::Help && k >= 0)  // el propio conductor llama
     for (Pending& q : pend_)
       if (q.caller == kNobody && !police.seen()) {
-        q = {Crime::Carjack, at, (int16_t)k, .8f, 14};
+        q = {Crime::Carjack, at, (int16_t)k, .8f, 14, appearance(), CLUE_CLOTHES};
         break;
       }
 }
@@ -753,8 +765,11 @@ int CrimeSystem::boxNear(V3 p) const {
     if (box[i].gear && box[i].t >= 0 && flat(box[i].p, p) < 1.7f && fabsf(box[i].p.y - p.y) < 2.5f) return i;
   return -1;
 }
+void CrimeSystem::collect(int k) {
+  if (k >= 0 && k < kBoxes && box[k].gear && arsenal.ready() && s_->player.stoop(box[k].p)) crate_ = k, prey_ = -1;
+}
 void CrimeSystem::take(int k) {
-  arsenal.pick(k);  // se agacha: la coge cuando la mano llega al suelo
+  arsenal.take(k);
 }
 void CrimeSystem::boxes(float dt) {
   for (Box& b : box) {
@@ -769,6 +784,62 @@ void CrimeSystem::boxes(float dt) {
 }
 
 // ---- Detencion ---------------------------------------------------------------------------------------
+void CrimeSystem::minutes(float dt) {
+  if ((clueT_ -= dt) <= 0) {  // mientras lo persiguen, la descripcion se completa
+    clueT_ = .6f;
+    if (wanted.stars() && police.seen() && s_->inside() < 0) {
+      const Seen me = appearance();
+      const bool close = police.closest() < 16;
+      cases.addClue(s_->hero, me, me.inCar ? (uint8_t)(CLUE_CAR | (close ? CLUE_PLATE : 0)) : close ? CLUE_CLOTHES : 0, clock());
+    }
+  }
+  if ((ageT_ -= dt) > 0) return;
+  ageT_ = 2;
+  if (const int due = cases.age(clock())) s_->eco.fine(due), ++stats.tickets, cue.add(Sfx::Beep, s_->player.pos(), .5f, .8f);  // multa a su nombre, por el coche
+}
+bool CrimeSystem::minor() const { return wanted.stars() == 1 && worst_ < 13 && !cases.open(s_->hero) && s_->eco.debt < 1200 && provoke <= 0; }
+void CrimeSystem::ticket(int officer) {
+  if (busted || holds()) return;
+  arrest = Arrest::Ticket, arrestT_ = 0, cop_ = officer, step_ = 0, grab = 0;
+  Player& P = s_->player;
+  const V3 q = s_->crowd.ped[officer].p;
+  if (P.car() < 0) P.hold(Anim::Idle, atan2f(q.x - P.p.x, q.z - P.p.z));
+  say("Policía", "Buenas. Sus documentos, por favor.");
+}
+void CrimeSystem::ticketing(float dt) {  // el agente se acerca, escribe, entrega la multa y se va
+  Player& P = s_->player;
+  Ped& p = s_->crowd.ped[cop_];
+  (void)dt;
+  const int pc = P.car();
+  const V3 at = pc >= 0 ? s_->cars.door(pc) : P.p + dir(atan2f(p.p.x - P.p.x, p.p.z - P.p.z)) * 1.05f;
+  p.scene = pc >= 0 ? s_->cars[pc].p : P.p;
+  p.goal = at, p.halt = .3f, p.pace = 1.7f, p.gear = G_NONE;
+  if (pc < 0) P.hold(step_ == 2 ? Anim::Use : Anim::Idle, atan2f(p.p.x - P.p.x, p.p.z - P.p.z));
+  switch (step_) {
+    case 0:
+      p.pose = Anim::Idle;
+      if (flat(p.p, at) < .5f || arrestT_ > 6) step_ = 1, arrestT_ = 0;
+      break;
+    case 1:
+      p.pose = Anim::Write, p.pace = 0;
+      if (arrestT_ > 3.2f) step_ = 2, arrestT_ = 0, s_->crowd.act(cop_, Anim::Give, gestureTime(Anim::Give));
+      break;
+    case 2:
+      p.pose = Anim::Idle, p.pace = 0;
+      if (arrestT_ < .75f) break;
+      step_ = 3;
+      s_->eco.fine(std::clamp(tab_, 40, 400));
+      ++stats.tickets;
+      say("Policía", "Aquí tiene su multa. Que no se repita.");
+      break;
+    default:
+      p.pace = 0;
+      if (arrestT_ < 1.6f) break;
+      arrest = Arrest::None, tab_ = worst_ = 0, spree = 0, grab = 0;
+      wanted.clear(), police.standDown();
+      P.release();
+  }
+}
 bool CrimeSystem::canSurrender() const { return wanted.stars() && !holds() && s_->player.state == PState::Foot && police.nearest(s_->player.p, 9) >= 0; }
 void CrimeSystem::surrender() {
   if (!canSurrender()) return;
@@ -798,8 +869,10 @@ void CrimeSystem::arresting(float dt) {
     }
   }
   Ped& p = C.ped[cop_];
+  if (p.riding()) return;
   if (p.st != PedDo::Agent) p.st = PedDo::Agent;
   p.foe = kNobody, p.hitT = 0;
+  if (arrest == Arrest::Ticket) return ticketing(dt);
   if (arrest != Arrest::Surrender && s_->cam.idle() > .5f)  // la camara se pone de lado: se ven las esposas
     s_->cam.yaw = wrap(s_->cam.yaw + wrap(P.yaw + (step_ || arrest == Arrest::Cuff ? 1.15f : 2.3f) - s_->cam.yaw) * fminf(1, dt * 1.8f));
   const V3 f = dir(P.yaw), behind = P.p - f * .64f;
@@ -840,10 +913,15 @@ void CrimeSystem::arresting(float dt) {
 void CrimeSystem::indoors(float dt, const Input& in, bool control) {  // la calle esta parada, pero el tiempo corre
   cue.n = 0, line = who = note = nullptr;
   hitT_ = 0, flash = fmaxf(0, flash - dt * 2);
-  s_->player.guard = false, s_->player.gear = 0, s_->player.back = 0;
-  s_->player.body.hold.kind = 0, s_->player.body.hold.reach = 0;
+  s_->player.guard = s_->player.menace = false, s_->player.gear = 0, s_->player.back = 0;
+  s_->player.body.hold.reach = 0;
   if (!on) return;
+  heist(dt, in, control);
+  minutes(dt);
   armory.indoors(dt, in, control);
+  s_->player.body.hold.kind = isArm(s_->player.gear) && !s_->player.bag ? 1 : 0;
+  if (heist_.alarm == 0 && heist_.since > response(s_->inside()) + 13) stormIn();
+  if (busted) return;
   wanted.update(dt, false, s_->where(), 0);
   if (wanted.dropped) cue.add(Sfx::StarDown, s_->player.pos(), .7f);
   if (wanted.escaped) ++stats.escapes, spree = 0, tell("Les has dado esquinazo");
@@ -865,6 +943,22 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
     else commit(Crime::RunOver, p.p, r.ped, clampf(r.speed / 9, .7f, 1.6f));
   }
   calls();
+  if (late_.on && (late_.t -= dt) <= 0) {  // la central manda patrullas al local
+    late_.on = false;
+    wanted.commit(Crime::Robbery, late_.at, false, late_.scale);
+    if (late_.scale > 1.5f) wanted.commit(Crime::Robbery, late_.at, false, late_.scale);
+    tab_ += (int)((float)kCrime[(int)Crime::Robbery].fine * late_.scale), worst_ = 58;
+    ++stats.reported, police.hurry();
+    cue.add(Sfx::Radio, P.pos(), .5f, 1, 200);
+  }
+  minutes(dt);
+  if (P.bag && (P.car() >= 0 || s_->eco.haulT <= 0)) P.bag = false;  // la deja en el coche
+  hands();
+  for (int i = 0; i < Crowd::kMax; ++i) {  // quien vuelve en si
+    const bool down = C.ped[i].on && C.ped[i].st == PedDo::Down && C.ped[i].hp <= 0;
+    if (wasDown_[i] && !down && C.ped[i].up()) wakeUp(i);
+    wasDown_[i] = down;
+  }
   jack(dt, in);
   for (Ped& p : C.ped) {  // la policia lleva modelos del catalogo, siempre el mismo cada agente
     if (p.on && p.role != Role::Civil && p.role != Role::Crew && (p.gear == G_PULSE || p.gear == G_BURST)) p.gear = issued(p.gear, p.badge, false);
@@ -897,6 +991,7 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
     if (wanted.dropped) {
       cue.add(Sfx::StarDown, P.pos(), .7f);
       if (!wanted.stars()) {
+        tab_ = worst_ = 0;
         police.standDown();
         tell(wanted.escaped ? "Les has dado esquinazo" : "La policía ha dejado de buscar");
         stats.escapes += wanted.escaped;
@@ -909,6 +1004,11 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
 void CrimeSystem::draw(WorldView& w, Gfx& g) const {
   if (lock >= 0 && s_->crowd.ped[lock].up()) w.halo(s_->crowd.ped[lock].p + V3{0, 2.15f + .06f * sinF(s_->time * 9), 0}, .5f, 1, HC_RED);  // a quien apunta
   fx.draw(w, s_->time, s_->crowd);
+  for (int i = 0; i < Crowd::kMax; ++i)  // cartera, telefono y billetes junto a quien esta aturdido
+    if (helpless(i) && i != -1) {
+      const V3 q = spilled(i);
+      if (len(q - w.eye()) < 30 && g.visible(q, .4f)) g.draw(*w.set("dropped")->lod[0], translate(q) * rotY(s_->crowd.ped[i].yaw + .6f), nullptr, false, nullptr, 0, w.lampBoost(q));
+    }
   armory.draw(w, g, false);
   const ObjSet* o = nullptr;
   for (const Box& b : box) {

@@ -27,6 +27,7 @@ struct Unit {
   float t = 0, plan = 0, look = 0, stuck = 0, back = 0, away = 0;
   float flank = 0, dodge = 0;
   int crumb = -1;          // rastro que sigue
+  int8_t post = -1;        // expediente que investiga en el lugar de los hechos; -1: patrulla normal
   V3 aim;
 };
 class Police {
@@ -41,6 +42,9 @@ class Police {
   bool officer(int ped) const;
   void provoked(V3 at);                             // han agredido a un agente: refuerzos y respuesta
   bool hostile() const { return angry_ > 0; }
+  void hurry() { sendT_ = 0; }                      // sale ya la siguiente patrulla
+  void await(int poi, int cars);                    // ya estaban en la puerta cuando ha salido
+  float closest() const;                            // distancia del agente o patrulla que esta mas cerca
   void standDown();                                 // se acabo: vuelven a la patrulla normal
   bool isUnit(int car) const;
   Unit unit[kUnits];
@@ -64,6 +68,11 @@ class Police {
   void officerThink(int i, int slot);
   void beat(float dt);                              // agentes que pasean por el centro
   void eyes(float dt);
+  void recognize(float dt);                         // la descripcion de un expediente abierto
+  void scenes(float dt);                            // agentes investigando donde ocurrio
+  int park(V3 near, float reach);                   // patrulla vacia junto a la acera, o -1
+  float susp_ = 0, suspT_ = 0, sceneT_ = 3;
+  bool radioed_ = false;
   bool canSee(V3 eye, float yaw, float range, V3 at, bool alert) const;
   bool hidden(V3 p, float r) const;
   Look look(Unit::Kind k);

@@ -2,12 +2,13 @@
 // Catalogo de armas: 40 modelos inventados, cuatro familias de diez. Formas de juguete, sin mecanismos: cada modelo es una receta
 // de piezas sencillas. Con la misma receta la herramienta del PC hace la malla y la consola dibuja la silueta de la interfaz.
 //
-// El numero de un arma prolonga el de Gear (game/player/people.h): 1..3 es el equipo de siempre y desde kFirstArm, estas.
+// El numero de un arma prolonga el de Gear (game/player/people.h): 1..3 es el equipo de siempre, luego vienen los objetos de cada
+// gesto y desde kFirstArm, con sitio de sobra, estas. Ese numero va en la partida guardada: no se cambia.
 #include <cstdint>
 #include <initializer_list>
 #include "gp4/math.h"
 namespace gp4 {
-constexpr int kFirstArm = 6, kArms = 40, kGearEnd = kFirstArm + kArms;
+constexpr int kFirstArm = 64, kArms = 40, kGearEnd = kFirstArm + kArms;
 enum class Family : uint8_t { Rifle, Smg, Shotgun, Projector, Count };
 enum class From : uint8_t { Shop, Stash, Gift };   // armeria, escondite del mundo o regalo de un contacto
 

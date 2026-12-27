@@ -1,4 +1,5 @@
 #include "game/arsenal/armory.h"
+#include <algorithm>
 #include <cstring>
 #include "game/session.h"
 namespace gp4 {
@@ -22,7 +23,7 @@ void Armory::reset() {
   scene_ = Scene::Calm, staffed_ = false, clerk_ = guard_ = ped_ = -1;
   t_ = cool_ = hitT_ = aimT_ = clerkT_ = showT_ = 0, combo_ = 0;
 }
-float Armory::clock() const { return (float)s_->weather.day() * 24 + s_->weather.hour(); }
+float Armory::clock() const { return c_->clock(); }
 bool Armory::refuses() const { return clock() < memo.grudge[s_->hero & 1]; }
 V3 Armory::door(V3* out) const {
   const WPoi& q = s_->poi(poi_);
@@ -69,6 +70,9 @@ void Armory::report(Crime k, float scale) {  // la alarma del local: no hace fal
   const V3 at = door(&out);
   const int was = c_->wanted.stars();
   c_->wanted.commit(k, at, false, scale);
+  // El local tiene camara: queda un expediente con la ropa que llevaba, como en cualquier otro
+  if (k >= Crime::Theft) c_->cases.report(k, at.x, at.z, -1, c_->appearance(), CLUE_CLOTHES | CLUE_CAMERA, clock(), fminf(scale, 1));
+  c_->tab_ += (int)((float)kCrime[(int)k].fine * scale), c_->worst_ = std::max(c_->worst_, (int)kCrime[(int)k].heat);
   ++c_->stats.crimes, ++c_->stats.count[(int)k], ++c_->stats.reported, ++c_->spree;
   if (c_->wanted.stars() > was) c_->cue.add(Sfx::StarUp, s_->player.p, .8f);
 }
@@ -110,7 +114,6 @@ void Armory::attack(float dt, const Input& in, bool control) {
   const bool gun = isGun(c_->gear) && c_->ammo > 0;
   P.guard = can && in.on(A_BLOCK) && !P.busy();
   if (P.guard || (gun && P.acting() == Anim::Aim)) P.gear = c_->gear;
-  P.body.hold.kind = isArm(P.gear) ? 1 : 0;
   // Apuntar tambien cuenta: levanta las manos y enseguida salta la alarma
   const bool threat = P.guard && gun && fabsf(wrap(to - cam)) < .4f && hp_ > 0;
   aimT_ = threat ? aimT_ + dt : 0;
@@ -238,6 +241,7 @@ void Armory::update(float dt) {
   const V3 at = door(&out);
   switch (scene_) {
     case Scene::Leave: {  // aparece en el umbral, de espaldas a la calle, y el vigilante detras
+      s_->doors.use(poi_, 2.6f);
       P.p = at + out * .55f, P.yaw = s_->poi(poi_).yaw;
       GroundHit g;
       if (s_->col.ground(P.p.x, P.p.z, at.y + 1.5f, g)) P.p.y = g.y;
@@ -265,7 +269,11 @@ void Armory::update(float dt) {
       break;
     }
     default:
-      if (t_ > 1.9f && ped_ >= 0) s_->crowd.dismiss(ped_), s_->crowd.drop(s_->crowd.ped[ped_]), ped_ = -1;  // vuelve adentro
+      if (t_ > 1.7f && ped_ >= 0) {  // vuelve adentro por la puerta
+        Ped& q = s_->crowd.ped[ped_];
+        s_->crowd.dismiss(ped_);
+        q.st = PedDo::Through, q.ride = (int16_t)poi_, q.haste = false, q.t = 0, ped_ = -1;
+      }
       if (t_ < 2.3f && P.state == PState::Down) break;
       s_->cam.reset(P.target());
       return reset();

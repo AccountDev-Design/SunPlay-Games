@@ -33,7 +33,7 @@ void Game::actions(float) {
   struct Act { int icon; Action key; bool hot; } a[8];
   int n = 0;
   auto add = [&](int i, Action k, bool hot = true) { if (n < 8) a[n++] = {i, k, hot}; };
-  if (!mis->failed() && !mis->optA && !S.moving() && P.state != PState::Enter && P.state != PState::Exit && P.state != PState::Down && P.state != PState::Held) {
+  if (!mis->failed() && !mis->optA && !S.moving() && P.state != PState::Enter && P.state != PState::Exit && P.state != PState::Down && P.state != PState::Held && P.state != PState::Stoop) {
     int e = -1;
     switch (prompt_.what) {
       case Do::Door: e = I_DOOR; break;
@@ -48,6 +48,8 @@ void Game::actions(float) {
       case Do::Bus: e = P.state == PState::Ride ? I_EXIT : I_BUS; break;
       case Do::Rescue: e = I_CRANE; break;
       case Do::Gear: e = I_BOX; break;
+      case Do::Loot: e = I_HAND; break;
+      case Do::Rob: break;
       case Do::Surrender: e = I_SURRENDER; break;
       case Do::Mission: e = prompt_.id == 1 ? I_CAMERA : prompt_.id == 0 ? I_TALK : I_STAR; break;
       case Do::Use: {
@@ -68,6 +70,7 @@ void Game::actions(float) {
       }
       if (car) add(I_CAR, A_VEHICLE);
     }
+    if (S.inside() >= 0 && P.state == PState::Foot && prompt_.what == Do::Counter && S.crime.robbable(S.inside()) && !S.crime.threatened() && !mis->active()) add(I_FIST, A_BLOCK, false);  // por las malas
     if (swapAllowed() && !P.driving()) add(S.hero ? I_JASON : I_LUCIA, A_SWAP, false);
     add(I_PHONE, A_PHONE, false), add(I_MAP, A_MAP, false);
   }
@@ -189,6 +192,13 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
   else if (g.on) icon(g.to.x, g.to.z, I_FLAG, mis->active() ? Gold : kRoute, true);
   // Policia: zona que registran, patrullas y agentes
   const CrimeSystem& C = s->crime;
+  for (const Case& k : C.cases.list) {  // donde siguen investigando
+    if (k.state != 1 || k.hero != s->hero) continue;
+    for (int i = 0; i < 40; ++i) {
+      float sx, sy;
+      if (put(k.x + cosF((float)i * PI / 20) * 34, k.z + sinF((float)i * PI / 20) * 34, sx, sy)) h_.fill(x0 + (int)sx, y0 + (int)sy, 1, 1, i & 1 ? c565(96, 140, 255) : c565(210, 220, 255));
+    }
+  }
   if (C.wanted.stars()) {
     const float R = C.wanted.radius();
     for (int i = 0; C.wanted.phase != Wanted::Phase::Pursuit && i < 60; ++i) {
@@ -258,6 +268,7 @@ void Game::hud(float dt) {
     float iy = y - 7;
     if (const int k = S.crime.wanted.stars())  // busqueda: un escudo pequeno por nivel; se apagan al esconderse
       for (int i = 0; i < k; ++i) art.iconHalf(x + 5 + (float)i * 9, iy, I_POLICE, i == k - 1 && S.crime.wanted.phase == Wanted::Phase::Search && fmodf(time_, .8f) < .4f ? Off : White);
+    if (S.crime.suspicion() > .3f && !S.crime.wanted.stars()) art.iconHalf(x + 5, iy, I_EYE, S.crime.suspicion() > .65f ? Coral : White, 10 + (int)(S.crime.suspicion() * 22));  // alguien se ha fijado en el
     if (!P.driving()) S.crime.arsenal.overlay(art, x + W, iy, P.guard && isGun(P.gear));  // solo un instante
     if (mis->timer >= 0) {
       const int t = (int)ceilf(mis->timer);
@@ -277,6 +288,10 @@ void Game::hud(float dt) {
       snprintf(b, sizeof b, "%d $", S.eco.money);
       const int al = (int)(fminf(1, moneyT_ * 2) * 32);
       art.textR(394.8f, 8.8f, b, 0, F_HEAD, al), art.textR(394, 8, b, S.eco.lastChange < 0 ? Coral : Green, F_HEAD, al);
+    }
+    if (S.eco.gotT > 0 && S.eco.got >= 0) {  // algo mas en la mochila
+      const int al = (int)(fminf(1, S.eco.gotT * 2) * 30);
+      art.icon(386, 32, I_BAG, White, al), art.textR(376, 27, "+1", Teal, F_TEXT, al);
     }
     if (swapT_ > 0) art.icon(200, 120, S.hero ? I_LUCIA : I_JASON, White, (int)(fminf(1, swapT_ * 2) * 32));
     if (cfg.reminder && remindT_ > 0 && mis->objective) art.shade(x, y - 24, mis->objective, Sand, F_TEXT, (int)(fminf(1, remindT_) * 32));
@@ -405,6 +420,11 @@ void Game::scrMap() {
     if (put(p.x, p.z, sx, sy)) mapIcon(sx, sy, k, c);
     near({p.x, p.y, p.z}, S.poiName(i));
   }
+  for (const Case& k : S.crime.cases.list) {
+    if (k.state != 1 || k.hero != S.hero) continue;
+    for (int i = 0; i < 48; ++i)
+      if (put(k.x + cosF((float)i * PI / 24) * fmaxf(34, 9 * mpu), k.z + sinF((float)i * PI / 24) * fmaxf(34, 9 * mpu), sx, sy)) art.fill(sx, sy, 1, 1, i & 1 ? c565(96, 140, 255) : c565(210, 220, 255));
+  }
   for (int i = 0; i < kSpots; ++i)
     if (mis->spots >> i & 1) {
       const V3 p = mis->anchor(kSpot[i].place);
@@ -484,9 +504,9 @@ void Game::scrMap() {
   mapPick_ = false;
   const int c = s->taxiCar;
   if (c >= 0 && flat(snap, p) > 40 && s->eco.money >= 10 && s->traffic.route(c, snap)) {
-    s->player.ride(c);
+    s->traffic.driver(c).pause = 6;
+    s->player.ride(c, 3);
     s->gps.set(snap, "");
-    audio.play(Sfx::CarDoor, .8f);
   } else
     audio.play(Sfx::Fail, .5f);
   go(Screen::Play);

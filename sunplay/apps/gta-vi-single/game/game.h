@@ -115,7 +115,7 @@ class Game {
   void perfPanel();
   void smoothEdges();
   void prompts(const Input& in);
-  void usePlace(int use);
+  void usePlace(int use, bool now = false);
   void ask(const char* q, const char* yes, int action);
   void answer(int action);
   void chat(int ped);
@@ -156,6 +156,8 @@ class Game {
   float autoT_ = 0, engineT_ = 0, copStep_ = 0, hudT_ = 0, moneyT_ = 0, hurtT_ = 0, saveT_ = 0, slow_ = 0, remindT_ = 0, swapT_ = 0;
   int moneyWas_ = 0, lastZone_ = -1, saveMode_ = 0;  // 0 cargar, 1 guardar
   const char* objWas_ = nullptr;
+  float useWait_ = 0;                       // el gesto antes de abrir el armario, la mochila o el tablero
+  int useNow_ = 0;
   bool wasSaving_ = false, failedWas_ = false, tvOn_ = false;
   Track radio_ = Track::Radio1;
   bool radioOn_ = true;

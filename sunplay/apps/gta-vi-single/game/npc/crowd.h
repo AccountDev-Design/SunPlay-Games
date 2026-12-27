@@ -5,12 +5,14 @@
 #include "game/npc/speech.h"
 #include "game/player/people.h"
 #include "game/traffic/traffic.h"
+#include "game/world/doors.h"
 namespace gp4 {
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
                              Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
                              Agent,                                        // lo dirige game/crime: policias y quien pelea
                              ToSeat, Perch,                                // va a un banco; se sienta o se levanta
-                             Board, Alight };                              // sube a un vehiculo; se baja de el
+                             Board, Alight,                                // sube a un vehiculo; se baja de el
+                             Through, Emerge };                            // cruza la puerta de un local: entra; sale
 enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
 constexpr int16_t kNobody = -1, kPlayer = -2;                // contra quien va: nadie, el jugador o el numero de un peaton
 struct Ped {
@@ -46,13 +48,16 @@ struct Ped {
   bool told = false;        // ya ha saludado o reprochado en este encuentro
   float mute = 0;           // segundos hasta poder hablar otra vez
   V3 n{0, 1, 0};            // normal del suelo que pisa
-  int16_t ride = -1;        // vehiculo al que sube o del que baja
+  int16_t ride = -1;        // vehiculo al que sube o del que baja; o local por cuya puerta pasa
   uint8_t place = 0;        // asiento
   uint8_t badge = 0;        // agente: de aqui sale su aspecto
+  bool empty = false;       // ya le han quitado lo que llevaba
+  bool mine = false;        // lo ha dejado aturdido el protagonista
   bool stay = false;        // acompanante: al sentarse o al bajar sigue siendo el mismo peaton
   bool haste = false, queued = false;  // con prisa; al bajar ya sabe como va a reaccionar
   bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch; }
-  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st != PedDo::Board && st != PedDo::Alight; }
+  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st < PedDo::Board; }
+  bool passing() const { return on && (st == PedDo::Through || st == PedDo::Emerge); }
   bool riding() const { return on && (st == PedDo::Board || st == PedDo::Alight); }
 };
 class Crowd {
@@ -104,6 +109,7 @@ class Crowd {
   int ncalled = 0;
   Ped ped[kMax];
   Folk folk;
+  Doors* doors = nullptr;    // las de los locales; las mueve la partida
   bool sceneOnly = false;    // cinematica: el reparto de la mision no se ve, solo sus figurantes
   int limit = 24;
   // Frases que alguien quiere decir en este paso; las reparte la voz (game/audio/voice)
@@ -128,6 +134,7 @@ class Crowd {
   void resume(Ped& p);
   void runFrom(Ped& p, float dt, bool near);
   void ride(Ped& p, float dt);
+  void pass(Ped& p, float dt);  // cruza una puerta
   void offSeat(Ped& p);       // se levanta: el cuerpo pasa a estar sobre sus pies
   int benchNear(V3 p, float maxD, V3* at, float* yaw) const;
   bool hidden(const Context& c, V3 p) const;

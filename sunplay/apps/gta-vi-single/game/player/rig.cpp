@@ -82,10 +82,16 @@ void leg(Joints& j, int side, const Foot& f) {
   const V3 hip = J[0] + j.move + P.to(J[th] - J[0]);
   V3 up;
   float low;
-  solve(kLeg[side], P.back(ankle(f) - hip), clampf(f.yaw - j.r[B_PELVIS].y, -.5f, .5f) * .6f, 1, up, low);
+  const V3 t = P.back(ankle(f) - hip);
+  float turn = clampf(f.yaw - j.r[B_PELVIS].y, -.5f, .5f) * .6f;
+  if (const float d2 = dot(t, t); d2 < .44f) {  // muy doblada, no se puede abrir de lado: gira el muslo hacia el pie
+    const float k = 1 - smooth(.40f, .66f, sqrtf(d2));
+    turn = mix(turn, clampf(atan2Q(t.x, fmaxf(t.z, .10f)), -.8f, .8f), k);
+  }
+  solve(kLeg[side], t, turn, 1, up, low);
   j.r[th] = up, j.r[th + 1] = {low, 0, 0};
   // La planta queda paralela al suelo (o con el cabeceo pedido) haga lo que haga la pierna
-  j.r[th + 2] = {clampf(-f.pitch - (j.r[B_PELVIS].x + up.x + low), -1.4f, 1.4f), clampf(f.yaw - j.r[B_PELVIS].y - up.y, -.6f, .6f), clampf(-j.r[B_PELVIS].z - up.z, -.4f, .4f)};
+  j.r[th + 2] = {clampf(-f.pitch - (j.r[B_PELVIS].x + up.x + low), -1.4f, 1.4f), clampf(f.yaw - j.r[B_PELVIS].y - up.y, -.8f, .8f), clampf(-j.r[B_PELVIS].z - up.z, -.4f, .4f)};
 }
 float hipRoom(const Joints& j, int side, const Foot& f) {
   const int th = side ? B_THIGH_R : B_THIGH_L;

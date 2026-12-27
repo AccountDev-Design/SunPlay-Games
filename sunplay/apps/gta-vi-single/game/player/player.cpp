@@ -34,7 +34,7 @@ bool Player::tryEnter() {
   if (i < 0) i = v_->takeParked(p, 3.2f);
   if (i < 0) return false;
   car_ = i;
-  jack_ = door_ = false;
+  jack_ = door_ = guest_ = false;
   Vehicle& c = (*v_)[i];
   if (c.mode == CarMode::Parked || c.mode == CarMode::Loose) c.mode = CarMode::Loose;
   c.v = {}, c.brake = 1;
@@ -44,8 +44,31 @@ bool Player::tryEnter() {
 void Player::tryJack(int i) {
   stuck = 0;
   car_ = i;
-  jack_ = true, door_ = false;
+  jack_ = true, door_ = guest_ = false;
   approach(i);
+}
+void Player::ride(int i, int seat) {
+  if (state != PState::Foot) return;
+  car_ = i, jack_ = door_ = false, guest_ = true;
+  approach(i);
+  side_ = (uint8_t)seat;
+}
+bool Player::getOut() {
+  if (state != PState::Ride) return false;
+  state = PState::Exit, t_ = 0, fast_ = hurry;
+  return true;
+}
+bool Player::stoop(V3 at) {
+  if (state != PState::Foot || !ground || gestT_ > 0) return false;
+  state = PState::Stoop, step_ = 0, t_ = 0, b_ = at;
+  guard = false, v = {};
+  return true;
+}
+void Player::pass(V3 a, V3 b, float y, bool in) {
+  a_ = a, b_ = b, yb_ = y, in_ = in;
+  state = PState::Pass, step_ = in ? 0 : 2, t_ = 0;
+  gestT_ = 0, guard = false, v = {};
+  if (!in) p = a, yaw = y, body.settle();
 }
 bool Player::roomAt(int i, int seat, V3* at) const {
   const Vehicle& c = (*v_)[i];
@@ -72,6 +95,7 @@ void Player::strike(Anim a, float time, float to, float lunge) {
 }
 void Player::hurt(float dmg, V3 push) {
   health = fmaxf(5, health - dmg);
+  if (state == PState::Stoop) state = PState::Foot;  // lo interrumpen
   if (state != PState::Foot) return;
   v = push;
   gest_ = Anim::Hurt, gestT_ = .24f;
@@ -171,7 +195,7 @@ void Player::enter(float dt, const Input& in, bool control) {
     c.setDoor(s.door, jackDone_ && t_ < .8f ? 1.f : b.door);
     body.pose(b.j, dt);
     if (t_ < boardTime(s, false, fast_)) return;
-    if (side_ == 1) {
+    if (side_ == 1 && !guest_) {
       step_ = 3, t_ = 0;
       return;
     }
@@ -185,6 +209,10 @@ void Player::enter(float dt, const Input& in, bool control) {
     body.pose(j, dt);
     if (t_ < .45f) return;
   }
+  if (guest_) {  // de pasajero
+    state = PState::Ride, step_ = 0;
+    return;
+  }
   state = PState::Drive, step_ = 0, jackDone_ = false;
   c.mode = CarMode::Player, c.brake = 0, c.still = 0;
   door_ = false;
@@ -192,8 +220,8 @@ void Player::enter(float dt, const Input& in, bool control) {
 void Player::leave(float dt, const Input& in, bool control) {
   Vehicle& c = (*v_)[car_];
   auto finish = [&](V3 q, float y) {
-    c.mode = CarMode::Loose, c.brake = 1;
-    c.lights &= (uint8_t)~(CL_BRAKE | CL_REVERSE);
+    if (!guest_) c.mode = CarMode::Loose, c.brake = 1, c.lights &= (uint8_t)~(CL_BRAKE | CL_REVERSE);
+    guest_ = false;
     const Body keep = body;
     place(q, y);
     body = keep, body.settle();
@@ -207,7 +235,7 @@ void Player::leave(float dt, const Input& in, bool control) {
     return;
   }
   const Cabin s = cabin(c, side_);
-  const float slide = side_ == 1 ? .40f : 0, t = t_ - slide;
+  const float slide = side_ == 1 && !guest_ ? .40f : 0, t = t_ - slide;
   if (t < 0) {
     const float k = smooth(0, .40f, t_), x = mix(1.f, -1.f, k);
     const V3 o = Vehicles::seatAt(c.kind);
@@ -286,7 +314,7 @@ void Player::seat(float dt, bool leave) {
   body.update(dt, body.anim == Anim::Move ? 1.5f : 0);
 }
 void Player::knock(V3 q) {
-  if (state != PState::Foot) return;
+  if (state != PState::Foot && state != PState::Stoop) return;
   state = PState::Down;
   t_ = 0;
   v = q;
@@ -376,7 +404,7 @@ void Player::foot(float dt, const Input& in, float camYaw, bool control) {
   } else if (!ground && (air_ > .12f || body.anim == Anim::Jump))
     body.set(Anim::Jump);
   else
-    body.set(sp > .15f ? Anim::Move : guard ? (gear >= G_PULSE ? Anim::Aim : Anim::Guard) : Anim::Idle);
+    body.set(sp > .15f ? Anim::Move : guard ? (gear >= G_PULSE ? Anim::Aim : menace ? Anim::Threat : Anim::Guard) : Anim::Idle);
   body.track(p, yaw, dt, ground ? g.n : V3{0, 1, 0});
   body.update(dt, sp);
   if (body.anim == Anim::Move && body.stepped) stepped = true;
@@ -422,7 +450,7 @@ void Player::drive(float dt, const Input& in, bool control) {
 }
 
 void Player::update(float dt, const Input& in, float camYaw, bool control) {
-  stepped = false;
+  stepped = took = false;
   carImpact = 0;
   t_ += dt;
   if (health < 100 && state != PState::Down) health = fminf(100, health + dt * .8f);
@@ -463,6 +491,59 @@ void Player::update(float dt, const Input& in, float camYaw, bool control) {
     }
     case PState::Enter: enter(dt, in, control); break;
     case PState::Exit: leave(dt, in, control); break;
+    case PState::Stoop: {
+      GroundHit g;
+      const V3 d{b_.x - p.x, 0, b_.z - p.z};
+      const float l = len(d), want = l > .05f ? atan2f(d.x, d.z) : yaw, e = wrap(want - yaw);
+      if (c_->ground(p.x, p.z, p.y + .6f, g)) p.y += clampf(g.y - p.y, -dt * 7, dt * 7);
+      if (step_ == 0) {  // hasta tenerlo a la distancia de la mano
+        const float gap = l - .47f;
+        if (fabsf(gap) > .06f && t_ < 1.6f) {
+          const float k = clampf(gap, -dt * 1.0f, dt * fminf(1.8f, .6f + fabsf(gap) * 3)) / fmaxf(l, .05f);
+          p.x += d.x * k, p.z += d.z * k;
+          c_->push(p, .22f, 1.7f);
+          body.set(Anim::Move);
+        } else if (fabsf(e) > .12f && t_ < 2.2f)
+          body.set(Anim::Idle);
+        else
+          step_ = 1, t_ = 0, body.restart(Anim::PickUp);
+        yaw = wrap(yaw + e * fminf(1, dt * 10));
+      } else {
+        if (t_ >= .66f && t_ - dt < .66f) took = true;
+        if (body.over()) state = PState::Foot, ground = true, vy_ = 0;
+        else if (t_ > 1.25f && control && (in.on(A_FORWARD) || in.on(A_BACK) || in.on(A_LEFT) || in.on(A_RIGHT))) state = PState::Foot, ground = true, vy_ = 0;  // ya de pie: puede echar a andar
+      }
+      body.track(p, yaw, dt, g.n);
+      body.update(dt, body.anim == Anim::Move ? 1.2f : 0);
+      break;
+    }
+    case PState::Pass: {
+      GroundHit g;
+      const V3 to = step_ == 0 ? a_ : b_, d{to.x - p.x, 0, to.z - p.z};
+      const float l = len(d);
+      if (step_ == 1) {  // tira de la puerta
+        body.set(Anim::DoorPull);
+        yaw = wrap(yaw + wrap(yb_ - yaw) * fminf(1, dt * 12));
+        body.track(p, yaw, dt), body.update(dt, 0);
+        if (t_ > .62f) step_ = 2, t_ = 0;
+        break;
+      }
+      if (l < .08f || t_ > (step_ ? 4.f : 1.4f)) {
+        if (step_ == 0) step_ = 1, t_ = 0;
+        else if (!in_) state = PState::Foot, ground = true, vy_ = 0, v = {};
+        else body.set(Anim::Idle), body.track(p, yaw, dt), body.update(dt, 0);
+        break;
+      }
+      const float k = fminf(1, dt * fminf(1.75f, .6f + l * 3) / l);
+      p.x += d.x * k, p.z += d.z * k;
+      if (step_ == 0 || !in_) { if (c_->ground(p.x, p.z, p.y + .6f, g)) p.y += clampf(g.y - p.y, -dt * 7, dt * 7), mat = g.mat; }
+      const float want = step_ == 0 && l < .3f ? yb_ : atan2f(d.x, d.z);
+      yaw = wrap(yaw + wrap(want - yaw) * fminf(1, dt * 11));
+      body.set(Anim::Move);
+      body.track(p, yaw, dt), body.update(dt, 1.6f);
+      stepped = body.stepped;
+      break;
+    }
   }
 }
 CameraRig::Target Player::target() const {
@@ -492,7 +573,9 @@ CameraRig::Target Player::target() const {
     return t;
   }
   if (state == PState::Seat) t.height = 1.15f;
+  if (state == PState::Pass) t.p = in_ ? (step_ == 2 ? a_ : p) : b_;  // la camara no cruza la fachada con el
   if (state == PState::Down) t.height = .8f;
+  if (state == PState::Stoop && step_) t.height = 1.55f - .45f * sinF(PI * clampf(t_ / 1.72f, 0, 1));
   if (c_->room.d) t.dist = 2.7f;
   return t;
 }
@@ -500,7 +583,8 @@ void Player::draw(Gfx& g, WorldView& w, People& q) const {
   if (state == PState::Ride) return;
   M4 m = translate(p) * rotY(yaw);
   if (state == PState::Drive) v_->seat(car_, &m);
-  const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down ? gear : (uint8_t)0;
-  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down ? back : (uint8_t)0);
+  const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down || state == PState::Stoop ? inHand(body, gear) : (uint8_t)0;
+  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down || state == PState::Stoop ? back : (uint8_t)0);
+  if (bag && hand != G_CUFFS && state != PState::Drive && state != PState::Ride) q.held(g, w, G_BAG, w.lampBoost(p));
 }
 }  // namespace gp4

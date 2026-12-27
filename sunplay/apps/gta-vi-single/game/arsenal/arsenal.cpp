@@ -27,7 +27,7 @@ struct Stash {
 };
 constexpr Stash kStash[Arsenal::kStashes] = {
     {"Mirador Centella", 9, 7, armId(Family::Rifle, 8)},     {"Humedal del Sur", -8, 6, armId(Family::Smg, 3)},        {"Playa del Lido", 6, 26, armId(Family::Smg, 9)},
-    {"Muelle del Cayo", 7, -6, armId(Family::Shotgun, 5)},   {"Mirador del Halcón", -8, 9, armId(Family::Shotgun, 6)}, {"Faro del Cayo", 7, 8, armId(Family::Projector, 2)},
+    {"Muelle del Cayo", 7, -6, armId(Family::Shotgun, 5)},   {"Mirador del Halcón", -8, 9, armId(Family::Shotgun, 6)}, {"Faro del Cayo", -10, -4, armId(Family::Projector, 2)},
     {"Laguna Escondida", -14, 10, armId(Family::Projector, 4)}, {"Bosque Alto", 10, -7, armId(Family::Projector, 8)}};
 constexpr struct { uint8_t mission, id; } kGift[] = {{4, armId(Family::Shotgun, 0)}, {6, armId(Family::Projector, 1)}, {12, armId(Family::Rifle, 6)}, {13, armId(Family::Smg, 5)}, {16, armId(Family::Projector, 3)}, {21, armId(Family::Projector, 7)}};
 }  // namespace
@@ -64,7 +64,7 @@ void Arsenal::reward(int m) {
 // ---- Inventario ------------------------------------------------------------------------------------------
 void Arsenal::clear() {
   bag = Bag{};
-  swap_ = show = takeT_ = 0, to_ = last_ = -1, takeK_ = -1, took_ = out_ = false;
+  swap_ = show = 0, to_ = last_ = -1, fresh_ = out_ = false;
   c_->gear = 0, c_->ammo = 0;
 }
 void Arsenal::set(const Bag& b) {
@@ -131,7 +131,7 @@ void Arsenal::lose(int k) {
 }
 void Arsenal::select(int k) {
   sync();
-  if (k >= Bag::kSlots || (k >= 0 && !bag.slot[k].id) || picking()) return;
+  if (k >= Bag::kSlots || (k >= 0 && !bag.slot[k].id)) return;
   if (k == (swap_ > 0 && !out_ ? to_ : bag.now)) { show = 1.2f; return; }
   if (s_->player.state != PState::Foot || s_->inside() >= 0) return equip(k);
   to_ = (int8_t)k;
@@ -142,19 +142,28 @@ void Arsenal::cycle(int d) {
   if (n) select((from + 1 + d + n + 1) % (n + 1) - 1);  // -1: manos libres, tambien entra en la vuelta
 }
 uint8_t Arsenal::back() const {
-  if (picking() && bag.now >= 0 && !took_) return bag.slot[bag.now].id;
+  if (s_->player.state == PState::Stoop && !fresh_ && bag.now >= 0 && isArm(c_->gear)) return c_->gear;  // con las manos ocupadas, a la espalda
   if (last_ >= 0 && last_ != bag.now && isArm(bag.slot[last_].id)) return bag.slot[last_].id;
   for (int i = 0; i < Bag::kSlots; ++i) if (i != bag.now && isArm(bag.slot[i].id)) return bag.slot[i].id;
   return 0;
 }
-bool Arsenal::pick(int k) {
-  Player& P = s_->player;
-  if (k < 0 || !ready() || P.state != PState::Foot || !P.ground) return false;
-  const V3 d = c_->box[k].p - P.p;
-  if (d.x * d.x + d.z * d.z > .04f) P.yaw = atan2f(d.x, d.z);
-  P.act(Anim::PickUp);
-  takeK_ = k, takeT_ = 0, took_ = false;
-  return true;
+void Arsenal::take(int k) {
+  CrimeSystem::Box& b = c_->box[k];
+  if (!b.gear) return;
+  sync();
+  const Player& P = s_->player;
+  const int id = b.gear, n = b.ammo >= 0 ? b.ammo : packOf(id);
+  if (b.stash >= 0) found |= 1u << b.stash, b = {};
+  else if (b.fixed) b.t = -240;
+  else b = {};
+  if (bag.find(id) < 0 && bag.count() == Bag::kSlots) {  // no cabe: deja en el sitio la que llevaba
+    const int o = bag.now >= 0 ? bag.now : last_ >= 0 ? last_ : 0, left = o == bag.now ? c_->ammo : bag.slot[o].ammo;
+    const uint8_t old = bag.slot[o].id;
+    lose(o), c_->drop(old, P.p + V3{sinF(P.yaw + 1.2f), 0, cosF(P.yaw + 1.2f)} * .7f, left);
+  }
+  give(id, n);
+  fresh_ = true;
+  c_->cue.add(Sfx::Pickup, P.p, .8f);
 }
 void Arsenal::update(float dt, const Input& in, bool control) {
   Player& P = s_->player;
@@ -169,35 +178,12 @@ void Arsenal::update(float dt, const Input& in, bool control) {
     if (swap_ >= kSwapTime) swap_ = 0;
   }
   if (swap_ <= 0) P.body.hold.reach = 0;
-  // Recogida
-  if (picking()) {
-    takeT_ += dt;
-    const bool on = P.state == PState::Foot && P.acting() == Anim::PickUp;
-    CrimeSystem::Box& b = c_->box[takeK_];
-    if (on && !took_ && takeT_ > .60f) {
-      took_ = true;
-      if (b.gear && b.t >= 0) {
-        const int id = b.gear, n = b.ammo >= 0 ? b.ammo : packOf(id);
-        if (b.stash >= 0) found |= 1u << b.stash, b = {};
-        else if (b.fixed) b.t = -240;
-        else b = {};
-        if (bag.find(id) < 0 && bag.count() == Bag::kSlots) {  // no cabe: deja en el sitio la que llevaba
-          const int k = bag.now >= 0 ? bag.now : last_ >= 0 ? last_ : 0;
-          const uint8_t old = bag.slot[k].id;
-          const int left = bag.slot[k].ammo;
-          lose(k), c_->drop(old, P.p + V3{sinF(P.yaw + 1.2f), 0, cosF(P.yaw + 1.2f)} * .7f, left);
-        }
-        give(id, n);
-        c_->cue.add(Sfx::Pickup, P.p, .8f);
-      }
-    }
-    if (!on || takeT_ > 3) takeK_ = -1;
-  }
-  P.gear = picking() && !took_ ? (uint8_t)0 : c_->gear;
+  if (P.state != PState::Stoop) fresh_ = false;
+  P.gear = P.state == PState::Stoop && !fresh_ ? (uint8_t)0 : c_->gear;
   P.back = back();
-  P.body.hold.kind = P.state == PState::Foot && isArm(P.gear) ? (familyOf(P.gear) == Family::Smg || arm(P.gear).stock == 0 ? 2 : 1) : 0;
+  P.body.hold.kind = P.state == PState::Foot && isArm(P.gear) && !P.bag ? (familyOf(P.gear) == Family::Smg || arm(P.gear).stock == 0 ? 2 : 1) : 0;
   // Mandos de siempre: las flechas, que en el coche cambian la emisora, a pie cambian de arma. 1..8: esa; abajo: guardar o sacar
-  if (!control || P.state != PState::Foot || picking() || !bag.count()) return;
+  if (!control || P.state != PState::Foot || !bag.count()) return;
   if (in.hit(A_MRIGHT) && !in.on(A_RIGHT)) cycle(1);
   else if (in.hit(A_MLEFT) && !in.on(A_LEFT)) cycle(-1);
   else if (in.hit(A_DOWN) && !in.on(A_BACK)) select(bag.now >= 0 ? -1 : last_ >= 0 && bag.slot[last_].id ? last_ : 0);

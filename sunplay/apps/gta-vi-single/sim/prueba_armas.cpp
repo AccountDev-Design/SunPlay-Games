@@ -34,6 +34,8 @@ struct Banco {
   void key(uint8_t raw) { Input in; in.rawKey = raw; C.frame(in); }
   void hold(Action a, float sec) { for (int i = 0; i < (int)(sec * 30); ++i) { Input in; in.held = 1u << a, in.pressed = i ? 0 : 1u << a; C.frame(in, i % 10 == 0); } }
   int gear() const { return s.crime.gear; }
+  void pick() { C.tap(A_USE); for (int i = 0; i < 150 && (i < 5 || s.player.state == PState::Stoop); ++i) C.frame({}, false); C.wait(.2f); }
+  bool through() { C.tap(A_USE); for (int i = 0; i < 240 && s.inside() < 0; ++i) C.frame({}, i % 10 == 0); return C.settle() && s.inside() >= 0; }  // tira de la puerta y entra
 };
 static const V3 kPlaza{3612, 5, 1900};
 
@@ -94,6 +96,9 @@ static void catalog(Banco& B) {
       }
     }
   check(!nulls && good && F.stats.built - was == 80, "la consola construye las 40, de cerca y de lejos", "%.0f vertices la mayor; memoria fija de %.0f KB", verts, F.stats.bytes / 1024);
+  const double t0 = now();
+  for (int r = 0; r < 50; ++r) for (int i = 0; i < kArms; ++i) F.build(F.kept_[0], kFirstArm + i, false);
+  printf("       construir una: %.1f us en este PC\n", (now() - t0) * 1000 / (50 * kArms));
   for (int k = 0; k < 4; ++k) F.frame();
   int kept = 0;
   for (int i = 0; i < kArms; ++i) kept += F.mesh(kFirstArm + i, false) != nullptr;
@@ -199,11 +204,11 @@ static void pickups(Banco& B) {
   check(s.prompt().what == Do::Gear, "la ofrece al acercarse");
   B.C.tap(A_USE);
   bool bent = false, early = false;
-  for (int i = 0; i < 70; ++i) {
+  for (int i = 0; i < 110; ++i) {
     B.C.frame({}, false);
     bent |= s.player.body.anim == Anim::PickUp;
     early |= i < 12 && B.gear();
-    if (i == 18) B.shot("recoge");
+    if (s.player.body.anim == Anim::PickUp && s.player.body.t > .7f && s.player.body.t < .74f) B.shot("recoge");
   }
   int lying = 0;
   for (auto& b : K.box) lying += !b.fixed && b.gear;
@@ -215,7 +220,7 @@ static void pickups(Banco& B) {
   // Llena: deja la que llevaba
   A.clear();
   for (int i = 0; i < Bag::kSlots; ++i) A.give(kFirstArm + i, 7 + i, i == 2);
-  B.C.tap(A_USE), B.C.wait(2.2f);
+  B.pick();
   bool left = false;
   for (auto& b : K.box) left |= b.gear == kFirstArm + 2 && b.ammo == 9;
   check(A.bag.count() == Bag::kSlots && B.gear() == armId(Family::Smg, 0) && A.bag.find(kFirstArm + 2) < 0 && left, "sin sitio: deja la que llevaba, con sus cargas");
@@ -235,8 +240,9 @@ static void pickups(Banco& B) {
     const bool ground = s.col.ground(at.x, at.z, at.y + 1, h) && fabsf(h.y - at.y) < .1f && h.n.y > .8f, wet = s.col.water(at.x, at.z, at.y - .05f), blocked = s.col.push(q, .3f, 1.5f) && flat(q, at) > .15f;
     // Se llega andando desde el centro del lugar
     s.player.place(at + V3{1.0f, 0, 0}, 0), B.C.wait(.3f);
-    B.C.tap(A_USE), B.C.wait(2.2f);
+    B.pick();
     const bool got = B.gear() == want;
+    if (h.y < .3f) printf("       %s: cota %.1f\n", where, h.y);
     if (!ground || wet || blocked || !got) printf("       %s: suelo %d agua %d tapado %d cogida %d (%.0f, %.1f, %.0f) suelo a %.1f\n", where, ground, wet, blocked, got, at.x, at.y, at.z, h.y);
     fine += ground && !wet && !blocked && got;
     if (i < 3) B.shot("escondite");
@@ -269,7 +275,7 @@ static void shop(Banco& B) {
   B.C.tap(A_MAP), B.C.wait(.2f), B.shot("mapa"), B.C.tap(A_CANCEL);
   s.player.place(V3{q.x, q.y, q.z} - V3{sinF(q.yaw), 0, cosF(q.yaw)} * .8f, q.yaw), B.C.wait(.2f);
   check(s.prompt().what == Do::Door && s.prompt().id == M.poi(), "la puerta se ofrece");
-  B.C.tap(A_USE), B.C.settle(), B.C.wait(.3f);
+  B.through(), B.C.wait(.3f);
   check(s.inside() == M.poi(), "se entra con la tecla de siempre");
   B.shot("dentro");
   int clerk = -1;
@@ -383,8 +389,10 @@ static void incident(Banco& B) {
   s.weather.setHour(s.weather.hour());
   const float open = M.memo.closed;
   s.weather.setDay((int)(open / 24)), s.weather.setHour(fmodf(open, 24) + .1f), B.C.wait(.3f);
-  check(!M.closed() && s.prompt().what == Do::Door, "reabre a las doce horas de juego");
-  B.C.tap(A_USE), B.C.settle(), B.C.wait(.3f);
+  if (s.crime.wanted.stars() || s.crime.holds()) printf("       (lo han reconocido: %d estrellas)\n", s.crime.wanted.stars());
+  s.crime.wanted.clear(), s.crime.cases.settle(s.hero), s.crime.police.standDown(), B.C.wait(.1f);
+  check(!M.closed() && s.prompt().what == Do::Door, "reabre a las doce horas de juego", "cerrada %.0f, ofrece %.0f, estado %.0f", M.closed(), (int)s.prompt().what, (int)s.player.state);
+  B.through(), B.C.wait(.3f);
   s.player.p = {.4f, 0, -1.3f}, B.C.wait(.2f);
   const int un = B.g.unvoiced;
   B.C.tap(A_USE), B.C.wait(.5f), B.shot("veto");

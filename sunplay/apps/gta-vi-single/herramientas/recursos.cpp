@@ -7,6 +7,7 @@
 #include "../../../../tools/crime_models.h"
 #include "../../../../tools/pack_writer.h"
 #include "../src/materiales.h"
+#include "objetos.h"
 #include <algorithm>
 #include "gp4/city.h"
 #include "gp4/gfx.h"
@@ -206,6 +207,8 @@ int main(int argc, char** argv) {
   add("motokit", lods(3, [](int l) { return buildMotoKit(l); }), 13, 34);
   for (int k = 1; k <= 4; ++k) add("gear" + std::to_string(k), {buildGear(k)}, 0, 0, false);
   add("cuffs", {buildCuffs()}, 0, 0, false), add("gearbox", {buildGearBox()}, 0, 0, false);
+  for (int k = 0; k < (int)Prop::Count; ++k) add("prop" + std::to_string(k), {buildProp((Prop)k)}, 0, 0, false);
+  add("dropped", {buildDropped()}, 0, 0, false), add("doorway", {buildDoorway()}, 0, 0, false), add("doorleaf", {buildDoorLeaf()}, 0, 0, false);
   add("sh_human", {buildShadow(.34f, .30f, .5f)}, 0, 0, false), add("sh_tree", {buildShadow(1.9f, 1.9f, .36f)}, 0, 0, false), add("lightpool", {buildLightPool()}, 0, 0, false);
   for (int k = 0; k < (int)PropKind::Count; ++k) {
     const PropKind p = (PropKind)k;

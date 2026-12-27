@@ -37,11 +37,9 @@ class Arsenal {
   void cycle(int d);
   void update(float dt, const Input& in, bool control);
   void fired() { show = fmaxf(show, .9f); }
-  bool ready() const { return swap_ <= 0 && takeK_ < 0; }  // puede atacar
+  bool ready() const { return swap_ <= 0; }       // puede atacar o recoger
   bool busy() const { return !ready(); }
-  // Recoger del suelo: se agacha, la coge cuando la mano llega y se levanta con ella
-  bool pick(int box);
-  bool picking() const { return takeK_ >= 0; }
+  void take(int box);                             // la mano ya la tiene (CrimeSystem::hands): pasa a la mochila
   // Escondites: uno por lugar y una sola vez
   static constexpr int kStashes = 8;
   uint32_t found = 0;                             // cuales ya se han abierto
@@ -62,9 +60,7 @@ class Arsenal {
   float swap_ = 0;                                // tiempo que lleva el cambio; 0: ninguno en marcha
   bool out_ = false;                              // la mano ya ha pasado por la espalda
   int8_t to_ = -1, last_ = -1;
-  int takeK_ = -1;
-  float takeT_ = 0;
-  bool took_ = false;
+  bool fresh_ = false;                            // recien cogida: se ve en la mano mientras se levanta
 };
 uint8_t issued(int gear, uint32_t badge, bool crew);  // modelo que lleva un agente o alguien de la pandilla en lugar del equipo basico
 }  // namespace gp4

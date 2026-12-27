@@ -51,11 +51,12 @@ Si se agrede o se dispara al vendedor, o se le apunta más de un segundo:
 
 1. Salta la alarma. El vigilante agarra al protagonista, lo lleva de espaldas hasta la puerta y lo empuja; en la calle trastabilla
    y cae. Son unos segundos con cámara propia. Quien sale por su pie antes, se ahorra el empujón.
-2. La policía lo sabe al momento: una estrella por la agresión y otra si el vendedor queda fuera de combate.
+2. La policía lo sabe al momento: una estrella por la agresión y otra si el vendedor queda fuera de combate. El local tiene
+   cámara, así que además queda un expediente con la ropa que llevaba: cambiarse despista, como en los atracos.
 3. Si queda fuera de combate, la tienda cierra 12 horas de juego (24 y 36 si se repite), con la persiana echada. Al reabrir, el
    vendedor no atiende durante otras 36 a quien lo hizo. Si solo hubo amenaza, no cierra, pero lo veta 12 horas.
 
-No hay botín: no aparece ningún arma ni dinero.
+No hay botín: no aparece ningún arma ni dinero. Es el único comercio que no se puede atracar.
 
 ## Para programar
 
@@ -64,22 +65,20 @@ No hay botín: no aparece ningún arma ni dinero.
 | `catalog` | Los 40 modelos: manejo y receta de piezas. La usan el PC y la consola |
 | `forge` | Construye en la consola la malla de cada arma cuando hace falta, en una memoria fija para 12 |
 | `hold` | Agarre a dos manos. Lo llama `Body::update`: es el mismo sistema de animación, no otro |
-| `arsenal` | Mochila, cambio, recogida, escondites, regalos y silueta en pantalla |
+| `arsenal` | Mochila, cambio, escondites, regalos y silueta en pantalla. Agacharse a recoger es `Player::stoop`, igual que con lo demás |
 | `armory` | Tienda, incidente, expulsión, cierre y memoria |
 
-- El número de un arma prolonga `Gear`: 1 a 3, el equipo de siempre; 6 a 45, el catálogo. `CrimeSystem::gear` y `ammo` siguen siendo
+- El número de un arma prolonga `Gear`: 1 a 3, el equipo de siempre; 64 a 103, el catálogo. Ese número va en la partida guardada. `CrimeSystem::gear` y `ammo` siguen siendo
   lo que hay en la mano. Para dar un arma desde otro sistema: `crime.arsenal.give(id, cargas)`.
 - Añadir un modelo es añadir una fila a `kArm`. Las piezas usan los 16 colores de `kArmColor`, que salen de paletas que ya existían: el
-  juego usa 429 de las 430 que admite.
+  juego usa 427 de las 430 que admite.
 - Gestos nuevos en `gestures`: `Shove`, `Push` y `Stumble`.
 - La partida crece por el final. Las antiguas se cargan y conservan su equipo.
 
-| Coste | Antes | Ahora |
-|---|---|---|
-| PSRAM en el simulador | 20.064 KB | 20.242 KB |
-| `comun.gp4` | 4.559 KB | 4.567 KB |
-
-Con las mallas dentro del paquete habrían sido 600 KB más.
+| Coste | |
+|---|---|
+| PSRAM | 178 KB más, medidos en el simulador justo antes y después de añadirlo. De ellos, 160 son la memoria fija de las mallas |
+| `comun.gp4` | 8 KB más. Con las mallas dentro del paquete habrían sido 600 |
 
 ## Pruebas
 
