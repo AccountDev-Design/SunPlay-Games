@@ -91,7 +91,7 @@ def build():
             out.append(dict(name=nm, body=body, kind=kd, prof=b, trait=t, old=old))
     def fixed(nm, kd, n):                            # servicio: usan el modelo base del motor, con medidas ligeramente distintas
         for i in range(n):
-            out.append(dict(name=f"{nm} {'I' * (i + 1)}", body="base", kind=kd, prof=None, trait=None, old=.5, scale=1 + .02 * (i - n / 2)))
+            out.append(dict(name=f"{nm} {('I', 'II', 'III', 'IV', 'V', 'VI')[i]}", body="base", kind=kd, prof=None, trait=None, old=.5, scale=1 + .02 * (i - n / 2)))
     fixed("Colibrí Taxi", TAXI, 6), fixed("Patrulla", POLICE, 4), fixed("Ambulancia Aurora", AMBULANCE, 2), fixed("Autobús Marea", BUS, 4), fixed("Yunque Carga", TRUCK, 6), fixed("Libélula", MOTO, 4)
     assert len(out) == 500, len(out)
     return out

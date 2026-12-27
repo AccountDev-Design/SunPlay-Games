@@ -23,11 +23,25 @@ std::vector<BakedMesh> mesh;
 std::vector<PackSet> sets;
 uint16_t pal(int16_t t, uint16_t col, bool matcap = false, uint8_t em = 0, bool unlit = false) { Mat m; m.tex = t, m.color = col, m.matcap = matcap, m.em = em, m.unlit = unlit; return bk->palette(m); }
 template <class F> std::vector<Model> lods(int n, F f) { std::vector<Model> v; for (int i = 0; i < n; ++i) v.push_back(f(i)); return v; }
+// Los colores lisos casi iguales comparten paleta: cada una ocupa 4 KB de tablas de luz en la consola
+void snap(Model& m) {
+  static std::map<int, std::vector<uint16_t>> seen;
+  for (Part& p : m.parts) {
+    Mat& q = p.mat;
+    if (q.tex >= 0 || q.pal >= 0 || q.em == EM_ADD) continue;
+    std::vector<uint16_t>& l = seen[q.em * 4 + q.unlit * 2 + q.wet];
+    auto far = [](uint16_t a, uint16_t b) { return abs((a >> 11) - (b >> 11)) * 8 + abs((a >> 5 & 63) - (b >> 5 & 63)) * 4 + abs((a & 31) - (b & 31)) * 8; };
+    const uint16_t* best = nullptr;
+    for (const uint16_t& c : l) if (far(c, q.color) < 28 && (!best || far(c, q.color) < far(*best, q.color))) best = &c;
+    if (best) q.color = *best; else l.push_back(q.color);
+  }
+}
+void bakeIn(const Model& m0, BakedMesh& to, bool ao) { Model m = m0; snap(m), bk->bake(m, to, ao); }
 PackSet& add(const std::string& name, const std::vector<Model>& l, float d1, float d2, bool ao = true) {
   PackSet s{};
   snprintf(s.name, sizeof s.name, "%s", name.c_str());
   s.levels = (uint8_t)l.size(), s.d1 = d1, s.d2 = d2;
-  for (size_t i = 0; i < l.size(); ++i) mesh.emplace_back(), bk->bake(l[i], mesh.back(), ao), s.mesh[i] = (uint16_t)(mesh.size() - 1);
+  for (size_t i = 0; i < l.size(); ++i) mesh.emplace_back(), bakeIn(l[i], mesh.back(), ao), s.mesh[i] = (uint16_t)(mesh.size() - 1);
   sets.push_back(s);
   return sets.back();
 }
@@ -218,7 +232,7 @@ int main(int argc, char** argv) {
   for (const char* k : KI) {
     const Interior in = buildViInterior(k, 7);
     std::vector<BakedMesh> m(1);
-    bk->bake(in.model, m[0], true), m[0].link();
+    bakeIn(in.model, m[0], true), m[0].link();
     WInteriorData d{in.w, in.d, in.h, (uint32_t)in.box.size(), (uint32_t)in.spot.size(), sizeof(WInteriorData), 0};
     d.oSpot = d.oBox + d.nbox * (uint32_t)sizeof(InteriorBox);
     std::vector<uint8_t> e((uint8_t*)&d, (uint8_t*)(&d + 1));
@@ -258,6 +272,7 @@ int main(int argc, char** argv) {
     const CarKind k = (CarKind)e.kind;
     gProf = e.own ? &e.p : nullptr, gTrait = e.t;
     cm[i] = lods(3, [&](int l) { return buildCar({k, basePaint(k)}, l); });
+    for (Model& m : cm[i]) snap(m);
     dims[i] = carDims(k);
     if (!e.own) for (Model& m : cm[i]) { for (Part& p : m.parts) for (Vtx& v : p.v) v.p.z *= e.scale; m.bound.r *= fmaxf(1, e.scale); }
     if (!e.own) dims[i].length *= e.scale, dims[i].frontZ *= e.scale, dims[i].rearZ *= e.scale;

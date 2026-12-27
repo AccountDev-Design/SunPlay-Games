@@ -904,7 +904,7 @@ void Crowd::update(float dt, const Context& c) {
 void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
-    if (!p.on || p.st == PedDo::Aboard) continue;
+    if (!p.on || p.st == PedDo::Aboard || (sceneOnly && p.st == PedDo::Scripted && !p.extra)) continue;
     q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, p.gear, &p.face);
   }
 }

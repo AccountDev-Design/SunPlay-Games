@@ -29,7 +29,7 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   rng_ = Rng(seed + 17);
   col.setRoom(nullptr);
   stream.wantInterior(-1);
-  poi_ = -1, taxiCar = -1, nroom = nshow = 0;
+  poi_ = -1, taxiCar = -1, nroom = nshow = 0, otherPed = -1, nrider = 0;
   player = Player{};
   player.look = heroLook(hero), slow = 0;
   player.begin(&col, &cars);
@@ -38,6 +38,35 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   go_ = Go::None;
   black_ = 1, wantBlack_ = true, atBlack_ = false;
   go(Go::Place, -1, p, yaw);
+}
+void Session::swapHero(V3 at, float yaw) {
+  HeroState me;
+  me.eco = eco, me.p = poi_ >= 0 ? outside(poi(poi_)) : player.pos(), me.yaw = player.heading(), me.health = player.health, me.gear = crime.gear, me.ammo = crime.ammo, me.placed = true;
+  if (player.car() >= 0) me.p = cars.door(player.car());
+  if (otherPed >= 0) crowd.dismiss(otherPed), crowd.drop(crowd.ped[otherPed]), otherPed = -1;
+  const HeroState to = other;
+  other = me, hero ^= 1;
+  eco = to.eco, crime.gear = to.gear, crime.ammo = to.ammo;
+  player.health = to.health;
+  player.look = heroLook(hero), player.look.top = kOutfit[eco.wearing].top, player.look.bottom = kOutfit[eco.wearing].bottom;
+  const bool given = at.x >= 0;
+  go(Go::Place, -1, given ? at : to.p + V3{0, .5f, 0}, given ? yaw : to.yaw);
+}
+void Session::neighbour() {
+  if (otherPed >= 0 && (!crowd.ped[otherPed].on || crowd.ped[otherPed].st != PedDo::Scripted)) otherPed = -1;
+  if (!other.placed) return;
+  const float d = flat(other.p, player.pos());
+  if (otherPed < 0 && d < 70 && d > 3 && !moving()) {
+    if (d > 25 || !r->gfx->visible(other.p + V3{0, 1, 0}, 1)) {
+      Look l = heroLook(hero ^ 1);
+      l.top = kOutfit[other.eco.wearing].top, l.bottom = kOutfit[other.eco.wearing].bottom;
+      V3 q = other.p;
+      GroundHit g;
+      if (col.ground(q.x, q.z, q.y + 3, g)) q.y = g.y;
+      otherPed = crowd.script(l, q, other.yaw);
+    }
+  } else if (otherPed >= 0 && d > 90)
+    crowd.drop(crowd.ped[otherPed]), otherPed = -1;
 }
 int Session::roomOf(int i) const {
   const int k = poi(i).interior;
@@ -369,6 +398,13 @@ bool Session::act(const Prompt& q) {
       return true;
     }
     case Do::Gear: crime.take(q.id); return true;
+    case Do::Use: {
+      const InteriorSpot& s = col.room.spot[q.id];
+      player.yaw = s.yaw;
+      player.gesture(Anim::Use, .7f);
+      ev.use = s.use;
+      return false;
+    }
     case Do::Surrender: crime.surrender(); return true;
     default: return false;
   }
@@ -471,6 +507,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       crowd.update(dt, cc);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
+      if (!intro) neighbour();
       crime.on = !intro;
       crime.update(dt, in, control && !wantBlack_);
       if (taxiCar >= 0 && !traffic.driver(taxiCar).on) taxiCar = -1;
@@ -490,6 +527,10 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       crime.indoors(dt);
       for (int i = 0; i < nroom; ++i) {
         RoomPed& q = room[i];
+        if (q.anim >= 0) {
+          q.body.set((Anim)q.anim), q.body.update(dt, 0);
+          continue;
+        }
         q.body.set(q.sit ? Anim::Sit : fmodf(q.body.t + i, 9) < 3 ? Anim::Talk : Anim::Idle);
         const V3 d = player.p - q.p;
         if (!q.sit && len(d) < 3) q.yaw += clampf(remainderf(atan2f(d.x, d.z) - q.yaw, 2 * PI), -dt * 3, dt * 3);
@@ -535,6 +576,17 @@ void Session::drivers(Gfx& g) {
     people.draw(g, view, l, c.kind == CarKind::Moto ? jointsMoto(c.lean) : jointsSeat(time + c.driver, c.steer, true), m, view.lampBoost(c.p), false);
   }
 }
+void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
+  const int pc = player.car();
+  if (pc < 0) return;
+  const Vehicle& c = cars[pc];
+  const CarDims& D = Vehicles::dims(c.kind);
+  const bool moto = c.kind == CarKind::Moto;
+  for (int j = 0; j < nrider; ++j) {
+    const float x = moto ? 0 : j == 1 ? .38f : -.38f, z = moto ? -.62f : j ? -.95f : -.1f;
+    people.draw(g, view, rider[j].look, jointsSeat(time + (float)j * 2, 0, false), c.frame() * translate({x, c.bodyY + (D.height > 1.62f ? .32f : .10f), z}), view.lampBoost(c.p), false, 0, &rider[j].face);
+  }
+}
 void Session::draw(const Camera& c) {
   Gfx& g = *r->gfx;
   g.beginFrame(c);
@@ -549,11 +601,11 @@ void Session::draw(const Camera& c) {
       for (int i = 0; i < a->meshes(); ++i) g.draw(a->mesh(i), M4{});
     for (int i = 0; i < nroom; ++i) people.draw(g, view, room[i].look, room[i].body.cur, translate(room[i].p) * rotY(room[i].yaw), 0, true, 0, &room[i].face);
     for (int i = 0; i < nshow; ++i) cars.show(g, view, showcase[i]);
-    player.draw(g, view, people);
+    if (!heroHidden) player.draw(g, view, people);
   } else {
     if (!intro || heroShown) player.draw(g, view, people);
     cars.draw(g, view, time, player.car());
-    drivers(g);
+    drivers(g), riders(g);
     crowd.draw(g, view, people);
     if (!intro) crime.draw(view, g);
   }

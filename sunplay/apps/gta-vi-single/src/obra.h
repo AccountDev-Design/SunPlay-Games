@@ -27,8 +27,8 @@ struct DetailSlot {
 };
 class Obra {
  public:
-  static constexpr int kNear = 32, kDetail = 22;
-  static constexpr uint32_t kNearBytes = 132 << 10, kDetailBytes = 84 << 10;
+  static constexpr int kNear = 28, kDetail = 20;
+  static constexpr uint32_t kNearBytes = 60 << 10, kDetailBytes = 40 << 10;  // el mayor de cada clase en todo el mapa: 57 y 37 KB (sim/medir_mallas)
   bool begin(const Extra* x);                    // reserva todo
   bool far(void (*progress)(int));               // siluetas de los 14 km2: quedan siempre en memoria
   // Hilo principal

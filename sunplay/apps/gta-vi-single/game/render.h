@@ -7,7 +7,7 @@
 #include "gp4/gfx.h"
 #include "gp4/pack.h"
 #ifndef GP4_MAX_TRIS
-#define GP4_MAX_TRIS 15000  // la mitad para cada nucleo
+#define GP4_MAX_TRIS 14000  // la mitad para cada nucleo
 #endif
 namespace gp4 {
 struct ScreenMode { int16_t w, h; const char* name; };

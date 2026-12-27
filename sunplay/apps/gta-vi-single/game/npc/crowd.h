@@ -40,6 +40,7 @@ struct Ped {
   float gaze = 0;           // segundos que seguira mirando al jugador
   float close = 0, tail = 0, block = 0;  // paciencia gastada: demasiado cerca, siguiendolo, cortandole el paso
   uint8_t stage = 0;        // 0 tranquilo, 1 mira, 2 se aparta, 3 protesta, 4 se va o pide ayuda
+  bool extra = false;       // figurante de una cinematica
   bool told = false;        // ya ha saludado o reprochado en este encuentro
   float mute = 0;           // segundos hasta poder hablar otra vez
   bool calm() const { return st < PedDo::Down; }
@@ -87,6 +88,7 @@ class Crowd {
   int ncalled = 0;
   Ped ped[kMax];
   Folk folk;
+  bool sceneOnly = false;    // cinematica: el reparto de la mision no se ve, solo sus figurantes
   int limit = 24;
   // Frases que alguien quiere decir en este paso; las reparte la voz (game/audio/voice)
   struct Utter { int16_t ped; const char* text; };

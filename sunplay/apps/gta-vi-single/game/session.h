@@ -33,6 +33,7 @@ class Session {
   void go(Go g, int id, V3 p = {}, float yaw = 0, float hours = 0);
   bool moving() const { return go_ != Go::None || black_ > .02f; }
   bool ready() const { return stream.settled(); }
+  bool arriving() const { return go_ != Go::None; }  // aun en negro, cambiando de sitio
   int inside() const { return poi_; }      // local en el que esta, o -1
   const WPoi& poi(int i) const { return world->poi[i]; }
   const char* poiType(int i) const { return world->str(world->poi[i].type); }
@@ -67,9 +68,23 @@ class Session {
   float time = 0, dt = 0;
   float lod = 1;                           // lo ajusta el medidor de rendimiento
   bool intro = false;                      // la camara manda: sin protagonista
+  bool heroHidden = false;                 // cinematica dentro de un local: el protagonista es un figurante mas
   bool heroShown = false;                  // en la intro, mostrar tambien al protagonista
   int hero = 0;                            // 0 Jason, 1 Lucia
   static Look heroLook(int who) { Look l; l.body = (uint8_t)(who ? People::kLucia : People::kJason); return l; }
+  // Lo que es de cada protagonista. El que no se maneja conserva lo suyo y sigue en la ciudad, donde se le dejo.
+  struct HeroState {
+    Economy eco;
+    V3 p;
+    float yaw = 0, health = 100;
+    uint8_t gear = 0;
+    int ammo = 0;
+    bool placed = false;
+  } other;
+  int otherPed = -1;                       // su cuerpo, cuando esta cerca
+  void swapHero(V3 at = {-1, 0, 0}, float yaw = 0);  // pasa al otro: en `at` o donde estuviera
+  struct Rider { Look look; Face face; } rider[3];  // acompanantes en el coche del jugador
+  int nrider = 0;
   int homeStage = 0;                       // decorado de la vivienda: avanza con la historia
   int roomOf(int poi) const;               // interior que corresponde a un local
   float traffic01 = 1, people01 = 1;       // ajustes de densidad
@@ -84,6 +99,7 @@ class Session {
     float crash = 0;
     V3 crashAt;
     int hitPeds = 0;
+    int use = -1;                          // uso del interior que se acaba de activar
     bool wreck = false;                    // el coche del jugador ha quedado inservible
   } ev;
   struct RoomPed {
@@ -93,6 +109,7 @@ class Session {
     float yaw;
     bool sit;
     int16_t folk = -1;
+    int8_t anim = -1;                      // gesto fijo; -1: a su aire
     Face face;
     const char* name = nullptr;
   } room[8];
@@ -102,6 +119,8 @@ class Session {
 
  private:
   void drivers(Gfx& g);
+  void riders(Gfx& g);
+  void neighbour();                        // el otro protagonista, si anda cerca
   void findPrompt();
   void rescue(const char* why);
   void arrive();

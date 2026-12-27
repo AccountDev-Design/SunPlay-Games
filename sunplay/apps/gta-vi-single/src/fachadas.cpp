@@ -378,7 +378,7 @@ void buildSilhouette(Mesher& m, int id, V3 at, bool own) {
   auto P = [&](float x, float y, float z) { if (own) return V3{x, y, z}; const V3 w = b.world({x, y, z}); return w - at; };
   for (int e = 0; e < nb; ++e) {
     Box a = q[e];
-    if (a.y1 - b.y < 5 && e) continue;
+    if (e && (a.y1 - b.y < 5 || (own && (a.y1 - a.y0 < 6 || (a.x1 - a.x0) * (a.z1 - a.z0) < 40)))) continue;  // de lejos, solo los volumenes que se notan
     if (e && !own) break;                        // de las casas bajas, a lo lejos, solo el cuerpo principal
     if (a.y0 < b.y) a.y0 = b.y - 2;
     const bool flat = plainWall(s.wall);
@@ -387,7 +387,7 @@ void buildSilhouette(Mesher& m, int id, V3 at, bool own) {
     m.quad(s.wall, P(a.x1, a.y0, a.z1), P(a.x1, a.y0, a.z0), P(a.x1, a.y1, a.z0), P(a.x1, a.y1, a.z1), {0, v0}, {d, v0}, {d, v1}, {0, v1});
     m.quad(s.wall, P(a.x1, a.y0, a.z0), P(a.x0, a.y0, a.z0), P(a.x0, a.y1, a.z0), P(a.x1, a.y1, a.z0), {0, v0}, {w, v0}, {w, v1}, {0, v1});
     m.quad(s.wall, P(a.x0, a.y0, a.z0), P(a.x0, a.y0, a.z1), P(a.x0, a.y1, a.z1), P(a.x0, a.y1, a.z0), {0, v0}, {d, v0}, {d, v1}, {0, v1});
-    if (s.rk != RF_FLAT && e == 0) {  // tejado: una piramide achatada basta
+    if (s.rk != RF_FLAT && e == 0 && own) {  // tejado: una piramide achatada basta
       const V3 t = P((a.x0 + a.x1) / 2, a.y1 + minF2(a.x1 - a.x0, a.z1 - a.z0) * .22f, (a.z0 + a.z1) / 2);
       const uint8_t ao[3] = {240, 240, 250};
       m.tri(s.roof, P(a.x0, a.y1, a.z1), P(a.x1, a.y1, a.z1), t, ao), m.tri(s.roof, P(a.x1, a.y1, a.z1), P(a.x1, a.y1, a.z0), t, ao), m.tri(s.roof, P(a.x1, a.y1, a.z0), P(a.x0, a.y1, a.z0), t, ao), m.tri(s.roof, P(a.x0, a.y1, a.z0), P(a.x0, a.y1, a.z1), t, ao);

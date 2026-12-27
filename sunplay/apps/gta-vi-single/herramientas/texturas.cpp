@@ -323,7 +323,7 @@ void eyeAtlas(std::vector<uint16_t>& px, std::vector<uint8_t>& hole) {
           if (fabsf(a) < 1.05f && fabsf(brow) < 1) px[q] = rgb(58, 42, 34), hole[q] = 0;
           if (a * a + b * b < 1) {
             const float px0 = k == 1 ? -.42f : k == 2 ? .42f : 0, py0 = k == 3 ? .3f : 0, r = sqrtf((a - px0) * (a - px0) * .9f + (v - .62f - py0 * .1f) * (v - .62f - py0 * .1f) / (.20f * .20f));
-            px[q] = r < .24f ? rgb(16, 14, 16) : r < .56f ? rgb(86, 62, 40) : rgb(240, 240, 236), hole[q] = 0;
+            px[q] = r < .30f ? rgb(16, 14, 16) : r < .66f ? rgb(82, 58, 38) : rgb(196, 188, 180), hole[q] = 0;
           } else if (a * a + b * b < 1.45f && b < 0) px[q] = rgb(40, 28, 24), hole[q] = 0;
           if (k == 5 && fabsf(a) < 1 && fabsf(v - .66f) < .05f) px[q] = rgb(48, 34, 30), hole[q] = 0;
         }

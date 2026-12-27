@@ -2,7 +2,7 @@
 // Carga en segundo plano. El juego decide que necesita (update) y la tarea de archivos lee de la unidad y construye las
 // mallas (step): el dibujo nunca espera al disco.
 //
-//   sectores   suelo, alturas y superficies de 468 x 468 m; diez huecos
+//   sectores   suelo, alturas y superficies de 468 x 468 m; ocho huecos
 //   mallas     trozos de 117 m y detalle de edificios, construidos aqui (src/obra.h)
 //   coches     un modelo por hueco, de los 500 del catalogo
 //   interior   el local donde se entra; uno cada vez
@@ -14,7 +14,7 @@
 namespace gp4 {
 class Streamer {
  public:
-  static constexpr int kSec = 10, kCarSlots = 42;
+  static constexpr int kSec = 8, kCarSlots = 28;
   bool begin(FileSystem* fs, const WorldData* w, const Assets* common);
   // Hilo principal, una vez por imagen
   void update(V3 focus, V3 vel, V3 look, const Gfx& g, int budget, bool active = true);
