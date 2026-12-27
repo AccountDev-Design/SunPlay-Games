@@ -2,8 +2,9 @@
 # Compila un juego como modulo .spx con el compilador de ESP-IDF 5.5.
 #   sdk/compilar.sh SALIDA.spx DIR_OBJETOS [-pila N] [-cflags "..."] fuentes.cpp...
 # Variable CROSS: prefijo del compilador (por defecto riscv32-esp-elf- del PATH, o el de /opt/esp).
+# La carpeta de objetos se usa siempre en absoluto: si no, las dependencias no casan y quedan objetos viejos.
 set -e
-SDK=$(cd "$(dirname "$0")" && pwd); OUT=$1; O=$2; shift 2; PILA=16384; CF=""
+SDK=$(cd "$(dirname "$0")" && pwd); OUT=$1; O=$(realpath -m "$2"); shift 2; PILA=16384; CF=""
 while [[ $1 = -* ]]; do case $1 in -pila) PILA=$2;; -cflags) CF=$2;; *) echo "opcion $1"; exit 2;; esac; shift 2; done
 if [ -z "$CROSS" ]; then
   if command -v riscv32-esp-elf-g++ > /dev/null; then CROSS=riscv32-esp-elf-; else CROSS=$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf-; fi

@@ -36,7 +36,8 @@ const char* Audio::begin() {
   for (int i = 0; i < kStreams; ++i) if (!(str_[i].ring = (uint8_t*)host->big(kRing))) return "no hay memoria para el sonido";
   if (!table("voces.bin", voz_, nvoz_)) nvoz_ = 0;                    // sin voces se juega con subtitulos
   if (!table("musica.bin", mus_, nmus_)) nmus_ = 0;
-  return ready_ = true, nullptr;
+  ready_.store(true, std::memory_order_release);
+  return nullptr;
 }
 void Audio::space(V3 p, float range, float& l, float& r) const {
   const V3 d = p - ear_;
@@ -87,15 +88,15 @@ void Audio::frame() {
     if (v.owner >= 0 && !v.fresh && on == 1) v.on.store(2, std::memory_order_release);
     v.fresh = false;
   }
-  voiceOn_ = false;
-  for (int i = 2; i < kStreams; ++i) { const uint8_t s = str_[i].st.load(std::memory_order_acquire); voiceOn_ |= s == 1 || s == 2; }
-  if (!voiceOn_) level_ = 0;
+  bool talk = false;
+  for (int i = 2; i < kStreams; ++i) { const uint8_t s = str_[i].st.load(std::memory_order_acquire); talk |= s == 1 || s == 2; }
+  voiceOn_ = talk;
   // La musica pedida entra en el canal que quede libre; la otra se apaga
   if (nmus_) {
     int have = -1;
     for (int i = 0; i < 2; ++i) { const uint8_t s = str_[i].st.load(std::memory_order_acquire); if ((s == 1 || s == 2) && str_[i].entry == wantMusic_) have = i; }
     for (int i = 0; i < 2; ++i) if (i != have && str_[i].st.load(std::memory_order_acquire) == 2) str_[i].st.store(3, std::memory_order_release);
-    if (have < 0 && wantMusic_ > 0 && wantMusic_ <= nmus_) for (int i = 0; i < 2; ++i) if (!str_[i].st.load(std::memory_order_acquire)) { Stream& s = str_[i]; s.isVoice = false, s.loops = true, s.entry = wantMusic_, s.at = s.pos = s.frac = 0, s.val = s.idx = 0, s.s0 = s.s1 = 0, s.gain = 0, s.want = 1, s.drained = false, s.samples = mus_[wantMusic_ - 1].samples, s.step = mus_[wantMusic_ - 1].loop * 65536u / kAudioRate, s.rd = 0, s.wr = 0; s.st.store(1, std::memory_order_release); break; }
+    if (have < 0 && wantMusic_ > 0 && wantMusic_ <= nmus_) for (int i = 0; i < 2; ++i) if (idle(i)) { Stream& s = str_[i]; s.isVoice = false, s.loops = true, s.entry = wantMusic_, s.at = s.pos = s.frac = 0, s.val = s.idx = 0, s.s0 = s.s1 = 0, s.gain = 0, s.want = 1, s.drained = false, s.samples = mus_[wantMusic_ - 1].samples, s.step = mus_[wantMusic_ - 1].loop * 65536u / kAudioRate, s.rd = 0, s.wr = 0; s.st.store(1, std::memory_order_release); break; }
     for (int i = 0; i < 2; ++i) str_[i].want = musicLevel_;
   }
 }
@@ -103,7 +104,7 @@ void Audio::music(int m, float level) { wantMusic_ = m, musicLevel_ = level; }
 float Audio::say(int line) {
   hush();
   if (!ready_ || line < 0 || line >= nvoz_ || !voz_[line].samples) return 0;
-  for (int i = 2; i < kStreams; ++i) if (!str_[i].st.load(std::memory_order_acquire)) {
+  for (int i = 2; i < kStreams; ++i) if (idle(i)) {
     Stream& s = str_[i];
     s.isVoice = true, s.loops = false, s.entry = line, s.at = s.pos = s.frac = 0, s.val = s.idx = 0, s.s0 = s.s1 = 0, s.gain = 1, s.want = 1, s.drained = false, s.samples = voz_[line].samples, s.step = voz_[line].loop * 65536u / kAudioRate, s.rd = 0, s.wr = 0;
     s.st.store(1, std::memory_order_release), voiceOn_ = true;
@@ -113,11 +114,14 @@ float Audio::say(int line) {
 }
 void Audio::hush() { if (ready_) for (int i = 2; i < kStreams; ++i) { const uint8_t s = str_[i].st.load(std::memory_order_acquire); if (s == 1 || s == 2) str_[i].st.store(3, std::memory_order_release); } }
 bool Audio::feed() {
-  if (!ready_) return false;
+  if (!ready_.load(std::memory_order_acquire)) return false;
   bool did = false;
+  struct Leave { std::atomic<int>& f; ~Leave() { f.store(-1); } } leave{feeding_};
   for (int pass = 0; pass < kStreams; ++pass) {
-    Stream& s = str_[(pass + 2) % kStreams];                                       // la voz, antes que la musica
-    const uint8_t st = s.st.load(std::memory_order_acquire);
+    const int id = (pass + 2) % kStreams;                                          // la voz, antes que la musica
+    Stream& s = str_[id];
+    feeding_.store(id);                                                            // primero se avisa y luego se mira: ver idle()
+    const uint8_t st = s.st.load();
     if ((st != 1 && st != 2) || s.drained) continue;
     const uint32_t wr = s.wr.load(std::memory_order_relaxed), used = wr - s.rd.load(std::memory_order_acquire);
     if (kRing - used < kChunk || (st == 2 && used > kRing * 3 / 4)) continue;
@@ -127,7 +131,7 @@ bool Audio::feed() {
     if (n > kChunk) n = kChunk;
     const uint32_t o = wr & (kRing - 1);
     if (n > kRing - o) n = kRing - o;
-    if (!host->read(false, s.isVoice ? "voces.bin" : "musica.bin", e.ofs + s.at, s.ring + o, n)) { s.st.store(3, std::memory_order_release); continue; }   // sin unidad: el juego sigue, con subtitulos
+    if (!host->read(false, s.isVoice ? "voces.bin" : "musica.bin", e.ofs + s.at, s.ring + o, n)) { uint8_t was = st; s.st.compare_exchange_strong(was, 3); continue; }   // sin unidad: el juego sigue, con subtitulos
     s.at += n, streamed += n, s.wr.store(wr + n, std::memory_order_release), did = true;
     if (s.at >= all) { if (s.loops) s.at = 0; else s.drained = true; }
     if (st == 1 && (wr + n >= 2 * kChunk || s.drained)) { uint8_t want = 1; s.st.compare_exchange_strong(want, 2, std::memory_order_acq_rel); }
@@ -139,7 +143,7 @@ void Audio::mixStream(Stream& s, int32_t* L, int32_t* R, int n, float vol) {
   if (!st || (st == 1)) return;
   const uint32_t wr = s.wr.load(std::memory_order_acquire);
   uint32_t rd = s.rd.load(std::memory_order_relaxed);
-  const float to = st == 3 ? 0 : s.want, k = s.isVoice ? .10f : .012f;
+  const float to = st == 3 ? 0 : (float)s.want, k = s.isVoice ? .10f : .012f;
   const AudioEntry& e = s.isVoice ? voz_[s.entry] : mus_[s.entry - 1];
   const float g0 = s.gain;
   s.gain += (to - s.gain) * (st == 3 && s.isVoice ? .35f : k);
@@ -172,7 +176,7 @@ void Audio::mix(int16_t* out, int n) {
 void Audio::mixBlock(int16_t* out, int n) {
   static int32_t L[kBlock], R[kBlock];
   for (int i = 0; i < n; ++i) L[i] = R[i] = 0;
-  if (!ready_) { for (int i = 0; i < 2 * n; ++i) out[i] = 0; return; }
+  if (!ready_.load(std::memory_order_acquire)) { for (int i = 0; i < 2 * n; ++i) out[i] = 0; return; }
   const float vol = vSfx_ * .62f;
   for (int k = 0; k < kVoices; ++k) {
     Voice& v = v_[k];
@@ -180,10 +184,10 @@ void Audio::mixBlock(int16_t* out, int n) {
     if (!on) continue;
     const AudioEntry& e = e_[v.sfx];
     const uint8_t* d = data_ + e.ofs;
-    if (on == 3) v.pos = v.frac = 0, v.val = v.idx = 0, v.s0 = 0, v.s1 = (int16_t)step(v.val, v.idx, d[0] & 15), v.pos = 1, v.cl = v.owner < 0 ? v.left * vol : 0, v.cr = v.owner < 0 ? v.right * vol : 0, v.on.store(on = 1, std::memory_order_release);
+    if (on == 3) v.pos = v.frac = 0, v.val = v.idx = 0, v.s0 = 0, v.s1 = (int16_t)step(v.val, v.idx, d[0] & 15), v.pos = 1, v.cl = v.owner < 0 ? v.left * vol : 0, v.cr = v.owner < 0 ? v.right * vol : 0, v.on.compare_exchange_strong(on, 1) ? void(on = 1) : void();
     const float g = e.gain * (1 / 256.f), tl = on == 2 ? 0 : v.left * vol, tr = on == 2 ? 0 : v.right * vol, dl = (tl - v.cl) / (float)n, dr = (tr - v.cr) / (float)n;
     // Lo que no se oye no se descodifica: un bucle espera donde estaba y un sonido suelto se acaba
-    if (v.cl + v.cr + tl + tr < .004f) { v.cl = tl, v.cr = tr; if (on == 2 || !e.loop) v.on.store(0, std::memory_order_release); continue; }
+    if (v.cl + v.cr + tl + tr < .004f) { v.cl = tl, v.cr = tr; if (on == 2 || !e.loop) v.on.compare_exchange_strong(on, 0); continue; }
     const uint32_t st = (uint32_t)(clampf(v.step, .25f, 3) * 65536);
     int32_t gl = (int32_t)(v.cl * g * 4096), gr = (int32_t)(v.cr * g * 4096);
     const int32_t il = (int32_t)(dl * g * 4096), ir = (int32_t)(dr * g * 4096);
@@ -204,7 +208,7 @@ void Audio::mixBlock(int16_t* out, int n) {
     }
     v.s0 = (decltype(v.s0))s0, v.s1 = (decltype(v.s1))s1, v.val = val, v.idx = idx, v.frac = frac, v.pos = pos;
     v.cl = tl, v.cr = tr;
-    if (end || on == 2) v.on.store(0, std::memory_order_release);
+    if (end || on == 2) v.on.compare_exchange_strong(on, 0);   // si entretanto se ha pedido otro sonido aqui, no se toca
   }
   // Interiores: un eco corto
   const float want = indoor_ ? .34f : 0;
@@ -212,7 +216,7 @@ void Audio::mixBlock(int16_t* out, int n) {
   if (echo_ > .01f) { const int32_t q = (int32_t)(echo_ * 256); for (int i = 0; i < n; ++i) { const int32_t w = delay_[(dat_ + 4096 - 1500) & 4095]; L[i] += w * q >> 8, R[i] += w * q >> 8; const int32_t m = (L[i] + R[i]) / 2; delay_[dat_] = (int16_t)(m < -32000 ? -32000 : m > 32000 ? 32000 : m), dat_ = (dat_ + 1) & 4095; } }
   // Lo que se lee de la unidad. La musica baja un poco mientras alguien habla
   duck_ += ((voiceOn_ ? .55f : 1) - duck_) * .03f;
-  for (int i = 0; i < kStreams; ++i) mixStream(str_[i], L, R, n, i < 2 ? vMusic_ * duck_ : vVoice_);
+  for (int i = 0; i < kStreams; ++i) mixStream(str_[i], L, R, n, i < 2 ? vMusic_ * duck_ : (float)vVoice_);
   // Altavoz pequeno: fuera los graves que no puede dar. Al final, limite suave
   for (int i = 0; i < n; ++i) {
     float l = (float)L[i], r = (float)R[i];

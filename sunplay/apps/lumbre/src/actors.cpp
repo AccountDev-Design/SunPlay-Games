@@ -13,9 +13,11 @@ void Cast::reset() {
 }
 static RigIn rigIn(const Person& q) { return {q.p, q.vel, q.yaw, kCast[q.who].height / kHumanHeight, &kCast[q.who].style, &kHuman}; }
 // Si en el sitio ya hay alguien, se coloca a su lado
-V3 Cast::beside(V3 p, float yaw, const Person* me) const {
-  for (const Person& o : who) if (o.on && !o.hidden && &o != me && dist2(o.p, p) < .5f && fabsf(o.p.y - p.y) < 1.5f) { for (float s : {1.25f, -1.25f}) { V3 q = p + rgt(yaw) * s; if (world->walkable(q.x, q.z)) return q; } return p + rgt(yaw) * 1.0f; }
-  return p;
+V3 Cast::beside(V3 p, float yaw, const Person* me) const {   // el sitio, o el hueco libre mas cercano a su lado
+  auto taken = [&](V3 q) { for (const Person& o : who) if (o.on && !o.hidden && &o != me && dist2(o.p, q) < .6f && fabsf(o.p.y - q.y) < 1.5f) return true; return false; };
+  if (!taken(p)) return p;
+  for (float s : {1.25f, -1.25f, 2.3f, -2.3f}) { const V3 q = p + rgt(yaw) * s; if (world->walkable(q.x, q.z) && !taken(q)) return q; }
+  return p + rgt(yaw);
 }
 Person& Cast::spawn(Who w, V3 p, float yaw) {
   Person* q = find(w);

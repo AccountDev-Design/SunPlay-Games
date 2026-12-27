@@ -181,13 +181,14 @@ void Game::render3d(float dt) {
   sc.frame(c, cast.me().p, in);
   cast.draw();
   // Luz de relleno: en las escenas de noche, la cara de quien habla; jugando, el rebote de la linterna
-  if (sc.night() > .4f) { if (cine) sc.lamp(c.eye + rgt(atan2f(cast.camDir.x, cast.camDir.z)) * .7f + V3{0, .5f, 0}, 4.6f, .30f); else sc.lamp(cast.me().p + V3{0, 1.9f, 0} - cast.camDir * .8f, 3.4f, cast.lit ? .17f : .10f); }
+  if (sc.night() > .4f) { if (cine) sc.lamp(c.eye + rgt(atan2f(cast.camDir.x, cast.camDir.z)) * .7f + V3{0, .5f, 0}, 5.4f, world_.buildingAt(c.eye) >= 0 ? .32f : .74f); else sc.lamp(cast.me().p + V3{0, 1.9f, 0} - cast.camDir * .8f, 3.4f, cast.lit ? .17f : .10f); }
   for (const Thing& t : script.thing) if (t.on && t.kind != 5 && t.prop != Prop::Count) { if (t.kind || kProp[(int)t.prop].hx <= 0) sc.item(t.prop, t.p, ran + t.p.x); else { const float d = len(t.p - c.eye); if (d < 60) sc.prop(t.prop, bodyMatrix(t.p, t.yaw, 1), d); } }
   sc.endFrame();
   scene_ = true;
 }
 void Game::update(float dt) {
   ran += dt, t_ += dt, scene_ = false;
+  bg_.store(screen == Screen::Load || screen == Screen::Error ? 0 : screen == Screen::Test ? 2 : 1, std::memory_order_release), world_.tick();
   input.binds = settings.binds, sc.bright = settings.bright;
   if (goalShow_ > 0) goalShow_ -= dt;
   switch (screen) {
@@ -230,8 +231,9 @@ void Game::titleScene(float dt) {   // el embalse al caer la tarde: la torre que
   scene_ = true;
 }
 bool Game::background() {
-  if (screen == Screen::Load || screen == Screen::Error) return false;
-  if (screen == Screen::Test) return audio.feed(), usbTestRead();
+  const int job = bg_.load(std::memory_order_acquire);
+  if (!job) return false;
+  if (job == 2) return audio.feed(), usbTestRead();
   const bool a = audio.feed();                       // el sonido, antes: si se queda sin datos se oye
   if (saveReq_.load(std::memory_order_acquire) == 1) { saveReq_.store(store() ? 2 : 3, std::memory_order_release); return true; }
   const bool b = world_.solve();

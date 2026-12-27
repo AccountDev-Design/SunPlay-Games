@@ -25,25 +25,25 @@ static bool ok(bool c, const char* f, ...) {
 struct SlowHost : PcHost {
   float rate = 0;
   uint64_t busy = 0;
-  uint32_t reads = 0, bytes = 0;
-  bool read(bool s, const char* p, uint32_t o, void* d, uint32_t n) override { ++reads, bytes += n; if (rate > 0) busy = std::max(busy, clock) + 4000 + (uint64_t)((float)n / rate * 1e6f); return PcHost::read(s, p, o, d, n); }
+  std::atomic<uint32_t> reads{0}, bytes{0};
+  bool read(bool s, const char* p, uint32_t o, void* d, uint32_t n) override { ++reads, bytes += n; if (rate > 0) busy = std::max(busy, clock.load()) + 4000 + (uint64_t)((float)n / rate * 1e6f); return PcHost::read(s, p, o, d, n); }
 };
 static SlowHost pc;
 struct Bench {                                       // el juego con su reloj, sin consola
   std::unique_ptr<Game> gp = std::make_unique<Game>();
   Game& g = *gp;
   Robot bot{g};
-  bool draw = false, play = false, sound = true;
+  bool draw = false, play = false, sound = true, tasks = true;   // tasks: la tarea de fondo se hace aqui mismo
   float owed = 0;
   int peak = 0;
   std::function<void()> each;
-  Bench() { pc.clock = std::max<uint64_t>(pc.clock, 1000000); if (!g.begin()) printf("sin memoria\n"), exit(2); while (g.screen == Screen::Load) frame(); if (g.screen == Screen::Error) printf("%s\n", g.error), exit(2); }
+  Bench() { if (pc.clock < 1000000) pc.clock = 1000000; if (!g.begin()) printf("sin memoria\n"), exit(2); while (g.screen == Screen::Load) frame(); if (g.screen == Screen::Error) printf("%s\n", g.error), exit(2); }
   void frame() {
     if (play) bot.step();
     g.update(kFrame);
     if (draw && g.scene()) { Gfx& G = g.sc.gfx(); G.geometry(0), G.geometry(1), G.raster(0); }
     if (draw) g.overlay();
-    for (int k = 0; k < 8; ++k) if (pc.rate > 0 && pc.busy > pc.clock) break; else if (!g.background()) break;
+    for (int k = 0; k < 8 && tasks; ++k) if (pc.rate > 0 && pc.busy > pc.clock) break; else if (!g.background()) break;
     pc.clock += 33333;
     if (sound) { static int16_t b[256]; owed += kAudioRate / 30.f; while (owed >= 128) { g.audio.mix(b, 128), owed -= 128; for (int16_t x : b) peak = std::max(peak, abs(x)); } }
     if (each) each();
@@ -94,7 +94,7 @@ static void recursos() {
   Bench b;
   // Todos los sectores se leen; uno danado no tira el juego
   int good = 0, seen = 0;
-  for (int s = 0; s < kSectors; ++s) { const V3 p{((float)(s % kSec) + .5f) * kSecM, 0, ((float)(s / kSec) + .5f) * kSecM}; world->focus(p, p, 8); for (int k = 0; k < 40 && !world->sector(s); ++k) world->stream(); ++seen, good += world->sector(s) != nullptr; }
+  for (int s = 0; s < kSectors; ++s) { const V3 p{((float)(s % kSec) + .5f) * kSecM, 0, ((float)(s / kSec) + .5f) * kSecM}; world->focus(p, p, 8); for (int k = 0; k < 40 && !world->sector(s); ++k) world->tick(), world->stream(); ++seen, good += world->sector(s) != nullptr; }
   ok(good == seen, "los %d sectores del valle se leen y se comprueban (%d)", seen, good);
   // Guiones: cada orden dentro de su sitio y ningun nombre sin definir
   int scenes = 0;
@@ -308,11 +308,12 @@ static void campana() {   // de principio a fin, sin parar, con el jugador autom
 }
 static void vista(int e) {   // un episodio entero viendo todas las escenas y buscando papeles
   Bench b;
-  b.play = true, b.bot.tellStuck = true, b.bot.skip = false, b.bot.explore = true;
+  b.play = b.draw = true, b.bot.tellStuck = true, b.bot.skip = false, b.bot.explore = true;
   b.at(e, 0);
   const char* w = nullptr;
   int cine = 0;
   for (int f = 0; f < 30 * 60 * 40 && b.g.screen != Screen::Credits && b.g.screen != Screen::Error && !w && b.g.script.episode == e - 1; ++f) { b.frame(), cine += b.g.script.stage.cine; if (f % 30 == 0) w = sane(b.g); }
+  ok(b.g.clipped() == 0, "episodio %d: ningun texto se sale de la pantalla (%d)", e, b.g.clipped());
   ok(!w && (b.g.script.episode == e || b.g.screen == Screen::Credits), "episodio %d entero sin saltar nada: %.1f min (%.1f de escenas), %d papeles, %d nombres, %d muertes, %d atascos%s%s", e, (double)b.bot.t / 60, (double)cine / 1800, __builtin_popcount(b.g.prog.docs), __builtin_popcount(b.g.prog.names), b.bot.deaths, b.bot.warps, w ? "; " : "", w ? w : "");
 }
 static void pies() {   // el pie apoyado no patina
@@ -500,7 +501,7 @@ static void valle() {   // carrera por todo el valle con la unidad lenta del mod
       b.me().p = q, b.me().vel = {}, b.g.cast.camYaw = yawTo(q, {p->x, 0, p->z});
       b.frame(), ++frames;
       waits += !world->loaded(q), holes += !world->ready(q, 24), fell += b.me().p.y < world->terrain(q.x, q.z) - 1;
-      most = std::max(most, world->stats.loaded), worst = std::max(worst, b.g.gapT);
+      most = std::max(most, (int)world->stats.loaded), worst = std::max(worst, b.g.gapT);
       if (b.me().p.x != q.x) q = b.me().p;
       if (frames > 30 * 60 * 25) break;
     }
@@ -594,7 +595,38 @@ static void dibujo() {   // los dos nucleos dan la misma imagen que uno, y nada 
     }
   }
   ok(n > 150 && dropped == 0, "%d imagenes en 24 lugares mirando alrededor: ningun triangulo perdido (como mucho %d)", n, most);
+  for (Screen s : {Screen::Title, Screen::NewGame, Screen::Options, Screen::Controls, Screen::Sound, Screen::Episodes, Screen::Test, Screen::Pause, Screen::Journal, Screen::Dead, Screen::Credits}) for (int lost = 0; lost < 2; ++lost) { b.at(2, 1), b.draw = true, b.g.pendingSave_ = b.g.saveFailed = lost, b.run(.2f), b.g.open(s); for (int k = 0; k < 14; ++k) b.tap(K_DOWN); b.run(.2f); b.draw = false; }
+  for (int i = 0; i < b.g.script.docs; ++i) { b.g.readId_ = i, b.g.screen = Screen::Read, b.draw = true, b.run(.1f), b.draw = false; }
+  ok(b.g.clipped() == 0, "ningun texto se sale de la pantalla en los menus, los papeles y los avisos (%d)", b.g.clipped());
   ok(diff == 0, "dibujar entre dos nucleos da la misma imagen que con uno (%d distintas)", diff);
+}
+static void hilos() {   // las cuatro tareas de la consola, de verdad a la vez. Pensada para TSAN=1
+  Bench b;
+  b.sound = b.tasks = false;
+  std::atomic<bool> stop{false};
+  std::atomic<int> job{0}, done{0};
+  Game& g = b.g;
+  std::thread back([&] { while (!stop) if (!g.background()) std::this_thread::sleep_for(std::chrono::microseconds(300)); });
+  std::thread snd([&] { static int16_t m[256]; while (!stop) g.audio.mix(m, 128), std::this_thread::sleep_for(std::chrono::microseconds(400)); });
+  std::thread two([&] { for (int last = 0;;) { const int j = job.load(); if (j == last) { if (stop) return; std::this_thread::yield(); continue; } last = j; if (j & 1) g.sc.gfx().geometry(1); else g.sc.gfx().raster(1); done = j; } });
+  int f = 0, n = 0;
+  const char* w = nullptr;
+  auto both = [&] { ++job; if (job & 1) g.sc.gfx().geometry(0); else g.sc.gfx().raster(0); while (done != job) std::this_thread::yield(); };
+  const auto t0 = std::chrono::steady_clock::now();
+  const double most = getenv("SEGUNDOS") ? atof(getenv("SEGUNDOS")) : 40;
+  b.at(1, 0);
+  for (; !w && g.screen != Screen::Credits && std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count() < most; ++f) {
+    b.bot.step(), g.update(kFrame);
+    if (g.scene()) both(), both(), ++n;
+    g.overlay(), pc.clock += 33333;
+    if (f % 700 == 350) pc.unplugged = true, g.driveLost(true);           // y de vez en cuando se quita la unidad
+    if (f % 700 == 420) pc.unplugged = false, g.driveLost(false);
+    if (f % 1500 == 1499) b.at(1 + (f / 1500) % 6, 1 + (f / 9000) % 3);
+    if (f % 30 == 0) w = sane(g);
+    std::this_thread::sleep_for(std::chrono::microseconds(1500));         // sin esto el PC simula cien veces mas deprisa de lo que lee
+  }
+  stop = true, back.join(), snd.join(), two.join();
+  ok(!w && n > 200, "%d imagenes con dibujo en dos nucleos, sonido y lectura a la vez, y la unidad entrando y saliendo%s%s", n, w ? ": " : "", w ? w : "");
 }
 static void largo() {   // media hora de juego: ni memoria que crece ni numeros que se rompen
   Bench b;
@@ -613,7 +645,7 @@ int main(int c, char** v) {
   host = &pc, pc.app = v[1], pc.save = v[2], pc.quiet = true;
   static const std::vector<std::pair<const char*, std::function<void()>>> G = {
       {"recursos", recursos}, {"guardado", guardado}, {"mandos", mandos}, {"puntos", puntos}, {"saltar", saltar}, {"campana", campana}, {"vista1", [] { vista(1); }}, {"vista2", [] { vista(2); }}, {"vista3", [] { vista(3); }}, {"vista4", [] { vista(4); }}, {"vista5", [] { vista(5); }}, {"vista6", [] { vista(6); }},
-      {"pies", pies}, {"movimiento", movimiento}, {"vecinos", vecinos}, {"entes", entes}, {"valle", valle}, {"unidad", unidad}, {"sonido", sonido}, {"dibujo", dibujo}, {"largo", largo}};
+      {"pies", pies}, {"movimiento", movimiento}, {"vecinos", vecinos}, {"entes", entes}, {"valle", valle}, {"unidad", unidad}, {"sonido", sonido}, {"dibujo", dibujo}, {"largo", largo}, {"hilos", hilos}};
   for (auto& [n, f] : G) { bool want = c == 3; for (int i = 3; i < c; ++i) want |= !strcmp(v[i], n); if (want) { printf("%s\n", n); f(); } }
   printf("%d comprobaciones, %d fallos\n", done_, bad);
   return bad != 0;

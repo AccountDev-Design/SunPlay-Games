@@ -63,6 +63,7 @@ class World {
   int buildingAt(V3 p, float grow = 0) const;       // edificio con interior en que se esta, o -1
   void setDoor(int i, int state, bool now = false);  // 0 cerrada, 1 abierta, 2 con llave
   void frame(float dt);
+  void tick() { ++tick_; }                          // empieza una imagen: lo soltado hace tres ya no lo dibuja nadie
   // Datos
   MapHead* head = nullptr;
   uint8_t* res = nullptr;
@@ -78,22 +79,23 @@ class World {
   int nplace = 0, nbuilding = 0, nfar = 0, ndoor = 0, nlamp = 0;
   Door* door = nullptr;
   LampState* lamp = nullptr;
-  const SectorData* sector(int s) const { return slot_[s] >= 0 && pool_[slot_[s]].state.load(std::memory_order_acquire) == 2 ? &pool_[slot_[s]].d : nullptr; }
-  struct Stats { int loaded = 0, wanted = 0, reads = 0; uint32_t bytes = 0, ram = 0; float worstMs = 0; } stats;
+  const SectorData* sector(int s) const { const int k = slot_[s]; return k >= 0 && pool_[k].state.load(std::memory_order_acquire) == 2 ? &pool_[k].d : nullptr; }
+  struct Stats { Shared<int> loaded, wanted, reads; Shared<uint32_t> bytes, ram; Shared<float> worstMs; } stats;   // las escribe la tarea de fondo
   const MatRef* mats = nullptr;                     // materiales del suelo, del paquete comun
 
  private:
-  struct Hold { std::atomic<uint8_t> state{0}; int16_t s = -1; float dist = 0; SectorData d; };   // 0 libre, 1 leyendo, 2 listo, 3 soltando
+  struct Hold { std::atomic<uint8_t> state{0}; int16_t s = -1; uint32_t left = 0; SectorData d; };   // 0 libre, 1 leyendo, 2 listo, 3 soltando; left: imagen en que se solto
   static constexpr int kPool = 100;
   Hold* pool_ = nullptr;
-  int16_t slot_[kSectors];
+  Shared<int16_t> slot_[kSectors];
+  Shared<uint32_t> tick_;                           // imagenes empezadas
   float dist_[kSectors];
   std::atomic<bool> fail_{false};
   uint8_t* nav_ = nullptr;
   uint8_t* pack_ = nullptr;
   uint32_t maxPack_ = 0;
-  V3 eye_, at_;
-  float radius_ = 100;
+  Shared<float> eyeX_, eyeZ_, atX_, atZ_;           // los escribe el juego y los lee la tarea de fondo
+  Shared<float> radius_ = 100;
   bool load(Hold& h, int s);
   void buildGround(SectorData& d, int s);
   void navDoor(const Door& d, bool pass);

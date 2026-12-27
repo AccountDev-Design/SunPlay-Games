@@ -52,7 +52,7 @@ void mark(int k) { ((volatile uint32_t*)0x9FF01000)[k] = 0; }
 struct Sit { const char* name; int8_t ep, point; uint8_t foes; int16_t warm; bool watch; };   // watch: sin saltar escenas
 const Sit S[] = {{"portada", 0, 0, 0, 60, false}, {"entrada del valle, cinematica", 1, 0, 0, 90, true}, {"plaza al atardecer", 1, 1, 0, 150, false}, {"bar, cinematica", 1, 2, 0, 200, true}, {"bosque de noche", 2, 1, 0, 200, false}, {"casa Vidal, interior", 2, 2, 0, 200, false},
                  {"la linea, con cuatro entidades", 3, 2, 4, 200, false}, {"aserradero, seis entidades", 3, 5, 6, 120, false}, {"la presa", 4, 1, 0, 200, false}, {"sala de turbinas", 4, 3, 2, 200, false}, {"el encargado", 4, 4, 0, 240, false}, {"pueblo de abajo", 5, 2, 0, 200, false},
-                 {"pueblo de abajo, seis entidades", 5, 3, 6, 200, false}, {"la Velada", 6, 2, 0, 200, false}, {"carrera por el valle", 3, 1, 0, 300, false}, {"tormenta en la plaza", 1, 1, 0, 120, false}};
+                 {"pueblo de abajo, seis entidades", 5, 3, 6, 200, false}, {"la Velada", 6, 2, 0, 200, false}, {"carrera por el monte", 3, 2, 0, 330, false}, {"tormenta en la plaza", 1, 1, 0, 120, false}};
 constexpr int kSit = sizeof S / sizeof S[0];
 }  // namespace
 // Pila: se pinta antes de empezar y al final se mira hasta donde ha llegado

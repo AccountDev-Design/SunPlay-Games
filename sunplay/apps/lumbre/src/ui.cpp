@@ -34,6 +34,7 @@ void Game::wrap(const char* s, int x, int y, int w, uint16_t c, int most, int fr
     }
     s = q;
   }
+  if (*s && !from && most < 11) ++h_.clipped;   // no ha cabido entero
 }
 void Game::fade(float k, bool white) {   // de 0 (nada) a 1 (todo). Dos pixeles por vuelta
   const int a = (int)(clampf(k, 0, 1) * 32);
@@ -206,7 +207,7 @@ void Game::drawPlay() {
   if (s.sign) { const float k = minF2(clampf(s.signT * 2, 0, 1), clampf(s.signMax - s.signT, 0, 1)); if (k > .3f) label(16, s.cine ? 146 : 158, s.sign, k > .7f ? INK : DIM); }
   // Subtitulos
   if (s.line && settings.subtitles) {
-    const int n = lines(s.line, 288), y = (s.cine ? 176 : 168) - n * 10;
+    const int n = lines(s.line, 288), y = (s.cine ? 176 : 160) - n * 10;
     if (!s.cine) h_.blend(10, y - 3, 300, n * 10 + 4, 0, 13);
     wrap(s.line, 16, y, 288, s.speaker < 0 ? rgb(196, 206, 226) : kCast[s.speaker].color, 4, 0, true);
   }
@@ -240,7 +241,7 @@ void Game::drawPlay() {
   }
   if (s.hint) { const int n = lines(s.hint, 250); h_.blend(30, 138 - n * 10, 260, n * 10 + 4, 0, 15), wrap(s.hint, 35, 140 - n * 10, 250, rgb(214, 226, 240), 3, 0, true); }
   if (saveT_ < 1.8f && !pendingSave_ && prog.saves) label(306 - 6 * 9, 6, "Guardado", DIM);
-  if (pendingSave_ && saveFailed) label(160, 6, "No se puede guardar: conecta la memoria USB", RED, true);
+  if (pendingSave_ && saveFailed) h_.fill(0, 0, 320, 9, 0), label(160, 1, "No se puede guardar: conecta la memoria USB", RED, true);
   if (s.gotName >= 0 && s.gotNameT < 5) { h_.blend(60, 56, 200, 26, 0, 20), h_.textC(160, 60, script.nameText(s.gotName), AMBER); char t[40]; snprintf(t, sizeof t, "Nombre %d de %d", __builtin_popcount(prog.names), script.names); h_.textC(160, 71, t, DIM); } else if (s.gotName >= 0) s.gotName = -1;
   // Golpe: los bordes se oscurecen en rojo, solo el marco
   const float r = maxF2(1 - cast.hitT * 1.6f, cast.calm < 35 ? .35f + .15f * sinF(ran * 5) : 0);
@@ -260,7 +261,7 @@ void Game::drawBoard() {
   }
   char t[48]; snprintf(t, sizeof t, "Carga: %d A de %d A", (int)sum, (int)b.want);
   h_.textC(160, 131, t, sum > 0 ? AMBER : INK), h_.fill(70, 142, 180, 4, rgb(24, 26, 28)), h_.fill(70, 142, (int)(180 * minF2(1, sum / b.want)), 4, AMBER);
-  label(160, 158, "Suma la carga exacta. Si te pasas, salta.   Esc: dejarlo", DIM, true);
+  label(160, 154, "Suma la carga exacta. Si te pasas, salta.", DIM, true), label(160, 166, "Flechas y Espacio. Esc: dejarlo", FAINT, true);
   if (b.shake > 0) script.stage.board.shake -= .08f, h_.blend(0, 0, 320, 180, 0xFFFF, (int)(b.shake * 16));
 }
 void Game::drawRead() {
@@ -313,12 +314,12 @@ void Game::drawMeter() {
   snprintf(t, sizeof t, "log %.1f geo %.1f", (double)perf.ms[0], (double)perf.ms[1]), h_.text(200, 13, t, INK);
   snprintf(t, sizeof t, "rel %.1f 2D %.1f", (double)perf.ms[2], (double)perf.ms[3]), h_.text(200, 23, t, INK);
   snprintf(t, sizeof t, "tri %d det %.2f", sc.gfx().stats().trisOut, (double)sc.detail), h_.text(200, 33, t, INK);
-  snprintf(t, sizeof t, "sec %d/%d %.0fms", world_.stats.loaded, world_.stats.wanted, (double)world_.stats.worstMs), h_.text(200, 43, t, INK);
+  snprintf(t, sizeof t, "sec %d/%d %.0fms", (int)world_.stats.loaded, (int)world_.stats.wanted, (double)world_.stats.worstMs), h_.text(200, 43, t, INK);
   snprintf(t, sizeof t, "RAM %uK min %uK", (unsigned)(m.fastFree >> 10), (unsigned)(m.fastMin >> 10)), h_.text(200, 53, t, INK);
   snprintf(t, sizeof t, "PSRAM %uK voz%u", (unsigned)(m.bigFree >> 10), (unsigned)audio.starved), h_.text(200, 63, t, INK);
 }
 // Prueba de los tres aparatos a la vez: teclado y raton en vivo mientras se lee la memoria sin parar
-struct UsbTest { uint32_t kb = 0, errors = 0, ofs = 0; float ms = 0, worst = 0, rate = 0; bool on = false; uint8_t* buf = nullptr; } g_usb;
+struct UsbTest { Shared<uint32_t> kb, errors; uint32_t ofs = 0; Shared<float> ms, worst, rate; bool on = false; uint8_t* buf = nullptr; } g_usb;
 bool usbTestRead() {
   UsbTest& u = g_usb;
   if (!u.buf && !(u.buf = (uint8_t*)host->big(32768))) return false;
@@ -349,15 +350,15 @@ void Game::overlay() {
     }
     case Screen::Test: {
       h_.fill(0, 0, 320, 180, rgb(12, 14, 18)), h_.text(28, 14, "PRUEBA DE LOS TRES USB", AMBER, 1);
-      wrap("Mantén una tecla, mueve el ratón y mira los tres contadores: tienen que avanzar a la vez.", 28, 28, 264, DIM, 2);
+      wrap("Mantén una tecla, mueve el ratón y mira los tres contadores: avanzan a la vez.", 28, 28, 264, DIM, 2);
       char t[80];
       snprintf(t, sizeof t, "Teclado  %s   pulsaciones y sueltas: %u", input.hasKeyboard ? "conectado" : "NO", (unsigned)input.latency.events), h_.text(28, 58, t, input.hasKeyboard ? INK : RED);
       int x = 28; for (int k = 1; k < 256 && x < 270; ++k) if (input.down((uint8_t)k)) { const char* n = keyName((uint8_t)k); h_.fill(x - 2, 69, textLen(n) * 6 + 3, 11, rgb(90, 66, 30)), h_.text(x, 71, n, INK), x += textLen(n) * 6 + 8; }
       snprintf(t, sizeof t, "Ratón    %s   movimientos: %u", input.hasMouse ? "conectado" : "NO", (unsigned)input.latency.moves), h_.text(28, 88, t, input.hasMouse ? INK : RED);
       snprintf(t, sizeof t, "Memoria  %u KB leídos   errores: %u", (unsigned)g_usb.kb, (unsigned)g_usb.errors), h_.text(28, 106, t, g_usb.errors ? RED : INK);
-      snprintf(t, sizeof t, "         %.0f KB/s   32 KB en %.1f ms (peor %.1f)", (double)g_usb.rate, (double)g_usb.ms, (double)g_usb.worst), h_.text(28, 118, t, DIM);
+      snprintf(t, sizeof t, "         %.0f KB/s; 32 KB: %.0f ms (peor %.0f)", (double)g_usb.rate, (double)g_usb.ms, (double)g_usb.worst), h_.text(28, 118, t, DIM);
       snprintf(t, sizeof t, "Tecla o ratón -> pantalla: %.0f ms (media %.0f)", (double)input.latency.last, (double)input.latency.mean), h_.text(28, 136, t, DIM);
-      h_.text(28, 160, "Desenchufa y vuelve a poner cada uno.  Esc: volver", FAINT);
+      h_.text(28, 156, "Desenchufa y vuelve a poner cada uno.", FAINT), h_.text(28, 167, "Esc: volver", FAINT);
       return;
     }
     default: break;

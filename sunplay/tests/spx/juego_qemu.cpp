@@ -47,6 +47,9 @@ struct File { const char* name; const uint8_t* p; uint32_t n; };
 #ifdef NEON  // apps/neon-requiem/sim/spx.sh
 static File app[] = {{"ciudad.bin", (uint8_t*)0x90000000, NEON_A}, {"comun.gp4", (uint8_t*)0x91000000, NEON_B}, {"audio.bin", (uint8_t*)0x92000000, NEON_C}, {"-", nullptr, 0}};
 constexpr uint32_t kRoom = 1 << 20;
+#elif defined(LUMBRE)  // apps/lumbre/sim/spx.sh
+static File app[] = {{"comun.gp4", (uint8_t*)0x90000000, LUMBRE_A}, {"mundo.bin", (uint8_t*)0x91000000, LUMBRE_B}, {"campana.bin", (uint8_t*)0x92000000, LUMBRE_C}, {"voces.bin", (uint8_t*)0x93000000, LUMBRE_D}, {"musica.bin", (uint8_t*)0x94000000, LUMBRE_E}, {"sonido.bin", (uint8_t*)0x95000000, LUMBRE_F}};
+constexpr uint32_t kRoom = 1 << 20;
 #else
 constexpr uint32_t kRoom = 65536;
 static File app[] = {{"gp4/mundo.gp4", (uint8_t*)0x90000000, 69513216}, {"gp4/comun.gp4", (uint8_t*)0x96000000, 2328608}, {"gp4/audio.gp4", (uint8_t*)0x97000000, 5443628}, {"gp4/contenido.man", (uint8_t*)0x98000000, 592}};
@@ -84,6 +87,17 @@ static void present(const uint16_t* p) {
   else if (step == 6 && saveAck != 99) next(saveAck == SP_OK ? "partida guardada" : "NO se ha guardado"), evq[ne++] = {SP_EV_QUIT, 0};
   return yield();
 #endif
+#ifdef LUMBRE
+  // Guion: portada, nueva partida, saltar la introduccion, cerrar la carta, andar, guardar, salir
+  if (step == 0 && after(90)) shot(p, "q0.565"), key(0x28), next("portada; Nueva partida");
+  else if (step == 1 && after(12)) key(0x28), next("Normal");
+  else if (step == 2 && after(70)) shot(p, "q1.565"), key(0x2C), next("introduccion; saltar");
+  else if (step == 3 && after(20)) key(0x2C), next("cerrar la carta");
+  else if (step == 4 && after(40)) inq[ni++] = {SP_IN_KEY, 0x1A, 1, 0, 0, 0}, next("a andar");
+  else if (step == 5 && after(90)) shot(p, "q2.565"), inq[ni++] = {SP_IN_KEY, 0x1A, 0, 0, 0, 0}, evq[ne++] = {SP_EV_PAUSE, 0}, evq[ne++] = {SP_EV_RESUME, 0}, evq[ne++] = {SP_EV_SAVE, 0}, next("en la plaza; pide guardar");
+  else if (step == 6 && saveAck != 99) next(saveAck == SP_OK ? "partida guardada" : "NO se ha guardado"), evq[ne++] = {SP_EV_QUIT, 0};
+  return yield();
+#endif
   if (step == 0 && after(120)) shot(p, "q0.565"), key(0x28), next("launcher listo; Jugar");
   else if (step == 1 && after(200)) key(0x2C), next("saltar la introduccion");
   else if (step == 2 && after(150)) shot(p, "q1.565"), key(0x28), next("menu; Nueva partida");
@@ -100,6 +114,8 @@ static void* aligned(size_t n, size_t al) { char* p = (char*)calloc(1, n + al); 
 int main() {
 #ifdef NEON
   static const SpSystem sys = {"1.0.0", "neon-requiem", "1.0.0", "Jugador", "es", 800, 480, 0, {}};
+#elif defined(LUMBRE)
+  static const SpSystem sys = {"1.0.0", "lumbre", "1.0.0", "Jugador", "es", 800, 480, 0, {}};
 #else
   static const SpSystem sys = {"1.0.0", "gta-retro-p4", "1.0.0", "Jugador", "es", 800, 480, 0, {}};
 #endif
@@ -138,7 +154,7 @@ int main() {
   a.file_open = [](int32_t d, const char* p, bool w) -> int32_t {
     for (int i = 0; i < 16; ++i) {
       if (fd[i].kind) continue;
-      if (d == SP_DIR_APP) { for (int k = 0; k < 4; ++k) if (!w && !strcmp(app[k].name, p)) return fd[i] = {1, k}, i; return SP_ERR; }
+      if (d == SP_DIR_APP) { for (int k = 0; k < (int)(sizeof app / sizeof *app); ++k) if (!w && !strcmp(app[k].name, p)) return fd[i] = {1, k}, i; return SP_ERR; }
       Save* s = find(p);
       if (!s && !w) return SP_ERR;
       if (!s) { for (Save& q : save) if (!q.used) { s = &q; break; } snprintf(s->name, 64, "%s", p), s->used = true, s->p = (uint8_t*)malloc(kRoom); }

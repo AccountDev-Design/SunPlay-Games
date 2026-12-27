@@ -125,7 +125,7 @@ bool Script::exec(Thread& t, bool fast) {
     case Op::ACTOR: if (place(a[1], F(a[2]), p, yaw)) { p = cast->beside(p, yaw, cast->find((Who)a[0])); Person& o = cast->spawn((Who)a[0], p, yaw); o.hold = (Gest)a[3], o.scripted = true, o.seated = false, o.nstop = 0, rigGesture(o.rig, o.hold), o.rig.mixG = 1; if (o.hold == Gest::Sit || o.hold == Gest::SitTalk) o.seated = true; } return go();
     case Op::SIENTA: if (place(a[1], F(a[2]), p, yaw)) { Person& o = cast->spawn((Who)a[0], p, yaw); o.hold = (Gest)a[3], o.seated = true, o.seatY = o.p.y, rigGesture(o.rig, o.hold), o.rig.mixG = 1; } return go();
     case Op::QUITA_ACTOR: cast->remove((Who)a[0]); return go();
-    case Op::VA: case Op::CORRE: if (Person* o = person(a[0])) if (place(a[1], F(a[2]), p, yaw)) { if (fast) { cast->warp(*o, p, yaw); if (o == &cast->me()) cast->camYaw = yaw; } else cast->walkTo(*o, p, op == Op::CORRE, yaw); } return go();
+    case Op::VA: case Op::CORRE: if (Person* o = person(a[0])) if (place(a[1], F(a[2]), p, yaw)) { p = cast->beside(p, yaw, o); if (fast) { cast->warp(*o, p, yaw); if (o == &cast->me()) cast->camYaw = yaw; } else cast->walkTo(*o, p, op == Op::CORRE, yaw); } return go();
     case Op::MIRA: if (Person* o = person(a[0])) { o->lookWho = -1; for (int i = 0; i < Cast::kPeople; ++i) if (cast->who[i].on && whoHash(cast->who[i].who) == a[1]) o->lookWho = i; if (o->lookWho < 0) { if (target(a[1], F(a[2]), p)) o->lookWho = -2, o->lookAt = p; else ++errors; } } return go();
     case Op::MIRA_NADA: if (Person* o = person(a[0])) o->lookWho = -1; return go();
     case Op::GIRA: if (Person* o = person(a[0])) { if (target(a[1], F(a[2]), p)) { o->wantYaw = yawTo(o->p, p); if (fast) o->yaw = o->wantYaw; } else ++errors; } return go();

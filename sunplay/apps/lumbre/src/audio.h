@@ -28,15 +28,17 @@ class Audio : public Sounds {
   void mix(int16_t* stereo, int n);
   static constexpr int kBlock = 128;                 // lo que se mezcla de una vez
   int active = 0;
-  uint32_t starved = 0, streamed = 0, bytes = 0;     // starved: veces que un canal se quedo sin datos
+  Shared<uint32_t> starved, streamed;
+  uint32_t bytes = 0;     // starved: veces que un canal se quedo sin datos
 
  private:
   void mixBlock(int16_t* out, int n);
   struct Voice {
     std::atomic<uint8_t> on{0};                      // 0 libre, 1 suena, 2 apagandose, 3 recien pedida
-    uint8_t sfx = 0;
-    int16_t owner = -1;
-    float left = 0, right = 0, step = 1, prio = 0, cl = 0, cr = 0;
+    Shared<uint8_t> sfx;
+    Shared<int16_t> owner = -1;
+    Shared<float> left, right, step = 1;             // los mueve el juego mientras suena
+    float prio = 0, cl = 0, cr = 0;
     uint32_t pos = 0, frac = 0;
     int32_t val = 0, idx = 0;
     int16_t s0 = 0, s1 = 0;
@@ -50,11 +52,13 @@ class Audio : public Sounds {
     uint32_t at = 0, pos = 0, frac = 0, samples = 0, step = 65536;
     int32_t val = 0, idx = 0;
     int16_t s0 = 0, s1 = 0;
-    float gain = 0, want = 1;
+    float gain = 0;
+    Shared<float> want = 1;
     uint8_t* ring = nullptr;
   } *str_ = nullptr;
   static constexpr uint32_t kRing = 32768, kChunk = 4096;
   static constexpr int kStreams = 4;                 // dos de musica y dos de voz
+  bool idle(int i) const { return !str_[i].st.load() && feeding_.load() != i; }
   void start(int sfx, float l, float r, float pitch, float prio, int owner);
   void space(V3 p, float range, float& l, float& r) const;
   bool table(const char* file, AudioEntry*& e, int& n);
@@ -62,9 +66,12 @@ class Audio : public Sounds {
   AudioEntry *e_ = nullptr, *voz_ = nullptr, *mus_ = nullptr;
   int nvoz_ = 0, nmus_ = 0;
   uint8_t* data_ = nullptr;
-  bool ready_ = false, small_ = false, indoor_ = false, voiceOn_ = false;
+  std::atomic<bool> ready_{false};
+  Shared<bool> small_, indoor_, voiceOn_;
+  std::atomic<int> feeding_{-1};                     // canal al que la tarea de fondo le esta leyendo: no se reutiliza
   V3 ear_;
-  float yaw_ = 0, vMusic_ = .6f, vSfx_ = .8f, vVoice_ = 1, level_ = 0, musicLevel_ = 1, duck_ = 1;
+  float yaw_ = 0, musicLevel_ = 1, duck_ = 1;
+  Shared<float> vMusic_ = .6f, vSfx_ = .8f, vVoice_ = 1, level_;
   int wantMusic_ = 0;
   float hp_[4] = {}, echo_ = 0;
   int16_t* delay_ = nullptr;

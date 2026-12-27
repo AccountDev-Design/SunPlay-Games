@@ -66,7 +66,7 @@ const char* World::begin() {
 }
 
 // ---- Lectura por sectores -----------------------------------------------------------------------------------
-void World::focus(V3 e, V3 a, float r) { eye_ = e, at_ = a, radius_ = r; }
+void World::focus(V3 e, V3 a, float r) { eyeX_ = e.x, eyeZ_ = e.z, atX_ = a.x, atZ_ = a.z, radius_ = r; }
 static float sectorDist(int s, V3 p) { const float x0 = (s % kSec) * kSecM, z0 = (s / kSec) * kSecM, dx = p.x < x0 ? x0 - p.x : p.x > x0 + kSecM ? p.x - x0 - kSecM : 0, dz = p.z < z0 ? z0 - p.z : p.z > z0 + kSecM ? p.z - z0 - kSecM : 0; return sqrtf(dx * dx + dz * dz); }
 bool World::ready(V3 p, float r) const {
   for (int s = 0; s < kSectors; ++s) if (sectorDist(s, p) <= r && !sector(s)) return false;
@@ -74,22 +74,27 @@ bool World::ready(V3 p, float r) const {
 }
 bool World::stream() {
   if (fail_) return false;
-  const V3 e = eye_, a = at_;
+  const V3 e{eyeX_, 0, eyeZ_}, a{atX_, 0, atZ_};
   const float R = radius_;
   // Lo mas cercano a la camara o al jugador, primero
   int best = -1;
   float bd = R;
-  stats.wanted = 0;
+  int wanted = 0;
   for (int s = 0; s < kSectors; ++s) {
     const float d = minF2(sectorDist(s, e), sectorDist(s, a));
-    if (d < R) { ++stats.wanted; if (slot_[s] < 0 && d < bd) bd = d, best = s; }
+    if (d < R) { ++wanted; if (slot_[s] < 0 && d < bd) bd = d, best = s; }
   }
+  stats.wanted = wanted;
   // Suelta lo que queda lejos, con margen para no ir y venir
   for (int i = 0; i < kPool; ++i) {
     Hold& h = pool_[i];
     const uint8_t st = h.state.load(std::memory_order_acquire);
-    if (st == 3) { if (++h.dist > 4) { host->drop(h.d.mem), stats.ram -= head->sec[h.s].size, h.d = SectorData{}, h.s = -1, h.state.store(0, std::memory_order_release); --stats.loaded; } return true; }   // unas vueltas despues: nadie lo esta dibujando
-    if (st == 2 && minF2(sectorDist(h.s, e), sectorDist(h.s, a)) > R + 40) { slot_[h.s] = -1, h.dist = 0, h.state.store(3, std::memory_order_release); return true; }
+    if (st == 3) {   // se devuelve cuando han empezado tres imagenes: antes, alguna puede estar dibujandolo
+      if (tick_ - h.left < 3) continue;
+      host->drop(h.d.mem), stats.ram -= head->sec[h.s].size, h.d = SectorData{}, h.s = -1, --stats.loaded, h.state.store(0, std::memory_order_release);
+      return true;
+    }
+    if (st == 2 && minF2(sectorDist(h.s, e), sectorDist(h.s, a)) > R + 40) { slot_[h.s] = -1, h.left = tick_, h.state.store(3, std::memory_order_release); return true; }
   }
   if (best < 0) return false;
   int k = -1;
@@ -98,7 +103,7 @@ bool World::stream() {
     float fd = bd + 20;
     for (int i = 0; i < kPool; ++i) if (pool_[i].state.load(std::memory_order_acquire) == 2) { const float d = minF2(sectorDist(pool_[i].s, e), sectorDist(pool_[i].s, a)); if (d > fd) fd = d, k = i; }
     if (k < 0) return false;
-    slot_[pool_[k].s] = -1, pool_[k].dist = 0, pool_[k].state.store(3, std::memory_order_release);
+    slot_[pool_[k].s] = -1, pool_[k].left = tick_, pool_[k].state.store(3, std::memory_order_release);
     return true;
   }
   Hold& h = pool_[k];

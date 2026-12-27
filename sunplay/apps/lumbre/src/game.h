@@ -10,6 +10,13 @@ struct Perf {                                       // medidor (F3) y control au
   void add(Phase p, uint32_t us) { float& v = ms[(int)p]; v += ((float)us * 1e-3f - v) * .08f; }
 };
 struct Row { const char* label; char value[20]; int id; bool on; };
+// Lapiz de la interfaz: apunta lo que se sale por los lados, para que las pruebas lo vean
+struct Pen : Hud {
+  mutable int clipped = 0;
+  Pen(uint16_t* p, int ww, int hh) : Hud{p, ww, hh} {}
+  void text(int x, int y, const char* s, uint16_t c, int k = 1) const { clipped += x < 0 || x + textLen(s) * 6 * k > w + k + 1; Hud::text(x, y, s, c, k); }
+  void textC(int x, int y, const char* s, uint16_t c, int k = 1) const { text(x - textLen(s) * 3 * k, y, s, c, k); }
+};
 class Game {
  public:
   bool begin();                                     // reserva lo minimo para ensenar la carga
@@ -41,14 +48,17 @@ class Game {
   bool quit = false, hasSave = false, saveFailed = false;
   const char* error = nullptr;
   float ran = 0;
+  int clipped() const { return h_.clipped; }        // textos que se salen de la pantalla: las pruebas exigen cero
   struct Tally { uint32_t n = 0, late = 0; float ms = 0, work = 0, worst = 0; } tally;   // desde el ultimo punto de control
   float gapT = 0;                                   // tiempo esperando sectores
 
  private:
   friend struct Probe;
   World world_;
-  Hud h_{nullptr, kW, kH};
-  bool scene_ = false, lost_ = false, wasControl_ = false, wide_ = false;
+  Pen h_{nullptr, kW, kH};
+  std::atomic<int> bg_{0};                          // que hace la tarea de fondo: 0 nada, 1 el juego, 2 la prueba de los USB
+  Shared<bool> lost_;
+  bool scene_ = false, wasControl_ = false, wide_ = false;
   void (*late_)(void*) = nullptr;
   void* lateArg_ = nullptr;
   int loadStep_ = 0, focus_ = 0, top_ = 0, nrow_ = 0, bind_ = -1, page_ = 0, tab_ = 0, sel_ = 0, readId_ = -1, readFrom_ = 0, endTo_ = -1;

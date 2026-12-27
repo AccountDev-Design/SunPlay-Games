@@ -74,7 +74,7 @@ int main(int c, char** v) {
     else if (o == "limpia") clean = !clean;   // sin textos, para la portada
     else if (o == "quieto") for (FoeInst& f : g.cast.foes) f.state = FoeState::Still;
     else if (o == "medidor") g.settings.meter ^= 1;
-    else if (o == "estado") { const GfxStats q = g.sc.gfx().stats(); printf("pantalla %d ep %d punto %d; en %.1f %.1f %.1f; temple %.0f pila %.0f; tri %d obj %d; sectores %d; errores %u; objetivo: %s\n", (int)g.screen, g.script.episode + 1, g.prog.point, (double)g.cast.me().p.x, (double)g.cast.me().p.y, (double)g.cast.me().p.z, (double)g.cast.calm, (double)g.cast.pack.battery, q.trisOut, q.objects, world->stats.loaded, g.script.errors, g.script.stage.goal ? g.script.stage.goal : "-"); }
+    else if (o == "estado") { const GfxStats q = g.sc.gfx().stats(); printf("pantalla %d ep %d punto %d; en %.1f %.1f %.1f; temple %.0f pila %.0f; tri %d obj %d; sectores %d; errores %u; objetivo: %s\n", (int)g.screen, g.script.episode + 1, g.prog.point, (double)g.cast.me().p.x, (double)g.cast.me().p.y, (double)g.cast.me().p.z, (double)g.cast.calm, (double)g.cast.pack.battery, q.trisOut, q.objects, (int)world->stats.loaded, g.script.errors, g.script.stage.goal ? g.script.stage.goal : "-"); }
     else printf("orden desconocida: %s\n", o.c_str()), ++bad;
   }
   return bad != 0;

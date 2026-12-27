@@ -37,6 +37,19 @@ extern Host* host;
 uint8_t* loadFile(const char* path, uint32_t& size);
 // Bloque comprimido (deflate) a memoria ya reservada; false si esta danado o no mide `size`
 bool inflate(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t size);
+// Valor que escribe una sola tarea y otra mira. No usa operaciones atomicas compuestas: en la PSRAM no funcionan
+template <class T> struct Shared {
+  std::atomic<T> v;
+  Shared(T x = T()) : v(x) {}
+  Shared(const Shared& o) : v((T)o) {}
+  Shared& operator=(const Shared& o) { return *this = (T)o; }
+  Shared& operator=(T x) { return v.store(x, std::memory_order_relaxed), *this; }
+  operator T() const { return v.load(std::memory_order_relaxed); }
+  Shared& operator+=(T x) { return *this = (T)((T)*this + x); }
+  Shared& operator-=(T x) { return *this = (T)((T)*this - x); }
+  Shared& operator++() { return *this += (T)1; }
+  Shared& operator--() { return *this -= (T)1; }
+};
 template <class T> T* bigNew(size_t n = 1) { return (T*)host->big(sizeof(T) * n); }  // solo tipos sin constructor propio
 template <class T> T* fastNew(size_t n = 1) { return (T*)host->fast(sizeof(T) * n); }
 
