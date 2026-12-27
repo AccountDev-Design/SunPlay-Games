@@ -154,11 +154,17 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 8; ++i) x.skin[i] = pal(T_NONE, SK[i]), x.face[i] = pal(T_FACE, SK[i]);
   // ---- Vehiculos de serie: respaldo mientras llega el modelo de la unidad, y los de servicio ----
   static const char* const CN[(int)CarKind::Count] = {"sedan", "hatch", "suv", "pickup", "taxi", "sport", "police", "van", "ambulance", "bus", "truck", "moto"};
+  struct DoorCard { int16_t za, zb, zc, zd, hx, sill, belt, roof; };  // milimetros, como lo lee game/vehicles/model.h
+  std::vector<DoorCard> doorCard;
+  auto cardOf = [](const CarDoors& d, float k = 1) { auto mm = [](float v) { return (int16_t)lroundf(v * 1000); }; return DoorCard{mm(d.za * k), mm(d.zb * k), mm(d.zc * k), mm(d.zd * k), mm(d.hx), mm(d.sill), mm(d.belt), mm(d.roof)}; };
   auto basePaint = [&](CarKind k) { return k == CarKind::Taxi ? rgb(244, 190, 36) : k == CarKind::Police || k == CarKind::Ambulance ? PA[1] : PA[0]; };
   for (int k = 0; k < (int)CarKind::Count; ++k) {
     const CarKind ck = (CarKind)k;
     const float big = ck == CarKind::Bus || ck == CarKind::Truck ? 1.7f : 1.f;
-    PackSet& s = add(CN[k], {buildCar({ck, basePaint(ck)}, 1), buildCar({ck, basePaint(ck)}, 2)}, 30 * big, 0);
+    // Los de servicio y los de mision no tienen modelo en la unidad: la malla cercana, con puertas que se abren, va aqui
+    const bool own = ck != CarKind::Moto;
+    PackSet& s = own ? add(CN[k], lods(3, [&](int l) { return buildCar({ck, basePaint(ck)}, l); }), 11 * big, 30 * big) : add(CN[k], {buildCar({ck, basePaint(ck)}, 1), buildCar({ck, basePaint(ck)}, 2)}, 30 * big, 0);
+    doorCard.push_back(cardOf(carDoors(ck)));
     s.npaint = 1, s.paint[0] = pal(T_PAINT, basePaint(ck), true);
     const CarDims d = carDims(ck);
     add(std::string("sh_") + CN[k], {buildShadow(d.width * .5f, d.length * .5f, .62f)}, 0, 0, false);
@@ -274,6 +280,7 @@ int main(int argc, char** argv) {
     cm[i] = lods(3, [&](int l) { return buildCar({k, basePaint(k)}, l); });
     for (Model& m : cm[i]) snap(m);
     dims[i] = carDims(k);
+    doorCard.push_back(cardOf(carDoors(k), e.own ? 1 : e.scale));
     if (!e.own) for (Model& m : cm[i]) { for (Part& p : m.parts) for (Vtx& v : p.v) v.p.z *= e.scale; m.bound.r *= fmaxf(1, e.scale); }
     if (!e.own) dims[i].length *= e.scale, dims[i].frontZ *= e.scale, dims[i].rearZ *= e.scale;
     uint64_t s = 1469598103934665603ull;
@@ -309,7 +316,8 @@ int main(int argc, char** argv) {
   std::string names(1, '\0');
   std::vector<Card> card;
   for (size_t i = 0; i < E.size(); ++i) { Card c{}; c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0', card.push_back(c); }
-  extra.insert(extra.end(), (uint8_t*)card.data(), (uint8_t*)(card.data() + card.size())), extra.insert(extra.end(), names.begin(), names.end());
+  extra.insert(extra.end(), (uint8_t*)card.data(), (uint8_t*)(card.data() + card.size()));
+  extra.insert(extra.end(), (uint8_t*)doorCard.data(), (uint8_t*)(doorCard.data() + doorCard.size())), extra.insert(extra.end(), names.begin(), names.end());
   for (auto& m : mesh) m.link();
   PackSource ps;
   ps.mesh = &mesh, ps.sets = &sets, ps.tex = &bk->tex, ps.texels = &bk->texels, ps.pal = &bk->pal, ps.sky = &bk->sky, ps.extra = &extra;

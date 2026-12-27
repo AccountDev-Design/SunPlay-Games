@@ -69,7 +69,7 @@ class Traffic {
   int nextStop(int car, float* meters) const;  // proxima parada del autobus, -1 si no hay
   int busAt(int stop) const;        // autobus detenido en esa parada, o -1
   // Quien conduce: vecino del padron (o -1 si es de servicio). Su aspecto y su voz son siempre los mismos.
-  int folkOf(int car) const { return (*v_)[car].fleet >= 0 ? v_->fleet.driver((*v_)[car].fleet) : -1; }
+  int folkOf(int car) const { return (*v_)[car].who >= 0 ? (*v_)[car].who : (*v_)[car].fleet >= 0 ? v_->fleet.driver((*v_)[car].fleet) : -1; }
   Lanes lanes;
   RoutePlanner planner;
   int limit = 26;                   // lo ajusta el medidor de rendimiento

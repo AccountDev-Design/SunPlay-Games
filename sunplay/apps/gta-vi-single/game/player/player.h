@@ -2,7 +2,7 @@
 // Protagonista: caminar, correr, saltar, entrar y salir de vehiculos, sentarse y conducir.
 #include "game/player/camera.h"
 #include "game/player/people.h"
-#include "game/vehicles/vehicle.h"
+#include "game/vehicles/boarding.h"
 namespace gp4 {
 enum class PState : uint8_t { Foot, Enter, Drive, Exit, Seat, Down, Ride, Held };  // Ride: pasajero (taxi, autobus); Held: detenido
 class Player {
@@ -16,8 +16,9 @@ class Player {
   void tryJack(int car);
   bool jacking() const { return state == PState::Enter && jack_; }
   bool atDoor() const { return jacking() && door_; }
-  void finishJack() { jack_ = false; }
-  void cancelEnter() { state = PState::Foot, car_ = -1, jack_ = door_ = false; }
+  void finishJack() { jack_ = door_ = false, jackDone_ = true, step_ = 2, t_ = .42f, a_ = p, ya_ = yaw; }  // el sitio esta libre: entra
+  void cancelEnter() { state = PState::Foot, car_ = -1, jack_ = door_ = jackDone_ = false, body.settle(); }
+  bool hurry = false;                            // lo persiguen: sube y baja deprisa y no se entretiene en cerrar
   // Combate
   void strike(Anim a, float time, float toYaw, float lunge);
   void hurt(float dmg, V3 push);                 // golpe recibido; no baja de 5
@@ -27,11 +28,14 @@ class Player {
   bool guard = false;                            // se cubre o apunta
   uint8_t gear = 0;                              // lo que lleva en la mano (Gear)
   void ejectAt(V3 p, float yaw);                 // sale sin animacion (rescate, avisos)
-  void sit(V3 p, float yaw);
+  void sit(V3 p, float yaw);                     // va hasta el asiento, se da la vuelta y se sienta
   void stand();
+  bool seated() const { return state == PState::Seat && seat_ == 2; }
   void ride(int car) { state = PState::Ride, car_ = car; }
   void knock(V3 v);                              // atropello
   void gesture(Anim a, float time) { gest_ = a, gestT_ = time; }
+  void act(Anim a) { gest_ = a, gestT_ = gestureTime(a), body.restart(a), v = {}; }  // un gesto entero, desde el principio
+  Anim acting() const { return gestT_ > 0 ? gest_ : Anim::Idle; }
   void draw(Gfx& g, WorldView& w, People& p) const;
   CameraRig::Target target() const;
   int car() const { return state == PState::Drive || state == PState::Exit || state == PState::Ride ? car_ : -1; }
@@ -57,10 +61,18 @@ class Player {
  private:
   void foot(float dt, const Input& in, float camYaw, bool control);
   void drive(float dt, const Input& in, bool control);
+  void seat(float dt, bool leave);
+  void enter(float dt, const Input& in, bool control);
+  void leave(float dt, const Input& in, bool control);
+  void approach(int car);
+  bool roomAt(int car, int seat, V3* at) const;  // hay sitio para abrir esa puerta
   const Collision* c_ = nullptr;
   Vehicles* v_ = nullptr;
   int car_ = -1;
   float t_ = 0, vy_ = 0, gestT_ = 0, air_ = 0, holdYaw_ = 0;
+  uint8_t step_ = 0, side_ = 0;  // subir: 0 llega a la puerta, 1 fuerza la puerta, 2 entra, 3 se corre al volante
+  bool fast_ = false, jackDone_ = false;
+  uint8_t seat_ = 0;        // 0 camino del asiento, 1 sentandose, 2 sentado, 3 levantandose
   bool jack_ = false, door_ = false;
   Anim gest_ = Anim::Idle;
   V3 a_, b_, stuckAt_;

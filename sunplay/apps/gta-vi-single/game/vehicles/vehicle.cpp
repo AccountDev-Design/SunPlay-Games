@@ -1,4 +1,4 @@
-#include "game/vehicles/vehicle.h"
+#include "game/vehicles/boarding.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -87,24 +87,58 @@ bool Vehicles::clearSpot(V3 p, float r, int except) const {
   }
   return true;
 }
-V3 Vehicles::door(int i) const {
+V3 Vehicles::door(int i) const {  // donde se pone quien va a abrir la del conductor
   const Vehicle& c = v_[i];
-  const CarDims& d = dims(c.kind);
-  const float ahead = c.kind == CarKind::Bus || c.kind == CarKind::Truck || c.kind == CarKind::Van || c.kind == CarKind::Ambulance ? d.frontZ - .3f : c.kind == CarKind::Moto ? -.2f : .3f;
-  return c.p + c.fwd() * ahead + c.side() * (d.width / 2 + (c.kind == CarKind::Moto ? .25f : .45f));
+  const Cabin s = cabin(c, 0);
+  return c.frame().point({s.side * s.stand.x, 0, s.stand.z});
 }
-V3 Vehicles::seat(int i, M4* m) const {
+V3 Vehicles::around(int i, V3 from, V3 to) const {
   const Vehicle& c = v_[i];
-  const CarDims& d = dims(c.kind);
-  V3 o{.38f, .10f, -.1f};
-  switch (c.kind) {
-    case CarKind::Moto: o = {0, .06f, -.2f}; break;
-    case CarKind::Van: case CarKind::Ambulance: o = {.48f, .45f, d.frontZ - .55f}; break;
-    case CarKind::Bus: o = {.7f, .75f, d.frontZ + .9f}; break;
-    case CarKind::Truck: o = {.55f, .85f, d.frontZ - .1f}; break;
-    case CarKind::Suv: case CarKind::Pickup: o = {.42f, .32f, .15f}; break;
-    case CarKind::Sport: o = {.38f, -.02f, -.25f}; break;
-    default: break;
+  const CarDims& D = dims(c.kind);
+  const V3 f = c.fwd(), s = c.side(), a = from - c.p, b = to - c.p;
+  const float hx = D.width * .5f + .34f, hz = D.length * .5f + .36f;
+  struct P { float x, z; } p{a.x * s.x + a.z * s.z, a.x * f.x + a.z * f.z}, q{b.x * s.x + b.z * s.z, b.x * f.x + b.z * f.z};
+  const float wx = fminf(hx - .24f, fmaxf(fabsf(q.x) - .04f, .1f));  // margen: la carroceria; el destino queda siempre fuera
+  auto cuts = [&](P m, P n) {  // el tramo atraviesa el coche?
+    float t0 = 0, t1 = 1;
+    for (int k = 0; k < 2; ++k) {
+      const float o = k ? m.z : m.x, d = (k ? n.z : n.x) - o, h = k ? hz - .24f : wx;
+      if (fabsf(d) < 1e-5f) { if (fabsf(o) > h) return false; continue; }
+      const float u = (-h - o) / d, v = (h - o) / d;
+      t0 = fmaxf(t0, fminf(u, v)), t1 = fminf(t1, fmaxf(u, v));
+    }
+    return t0 < t1 - .01f;
+  };
+  if (!cuts(p, q)) return to;
+  float best = 1e9f;
+  P w = q;
+  for (int k = 0; k < 4; ++k) {
+    const P e{(k & 1 ? 1.f : -1.f) * hx, (k & 2 ? 1.f : -1.f) * hz};
+    const float d0 = sqrtf((e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z)), d1 = sqrtf((e.x - q.x) * (e.x - q.x) + (e.z - q.z) * (e.z - q.z));
+    const float cost = d0 + d1 + (cuts(e, q) ? D.width + 1.f : 0) + (cuts(p, e) ? 40 : 0) + (d0 < .16f ? 90 : 0);
+    if (cost < best) best = cost, w = e;
+  }
+  return {c.p.x + s.x * w.x + f.x * w.z, from.y, c.p.z + s.z * w.x + f.z * w.z};
+}
+V3 Vehicles::seatAt(ModelKind k) {
+  const CarDims& d = dims(k);
+  switch (k) {
+    case CarKind::Moto: return {0, .06f, -.2f};
+    case CarKind::Van: case CarKind::Ambulance: return {.48f, .45f, d.frontZ - .55f};
+    case CarKind::Bus: return {.7f, .75f, d.frontZ + .9f};
+    case CarKind::Truck: return {.55f, .85f, d.frontZ - .1f};
+    case CarKind::Suv: case CarKind::Pickup: return {.42f, fminf(.32f, d.height - 1.35f), .15f};  // que la cabeza quepa bajo el techo
+    case CarKind::Sport: return {.38f, fminf(-.02f, d.height - 1.35f), -.25f};
+    default: return {.38f, fminf(.10f, d.height - 1.35f), -.1f};
+  }
+}
+V3 Vehicles::seat(int i, M4* m, int which) const {
+  const Vehicle& c = v_[i];
+  V3 o = seatAt(c.kind);
+  if (which && c.kind == CarKind::Moto) o.z = -.62f + .12f;
+  else if (which) {
+    if (which & 1) o.x = -o.x;
+    if (which >= 2) o.z = fmaxf((float)catalogue.doors(c.kind).zd * .001f + .30f, -.95f);
   }
   const M4 f = c.frame() * translate({0, c.bodyY, 0}) * rotX(c.bodyPitch) * rotZ(c.bodyRoll + c.lean) * translate(o);
   if (m) *m = f;
@@ -288,8 +322,19 @@ bool Vehicles::collide(int i, int j) {
   return true;
 }
 void Vehicles::step(float dt, V3 focus, float grip) {
-  nhits = 0;
+  nhits = ncue = 0;
   fleet.look(focus);
+  for (int i = 0; i < kMax; ++i) {  // una puerta que nadie sujeta se cierra sola, y antes si el coche arranca
+    Vehicle& c = v_[i];
+    if (c.mode == CarMode::None) continue;
+    uint8_t open = 0;
+    for (int k = 0; k < 4; ++k) {
+      if (!(c.held >> k & 1) && c.door[k] > 0) c.door[k] = fmaxf(0, c.door[k] - dt * (fabsf(c.speed()) > 2 ? 3.4f : 1.6f));
+      open |= (uint8_t)((c.door[k] > .02f) << k);
+    }
+    if (open != c.ajar && ncue < 6) cue[ncue++] = {c.p, (open & c.ajar) == open};
+    c.ajar = open, c.held = 0;
+  }
   // Un aparcado del parque despierta cuando algo en movimiento lo toca.
   for (int i = 0; i < kMax; ++i) {
     const Vehicle& c = v_[i];
@@ -389,6 +434,22 @@ void Vehicles::updateParked(V3 focus) {
 }
 
 // ---- Dibujo ------------------------------------------------------------------------------
+const M4* Vehicles::doorBones(const Vehicle& c) {  // giro de cada puerta sobre su bisagra; nulo si estan todas cerradas
+  if (c.door[0] + c.door[1] + c.door[2] + c.door[3] <= .001f || nhinge_ >= 6) return nullptr;
+  M4* b = hinge_[nhinge_++];
+  for (int i = 0; i < 16; ++i) b[i] = M4{};
+  const DoorCard& d = catalogue.doors(c.kind);
+  for (int k = 0; k < 4; ++k) {
+    if (c.door[k] <= 0) continue;
+    if (c.kind == CarKind::Bus) {  // dos hojas que se apartan
+      for (int h = 0; h < 2; ++h) b[1 + (k >> 1) * 2 + h] = translate({-.03f * c.door[k], 0, (h ? .52f : -.52f) * c.door[k]});
+      continue;
+    }
+    const V3 h{(k & 1 ? -1.f : 1.f) * (float)d.hx * .001f, 0, (float)(k < 2 ? d.za : d.zc) * .001f};
+    b[1 + k] = translate(h) * rotY((k & 1 ? 1.f : -1.f) * 1.10f * c.door[k]) * translate(h * -1.f);
+  }
+  return b;
+}
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
   const ObjSet* own = c.kind.model < kModels ? w.stream().car(c.kind.model) : nullptr;
@@ -399,7 +460,8 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
   const int boost = w.lampBoost(c.p);
   const bool burnt = c.health <= 0;
   const M4 K = own || c.kind.model >= kModels ? B : B * scale({D.width / dims(CarKind(c.kind)).width, D.height / dims(CarKind(c.kind)).height, D.length / dims(CarKind(c.kind)).length});
-  g.draw(set.pick(d / w.lod()), K, nullptr, false, &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15], burnt || ownPaint(c.kind) ? 1 : 0, burnt ? 0 : boost);
+  const M4* hinge = d < 34 && set.levels > 2 ? doorBones(c) : nullptr;
+  g.draw(hinge ? *set.lod[0] : set.pick(d / w.lod()), K, hinge, false, &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15], burnt || ownPaint(c.kind) ? 1 : 0, burnt ? 0 : boost);
   if (c.police && c.kind == CarKind::Moto) g.draw(kit_->pick(d / w.lod()), B, nullptr, false, nullptr, 0, boost);
   if (d < 60) w.shadow(g, *shadow_[(int)c.kind], c.p, c.n, c.yaw, D.length / dims(CarKind(c.kind)).length);
   if (d < 70) {
@@ -472,6 +534,7 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
 }
 void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
   const V3 e = w.eye();
+  nhinge_ = 0;
   for (int i = 0; i < kMax; ++i) {
     const Vehicle& c = v_[i];
     if (c.mode == CarMode::None) continue;

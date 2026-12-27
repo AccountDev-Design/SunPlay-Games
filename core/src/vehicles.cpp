@@ -25,6 +25,13 @@ struct CarTrait {
 };
 const Prof* gProf = nullptr;
 CarTrait gTrait;
+// Puertas que se abren: en la malla cercana sus piezas llevan hueso (1 y 2 delanteras, 3 y 4 traseras; izquierda y derecha). Sin
+// matrices de hueso la malla es la de siempre, con todo cerrado.
+struct CarDoors {
+  float za = 0, zb = 0, zc = 0, zd = 0;  // delantera: bisagra y borde trasero; trasera: lo mismo. za = zb: no hay
+  float hx = 0, sill = 0, belt = 0, roof = 0;
+};
+CarDoors carDoors(CarKind k);
 #endif
 Prof prof(CarKind k) {
 #ifdef GP4_CAR_VARIANTS
@@ -58,6 +65,24 @@ Prof prof(CarKind k) {
               .21f,  1.00f, .24f, -.98f, -1.72f, 1.43f, .57f, false};
   }
 }
+#ifdef GP4_CAR_VARIANTS
+CarDoors carDoors(CarKind k) {
+  CarDoors d;
+  if (k == CarKind::Moto) return d;
+  const Prof P = prof(k);
+  const float zb0 = P.wsBase, zb1 = P.rwBase;
+  d.hx = P.W * .48f, d.sill = P.sill, d.belt = P.belt, d.roof = P.roofH;
+  if (k == CarKind::Bus) {  // la de los pasajeros, a la derecha
+    d.za = P.L * .5f - .75f, d.zb = P.L * .5f - 1.95f, d.zc = .2f, d.zd = -1.f;
+    return d;
+  }
+  const bool two = k == CarKind::Pickup;
+  d.za = zb0 - .02f;
+  d.zb = mix(zb0, zb1, P.windows == 1 ? clampf(1.05f / (zb0 - zb1), 0, .85f) : two ? .60f : .43f) - .03f;
+  if (P.windows == 0 && !two && k != CarKind::Sport && !(gProf && gTrait.open)) d.zc = mix(zb0, zb1, .475f) - .01f, d.zd = mix(zb0, zb1, .83f);
+  return d;
+}
+#endif
 }  // namespace
 CarDims carDims(CarKind k) {
   if (k == CarKind::Moto) return {.31f, 0, .72f, -.70f, 2.10f, .76f, 1.18f};
@@ -119,6 +144,19 @@ static Model buildMoto(const CarSpec& s, int lod) {
   return b.finish(48);
 }
 // Piezas propias de furgonetas, autobuses, camiones y emergencias.
+#ifdef GP4_CAR_VARIANTS
+// Una tira a lo largo del costado, cortada donde empiezan y acaban las puertas
+template <class F>
+static void alongSide(Builder& b, const CarDoors& D, bool doors, float z0, float z1, F&& piece) {
+  if (z0 > z1) std::swap(z0, z1);
+  const float cut[6] = {z0, clampf(D.zd, z0, z1), clampf(D.zc, z0, z1), clampf(D.zb, z0, z1), clampf(D.za, z0, z1), z1};
+  static const uint8_t B[5] = {0, 3, 0, 1, 0};
+  if (!doors) return piece(z0, z1, 0);
+  for (int i = 0; i < 5; ++i)
+    if (cut[i + 1] - cut[i] > .004f) piece(cut[i], cut[i + 1], B[i]);
+  b.boneA = 0;
+}
+#endif
 static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, float W, float yTop) {
   const float H = d.length / 2;
   Mat m;
@@ -133,6 +171,16 @@ static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, f
     Mat q;
     q.color = c;
     b.mat = q;
+#ifdef GP4_CAR_VARIANTS
+    return alongSide(b, carDoors(s.kind), lod == 0 && s.kind != CarKind::Bus, z0, z1, [&](float p0, float p1, int bone) {
+      for (float x : {1.f, -1.f}) {
+        const V3 a{x * (W + o), y0, x > 0 ? p0 : p1}, e{x * (W + o), y0, x > 0 ? p1 : p0}, u{0, y1 - y0, 0};
+        b.boneA = (uint8_t)(bone ? bone + (x < 0) : 0);
+        b.quad(e, a, a + u, e + u);
+      }
+      b.boneA = 0;
+    });
+#endif
     for (float x : {1.f, -1.f}) {
       const V3 a{x * (W + o), y0, x > 0 ? z0 : z1}, e{x * (W + o), y0, x > 0 ? z1 : z0}, u{0, y1 - y0, 0};
       b.quad(e, a, a + u, e + u);
@@ -178,6 +226,28 @@ static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, f
       Mat g;
       g.color = rgb(48, 58, 66);
       b.mat = g;
+#ifdef GP4_CAR_VARIANTS
+      if (lod == 0) {  // detras de cada puerta, el hueco oscuro con sus escalones
+        Mat in;
+        in.color = rgb(26, 27, 31);
+        for (int i = 0; i < 2; ++i) {
+          const float z = i ? -.4f : H - 1.35f;
+          b.mat = in;
+          b.quad({-W - .008f, .42f, z - .56f}, {-W - .008f, .42f, z + .56f}, {-W * .965f + .010f, 2.52f, z + .56f}, {-W * .965f + .010f, 2.52f, z - .56f});
+          Mat step;
+          step.color = rgb(118, 120, 124);
+          b.mat = step;
+          b.box({-W - .015f, .46f, z}, {.05f, .05f, 1.08f}), b.box({-W + .005f, .78f, z}, {.04f, .05f, 1.08f});
+          b.mat = g;
+          for (int h = 0; h < 2; ++h) {  // dos hojas que se separan
+            b.boneA = (uint8_t)(1 + i * 2 + h);
+            const float a = h ? z : z - .6f, e = h ? z + .6f : z;
+            b.quad({-W - .035f, .42f, a}, {-W - .035f, .42f, e}, {-W * .965f - .018f, 2.55f, e}, {-W * .965f - .018f, 2.55f, a});
+          }
+          b.boneA = 0;
+        }
+      } else
+#endif
       for (float z : {H - 1.35f, -.4f}) b.quad({-W - .02f, .42f, z - .6f}, {-W - .02f, .42f, z + .6f}, {-W * .965f, 2.55f, z + .6f}, {-W * .965f, 2.55f, z - .6f});
       g.color = rgb(214, 216, 216);
       b.mat = g;
@@ -240,6 +310,20 @@ Model buildCar(const CarSpec& s, int lod) {
     z = {H, H - .25f, P.wsBase, P.rwBase, -H + .2f, -H};
   std::sort(z.begin(), z.end(), [](float a, float c) { return a > c; });
   z.erase(std::unique(z.begin(), z.end(), [](float a, float c) { return fabsf(a - c) < .045f; }), z.end());
+#ifdef GP4_CAR_VARIANTS
+  const CarDoors DR = carDoors(s.kind);
+  const bool doors = lod == 0 && s.kind != CarKind::Bus && DR.za > DR.zb, rear = doors && DR.zc > DR.zd;
+  if (doors) {  // la carroceria tiene que cortarse justo en los bordes de las puertas
+    for (float e : {DR.za, DR.zb, DR.zc, DR.zd}) {
+      if (!rear && (e == DR.zc || e == DR.zd)) continue;
+      auto it = std::min_element(z.begin(), z.end(), [&](float a, float c) { return fabsf(a - e) < fabsf(c - e); });
+      if (fabsf(*it - e) < .06f && it != z.begin() && it + 1 != z.end()) *it = e; else z.push_back(e);
+    }
+    std::sort(z.begin(), z.end(), [](float a, float c) { return a > c; });
+    z.erase(std::unique(z.begin(), z.end(), [](float a, float c) { return fabsf(a - c) < .002f; }), z.end());
+  }
+  auto doorOf = [&](float q) { return !doors ? 0 : q < DR.za && q > DR.zb ? 1 : rear && q < DR.zc && q > DR.zd ? 3 : 0; };
+#endif
 
   auto halfW = [&](float q) {
     float e = H - fabsf(q);
@@ -298,6 +382,14 @@ Model buildCar(const CarSpec& s, int lod) {
           b.mat = tail;
       }
       V3 a = S[i * NP + k], c = S[i * NP + k + 1], d = S[(i + 1) * NP + k + 1], e = S[(i + 1) * NP + k];
+#ifdef GP4_CAR_VARIANTS
+      if (const int o = k >= 1 && k <= 3 ? doorOf(zm) : 0) {
+        b.boneA = (uint8_t)o, b.quad(a, e, d, c);
+        b.boneA = (uint8_t)(o + 1), b.quad(flip(e), flip(a), flip(c), flip(d));
+        b.boneA = 0;
+        continue;
+      }
+#endif
       b.quad(a, e, d, c);
       b.quad(flip(e), flip(a), flip(c), flip(d));
     }
@@ -410,6 +502,19 @@ Model buildCar(const CarSpec& s, int lod) {
       const float q = gl ? P.glassTop : 1;
       const V3 m0 = lerp(b0, t0, q), m1 = lerp(b1, t1, q);
       b.mat = gl ? glass : paint;
+#ifdef GP4_CAR_VARIANTS
+      if (const int o = doors && P.windows < 2 ? (k == 1 ? 1 : k == 3 && rear ? 3 : 0) : 0) {
+        for (int h = 0; h < 2; ++h) {
+          b.boneA = (uint8_t)(o + h), b.mat = glass;
+          if (h) b.quad(flip(b1), flip(b0), flip(m0), flip(m1)); else b.quad(b0, b1, m1, m0);
+          if (q >= 1) continue;
+          b.mat = paint;
+          if (h) b.quad(flip(m1), flip(m0), flip(t0), flip(t1)); else b.quad(m0, m1, t1, t0);
+        }
+        b.boneA = 0;
+        continue;
+      }
+#endif
       b.quad(b0, b1, m1, m0);
       b.quad(flip(b1), flip(b0), flip(m0), flip(m1));
       if (q < 1) {
@@ -470,19 +575,75 @@ Model buildCar(const CarSpec& s, int lod) {
   if (lod < 2)
     for (float sx : {-1.f, 1.f}) {
       b.mat = paint;
+#ifdef GP4_CAR_VARIANTS
+      b.boneA = (uint8_t)(doors ? (sx > 0 ? 1 : 2) : 0);
+#endif
       b.box({sx * (bw + .13f), P.belt + .07f, P.wsBase - .30f}, {.17f, .12f, .09f}, 0);
+      b.boneA = 0;
     }
+#ifdef GP4_CAR_VARIANTS
+  if (doors) {
+    const float xi = W * .82f, fl = P.sill + .13f;
+    // Cuadrilatero que mira hacia `n`, se den como se den sus esquinas
+    auto face = [&](V3 a, V3 c, V3 d, V3 e, V3 n) { if (dot(cross(c - a, d - a), n) >= 0) b.quad(a, c, d, e); else b.quad(e, d, c, a); };
+    auto lip = [&](float q, float sx, float nz, int bone, const Mat& m) {  // canto de la puerta o marco de la carroceria en z = q
+      V3 o[NP];
+      section(q, o);
+      b.mat = m, b.boneA = (uint8_t)bone;
+      for (int k = 1; k < 4; ++k) face({sx * o[k].x, o[k].y, q}, {sx * o[k + 1].x, o[k + 1].y, q}, {sx * fminf(xi, o[k + 1].x), o[k + 1].y, q}, {sx * xi, o[k].y, q}, {0, 0, nz});
+      b.boneA = 0;
+    };
+    for (int h = 0; h < 2; ++h) {
+      const float sx = h ? -1.f : 1.f;
+      for (int r = 0; r < (rear ? 2 : 1); ++r) {
+        const float z0 = r ? DR.zc : DR.za, z1 = r ? DR.zd : DR.zb;
+        const int bone = 1 + 2 * r + h;
+        lip(z1, sx, -1, bone, paint), lip(z1, sx, 1, 0, dark), lip(z0, sx, -1, 0, dark);
+        b.mat = trim, b.boneA = (uint8_t)bone;  // forro
+        face({sx * xi, P.sill + .10f, z0}, {sx * xi, P.sill + .10f, z1}, {sx * xi, P.belt + .02f, z1}, {sx * xi, P.belt + .02f, z0}, {-sx, 0, 0});
+        b.mat = chrome;
+        b.box({sx * W * .985f, P.belt - .13f, z1 + .17f}, {.025f, .025f, .16f});
+        b.boneA = 0, b.mat = dark;  // umbral
+        face({sx * W * .985f, fl - .02f, z0}, {sx * W * .985f, fl - .02f, z1}, {sx * xi, fl, z1}, {sx * xi, fl, z0}, {0, 1, 0});
+      }
+    }
+    if (!see && s.kind != CarKind::Bus) {  // cristales tintados: dentro solo hay lo que se ve con la puerta abierta
+      const float zi0 = P.wsBase - .05f, zi1 = DR.zb - .55f, zs = (s.kind == CarKind::Truck ? P.frontZ - .1f : P.frontZ - .55f), y1 = P.roofH - .08f;
+      b.mat = trim;
+      face({-xi, fl, zi0}, {xi, fl, zi0}, {xi, fl, zi1}, {-xi, fl, zi1}, {0, 1, 0});
+      face({-xi, fl, zi1}, {xi, fl, zi1}, {xi * .9f, y1, zi1}, {-xi * .9f, y1, zi1}, {0, 0, 1});
+      b.mat = dark;
+      b.box({0, P.belt - .13f, P.wsBase - .24f}, {W * 1.62f, .24f, .36f}, 0, Builder::SKIP_NY | Builder::SKIP_PZ);
+      b.mat = seat;
+      const float ys = s.kind == CarKind::Truck ? 1.24f : .84f;
+      for (float x : {-.50f, .50f}) b.box({x, (ys + fl) / 2, zs}, {.52f, ys - fl, .5f}, .6f, Builder::SKIP_NY), b.box({x, ys + .32f, zs - .28f}, {.50f, .66f, .12f}, .6f, Builder::SKIP_NY);
+    }
+  }
+#endif
   if (see) {
     // Tiradores, interior: suelo, salpicadero, volante, asientos con reposacabezas.
     b.mat = chrome;
+#ifdef GP4_CAR_VARIANTS
+    if (!doors)
+#endif
     for (float sx : {-1.f, 1.f})
       for (float q : {-.12f, -.98f})
         if (q > P.rwBase + .25f) b.box({sx * W * .985f, P.belt - .13f, q}, {.025f, .025f, .16f});
     b.mat = trim;
     float fl = P.sill + .13f, zi0 = P.wsBase - .05f, zi1 = P.rwBase + .06f, xi = W * .82f;
     b.quad({-xi, fl, zi0}, {xi, fl, zi0}, {xi, fl, zi1}, {-xi, fl, zi1});
+#ifdef GP4_CAR_VARIANTS
+    if (doors) alongSide(b, DR, true, zi1, zi0, [&](float p1, float p0, int bone) {  // las puertas ya llevan su forro
+      if (bone) return;
+      b.quad({xi, fl, p1}, {xi, fl, p0}, {xi, P.belt, p0}, {xi, P.belt, p1});
+      b.quad({-xi, fl, p0}, {-xi, fl, p1}, {-xi, P.belt, p1}, {-xi, P.belt, p0});
+    });
+    else
+#endif
+    {
     b.quad({xi, fl, zi1}, {xi, fl, zi0}, {xi, P.belt, zi0}, {xi, P.belt, zi1});
     b.quad({-xi, fl, zi0}, {-xi, fl, zi1}, {-xi, P.belt, zi1}, {-xi, P.belt, zi0});
+    }
     b.quad({-xi, fl, zi1}, {xi, fl, zi1}, {xi, P.deck, zi1}, {-xi, P.deck, zi1});
     b.mat = dark;
     b.box({0, P.belt - .13f, P.wsBase - .24f}, {W * 1.62f, .24f, .36f}, 0, Builder::SKIP_NY | Builder::SKIP_PZ);
@@ -544,10 +705,14 @@ Model buildCar(const CarSpec& s, int lod) {
       q.color = T.stripe == 1 ? rgb(236, 236, 230) : T.stripe == 2 ? rgb(30, 32, 36) : T.stripe == 3 ? rgb(150, 104, 62) : rgb(206, 60, 48);
       b.mat = q;
       const float y0 = P.belt - .22f, y1 = P.belt - (T.stripe == 3 ? .02f : .13f), x = W + .012f;
-      for (float sx : {1.f, -1.f}) {
-        const V3 a{sx * x, y0, sx > 0 ? P.frontZ : P.rearZ}, e{sx * x, y0, sx > 0 ? P.rearZ : P.frontZ}, u{0, y1 - y0, 0};
-        b.quad(a, e, e + u, a + u);
-      }
+      alongSide(b, DR, doors, P.rearZ, P.frontZ, [&](float p0, float p1, int bone) {
+        for (float sx : {1.f, -1.f}) {
+          const V3 a{sx * x, y0, sx > 0 ? p1 : p0}, e{sx * x, y0, sx > 0 ? p0 : p1}, u{0, y1 - y0, 0};
+          b.boneA = (uint8_t)(bone ? bone + (sx < 0) : 0);
+          b.quad(a, e, e + u, a + u);
+        }
+        b.boneA = 0;
+      });
     }
     if (T.ladder && lod < 2) { b.mat = chrome; for (float sx : {-1.f, 1.f}) b.box({sx * W * .70f, P.roofH + .13f, zr - .1f}, {.05f, .05f, lr * .95f}); b.box({0, P.roofH + .13f, zr + lr * .3f}, {W * 1.4f, .05f, .05f}), b.box({0, P.roofH + .13f, zr - lr * .4f}, {W * 1.4f, .05f, .05f}); }
   }

@@ -2,13 +2,14 @@
 // Personas: aspecto (cuerpo + colores), animacion con mezcla y dibujo. Lo comparten el
 // protagonista, los peatones y los personajes de las misiones.
 #include "game/world/view.h"
-#include "gp4/pose.h"
+#include "game/player/gestures.h"
 namespace gp4 {
 struct Look {
   uint8_t body = 0, top = 0, bottom = 0, hair = 0, skin = 0, shoe = 0;  // colores: 0 = original
   float height = 1;
 };
 Look randomLook(uint32_t seed);
+Look officerLook(uint32_t badge, bool special);  // el mismo agente dentro y fuera del coche
 Look folkLook(uint32_t seed, bool elder);  // vecino del padron: siempre el mismo
 inline bool femaleBody(int body) { return body < 24 ? body & 1 : body == 25 || body == 29 || body == 31 || body == 33; }
 // Cara de un personaje cercano. Ojos: 0 abiertos, 1 izquierda, 2 derecha, 3 abajo, 4 entornados, 5 cerrados, 6 sorpresa, 7 enfado.
@@ -18,12 +19,16 @@ struct Face {
   float turn = 0, tilt = 0;  // giro de cabeza: hacia donde mira
 };
 
-enum class Anim : uint8_t { Idle, Move, Jump, Sit, Drive, Ride, Talk, Wave, Use, Fall, Rise, Guard, PunchR, PunchL, Kick, Swing, Hurt, Aim, Pull, HandsUp, Cuffed, Cuffing, Cower, Phone, Count_ };
 enum Gear : uint8_t { G_NONE, G_BATON, G_PULSE, G_BURST, G_PHONE, G_CUFFS, G_COUNT };  // lo que se ve en las manos: equipo de fantasia
-struct Body {  // estado de animacion: un cambio de gesto se funde en 0,2 s
+// Estado de animacion. Un cambio de gesto se funde en 0,2 s, y los pies no dependen de ese fundido: cada uno sabe en que punto
+// del suelo esta apoyado y se queda ahi hasta que le toca dar el paso. Quien mueve el cuerpo llama antes a track().
+struct Body {
   Joints cur, from;
-  float phase = 0, t = 0, fade = 1;
+  float phase = 0, t = 0, fade = 1;  // phase: 2*PI = dos pasos
   Anim anim = Anim::Idle;
+  rig::Style style;
+  uint32_t seed = 0;                 // de aqui salen sus manias
+  bool stepped = false;              // un pie acaba de tocar el suelo
   void set(Anim a) {
     if (a == anim) return;
     from = cur;
@@ -31,8 +36,31 @@ struct Body {  // estado de animacion: un cambio de gesto se funde en 0,2 s
     fade = t = 0;
   }
   void restart(Anim a) { anim = Anim::Count_, set(a); }  // el mismo gesto otra vez, desde el principio
+  void track(V3 p, float yaw, float dt, V3 n = {0, 1, 0});  // donde esta el cuerpo ahora y la normal del suelo
   void update(float dt, float speed, float steer = 0);  // speed: m/s en Move
+  void pose(const Joints& j, float dt);  // postura puesta desde fuera (subir a un vehiculo)
+  void land(float speed);            // cae al suelo: las piernas amortiguan
+  void shift(V3 d);                  // el origen del cuerpo cambia de sitio sin que se note
+  void settle() { known = false; }   // aparece en otro lugar
+  bool over() const { return t >= gestureTime(anim); }
+
+  struct Leg {
+    V3 at{0, 0, -.02f};              // punto de apoyo, en el espacio del cuerpo; y = altura si va por el aire
+    V3 off, a;
+    float yaw = 0, pitch = 0, ya = 0, w = 1, w0 = 0, offP = 0;
+    bool down = true;
+  } leg[2];
+
+ private:
+  void walk(float dt, float speed, float go, Joints& g);
+  void stand(float dt, const V3* goal, const float* yaw);
+  V3 last, way{0, 0, 1};
+  float lastYaw = 0, went = 0, pace = 0, push = 0, turn = 0, dip = 0, dipV = 0, lag = 0, slow = 0, legFade = 1, cyc = 0, gx = 0, gz = 0, wait = 0;
+  bool known = false, tracked = false, gaiting = false;
+  friend class People;
 };
+rig::Style styleOf(const Look& l, bool elder);
+
 class People {
  public:
   static constexpr int kCivil = 24, kJason = 24, kLucia = 25, kPolice = 26, kSpecial = 27, kBodies = 34;

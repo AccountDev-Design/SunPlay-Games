@@ -184,7 +184,7 @@ int Traffic::create(ModelKind k, int paint, Lane l, float s, Temper t, Job job) 
   d.v = lanes.E(l).speed * .6f;
   (*v_)[i].driver = (uint8_t)(1 + rng_.i(200));
   if (lanes.E(l).cls == WC_HIGHWAY) d.v = lanes.E(l).speed * .85f;
-  if (k == CarKind::Police) (*v_)[i].police = 1;
+  if (k == CarKind::Police) (*v_)[i].police = 1, (*v_)[i].mate = (uint8_t)(1 + rng_.i(200));  // patrullan de dos en dos
   (*v_)[i].p = f - dir * D.frontZ;
   enterLane(i, l, s);
   return i;

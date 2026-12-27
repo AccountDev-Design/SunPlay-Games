@@ -146,6 +146,7 @@ void CrimeSystem::calls() {  // avisos que terminan o se cortan
 // ---- Golpes -----------------------------------------------------------------------------------
 void CrimeSystem::fight(int a, int16_t foe) {
   Ped& p = s_->crowd.ped[a];
+  if (p.on && p.st == PedDo::Alight) p.queued = true, p.then = PedDo::Agent, p.foe = foe, p.pose = Anim::Guard, p.t = fminf(p.t, 13);  // en cuanto termine de bajar
   if (!p.up() || p.st == PedDo::Scripted) return;
   p.st = PedDo::Agent, p.foe = foe, p.mate = -1;
   p.goal = p.p, p.t = p.role == Role::Civil ? 13 : 60;
@@ -167,7 +168,7 @@ void CrimeSystem::hurtPed(int i, float dmg, V3 push, int16_t from) {
     return;
   }
   p.hp -= dmg, p.kick = push;
-  if (p.st == PedDo::Sit) p.p = p.home;
+  if (p.st == PedDo::Sit) p.p = p.p + V3{sinF(p.yaw), 0, cosF(p.yaw)} * kSeatBack;
   C.act(i, Anim::Hurt, .36f);
   p.hitT = 0;
   fx.burst(at, 6, 3.4f, .34f);
@@ -253,7 +254,7 @@ void CrimeSystem::hitCar(int i, float dmg, V3 at, int16_t from) {
   const Driver m = mood(i);
   Driver how = m;
   if (fabsf(c.speed()) < 1 && (how == Driver::Anger || how == Driver::Resist)) {  // sale a pedir cuentas
-    const int k = s_->eject(i);
+    const int k = s_->eject(i, true);
     if (k >= 0) fight(k, kPlayer), say("Conductor", "¡Mi coche! ¡Ahora vas a ver!"), cue.add(Sfx::Angry, c.p, .8f, 1, 45);
   } else
     s_->traffic.driver(i).scare = 8, s_->traffic.driver(i).pause = 0, s_->traffic.driver(i).honk = .7f;
@@ -480,7 +481,7 @@ bool CrimeSystem::startJack(int car) {
   if (car < 0 || holds() || P.state != PState::Foot || !P.ground) return false;
   jackCar_ = car, jackHow_ = mood(car);
   if (jackHow_ == Driver::Keep && s_->traffic.driver(car).scare > 0) jackHow_ = Driver::Resist;  // ya ha intentado irse y no ha podido
-  jackT_ = 0, jackNeed_ = -1;
+  jackT_ = 0, jackNeed_ = -1, pulled_ = -1;
   s_->traffic.driver(car).pause = 6;  // sorprendido: no arranca
   P.tryJack(car);
   return true;
@@ -492,6 +493,12 @@ void CrimeSystem::jack(float dt, const Input& in) {
     return;
   }
   Vehicle& c = s_->cars[jackCar_];
+  if (pulled_ >= 0) {  // ya sale: hay que esperar a que deje libre la puerta
+    if (s_->crowd.ped[pulled_].st == PedDo::Alight && s_->crowd.ped[pulled_].ride == jackCar_) return;
+    P.finishJack();
+    pulled_ = -1, jackCar_ = -1, wasJack_ = true;
+    return;
+  }
   if (c.mode == CarMode::None || c.mode == CarMode::Player || !c.driver || fabsf(c.speed()) > 4.5f || flat(P.p, s_->cars.door(jackCar_)) > 7) {
     P.cancelEnter();
     return;
@@ -535,22 +542,21 @@ void CrimeSystem::jack(float dt, const Input& in) {
   if (jackT_ < jackNeed_) return;
   const V3 at = c.p;
   const Driver how = jackHow_;
-  const int car = jackCar_, k = s_->eject(car);
+  const int k = s_->eject(jackCar_, true);
   ++stats.jacks;
   c.used = true, c.owned = false;
-  P.finishJack();
-  jackCar_ = -1, wasJack_ = true;
+  pulled_ = k;
+  if (k < 0) P.finishJack(), jackCar_ = -1, wasJack_ = true;
   if (k >= 0) {
     Ped& p = s_->crowd.ped[k];
-    p.kick = c.side() * 3.4f + c.fwd() * -1.f;
-    s_->crowd.act(k, Anim::Hurt, .45f);
+    p.kick = c.side() * 3.6f + c.fwd() * 1.4f;  // sale trastabillando hacia la calle
     switch (how) {
       case Driver::Abandon: s_->crowd.react(k, PedDo::Panic, at, .1f); break;
       case Driver::Fear: s_->crowd.react(k, PedDo::Cower, at, .1f); break;
       case Driver::Help: s_->crowd.react(k, PedDo::Call, at, .2f); break;
       case Driver::Anger: fight(k, kPlayer); break;
       default:  // cae sentado y luego decide
-        p.st = PedDo::Down, p.t = 0, p.body.set(Anim::Fall);
+        p.queued = true, p.then = PedDo::Down;
         break;
     }
   }
@@ -590,7 +596,7 @@ void CrimeSystem::cars(float dt) {
     }
     if (c.health <= 0 && c.driver && !c.police && c.kind != CarKind::Bus && c.mode == CarMode::Loose && fabsf(c.speed()) < .6f && c.still > 1 && flat(c.p, P.pos()) < 80) {  // averiado: el conductor se baja
       const Driver m = mood(i);
-      const int k = s_->eject(i);
+      const int k = s_->eject(i, false);
       if (k >= 0) s_->crowd.react(k, m == Driver::Help ? PedDo::Call : m == Driver::Fear ? PedDo::Panic : PedDo::Watch, c.p, .3f);
     }
     if (c.alarm > 0) {

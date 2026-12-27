@@ -404,13 +404,10 @@ void Missions::enter() {
       if (c >= 0 && aboard_[q.k]) {
         Ped& p = s.crowd.ped[c];
         const int pc = s.player.car();
-        if (pc >= 0) {
-          const Vehicle& v = s.cars[pc];
-          p.p = v.p - v.side() * (Vehicles::dims(v.kind).width * .5f + .6f + q.k * .3f) - v.fwd() * (q.k * .7f - .4f);
-        }
-        p.st = PedDo::Scripted;
+        const V3 to = at(q.a) + V3{q.k * 1.2f, 0, 0};
         aboard_[q.k] = join_[q.k] = false;
-        s.crowd.walkTo(c, at(q.a) + V3{q.k * 1.2f, 0, 0}, 1.6f);
+        if (pc >= 0) s.crowd.getOff(c, pc, seat_[q.k], false), p.stay = p.queued = true, p.home = to;  // baja por su puerta y luego va a lo suyo
+        else p.st = PedDo::Scripted, s.crowd.walkTo(c, to, 1.6f);
       }
       next();
       break;
@@ -587,6 +584,31 @@ void Missions::camera(float dt) {
   p.nside = (int8_t)(his ? Anim::Talk : Anim::Idle);
   if (!his && speaker && s.player.state == PState::Foot) s.player.gesture(Anim::Talk, .1f);
 }
+// Lo lleva hasta la puerta libre del coche del protagonista y sube. true cuando ya va dentro.
+bool Missions::embark(int k, float pace, float dt) {
+  Session& s = *s_;
+  const int pc = s.player.car(), i = cast_[k];
+  Ped& p = s.crowd.ped[i];
+  if (p.st == PedDo::Aboard) return aboard_[k] = true;
+  if (p.riding() || pc < 0 || fabsf(s.cars[pc].speed()) > 1.2f) return false;
+  int seat = 1;
+  for (int o = 0; o < kCast; ++o)
+    if (o != k && cast_[o] >= 0 && (aboard_[o] || s.crowd.ped[cast_[o]].riding()) && seat_[o] == seat) ++seat;
+  if (seat > 1 && !catalogue.doors(s.cars[pc].kind).rear()) seat = 1;  // de dos plazas: se aprietan
+  seat_[k] = (uint8_t)seat;
+  V3 at;
+  const bool there = s.crowd.atDoor(i, pc, seat, &at);
+  late_[k] = flat(p.p, at) < 2 ? late_[k] + dt : 0;  // junto a la puerta pero sin poder llegar: algo estorba
+  if (there || late_[k] > 3) {
+    p.stay = true;
+    p.t = 0;
+    if (s.crowd.board(i, pc, seat, false)) late_[k] = 0;
+    return false;
+  }
+  const V3 to = s.cars.around(pc, p.p, at);
+  p.goal = to, p.pace = flat(p.p, at) < 1.5f ? 1.6f : pace, p.t = 1;
+  return false;
+}
 // Quien acompana al protagonista: camina a su lado, sube a su coche y baja con el.
 void Missions::buddies(float dt) {
   Session& s = *s_;
@@ -597,23 +619,26 @@ void Missions::buddies(float dt) {
     Ped& p = s.crowd.ped[cast_[k]];
     if (aboard_[k]) {
       if (pc >= 0) {
-        if (s.nrider < 3) s.rider[s.nrider++] = {p.look, p.face};
-        p.p = s.cars[pc].p;
+        carWas_ = pc;
+        if (s.player.state != PState::Exit || !join_[k]) {
+          if (s.nrider < 3) s.rider[s.nrider++] = {p.look, p.face, seat_[k]};
+          p.p = s.cars[pc].p;
+          continue;
+        }
+      } else if (!join_[k] || s.player.state != PState::Foot) continue;
+      aboard_[k] = false;  // el jugador se baja: el tambien, por su puerta
+      if (carWas_ >= 0 && s.cars[carWas_].mode != CarMode::None && flat(s.cars[carWas_].p, s.player.p) < 12) {
+        s.crowd.getOff(cast_[k], carWas_, seat_[k], false);
         continue;
       }
-      if (!join_[k] || s.player.state != PState::Foot) continue;
-      aboard_[k] = false;  // el jugador se ha bajado
       p.p = s.player.p + V3{cosF(s.player.yaw), 0, -sinF(s.player.yaw)} * 1.6f;
       s.col.push(p.p, .3f, 1.6f);
       p.st = PedDo::Scripted, p.t = 0;
       continue;
     }
-    if (!join_[k] || cut_) continue;
+    if (!join_[k] || cut_ || p.riding()) continue;
     if (pc >= 0 && s.player.state == PState::Drive) {
-      const Vehicle& v = s.cars[pc];
-      const V3 d = v.p - v.side() * (Vehicles::dims(v.kind).width * .5f + .5f);
-      if (fabsf(v.speed()) < 2 && flat(p.p, d) < 14 && fmodf(t_, .5f) < dt * 1.01f) s.crowd.walkTo(cast_[k], d, 3.4f);
-      if (flat(p.p, d) < 1.1f && fabsf(v.speed()) < 2.5f) p.st = PedDo::Aboard, aboard_[k] = true, s.ev.door = true;
+      if (flat(p.p, s.cars[pc].p) < 16) embark(k, 3.4f, dt);
       continue;
     }
     const V3 to = s.player.p - V3{sinF(s.player.yaw), 0, cosF(s.player.yaw)} * 1.5f + V3{cosF(s.player.yaw), 0, -sinF(s.player.yaw)} * (1.1f - (float)k);
@@ -743,16 +768,10 @@ void Missions::update(float dt, const Input& in) {
         break;
       }
       if (pc < 0) break;
-      const Vehicle& v = s.cars[pc];
       Ped& p = s.crowd.ped[c];
-      const V3 d = v.p - v.side() * (Vehicles::dims(v.kind).width * .5f + .5f);
-      if (fabsf(v.speed()) < 1 && fmodf(t_, .5f) < dt * 1.01f) s.crowd.walkTo(c, d, 2.4f);
-      if (flat(p.p, d) < .9f || (t_ > 14 && flat(p.p, v.p) < 40)) {
-        p.st = PedDo::Aboard;
-        aboard_[q.k] = true;
-        s.ev.door = true;
-        next();
-      }
+      const bool in = embark(q.k, 2.4f, dt);
+      if (!in && t_ > 25 && !p.riding() && flat(p.p, s.cars[pc].p) < 40 && !s.r->gfx->visible(p.p + V3{0, 1, 0}, 1)) p.st = PedDo::Aboard;  // atascado donde nadie lo ve
+      if (in) next();
       break;
     }
     case Op::Tail: {

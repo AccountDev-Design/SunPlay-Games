@@ -23,6 +23,11 @@ struct Vehicle {
   float still = 0;               // segundos detenido
   uint8_t driver = 0;            // 0 vacio; 1..: aspecto del conductor (persona visible)
   uint8_t police = 0;            // 1 patrulla o moto policial, 2 unidad especial
+  float door[4] = {};            // 0 cerrada .. 1 abierta: delanteras (izquierda, derecha) y traseras
+  uint8_t held = 0, ajar = 0;    // puertas que alguien esta moviendo en este paso; y las que estaban abiertas en el anterior
+  uint8_t mate = 0;              // copiloto visible: 0 nadie; 1..: su aspecto
+  int16_t who = -1;              // vecino que lo conduce, si no es el de siempre
+  void setDoor(int k, float open) { if (k >= 0) door[k] = open, held |= (uint8_t)(1 << k); }
   bool used = false;             // el jugador ya se ha subido: volver a cogerlo no es otro robo
   float alarm = 0;               // segundos de alarma sonando
   bool owned = false, mission = false, flooded = false, tuned = false;
@@ -67,10 +72,14 @@ class Vehicles {
   Vehicle& operator[](int i) { return v_[i]; }
   const Vehicle& operator[](int i) const { return v_[i]; }
   V3 door(int i) const;  // punto junto a la puerta del conductor
-  V3 seat(int i, M4* m = nullptr) const;
+  V3 seat(int i, M4* m = nullptr, int which = 0) const;  // which: 0 conductor, 1 copiloto, 2 y 3 atras
+  V3 around(int i, V3 from, V3 to) const;  // siguiente punto para ir de `from` a `to` sin atravesar el vehiculo
+  static V3 seatAt(ModelKind k);  // origen de la persona sentada al volante, en el espacio del vehiculo
   static const CarDims& dims(ModelKind k);
   Hit hits[8];  // choques del ultimo paso
   int nhits = 0;
+  struct DoorCue { V3 at; bool shut; } cue[6];  // puertas que se acaban de abrir o cerrar, para el sonido
+  int ncue = 0;
   // Un vehiculo suelto que no esta en la calle: exposicion del concesionario.
   void show(Gfx& g, WorldView& w, const Vehicle& c) { drawOne(g, w, c, len(c.p - w.eye()), 0, false); }
   int paints(ModelKind k) const;   // colores disponibles
@@ -83,6 +92,9 @@ class Vehicles {
   bool collide(int a, int b);
   void drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player);
   void drawParked(Gfx& g, WorldView& w);
+  const M4* doorBones(const Vehicle& c);
+  M4 hinge_[6][16];                           // coches con alguna puerta abierta en esta imagen
+  int nhinge_ = 0;
   Vehicle v_[kMax];
   const WorldData* w_ = nullptr;
   const Collision* c_ = nullptr;

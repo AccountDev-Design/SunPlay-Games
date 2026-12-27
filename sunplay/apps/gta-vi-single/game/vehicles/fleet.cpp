@@ -17,7 +17,8 @@ bool Catalogue::begin(const Assets* common) {
   if (!e || ((const vi::Extra*)e)->magic != vi::kExtraMagic) return false;
   static_assert(sizeof(Card) == 32, "Card");
   card = (const Card*)(e + ((sizeof(vi::Extra) + 3) & ~(size_t)3));
-  names = (const char*)(card + kModels);
+  door = (const DoorCard*)(card + kModels);
+  names = (const char*)(door + (int)CarKind::Count + kModels);
   if (!tune) tune = (CarTune*)bigAlloc(sizeof(CarTune) * kModels);
   if (!tune) return false;
   // Caracter de cada modelo: el volumen da la masa, y de ahi salen la aceleracion, la frenada y el balanceo.

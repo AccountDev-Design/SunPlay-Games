@@ -21,13 +21,20 @@ struct CarTune {
   float soft, price, tank;                      // suspension (1 = turismo), precio, litros
   uint8_t seats;
 };
+struct DoorCard {                               // puertas, en milimetros: bisagra y borde de la delantera y de la trasera (0 y 0: no hay)
+  int16_t za, zb, zc, zd, hx, sill, belt, roof;
+  bool front() const { return za > zb; }
+  bool rear() const { return zc > zd; }
+};
 struct Catalogue {
   struct Card { uint8_t kind, old; uint16_t name; CarDims dims; };  // tal como lo escribe herramientas/recursos.cpp
   bool begin(const Assets* common);
   ModelKind kind(int model) const { return {(CarKind)card[model].kind, (uint16_t)model}; }
   const char* name(ModelKind k) const;
   int count() const { return kModels; }
+  const DoorCard& doors(ModelKind k) const { return door[k.model < kModels ? (int)CarKind::Count + k.model : (int)k.k]; }
   const Card* card = nullptr;
+  const DoorCard* door = nullptr;               // las 12 clases y despues los 500 modelos
   const char* names = nullptr;
   CarTune* tune = nullptr;                      // calculado al empezar a partir de la clase y las medidas
 };

@@ -44,7 +44,8 @@ class Session {
   bool rescue();                           // devuelve el coche atascado a la calzada mas cercana
   int taxi();                              // llama a un taxi: acude por la calle
   V3 outside(const WPoi& q) const;         // unos pasos por delante de la puerta de un local
-  int eject(int car);                      // el conductor se baja y queda junto a su puerta: su numero de peaton, o -1
+  int eject(int car, bool haste);          // el conductor se baja por su puerta: su numero de peaton, o -1
+  Look driverLook(int car) const;          // el mismo dentro y fuera
   float trafficDensity() const;
   float crowdDensity() const;
   void light(int budget);                  // reparte el recalculo de luces
@@ -85,7 +86,7 @@ class Session {
   } other;
   int otherPed = -1;                       // su cuerpo, cuando esta cerca
   void swapHero(V3 at = {-1, 0, 0}, float yaw = 0);  // pasa al otro: en `at` o donde estuviera
-  struct Rider { Look look; Face face; } rider[3];  // acompanantes en el coche del jugador
+  struct Rider { Look look; Face face; uint8_t seat = 1; } rider[3];  // acompanantes en el coche del jugador
   int nrider = 0;
   int homeStage = 0;                       // decorado de la vivienda: avanza con la historia
   int roomOf(int poi) const;               // interior que corresponde a un local
@@ -123,6 +124,7 @@ class Session {
 
  private:
   void drivers(Gfx& g);
+  void boarders();                         // quien acaba de sentarse en un vehiculo pasa a conducirlo o a acompanar
   void riders(Gfx& g);
   void neighbour();                        // el otro protagonista, si anda cerca
   void findPrompt();

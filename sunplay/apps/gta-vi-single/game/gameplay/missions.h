@@ -142,6 +142,7 @@ class Missions {
   bool curb(float dmin, float dmax, V3& p, V3 from);  // acera al azar
   void camera(float dt);
   void buddies(float dt);
+  bool embark(int k, float pace, float dt);
   float roadTo(V3 from, V3 to) const;
   float limitFor(const Step* q, float speed) const;
   int pedOf(const char* who) const;
@@ -153,6 +154,9 @@ class Missions {
   static constexpr int kCast = 6;
   int cast_[kCast] = {-1, -1, -1, -1, -1, -1};
   bool aboard_[kCast] = {}, join_[kCast] = {};
+  uint8_t seat_[kCast] = {};
+  float late_[kCast] = {};
+  int carWas_ = -1;                        // coche del que se esta bajando el grupo
   const char* castName_[kCast] = {};
   int foe_[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
   int car_ = -1, tail_ = -1, check_ = 0;

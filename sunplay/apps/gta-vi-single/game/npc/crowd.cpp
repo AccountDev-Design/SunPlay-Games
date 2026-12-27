@@ -1,5 +1,6 @@
 #include "game/npc/crowd.h"
 #include <algorithm>
+#include "game/vehicles/boarding.h"
 namespace gp4 {
 namespace {
 float wrap(float a) {
@@ -59,9 +60,9 @@ int Crowd::alloc(int who) {
         p.pace = rng_.r(1.15f, 1.75f);
       }
       p.u = rng_.r(.1f, .9f);
-      p.body.phase = rng_.r(0, 6);
-      p.body.t = rng_.r(0, 5);
-      p.body.cur = jointsIdle(p.body.t);
+      p.body.t = rng_.r(0, 40), p.body.seed = p.id * 5 + 1;
+      p.body.style = styleOf(p.look, who >= 0 && folk.elder(who));
+      p.body.cur = idlePose(p.body.t, p.body.seed, false);
       return i;
     }
   return -1;
@@ -140,7 +141,10 @@ void Crowd::social(int i, float dt, const Context& c) {
     } else {
       p.mute = 0;
       say(i, Say::Leave);
-      if (p.st == PedDo::Sit) p.p = p.home;
+      if (p.st == PedDo::Sit) {
+        offSeat(p);
+        return;
+      }
       resume(p);
       const V3 q = onPath(p, clampf(p.s + p.dir * 4.f, 0, w_->edge[p.edge < 0 ? 0 : p.edge].len));
       if (p.st == PedDo::Walk && flat(q, c.player) < flat(p.p, c.player)) p.dir = (int8_t)-p.dir;
@@ -177,6 +181,7 @@ void Crowd::go(Ped& p, V3 to, float speed, float dt, bool near) {
     const float a = atan2f(d.x, d.z), e = wrap(a - p.yaw);
     p.yaw = wrap(p.yaw + e * fminf(1, dt * 7));
     speed *= fabsf(e) > 1.4f ? .25f : 1;  // gira antes de andar
+    if (near) speed = fminf(speed, sqrtf(p.v.x * p.v.x + p.v.z * p.v.z) + .5f + 9 * dt);  // y no arranca de golpe
     const float k = fminf(speed * dt, l);
     p.p.x += d.x / l * k, p.p.z += d.z / l * k;
     p.v = d * (speed / l);
@@ -185,9 +190,9 @@ void Crowd::go(Ped& p, V3 to, float speed, float dt, bool near) {
   if (near) {
     c_->push(p.p, .24f, 1.7f);
     GroundHit g;
-    if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y += clampf(g.y - p.p.y, -dt * 6, dt * 6);
+    if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y += clampf(g.y - p.p.y, -dt * 6, dt * 6), p.n = g.n;
   } else
-    p.p.y += (to.y - p.p.y) * fminf(1, dt * 3);
+    p.p.y += (to.y - p.p.y) * fminf(1, dt * 3), p.n = {0, 1, 0};
 }
 // Ha llegado al cruce: dobla la esquina, cruza por el paso o se da la vuelta.
 void Crowd::atNode(Ped& p) {
@@ -297,6 +302,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   const V3 was = p.p;
   if (near) social(i, dt, c), faces(i, dt, c);
   if (!p.on) return;
+  if (p.st == PedDo::Board || p.st == PedDo::Alight) return ride(p, dt);
   const float hurry = 1 + .45f * c.rain + .8f * p.scare;
   if (near) danger(i, dt, c);
   float moved = 0;
@@ -309,6 +315,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   if (p.actT > 0 && p.st != PedDo::Down && p.st != PedDo::Aboard) {  // golpe, sobresalto...: el gesto manda
     p.actT -= dt;
     p.v = {};
+    p.body.track(p.p, p.yaw, dt, p.n);
     p.body.update(dt, 0);
     return;
   }
@@ -329,9 +336,16 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       if (l > .01f) p.s += p.dir * clampf(((p.p.x - a.x) * d.x + (p.p.z - a.z) * d.z) / l, 0, 2);  // avance real
       if (near && (frame_ + i) % 64 == 0) {
         const float r = rng_.f();
+        float ya;
+        V3 b;
         if (r < .10f && c.rain < .3f) {
           p.st = PedDo::Idle, p.t = rng_.r(3, 9);
           if (rng_.f() < .4f) p.gear = G_PHONE, p.pose = Anim::Phone; else p.pose = Anim::Idle;
+        }
+        else if (r < .16f && c.rain < .3f && benchNear(p.p, 7, &b, &ya) >= 0) {  // se sienta un rato en un banco
+          p.st = PedDo::ToSeat, p.s = ya, p.t = 14;
+          p.goal = b + V3{sinF(ya), 0, cosF(ya)} * (kSeatBack + .02f);
+          p.goal.y = p.p.y;
         }
         else if (r < .22f)
           for (int k = 0; k < w_->npoi; ++k) {  // entra en un local cercano
@@ -475,10 +489,39 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.v = {};
       rest = Anim::Sit;
       if ((p.t -= dt) <= 0 || c.rain > .5f) {
-        p.p = p.home;
-        resume(p);
+        offSeat(p);
+        return;
       }
       break;
+    case PedDo::ToSeat: {  // hasta el banco, se da la vuelta y se sienta
+      const float ya = p.s, d = flat(p.p, p.goal);
+      if (d > .16f) {
+        go(p, p.goal, fminf(p.pace, 1.f + d), dt, near);
+        if ((p.t -= dt) <= 0) resume(p);
+        break;
+      }
+      p.v = {};
+      const float e = wrap(ya - p.yaw);
+      p.yaw = wrap(p.yaw + clampf(e, -dt * 3.4f, dt * 3.4f));
+      if (fabsf(e) > .06f) break;
+      p.yaw = ya, p.st = PedDo::Perch, p.dir = 1;
+      p.body.set(Anim::SitDown);
+      break;
+    }
+    case PedDo::Perch:
+      p.v = {};
+      p.body.track(p.p, p.yaw, dt, p.n);
+      p.body.update(dt, 0);
+      if (!p.body.over()) return;
+      if (p.body.anim == Anim::StandUp) {
+        resume(p);
+        return;
+      }
+      p.home = p.p + V3{sinF(p.yaw), 0, cosF(p.yaw)} * .4f;  // ya sentado: el cuerpo pasa a estar sobre el asiento
+      p.p = p.p - V3{sinF(p.yaw), 0, cosF(p.yaw)} * kSeatBack;
+      p.body.shift({0, 0, kSeatBack}), p.body.set(Anim::Sit), p.body.fade = 1;
+      p.st = PedDo::Sit, p.t = rng_.r(25, 90);
+      return;
     case PedDo::ToDoor:
       go(p, p.goal, p.pace * hurry, dt, near);
       if (flat(p.p, p.goal) < .5f) {  // entra: otro saldra mas tarde
@@ -546,7 +589,8 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y += clampf(g.y - p.p.y, -dt * 6, dt * 6);
       const float lie = p.hp <= 0 ? 15 : 2.6f;  // aturdido: tarda en levantarse
       if (p.t > lie && p.body.anim == Anim::Fall) p.body.set(Anim::Rise);
-      if (p.t > lie + 1.1f) {
+      p.body.settle();
+      if (p.t > lie + gestureTime(Anim::Rise)) {
         p.v = {}, p.scare = 1, p.hp = fmaxf(p.hp, 40), p.cool = 1;
         if (p.role != Role::Civil || p.foe != kNobody) p.st = PedDo::Agent, p.goal = p.p;
         else resume(p);
@@ -554,7 +598,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.body.update(dt, 0);
       return;
     }
-    case PedDo::Aboard: return;
+    case PedDo::Aboard: case PedDo::Board: case PedDo::Alight: return;
     case PedDo::Startle: {  // un instante de sorpresa, mirando que pasa
       p.v = {};
       const float a = atan2f(p.scene.x - p.p.x, p.scene.z - p.p.z);
@@ -663,7 +707,8 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   }
   moved = dt > 0 ? flat(p.p, was) / dt : 0;
   if (moved > .2f && p.st != PedDo::Sit) p.body.set(Anim::Move);
-  else p.body.set(p.body.anim == Anim::Rise && p.body.t < .9f ? Anim::Rise : rest);
+  else p.body.set(p.body.anim == Anim::Rise && !p.body.over() ? Anim::Rise : rest);
+  p.body.track(p.p, p.yaw, dt, p.n);
   p.body.update(dt, fminf(moved, 6.5f));
 }
 
@@ -682,9 +727,121 @@ void Crowd::runFrom(Ped& p, float dt, bool near) {
   go(p, p.goal, sp, dt, near);
   if (near && flat(p.p, was) < sp * dt * .3f) p.jam += dt;
 }
+// ---- Subir y bajar de un vehiculo ----
+int Crowd::alight(Role r, const Look& l, int car, int seat, bool haste) {
+  const int i = agent(r, l, (*v_)[car].p, (*v_)[car].yaw);
+  if (i < 0) return -1;
+  ped[i].body.style = styleOf(l, false);
+  getOff(i, car, seat, haste);
+  return i;
+}
+void Crowd::getOff(int i, int car, int seat, bool haste) {
+  Ped& p = ped[i];
+  p.st = PedDo::Alight, p.ride = (int16_t)car, p.place = (uint8_t)seat, p.haste = haste, p.t = .001f;
+  Boarded b;
+  gp4::board((*v_)[car], cabin((*v_)[car], seat), true, 0, haste, b);
+  p.p = b.p, p.yaw = b.yaw;
+  p.body.pose(b.j, 1), p.body.cur = p.body.from = b.j;  // aparece ya sentado, como iba
+}
+bool Crowd::atDoor(int i, int car, int seat, V3* at) const {
+  const Vehicle& c = (*v_)[car];
+  const Cabin s = cabin(c, seat);
+  V3 q = c.frame().point({s.side * s.stand.x, 0, s.stand.z});
+  if (at) *at = q;
+  return flat(ped[i].p, q) < .34f && fabsf(ped[i].p.y - q.y) < 1.2f;
+}
+bool Crowd::board(int i, int car, int seat, bool haste) {
+  Ped& p = ped[i];
+  const Vehicle& c = (*v_)[car];
+  const Cabin s = cabin(c, seat);
+  // Se coloca de cara a la puerta sin saltos: lo que falte de giro lo funde la propia postura
+  const float to = wrap(c.yaw - s.side * (s.moto ? 0 : PI / 2));
+  if (fabsf(wrap(to - p.yaw)) > .5f) {
+    p.yaw = wrap(p.yaw + clampf(wrap(to - p.yaw), -.22f, .22f));
+    return false;
+  }
+  p.st = PedDo::Board, p.ride = (int16_t)car, p.place = (uint8_t)seat, p.haste = haste, p.t = 0;
+  p.v = {}, p.kick = {}, p.actT = 0, p.scene = p.p;
+  return true;
+}
+void Crowd::ride(Ped& p, float dt) {
+  Vehicle& c = (*v_)[p.ride];
+  const bool out = p.st == PedDo::Alight;
+  const Cabin s = cabin(c, p.place);
+  const float T = boardTime(s, out, p.haste);
+  p.t += dt;
+  if (c.mode == CarMode::None || (fabsf(c.speed()) > 2.5f && !(out && p.t < .2f))) {  // el coche se ha ido: se queda donde este
+    p.st = PedDo::Agent, p.goal = p.p, p.ride = -1, p.body.settle();
+    if (p.stay) p.st = PedDo::Scripted, p.t = 0;
+    else if (p.role == Role::Civil) resume(p);
+    return;
+  }
+  Boarded b;
+  gp4::board(c, s, out, p.t, p.haste, b);
+  if (s.door >= 0) c.setDoor(s.door, p.t < .5f ? fmaxf(b.door, c.door[s.door]) : b.door);  // quiza ya estaba abierta
+  if (!out && p.t < .25f) {  // los ultimos centimetros hasta el sitio exacto
+    const float k = p.t / .25f;
+    b.p = lerp(p.scene, b.p, k);
+  }
+  p.p = b.p, p.yaw = wrap(b.yaw);
+  p.body.pose(b.j, dt);
+  if (p.t < T) return;
+  if (!out && p.stay) {
+    p.st = PedDo::Aboard;
+    return;
+  }
+  if (!out) {
+    if (nboarded < 6) boarded[nboarded++] = {p.ride, p.place, p.badge, p.role, p.folk, p.unit, p.look};
+    drop(p);
+    return;
+  }
+  GroundHit g;
+  if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y = g.y, p.n = g.n;
+  p.ride = -1, p.body.settle();
+  p.goal = p.p, p.scene = c.p, p.t = 0;
+  if (p.stay) {
+    p.st = PedDo::Scripted;
+    if (p.queued) p.queued = false, walkTo((int)(&p - ped), p.home, 1.6f);
+  }
+  else if (p.queued) {
+    p.queued = false;
+    if (p.then == PedDo::Down) p.st = PedDo::Down, p.v = p.kick * .6f, p.kick = {}, p.body.set(Anim::Fall);
+    else if (p.then == PedDo::Agent) p.st = PedDo::Agent;
+    else react((int)(&p - ped), p.then, c.p, .1f);
+  } else if (p.role == Role::Civil) resume(p);
+  else p.st = PedDo::Agent;
+}
+void Crowd::offSeat(Ped& p) {
+  p.p = p.p + V3{sinF(p.yaw), 0, cosF(p.yaw)} * kSeatBack;
+  p.p.y -= .02f;
+  p.body.shift({0, 0, -kSeatBack});
+  p.st = PedDo::Perch, p.edge = -1;
+  p.body.set(Anim::StandUp), p.body.fade = 1;
+}
+int Crowd::benchNear(V3 q, float maxD, V3* at, float* yaw) const {
+  const int s = WorldData::sectorAt(q.x, q.z);
+  if (s < 0) return -1;
+  for (uint32_t j = w_->propOf[s]; j < w_->propOf[s + 1]; ++j) {
+    const WProp& b = w_->prop[j];
+    if (b.kind != (int)PropKind::Bench) continue;
+    const V3 o = WorldData::propPos(b);
+    if (flat(o, q) > maxD || fabsf(o.y - q.y) > 1.5f) continue;
+    bool busy = false;
+    for (const Ped& k : ped) busy |= k.on && (k.st == PedDo::Sit || k.st == PedDo::Perch || k.st == PedDo::ToSeat) && flat(k.p, o) < 3.2f && (k.st == PedDo::ToSeat || flat(k.p, o) < 1.4f);
+    if (busy) continue;
+    *at = o, *yaw = b.yaw * (2 * PI / 256);
+    return (int)j;
+  }
+  return -1;
+}
 void Crowd::react(int i, PedDo how, V3 at, float delay) {
   Ped& p = ped[i];
-  if (p.st == PedDo::Sit) p.p = p.home;
+  if (p.st == PedDo::Alight) {  // primero termina de bajar
+    p.queued = true, p.then = how;
+    return;
+  }
+  if (p.st == PedDo::Board) return;
+  if (p.st == PedDo::Sit) offSeat(p);
   p.gear = 0, p.mate = -1;
   p.scene = at, p.then = how, p.t = delay;
   p.st = PedDo::Startle;
@@ -716,7 +873,7 @@ int Crowd::evict(V3 from) {
   float far = 0;
   int i = -1;
   for (int k = 0; k < kMax; ++k)
-    if (ped[k].on && ped[k].role == Role::Civil && ped[k].foe == kNobody && ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
+    if (ped[k].on && ped[k].role == Role::Civil && ped[k].foe == kNobody && !ped[k].riding() && ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
   if (i >= 0) drop(ped[i]);
   return i;
 }
@@ -747,7 +904,7 @@ void Crowd::populate(float dt, const Context& c) {
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Scripted || p.st == PedDo::Aboard) continue;
-    if (p.st == PedDo::Agent || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
+    if (p.st == PedDo::Agent || p.riding() || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
       ++n;
       continue;
     }
@@ -801,7 +958,7 @@ void Crowd::populate(float dt, const Context& c) {
         p.home = at + V3{sinF(ya) * .8f, 0, cosF(ya) * .8f};
         p.t = rng_.r(30, 120);
         p.body.anim = Anim::Sit;
-        p.body.cur = jointsSeat(p.body.t, 0, false);
+        p.body.update(.01f, 0);
       }
       return;
     }
@@ -869,7 +1026,7 @@ void Crowd::populate(float dt, const Context& c) {
 }
 void Crowd::update(float dt, const Context& c) {
   ++frame_;
-  nrun = ncalled = nutter = 0;
+  nrun = ncalled = nutter = nboarded = 0;
   day_ = c.day;
   folk.update(c.hour, c.day, c.focus);
   stats.active = stats.near = 0;

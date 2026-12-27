@@ -8,7 +8,9 @@
 namespace gp4 {
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
                              Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
-                             Agent };                                      // lo dirige game/crime: policias y quien pelea
+                             Agent,                                        // lo dirige game/crime: policias y quien pelea
+                             ToSeat, Perch,                                // va a un banco; se sienta o se levanta
+                             Board, Alight };                              // sube a un vehiculo; se baja de el
 enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
 constexpr int16_t kNobody = -1, kPlayer = -2;                // contra quien va: nadie, el jugador o el numero de un peaton
 struct Ped {
@@ -43,8 +45,15 @@ struct Ped {
   bool extra = false;       // figurante de una cinematica
   bool told = false;        // ya ha saludado o reprochado en este encuentro
   float mute = 0;           // segundos hasta poder hablar otra vez
-  bool calm() const { return st < PedDo::Down; }
-  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard; }
+  V3 n{0, 1, 0};            // normal del suelo que pisa
+  int16_t ride = -1;        // vehiculo al que sube o del que baja
+  uint8_t place = 0;        // asiento
+  uint8_t badge = 0;        // agente: de aqui sale su aspecto
+  bool stay = false;        // acompanante: al sentarse o al bajar sigue siendo el mismo peaton
+  bool haste = false, queued = false;  // con prisa; al bajar ya sabe como va a reaccionar
+  bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch; }
+  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st != PedDo::Board && st != PedDo::Alight; }
+  bool riding() const { return on && (st == PedDo::Board || st == PedDo::Alight); }
 };
 class Crowd {
  public:
@@ -74,6 +83,13 @@ class Crowd {
   void dismiss(int i);  // vuelve a ser un peaton normal
   // Personaje dirigido por el sistema de criminalidad. Si no hay hueco, cede el suyo el civil mas lejano.
   int agent(Role r, const Look& l, V3 p, float yaw);
+  // Vehiculos. Nadie aparece ni desaparece: se baja por su puerta (el peaton ya existe, sentado) y sube por ella.
+  int alight(Role r, const Look& l, int car, int seat, bool haste);  // numero de peaton, o -1
+  void getOff(int i, int car, int seat, bool haste);  // un acompanante que ya iba dentro
+  bool board(int i, int car, int seat, bool haste);  // ya esta junto a la puerta; al sentarse sale en `boarded`
+  bool atDoor(int i, int car, int seat, V3* at = nullptr) const;     // esta donde hay que estar para abrirla
+  struct Seated { int16_t car; uint8_t seat, badge; Role role; int16_t folk, unit; Look look; } boarded[6];
+  int nboarded = 0;
   // Algo grave ocurre en `at`: cada civil reacciona segun su caracter. `except`: quien ya tiene lo suyo.
   void alarm(V3 at, float radius, int except = -1);
   void react(int i, PedDo how, V3 at, float delay);
@@ -111,6 +127,9 @@ class Crowd {
   void populate(float dt, const Context& c);
   void resume(Ped& p);
   void runFrom(Ped& p, float dt, bool near);
+  void ride(Ped& p, float dt);
+  void offSeat(Ped& p);       // se levanta: el cuerpo pasa a estar sobre sus pies
+  int benchNear(V3 p, float maxD, V3* at, float* yaw) const;
   bool hidden(const Context& c, V3 p) const;
   int alloc(int folk);        // -1: persona de fuera del padron
   void social(int i, float dt, const Context& c);
