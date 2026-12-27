@@ -329,7 +329,7 @@ void Vehicles::step(float dt, V3 focus, float grip) {
     if (c.mode == CarMode::None) continue;
     uint8_t open = 0;
     for (int k = 0; k < 4; ++k) {
-      if (!(c.held >> k & 1) && c.door[k] > 0) c.door[k] = fmaxf(0, c.door[k] - dt * (fabsf(c.speed()) > 2 ? 3.4f : 1.6f));
+      if (!(c.held >> k & 1) && c.door[k] > 0) c.door[k] = fmaxf(0, c.door[k] - dt * (.55f + 2.4f * (1 - c.door[k])) * (fabsf(c.speed()) > 2 ? 1.7f : 1));  // arranca despacio y acaba de golpe
       open |= (uint8_t)((c.door[k] > .02f) << k);
     }
     if (open != c.ajar && ncue < 6) cue[ncue++] = {c.p, (open & c.ajar) == open};
@@ -441,8 +441,9 @@ const M4* Vehicles::doorBones(const Vehicle& c) {  // giro de cada puerta sobre 
   const DoorCard& d = catalogue.doors(c.kind);
   for (int k = 0; k < 4; ++k) {
     if (c.door[k] <= 0) continue;
-    if (c.kind == CarKind::Bus) {  // dos hojas que se apartan
-      for (int h = 0; h < 2; ++h) b[1 + (k >> 1) * 2 + h] = translate({-.03f * c.door[k], 0, (h ? .52f : -.52f) * c.door[k]});
+    if (c.kind == CarKind::Bus) {  // corredera: se despega un poco y se desliza hacia atras por su carril
+      const float o = c.door[k];
+      b[1 + k] = translate({-.05f * smooth(0, .25f, o), 0, -1.14f * smooth(.08f, 1, o)});
       continue;
     }
     const V3 h{(k & 1 ? -1.f : 1.f) * (float)d.hx * .001f, 0, (float)(k < 2 ? d.za : d.zc) * .001f};
@@ -452,7 +453,8 @@ const M4* Vehicles::doorBones(const Vehicle& c) {  // giro de cada puerta sobre 
 }
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
-  const ObjSet* own = c.kind.model < kModels ? w.stream().car(c.kind.model) : nullptr;
+  // Los de servicio tienen el generico siempre en memoria; de cerca, el suyo, con puertas
+  const ObjSet* own = c.kind.model < kModels ? w.stream().car(c.kind.model) : d < 42 ? w.stream().car(kModels + (int)c.kind.k) : nullptr;
   const ObjSet& set = own ? *own : *set_[(int)c.kind];  // mientras llega su modelo de la unidad, el generico de su clase
   // Danos simplificados: la carroceria se vence hacia un lado, se funde un faro y sale humo.
   const float hurt = c.kind == CarKind::Moto ? 0 : clampf((62 - c.health) / 62, 0, 1);

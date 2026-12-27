@@ -172,7 +172,12 @@ static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, f
     q.color = c;
     b.mat = q;
 #ifdef GP4_CAR_VARIANTS
-    return alongSide(b, carDoors(s.kind), lod == 0 && s.kind != CarKind::Bus, z0, z1, [&](float p0, float p1, int bone) {
+    const bool bus = s.kind == CarKind::Bus;
+    return alongSide(b, carDoors(s.kind), lod == 0, z0, z1, [&](float p0, float p1, int bone) {
+      if (bus && bone) {  // la franja no cruza los huecos de las puertas, que estan solo a la derecha
+        const V3 a{W + o, y0, p0}, e{W + o, y0, p1}, u{0, y1 - y0, 0};
+        return b.quad(e, a, a + u, e + u);
+      }
       for (float x : {1.f, -1.f}) {
         const V3 a{x * (W + o), y0, x > 0 ? p0 : p1}, e{x * (W + o), y0, x > 0 ? p1 : p0}, u{0, y1 - y0, 0};
         b.boneA = (uint8_t)(bone ? bone + (x < 0) : 0);
@@ -239,11 +244,13 @@ static void carExtras(Builder& b, const CarSpec& s, const CarDims& d, int lod, f
           b.mat = step;
           b.box({-W - .015f, .46f, z}, {.05f, .05f, 1.08f}), b.box({-W + .005f, .78f, z}, {.04f, .05f, 1.08f});
           b.mat = g;
-          for (int h = 0; h < 2; ++h) {  // dos hojas que se separan
-            b.boneA = (uint8_t)(1 + i * 2 + h);
-            const float a = h ? z : z - .6f, e = h ? z + .6f : z;
-            b.quad({-W - .035f, .42f, a}, {-W - .035f, .42f, e}, {-W * .965f - .018f, 2.55f, e}, {-W * .965f - .018f, 2.55f, a});
-          }
+          b.boneA = (uint8_t)(1 + i * 2);  // una sola hoja, corredera, por fuera del costado
+          const float o = -W - .035f, t = -W * .965f - .018f;
+          b.quad({o, .42f, z - .6f}, {o, .42f, z + .6f}, {t, 2.55f, z + .6f}, {t, 2.55f, z - .6f});
+          Mat rim;
+          rim.color = rgb(58, 60, 64);
+          b.mat = rim;  // marco de la hoja, para que se lea como una puerta
+          for (float e : {z - .57f, z + .57f}) b.box({(o + t) * .5f - .004f, 1.48f, e}, {.03f, 2.12f, .06f}, 0, Builder::SKIP_PX);
           b.boneA = 0;
         }
       } else
@@ -496,8 +503,14 @@ Model buildCar(const CarSpec& s, int lod) {
     for (size_t k = 0; k + 1 < cut.size(); ++k) {
       const float a = cut[k], c = cut[k + 1];
       if (c - a < .001f) continue;
+#ifdef GP4_CAR_VARIANTS
+      // Furgonetas: el techo es tan largo que la ventanilla se iba hacia atras mucho mas que su puerta. Acaba casi en vertical.
+      auto top = [&](size_t i) { const float q = mix(zt0, zt1, cut[i]); return P.windows == 1 && i == 2 ? fmaxf(q, mix(zb0, zb1, cut[i]) - .20f) : q; };
+      const V3 b0 = belt(mix(zb0, zb1, a)), b1 = belt(mix(zb0, zb1, c)), t0 = roof(top(k)), t1 = roof(top(k + 1));
+#else
       const V3 b0 = belt(mix(zb0, zb1, a)), b1 = belt(mix(zb0, zb1, c)), t0 = roof(mix(zt0, zt1, a)),
                t1 = roof(mix(zt0, zt1, c));
+#endif
       const bool gl = k & 1;
       const float q = gl ? P.glassTop : 1;
       const V3 m0 = lerp(b0, t0, q), m1 = lerp(b1, t1, q);
@@ -579,7 +592,9 @@ Model buildCar(const CarSpec& s, int lod) {
       b.boneA = (uint8_t)(doors ? (sx > 0 ? 1 : 2) : 0);
 #endif
       b.box({sx * (bw + .13f), P.belt + .07f, P.wsBase - .30f}, {.17f, .12f, .09f}, 0);
+#ifdef GP4_CAR_VARIANTS
       b.boneA = 0;
+#endif
     }
 #ifdef GP4_CAR_VARIANTS
   if (doors) {

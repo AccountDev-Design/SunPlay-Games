@@ -103,9 +103,18 @@ Model Builder::finish(float creaseDeg) {
     Key p;
     int16_t nx, ny, nz;
     int32_t u, v;
+#ifdef GP4_VI
+    // Dos vertices en el mismo punto pero de huesos distintos no son el mismo: el borde de una puerta y el de la carroceria se
+    // separan al abrir. Si se sueldan, el panel de al lado se estira detras de la puerta.
+    uint32_t bone = 0;
+    bool operator==(const VK& o) const {
+      return p == o.p && nx == o.nx && ny == o.ny && nz == o.nz && u == o.u && v == o.v && bone == o.bone;
+    }
+#else
     bool operator==(const VK& o) const {
       return p == o.p && nx == o.nx && ny == o.ny && nz == o.nz && u == o.u && v == o.v;
     }
+#endif
   };
   struct VH {
     size_t operator()(const VK& k) const {
@@ -135,6 +144,10 @@ Model Builder::finish(float creaseDeg) {
              (int16_t)lroundf(n.z * 500),
              (int32_t)lroundf(uv.u * 4096),
              (int32_t)lroundf(uv.v * 4096)};
+#ifdef GP4_VI
+      const Skin& sk = t.s[k];
+      key.bone = (uint32_t)sk.a << 24 | (uint32_t)sk.b << 16 | (uint32_t)lroundf(clampf(sk.w, 0, 1) * 4096);
+#endif
       auto it = weld[t.m].find(key);
       uint16_t id;
       if (it == weld[t.m].end()) {

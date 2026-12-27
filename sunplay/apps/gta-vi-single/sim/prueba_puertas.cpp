@@ -1,0 +1,84 @@
+// Puertas de los 512 vehiculos: cada pieza se mueve entera con su puerta o se queda entera en la carroceria. Si un triangulo tiene
+// esquinas de dos sitios, al abrir se estira y parece una segunda puerta.
+//   prueba_puertas CARPETA
+#include "host.h"
+static int gFail = 0;
+static void check(bool ok, const char* what, const char* f = "", double a = 0, double b = 0, double c = 0) {
+  char s[200];
+  snprintf(s, sizeof s, f, a, b, c);
+  printf("  %-4s %-62s %s\n", ok ? "ok" : "MAL", what, s);
+  gFail += !ok;
+}
+static constexpr int kDoors = 4;
+int main(int n, char** v) {
+  if (n < 2) return puts("prueba_puertas CARPETA"), 1;
+  static Partida P(v[1]);
+  Session& s = P.s;
+  int cars = 0, torn = 0, tornCars = 0, none = 0, odd = 0, loose = 0, wide = 0, leak = 0, far = 0;
+  float worst = 0, gap = 0;
+  for (int m = 0; m < kModels + (int)CarKind::Count; ++m) {
+    const ModelKind k = m < kModels ? catalogue.kind(m) : ModelKind{(CarKind)(m - kModels)};
+    const ObjSet* o = nullptr;
+    for (int i = 0; i < 40 && !(o = s.stream.car(m)); ++i) s.stream.step(), s.stream.update(s.player.p, {}, {0, 0, 1}, *P.r.gfx, 0);
+    if (!o) { check(false, "el modelo carga", "%.0f", m); continue; }
+    ++cars;
+    const Mesh& M = *o->lod[0];
+    Vehicle c;
+    c.kind = k;
+    const DoorCard& D = catalogue.doors(k);
+    for (int d = 0; d < kDoors; ++d) c.door[d] = (d < 2 ? D.front() : D.rear()) && !(k == CarKind::Bus && d & 1);
+    s.cars.nhinge_ = 0;
+    const M4* B = s.cars.doorBones(c);
+    if (!B) { none += k != CarKind::Moto; continue; }
+    int bad = 0, used[16] = {};
+    float lo[16], hi[16];
+    for (int i = 0; i < 16; ++i) lo[i] = 1e9f, hi[i] = -1e9f;
+    for (uint32_t q = 0; q < M.ncl; ++q) {
+      const Cluster& cl = M.cl[q];
+      for (int t = 0; t < cl.nt; ++t) {
+        int bone[3];
+        V3 a[3], b[3];
+        for (int j = 0; j < 3; ++j) {
+          const PVtx& x = M.v[cl.vofs + M.idx[cl.iofs + (uint32_t)(t * 3 + j)]];
+          bone[j] = x.bones >> 4;
+          a[j] = V3{(float)x.x, (float)x.y, (float)x.z} * M.scale, b[j] = B[bone[j]].point(a[j]);
+          ++used[bone[j]];
+          if (a[j].y < (float)D.belt * .001f - .04f) lo[bone[j]] = fminf(lo[bone[j]], a[j].z), hi[bone[j]] = fmaxf(hi[bone[j]], a[j].z);  // de la cintura para abajo: el cristal va inclinado
+        }
+        bad += bone[0] != bone[1] || bone[1] != bone[2];
+        for (int j = 0; j < 3; ++j) worst = fmaxf(worst, fabsf(len(a[j] - a[(j + 1) % 3]) - len(b[j] - b[(j + 1) % 3])));  // un solido no cambia de medidas
+      }
+    }
+    torn += bad, tornCars += bad > 0;
+    for (int d = 0; d < kDoors; ++d) {
+      const bool has = (d < 2 ? D.front() : D.rear()) && !(k == CarKind::Bus && d & 1);  // el autobus solo abre a la acera
+      if (has != (used[1 + d] > 0)) ++odd;
+      if (!has || k == CarKind::Bus) continue;
+      const float za = (float)(d < 2 ? D.za : D.zc) * .001f, zb = (float)(d < 2 ? D.zb : D.zd) * .001f;
+      if (hi[1 + d] > za + .06f || lo[1 + d] < zb - .06f) ++wide;                          // la pieza ocupa justo el hueco de la puerta
+      const V3 h{(d & 1 ? -1.f : 1.f) * (float)D.hx * .001f, .6f, za}, e{h.x, .6f, zb};
+      gap = fmaxf(gap, len(B[1 + d].point(h) - h));                                        // la bisagra no se mueve
+      const V3 e2 = B[1 + d].point(e);
+      if ((e2.x - e.x) * (d & 1 ? -1.f : 1.f) < .3f || e2.z < e.z) ++loose;                // y el borde de atras sale hacia fuera
+    }
+    if (used[5] + used[6] + used[7] + used[8]) ++leak;
+    for (int i = 1; i < 5; ++i) if (B[i].pos().x != B[i].pos().x) ++far;
+  }
+  check(cars == 512, "se revisan todos", "%.0f vehiculos", cars);
+  check(torn == 0, "ninguna pieza a caballo entre la puerta y la carroceria", "%.0f triangulos en %.0f vehiculos", torn, tornCars);
+  check(worst < .004f, "al abrir, nada se estira", "lo que mas cambia, %.3f m", worst);
+  check(none == 0 && odd == 0, "cada puerta tiene su pieza, y solo una", "%.0f sin puertas, %.0f descuadres", none, odd);
+  check(wide == 0, "la pieza ocupa justo el hueco", "%.0f fuera", wide);
+  check(gap < .001f && loose == 0, "gira sobre su bisagra y abre hacia fuera", "la bisagra se mueve %.4f m, %.0f mal", gap, loose);
+  check(leak == 0 && far == 0, "sin piezas sueltas");
+  {  // cierre: sin saltos, hasta el final, y a tiempo
+    Vehicle& c = s.cars[s.cars.spawn(CarKind::Police, 0, s.player.p + V3{4, 0, 4}, 0, CarMode::Loose)];
+    c.brake = 1, c.door[0] = 1;
+    float t = 0, jump = 0, last = 1;
+    bool back = false;
+    for (; t < 5 && c.door[0] > 0; t += 1 / 30.f) s.cars.step(1 / 30.f, c.p, 1), jump = fmaxf(jump, last - c.door[0]), back |= c.door[0] > last, last = c.door[0];
+    check(t > .4f && t < 1.6f && jump < .13f && !back, "una puerta suelta se cierra sola, con inercia", "en %.2f s, paso mayor %.2f", t, jump);
+  }
+  puts(gFail ? "MAL" : "Puertas: bien");
+  return gFail != 0;
+}

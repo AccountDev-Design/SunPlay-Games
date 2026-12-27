@@ -162,9 +162,7 @@ int main(int argc, char** argv) {
   for (int k = 0; k < (int)CarKind::Count; ++k) {
     const CarKind ck = (CarKind)k;
     const float big = ck == CarKind::Bus || ck == CarKind::Truck ? 1.7f : 1.f;
-    // Los de servicio y los de mision no tienen modelo en la unidad: la malla cercana, con puertas que se abren, va aqui
-    const bool own = ck != CarKind::Moto;
-    PackSet& s = own ? add(CN[k], lods(3, [&](int l) { return buildCar({ck, basePaint(ck)}, l); }), 11 * big, 30 * big) : add(CN[k], {buildCar({ck, basePaint(ck)}, 1), buildCar({ck, basePaint(ck)}, 2)}, 30 * big, 0);
+    PackSet& s = add(CN[k], {buildCar({ck, basePaint(ck)}, 1), buildCar({ck, basePaint(ck)}, 2)}, 30 * big, 0);
     doorCard.push_back(cardOf(carDoors(ck)));
     s.npaint = 1, s.paint[0] = pal(T_PAINT, basePaint(ck), true);
     const CarDims d = carDims(ck);
@@ -271,6 +269,8 @@ int main(int argc, char** argv) {
     E.push_back(e);
   }
   if (E.size() != 500) die("coches.txt");
+  // Detras de los 500, uno por clase: los de servicio y los de mision, con su malla cercana y sus puertas
+  for (int k = 0; k < (int)CarKind::Count; ++k) { Entry e; e.kind = k, e.own = 0; E.push_back(e); }
   std::vector<std::vector<uint8_t>> cars(E.size());
   std::vector<CarDims> dims(E.size());
   std::vector<uint64_t> sig(E.size());
@@ -283,7 +283,7 @@ int main(int argc, char** argv) {
     cm[i] = lods(3, [&](int l) { return buildCar({k, basePaint(k)}, l); });
     for (Model& m : cm[i]) snap(m);
     dims[i] = carDims(k);
-    doorCard.push_back(cardOf(carDoors(k), e.own ? 1 : e.scale));
+    if (i < 500) doorCard.push_back(cardOf(carDoors(k), e.own ? 1 : e.scale));
     if (!e.own) for (Model& m : cm[i]) { for (Part& p : m.parts) for (Vtx& v : p.v) v.p.z *= e.scale; m.bound.r *= fmaxf(1, e.scale); }
     if (!e.own) dims[i].length *= e.scale, dims[i].frontZ *= e.scale, dims[i].rearZ *= e.scale;
     uint64_t s = 1469598103934665603ull;
@@ -310,6 +310,7 @@ int main(int argc, char** argv) {
       }
     });
   for (auto& t : th) t.join();
+  sig.resize(500);
   std::sort(sig.begin(), sig.end());
   const size_t distinct = (size_t)(std::unique(sig.begin(), sig.end()) - sig.begin());
   // Fichas del catalogo, siempre en memoria: van detras de los materiales
@@ -318,7 +319,7 @@ int main(int argc, char** argv) {
   struct Card { uint8_t kind, old; uint16_t name; float dims[7]; };
   std::string names(1, '\0');
   std::vector<Card> card;
-  for (size_t i = 0; i < E.size(); ++i) { Card c{}; c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0', card.push_back(c); }
+  for (size_t i = 0; i < 500; ++i) { Card c{}; c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0', card.push_back(c); }
   extra.insert(extra.end(), (uint8_t*)card.data(), (uint8_t*)(card.data() + card.size()));
   extra.insert(extra.end(), (uint8_t*)doorCard.data(), (uint8_t*)(doorCard.data() + doorCard.size())), extra.insert(extra.end(), names.begin(), names.end());
   for (auto& m : mesh) m.link();
@@ -330,7 +331,7 @@ int main(int argc, char** argv) {
   size_t mc, mr;
   const auto cb = pieces(cars, mc), rb = pieces(rooms, mr);
   save(D + "comun.gp4", o.data(), o.size()), save(D + "coches.bin", cb.data(), cb.size()), save(D + "interiores.bin", rb.data(), rb.size());
-  printf("comun.gp4: %zu KB, %zu paletas, %zu KB de texturas, %zu objetos\ncoches.bin: %zu KB, %zu modelos (%zu formas distintas), el mayor %zu KB; %zu / %zu / %zu triangulos de media\ninteriores.bin: %zu KB, %zu salas, la mayor %zu KB\n", o.size() / 1024, bk->pal.size(), bk->texels.size() / 1024, sets.size(), cb.size() / 1024, cars.size(), distinct, mc / 1024, ct[0] / 500, ct[1] / 500, ct[2] / 500,
+  printf("comun.gp4: %zu KB, %zu paletas, %zu KB de texturas, %zu objetos\ncoches.bin: %zu KB, %zu modelos (%zu formas distintas), el mayor %zu KB; %zu / %zu / %zu triangulos de media\ninteriores.bin: %zu KB, %zu salas, la mayor %zu KB\n", o.size() / 1024, bk->pal.size(), bk->texels.size() / 1024, sets.size(), cb.size() / 1024, cars.size(), distinct, mc / 1024, ct[0] / E.size(), ct[1] / E.size(), ct[2] / E.size(),
          rb.size() / 1024, rooms.size(), mr / 1024);
   if (argc > 2) {
     const int N = 1400;
@@ -345,5 +346,5 @@ int main(int argc, char** argv) {
     FILE* f = fopen(argv[2], "wb");
     fprintf(f, "P6 %d %d 255\n", N, N), fwrite(im.data(), 1, im.size(), f), fclose(f);
   }
-  return distinct == E.size() ? 0 : 1;
+  return distinct == 500 ? 0 : 1;
 }

@@ -14,6 +14,7 @@ static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - 
 struct Watch {
   struct Was { bool on, seen; uint32_t id; V3 p; PedDo st; } was[Crowd::kMax] = {};
   bool first = true;
+  float door[Vehicles::kMax][4] = {}, slam = 0;  // lo mas que se mueve una puerta entre dos imagenes
   int born = 0, gone = 0, jump = 0, out = 0, in = 0, doors = 0;
   bool verbose = getenv("VER") != nullptr;
   void look(Session& s, float dt) {
@@ -42,6 +43,13 @@ struct Watch {
       if (same && seen && w.seen && flat(p.p, w.p) > .35f + 8 * dt) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
       w = {on, seen, p.id, p.p, p.st};
     }
+    for (int k = 0; k < Vehicles::kMax; ++k)
+      for (int d = 0; d < 4; ++d) {
+        const Vehicle& c = s.cars[k];
+        const float o = c.mode == CarMode::None ? 0 : c.door[d];
+        if (!first && c.mode != CarMode::None && flat(c.p, cam.eye) < 34) slam = fmaxf(slam, fabsf(o - door[k][d]));
+        door[k][d] = o;
+      }
     first = false;
   }
 };
@@ -78,7 +86,7 @@ static void rides(Partida& P) {
       const float tin = t / 30.f;
       const bool drove = s.player.driving();
       const float mIn = most;
-      for (int i = 0; i < 20; ++i) P.frame({}, 1 / 30.f, false);
+      for (int i = 0; i < 35; ++i) P.frame({}, 1 / 30.f, false);
       bool shut = true;
       for (float d : s.cars[c].door) shut &= d < .02f;
       const bool out = s.player.tryExit();
@@ -123,11 +131,13 @@ static void police(Partida& P) {
   check(s.crime.police.stats.boarded >= 1, "vuelven a subir", "%.0f, %.0f a la vista", s.crime.police.stats.boarded, w.in);
   check(w.born == 0 && w.gone == 0, "nadie aparece ni desaparece", "%.0f y %.0f (por puertas de locales, %.0f)", w.born, w.gone, w.doors);
   check(w.jump <= 1, "nadie salta de sitio", "%.0f", w.jump);
+  check(w.slam < .3f, "las puertas se mueven sin saltos", "%.2f por imagen", w.slam);
 }
 static void jacks(Partida& P) {
   puts("Quitar un coche ocupado: el conductor sale por su puerta");
   Session& s = P.s;
   int done = 0, tries = 0, seen = 0;
+  float slam = 0;
   Watch w;
   for (int seed = 0; seed < 10; ++seed) {
     s.start({3612, 5, 1900}, 0, 12, 40 + seed), P.settle();
@@ -153,9 +163,11 @@ static void jacks(Partida& P) {
       if (s.player.state == PState::Foot && i > 30) break;
     }
     seen += alight, done += s.player.driving();
+    slam = fmaxf(slam, w.slam);
     if (w.born + w.gone + w.jump) w.verbose = true, printf("   semilla %d: aparecen %d, desaparecen %d, saltan %d\n", seed, w.born, w.gone, w.jump), ++gFail;
   }
   check(tries >= 6 && done >= tries / 2 && seen >= done, "robos con conductor", "%.0f intentos, %.0f coches, %.0f conductores vistos salir", tries, done, seen);
+  check(slam < .3f, "las puertas se mueven sin saltos", "%.2f por imagen", slam);
 }
 static void street(Partida& P) {
   puts("Tres minutos en una calle del centro");
@@ -171,7 +183,7 @@ static void street(Partida& P) {
   }
   check(w.born <= 1 && w.gone <= 1, "nadie aparece ni desaparece", "%.0f y %.0f (por puertas, %.0f)", w.born, w.gone, w.doors);
   check(w.jump <= 2, "nadie salta de sitio", "%.0f", w.jump);
-  printf("       bajan de coches %d, suben %d\n", w.out, w.in);
+  check(s.crowd.stats.dropped + s.crowd.stats.drivenOff > 0, "hay quien baja de un coche o coge el suyo", "dejados en la acera %.0f, se van en su coche %.0f", s.crowd.stats.dropped, s.crowd.stats.drivenOff);
 }
 int main(int n, char** v) {
   if (n < 2) return puts("prueba_vehiculos CARPETA [parte]"), 1;

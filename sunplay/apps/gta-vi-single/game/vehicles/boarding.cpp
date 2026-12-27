@@ -3,7 +3,7 @@
 namespace gp4 {
 namespace {
 constexpr float kOpen = 1.10f;                        // giro de la puerta abierta del todo (63 grados)
-constexpr float kOpenT = .52f, kSitT = .86f, kShutT = .48f, kPushT = .40f, kMotoT = .92f, kBusT = .95f;
+constexpr float kOpenT = .52f, kSitT = .86f, kShutT = .48f, kPushT = .40f, kMotoT = .92f, kBusT = 1.30f, kBusOpen = .32f;
 float arc(float u) { return 4 * u * (1 - u); }
 // Punto de la puerta a `back` de la bisagra y `out` hacia fuera, con la puerta abierta `d`
 V3 onDoor(const Cabin& s, float d, float back, float out, float y) {
@@ -110,9 +110,9 @@ void board(const Vehicle& c, const Cabin& s, bool out, float t, bool haste, Boar
     const V3 l{s.stand.x + .09f, 0, s.stand.z + .06f}, p{.20f, s.floor, -.02f};
     b.foot(0, lerp(l, p, left) + V3{0, .04f * arc(left), 0}, 0, -.3f * arc(left));
   } else if (s.bus) {
-    float k = clampf(t / boardTime(s, out, haste), 0, 1);
+    float k = clampf((t - kBusOpen) / (boardTime(s, out, haste) - kBusOpen), 0, 1);  // primero se desliza la puerta; luego pasa
     if (out) k = 1 - k;
-    door = 1;
+    door = smooth(0, kBusOpen, t);
     const float in = smooth(.10f, 1, k);
     b.yaw = -PI / 2, b.pelvis = {mix(s.stand.x, s.hx - .75f, in), .95f + .62f * smooth(.25f, .95f, k), s.stand.z};
     b.j = idlePose(.7f, 0, false);
