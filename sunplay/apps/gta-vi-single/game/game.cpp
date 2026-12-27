@@ -73,6 +73,12 @@ void Game::setQuality() {
   else lod.value = 1;
   s->lod = fminf(lod.value, 1.12f) * Fix[cfg.lod % 3];
   s->stream.lod = s->lod;
+  // Un atasco con gente y puertas abiertas junta demasiados triangulos: se recorta enseguida y se recupera despacio
+  constexpr float kMany = 5600;
+  const GfxStats g = r.gfx->stats();
+  if (const float n = (float)(g.trisOut + g.trisDropped); n > kMany) crowd_ = fmaxf(.5f, crowd_ * kMany / n);
+  else if (n < kMany * .9f) crowd_ = fminf(1, crowd_ + .01f);
+  s->lod *= crowd_;
   if (!cfg.dynRes || !cfg.dynamic) return;
   if (lod.value < .58f) ++modeBad_, modeCalm_ = 0;
   else if (lod.value > 1.02f) ++modeCalm_, modeBad_ = 0;

@@ -96,7 +96,7 @@ void Missions::cleanup() {
   clearTarget();
   for (int k = 0; k < kCast; ++k) {
     if (cast_[k] >= 0) s_->crowd.dismiss(cast_[k]);
-    cast_[k] = -1, castName_[k] = nullptr, aboard_[k] = join_[k] = false;
+    cast_[k] = -1, castName_[k] = nullptr, aboard_[k] = join_[k] = alight_[k] = false;
   }
   for (int& f : foe_) {
     if (f >= 0 && s_->crowd.ped[f].on && s_->crowd.ped[f].role == Role::Crew) s_->crowd.ped[f].foe = kNobody, s_->crowd.ped[f].role = Role::Civil, s_->crowd.dismiss(f);
@@ -346,7 +346,7 @@ void Missions::enter() {
       if (s.col.ground(p.x, p.z, p.y + 3, gh)) p.y = gh.y;
       if (cast_[q.k] >= 0) {  // otro personaje ocupa el papel: el anterior vuelve a sus cosas
         s.crowd.dismiss(cast_[q.k]);
-        cast_[q.k] = -1, aboard_[q.k] = join_[q.k] = false;
+        cast_[q.k] = -1, aboard_[q.k] = join_[q.k] = alight_[q.k] = false;
       }
       {
         const Look l = !strcmp(q.b, "Cliente") ? randomLook((uint32_t)(rng_.f() * 1e6f)) : character(q.b).look;
@@ -406,9 +406,9 @@ void Missions::enter() {
         Ped& p = s.crowd.ped[c];
         const int pc = s.player.car();
         const V3 to = at(q.a) + V3{q.k * 1.2f, 0, 0};
-        aboard_[q.k] = join_[q.k] = false;
-        if (pc >= 0) s.crowd.getOff(c, pc, seat_[q.k], false), p.stay = p.queued = true, p.home = to;  // baja por su puerta y luego va a lo suyo
-        else p.st = PedDo::Scripted, s.crowd.walkTo(c, to, 1.6f);
+        join_[q.k] = false;
+        if (pc >= 0) alight_[q.k] = true, alightAt_[q.k] = to;  // baja por su puerta cuando pare, y luego va a lo suyo
+        else aboard_[q.k] = false, p.st = PedDo::Scripted, s.crowd.walkTo(c, to, 1.6f);
       }
       next();
       break;
@@ -590,7 +590,9 @@ bool Missions::embark(int k, float pace, float dt) {
   Session& s = *s_;
   const int pc = s.player.car(), i = cast_[k];
   Ped& p = s.crowd.ped[i];
+  alight_[k] = false;
   if (p.st == PedDo::Aboard) return aboard_[k] = true;
+  if (p.st == PedDo::Down || p.actT > 0) return false;  // la han tirado: que se levante
   if (p.riding() || pc < 0 || fabsf(s.cars[pc].speed()) > 1.2f) return false;
   int seat = 1;
   for (int o = 0; o < kCast; ++o)
@@ -621,6 +623,11 @@ void Missions::buddies(float dt) {
     if (aboard_[k]) {
       if (pc >= 0) {
         carWas_ = pc;
+        if (alight_[k] && (fabsf(s.cars[pc].speed()) < .6f || s.player.state == PState::Exit)) {
+          alight_[k] = aboard_[k] = false;
+          s.crowd.getOff(cast_[k], pc, seat_[k], false), p.stay = p.queued = true, p.home = alightAt_[k];
+          continue;
+        }
         if (s.player.state != PState::Exit || !join_[k]) {
           if (s.nrider < 3) s.rider[s.nrider++] = {p.look, p.face, seat_[k]};
           p.p = s.cars[pc].p;

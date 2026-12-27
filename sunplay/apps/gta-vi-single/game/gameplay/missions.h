@@ -155,6 +155,8 @@ class Missions {
   int cast_[kCast] = {-1, -1, -1, -1, -1, -1};
   bool aboard_[kCast] = {}, join_[kCast] = {};
   uint8_t seat_[kCast] = {};
+  bool alight_[kCast] = {};                // se baja en cuanto pare el coche, y va a alightAt_
+  V3 alightAt_[kCast];
   float late_[kCast] = {};
   int carWas_ = -1;                        // coche del que se esta bajando el grupo
   const char* castName_[kCast] = {};

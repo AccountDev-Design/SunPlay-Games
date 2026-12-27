@@ -607,7 +607,8 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.body.settle();
       if (p.t > lie + gestureTime(Anim::Rise)) {
         p.v = {}, p.scare = 1, p.hp = fmaxf(p.hp, 40), p.cool = 1;
-        if (p.role != Role::Civil || p.foe != kNobody) p.st = PedDo::Agent, p.goal = p.p;
+        if (p.stay) p.st = PedDo::Scripted, p.t = 0;  // uno de la historia sigue en su papel
+        else if (p.role != Role::Civil || p.foe != kNobody) p.st = PedDo::Agent, p.goal = p.p;
         else resume(p);
       }
       p.body.update(dt, 0);
@@ -1162,6 +1163,7 @@ int Crowd::script(const Look& l, V3 q, float yaw) {
   p.look = l;
   p.p = q, p.yaw = yaw;
   p.st = PedDo::Scripted;
+  p.stay = p.empty = true;
   p.t = 0;
   p.nside = (int8_t)Anim::Idle;  // gesto en reposo
   p.ndir = 1;                    // mira al jugador
@@ -1173,6 +1175,7 @@ void Crowd::walkTo(int i, V3 q, float pace) {
 }
 void Crowd::dismiss(int i) {
   if (i < 0 || !ped[i].on) return;
+  ped[i].stay = false;
   if (ped[i].st == PedDo::Aboard) drop(ped[i]);
   else resume(ped[i]);
 }

@@ -575,6 +575,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   const bool frozen = black_ > .98f && atBlack_;
   const V3 focus = intro ? cam.camera().eye : where();
   if (live && !frozen) {
+    player.hurry = crime.wanted.stars() > 0 || crime.provoke > 0 || grace > 0;
     player.update(dt, in, cam.yaw, control && !wantBlack_ && crime.arrest != CrimeSystem::Arrest::Ticket);
     if (player.state == PState::Pass && go_ == Go::None && !passOut_) {
       if (player.pulling()) doors.use(passId_, .9f);

@@ -150,7 +150,7 @@ void Player::enter(float dt, const Input& in, bool control) {
     const V3 to = v_->around(car_, p, stand), d{to.x - p.x, 0, to.z - p.z}, rest{stand.x - p.x, 0, stand.z - p.z};
     const float l = len(d), far = len(rest), face = c.yaw - s.side * (s.moto ? 0 : PI / 2);
     if (control && t_ > .35f && !jack_ && (in.hit(A_FORWARD) || in.hit(A_BACK) || in.hit(A_LEFT) || in.hit(A_RIGHT) || in.hit(A_JUMP))) return cancelEnter();  // se lo ha pensado mejor
-    const float pace = far > 2.5f || hurry ? 3.6f : 2.0f;
+    const float pace = hurry ? 4.8f : far > 2.5f ? 3.6f : 2.0f;
     if (far > .06f && t_ < 5) {
       const V3 old = p;
       const float k = fminf(1, dt * fminf(pace, .7f + far * 4) / fmaxf(l, .01f));

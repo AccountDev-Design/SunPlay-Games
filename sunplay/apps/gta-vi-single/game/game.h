@@ -176,6 +176,7 @@ class Game {
   Screen lostBack_ = Screen::Main;
   uint32_t near_ = 0;
   int modeCalm_ = 0, modeBad_ = 0;               // resolucion dinamica
+  float crowd_ = 1;                              // recorta el detalle cuando la escena se acerca al tope de triangulos
   float creditsY_ = 0;
   bool credEnd_ = false;
   // foto

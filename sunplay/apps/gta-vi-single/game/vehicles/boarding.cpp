@@ -4,6 +4,7 @@ namespace gp4 {
 namespace {
 constexpr float kOpen = 1.10f;                        // giro de la puerta abierta del todo (63 grados)
 constexpr float kOpenT = .52f, kSitT = .86f, kShutT = .48f, kPushT = .40f, kMotoT = .92f, kBusT = 1.30f, kBusOpen = .32f;
+constexpr float kRushIn = .60f, kRushOut = .60f;     // con prisa: fraccion del tiempo normal
 float arc(float u) { return 4 * u * (1 - u); }
 // Punto de la puerta a `back` de la bisagra y `out` hacia fuera, con la puerta abierta `d`
 V3 onDoor(const Cabin& s, float d, float back, float out, float y) {
@@ -82,11 +83,11 @@ Cabin cabin(const Vehicle& c, int seat) {
 }
 float boardTime(const Cabin& s, bool out, bool haste) {
   const float t = s.moto ? kMotoT : s.bus ? kBusT : out ? kOpenT - .08f + kSitT + kPushT : kOpenT + kSitT + kShutT;
-  return haste ? (s.moto || s.bus ? t * .7f : out ? (kOpenT - .08f + kSitT) * .72f + .02f : (kOpenT + kSitT) * .74f) : t;  // con prisa no se cierra la puerta: ya lo hara el coche al arrancar
+  return haste ? (s.moto || s.bus ? t * .7f : out ? (kOpenT - .08f + kSitT) * kRushOut + .02f : (kOpenT + kSitT) * kRushIn) : t;  // con prisa no se cierra la puerta: ya lo hara el coche al arrancar
 }
 float seatedAt(const Cabin& s, bool out, bool haste) {
   if (s.moto || s.bus) return boardTime(s, out, haste);
-  return ((out ? kOpenT - .08f : kOpenT) + kSitT) * (haste ? out ? .72f : .74f : 1);
+  return ((out ? kOpenT - .08f : kOpenT) + kSitT) * (haste ? out ? kRushOut : kRushIn : 1);
 }
 void board(const Vehicle& c, const Cabin& s, bool out, float t, bool haste, Boarded& r) {
   Stage b;
@@ -122,7 +123,7 @@ void board(const Vehicle& c, const Cabin& s, bool out, float t, bool haste, Boar
     b.foot(1, {mix(mix(s.stand.x, s.hx - .02f, r1), s.hx - .8f, r2), mix(.48f * r1, .62f, r2) + .12f * arc(r1), s.stand.z - .11f}, 0, 0);
     b.foot(0, {mix(s.stand.x, s.hx - .45f, l1), .62f * l1 + .14f * arc(l1), s.stand.z + .11f}, 0, 0);
   } else {
-    const float open = out ? kOpenT - .08f : kOpenT, speed = haste ? out ? 1 / .72f : 1 / .74f : 1;
+    const float open = out ? kOpenT - .08f : kOpenT, speed = haste ? out ? 1 / kRushOut : 1 / kRushIn : 1;
     const float T = t * speed, L = fmaxf(s.za - s.zb, .5f);
     const float k = out ? 1 - clampf((T - open) / kSitT, 0, 1) : clampf((T - open) / kSitT, 0, 1);  // 0 de pie .. 1 sentado
     const float tail = T - open - kSitT;
