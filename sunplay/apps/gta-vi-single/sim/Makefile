@@ -4,24 +4,28 @@
 R := $(abspath ../../../..)
 A := $(abspath ..)
 B := $(R)/build/sim_vi$(if $(SAN),_san)
+include $(A)/fuentes.mk
 comma := ,
 SF := $(if $(SAN),-fsanitize=address$(comma)undefined -fno-omit-frame-pointer)
-F := -std=gnu++2b -O2 -g $(SF) -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation \
-  -DGP4_NEON -DGP4_VI -DGP4_SKY_ROWS=128 -DGP4_PITCH=480 -DGP4_TILES=60 -DGP4_MAX_OBJECTS=1500 -DGP4_MAX_RUNS=6000 -I$(A)/include -I$(A) -I$(R)/core/include -I$(R)
-CORE := $(addprefix $(R)/core/src/,gfx.cpp gfx_raster.cpp pack.cpp hud.cpp pose.cpp props.cpp vehicles.cpp model.cpp buildings.cpp human.cpp)
-MUNDO := $(wildcard $(A)/src/*.cpp) $(wildcard $(A)/game/world/*.cpp) $(R)/game/world/weather.cpp $(R)/game/storage/posix_fs.cpp
+F := -std=gnu++2b -O2 -g $(SF) -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation $(OPC)
+EXTRA := $(addprefix $(R)/core/src/,props.cpp vehicles.cpp model.cpp buildings.cpp human.cpp) $(R)/game/storage/posix_fs.cpp
+TODO := $(CORE) $(MUNDO) $(GAME) $(EXTRA)
 name = $(B)/$(subst /,_,$(patsubst $(R)/%,%,$(1:.cpp=.o)))
+PROG := $(patsubst $(A)/sim/%.cpp,%,$(wildcard $(A)/sim/*.cpp))
 
-all: $(B)/visor
+all: $(addprefix $(B)/,$(PROG))
 
 define rule
 $(call name,$(1)): $(1) | $(B)
 	g++ $$(F) -MMD -c $$< -o $$@
 endef
-$(foreach f,$(CORE) $(MUNDO) $(A)/sim/visor.cpp,$(eval $(call rule,$(f))))
+$(foreach f,$(TODO) $(wildcard $(A)/sim/*.cpp),$(eval $(call rule,$(f))))
 
 $(B):
 	mkdir -p $@
-$(B)/visor: $(foreach f,$(CORE) $(MUNDO) $(A)/sim/visor.cpp,$(call name,$(f)))
-	g++ $(SF) -pthread $^ -o $@
+define prog
+$(B)/$(1): $(foreach f,$(TODO) $(A)/sim/$(1).cpp,$(call name,$(f)))
+	g++ $(SF) -pthread $$^ -o $$@
+endef
+$(foreach p,$(PROG),$(eval $(call prog,$(p))))
 -include $(wildcard $(B)/*.d)

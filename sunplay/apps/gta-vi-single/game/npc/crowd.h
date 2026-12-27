@@ -1,0 +1,127 @@
+#pragma once
+// Peatones: pasean por las aceras, esperan y cruzan por los pasos, charlan, se sientan,
+// entran en los locales, cogen el autobus y se apartan de los coches.
+#include "game/npc/folk.h"
+#include "game/npc/speech.h"
+#include "game/player/people.h"
+#include "game/traffic/traffic.h"
+namespace gp4 {
+enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
+                             Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
+                             Agent };                                      // lo dirige game/crime: policias y quien pelea
+enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
+constexpr int16_t kNobody = -1, kPlayer = -2;                // contra quien va: nadie, el jugador o el numero de un peaton
+struct Ped {
+  bool on = false, talkable = true;
+  PedDo st = PedDo::Walk;
+  Look look;
+  Body body;
+  V3 p, v, goal, home;      // home: punto de su camino al que vuelve tras apartarse
+  float yaw = 0, pace = 1.4f, t = 0, scare = 0;
+  int16_t edge = -1, next = -1, mate = -1, stop = -1;
+  int8_t side = 1, dir = 1, nside = 1, ndir = 1;  // lado de la acera (+1 derecha de a->b) y sentido
+  float s = 0, u = .5f;     // avance por el tramo y posicion a lo ancho de la acera
+  uint32_t id = 0;
+  // Incidentes y peleas
+  Role role = Role::Civil;
+  uint8_t gear = 0;         // lo que lleva en la mano (Gear)
+  int16_t foe = kNobody, unit = -1;  // unit: patrulla a la que pertenece
+  float hp = 60;            // a cero queda aturdido un rato; nadie muere
+  V3 scene;                 // de donde huye o adonde mira
+  V3 kick;                  // empujon de un golpe
+  Anim act = Anim::Idle, pose = Anim::Idle;  // gesto en marcha y postura en reposo
+  float actT = 0, cool = 0, hitT = 0, halt = .3f;  // hitT: cuando conecta el golpe; halt: a que distancia de `goal` se para
+  float jam = 0, side2 = 0; // atascado contra algo: rodeo hacia un lado
+  uint8_t burst = 0;        // disparos que lleva de la tanda
+  PedDo then = PedDo::Walk; // que hara al reaccionar
+  // Vecino del padron y trato con el protagonista
+  int16_t folk = -1;        // -1: agente o personaje de mision
+  Face face;
+  float gaze = 0;           // segundos que seguira mirando al jugador
+  float close = 0, tail = 0, block = 0;  // paciencia gastada: demasiado cerca, siguiendolo, cortandole el paso
+  uint8_t stage = 0;        // 0 tranquilo, 1 mira, 2 se aparta, 3 protesta, 4 se va o pide ayuda
+  bool told = false;        // ya ha saludado o reprochado en este encuentro
+  float mute = 0;           // segundos hasta poder hablar otra vez
+  bool calm() const { return st < PedDo::Down; }
+  bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard; }
+};
+class Crowd {
+ public:
+  static constexpr int kMax = 40;
+  bool begin(const WorldData* w, const Collision* c, Vehicles* v, Traffic* t, uint32_t seed);
+  void clear();
+  struct Context {
+    V3 focus, camera, player, playerVel;
+    const Gfx* gfx;
+    float hour, rain, density;
+    int playerCar;      // -1 a pie
+    bool horn;
+    bool fill = false;  // pantalla en negro: se puede poblar a la vista
+    int day = 1;
+    float playerYaw = 0;
+    bool threat = false; // el jugador va armado o acaba de pegar
+  };
+  void update(float dt, const Context& c);
+  void draw(Gfx& g, WorldView& w, People& p) const;
+  int obstacles(Obstacle* o, int max) const;  // peatones en la calzada
+  int nearest(V3 p, float maxD) const;        // alguien con quien hablar
+  void talkTo(int i, V3 from, float time);
+  // Personaje de una mision: no se recicla y solo hace lo que se le dice.
+  int script(const Look& l, V3 p, float yaw);
+  void walkTo(int i, V3 p, float pace = 1.5f);
+  bool arrived(int i) const { return ped[i].t <= 0; }
+  void dismiss(int i);  // vuelve a ser un peaton normal
+  // Personaje dirigido por el sistema de criminalidad. Si no hay hueco, cede el suyo el civil mas lejano.
+  int agent(Role r, const Look& l, V3 p, float yaw);
+  // Algo grave ocurre en `at`: cada civil reacciona segun su caracter. `except`: quien ya tiene lo suyo.
+  void alarm(V3 at, float radius, int except = -1);
+  void react(int i, PedDo how, V3 at, float delay);
+  void act(int i, Anim a, float time) { ped[i].body.restart(a), ped[i].act = a, ped[i].actT = time; }
+  struct RunOver {
+    int16_t ped;
+    float speed;
+    V3 v;
+  } run[4];                   // atropellos del jugador en este paso
+  int nrun = 0;
+  int16_t called[4];          // quienes han terminado de llamar a la policia en este paso
+  int ncalled = 0;
+  Ped ped[kMax];
+  Folk folk;
+  int limit = 24;
+  // Frases que alguien quiere decir en este paso; las reparte la voz (game/audio/voice)
+  struct Utter { int16_t ped; const char* text; };
+  Utter utter[8];
+  int nutter = 0;
+  void say(int i, Say s);
+  void drop(Ped& p);          // deja de tener cuerpo: su ficha lo recuerda todo
+  int hitCount = 0;     // atropellos desde la ultima lectura (los cuenta la partida)
+  struct Stats {
+    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
+  } stats;
+
+ private:
+  V3 onPath(const Ped& p, float s) const;
+  float walkLat(int e, float u) const;
+  void atNode(Ped& p);
+  void step(int i, float dt, const Context& c, bool near);
+  void go(Ped& p, V3 to, float speed, float dt, bool near);
+  void danger(int i, float dt, const Context& c);
+  void populate(float dt, const Context& c);
+  void resume(Ped& p);
+  void runFrom(Ped& p, float dt, bool near);
+  bool hidden(const Context& c, V3 p) const;
+  int alloc(int folk);        // -1: persona de fuera del padron
+  void social(int i, float dt, const Context& c);
+  void faces(int i, float dt, const Context& c);
+  bool open(V3 p, uint8_t& mat) const;  // sitio despejado para pasear: parque, playa, plaza o monte
+  int evict(V3 from);
+  const WorldData* w_ = nullptr;
+  const Collision* c_ = nullptr;
+  Vehicles* v_ = nullptr;
+  Traffic* t_ = nullptr;
+  Rng rng_{9};
+  float spawnT_ = 0;
+  uint32_t ids_ = 1;
+  int frame_ = 0, day_ = 1;
+};
+}  // namespace gp4
