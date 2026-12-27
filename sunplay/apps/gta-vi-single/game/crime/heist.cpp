@@ -25,6 +25,15 @@ Seen CrimeSystem::appearance() const {
   }
   return q;
 }
+bool CrimeSystem::refused() {
+  const int poi = s_->inside();
+  if (poi < 0 || !tillOf(s_->poiType(poi)) || !cases.grudge(poi, s_->weather.day())) return false;
+  for (int i = 0; i < s_->nroom; ++i)
+    if (Session::RoomPed& k = s_->room[i]; k.clerk) k.anim = (int8_t)Anim::Point, k.body.restart(Anim::Point), k.face.eye = 7;
+  static const char* const L[2] = {"A usted no le vendo nada. Váyase de aquí.", "¿Otra vez usted? Ya sé quién es. ¡Fuera!"};
+  refusal_ = L[poi & 1];  // la dice en el proximo paso
+  return true;
+}
 void CrimeSystem::leaveTill() { heist_ = Heist{}; }
 void CrimeSystem::ring(float in) {  // alguien ha dado el aviso: silencioso, solo se oye la radio
   if (heist_.alarm < 0) heist_.alarm = in;
@@ -35,6 +44,7 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
   const int poi = S.inside();
   Heist& h = heist_;
   if (h.poi != poi) h = Heist{}, h.poi = poi;
+  if (refusal_) say("Dependiente", refusal_), refusal_ = nullptr;
   int c = -1;
   for (int i = 0; i < S.nroom; ++i) if (S.room[i].clerk && !S.room[i].gone) c = i;
   const bool shop = robbable(poi) && c >= 0;

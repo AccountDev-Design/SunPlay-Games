@@ -10,7 +10,7 @@ namespace gp4 {
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
                              Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
                              Agent,                                        // lo dirige game/crime: policias y quien pelea
-                             ToSeat, Perch,                                // va a un banco; se sienta o se levanta
+                             ToSeat, Perch, ToCar,                         // va a un banco; se sienta o se levanta; va a su coche
                              Board, Alight,                                // sube a un vehiculo; se baja de el
                              Through, Emerge };                            // cruza la puerta de un local: entra; sale
 enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
@@ -55,7 +55,7 @@ struct Ped {
   bool mine = false;        // lo ha dejado aturdido el protagonista
   bool stay = false;        // acompanante: al sentarse o al bajar sigue siendo el mismo peaton
   bool haste = false, queued = false;  // con prisa; al bajar ya sabe como va a reaccionar
-  bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch; }
+  bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch || st == PedDo::ToCar; }
   bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st < PedDo::Board; }
   bool passing() const { return on && (st == PedDo::Through || st == PedDo::Emerge); }
   bool riding() const { return on && (st == PedDo::Board || st == PedDo::Alight); }
@@ -90,6 +90,7 @@ class Crowd {
   int agent(Role r, const Look& l, V3 p, float yaw);
   // Vehiculos. Nadie aparece ni desaparece: se baja por su puerta (el peaton ya existe, sentado) y sube por ella.
   int alight(Role r, const Look& l, int car, int seat, bool haste);  // numero de peaton, o -1
+  int dropOff(int car, int seat);                                    // un vecino que iba de pasajero se baja aqui
   void getOff(int i, int car, int seat, bool haste);  // un acompanante que ya iba dentro
   bool board(int i, int car, int seat, bool haste);  // ya esta junto a la puerta; al sentarse sale en `boarded`
   bool atDoor(int i, int car, int seat, V3* at = nullptr) const;     // esta donde hay que estar para abrirla
@@ -120,7 +121,7 @@ class Crowd {
   void drop(Ped& p);          // deja de tener cuerpo: su ficha lo recuerda todo
   int hitCount = 0;     // atropellos desde la ultima lectura (los cuenta la partida)
   struct Stats {
-    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
+    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, drivenOff = 0, dropped = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
   } stats;
 
  private:

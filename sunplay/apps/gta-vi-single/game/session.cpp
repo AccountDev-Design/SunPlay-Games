@@ -31,6 +31,7 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   rng_ = Rng(seed + 17);
   col.setRoom(nullptr);
   stream.wantInterior(-1);
+  drop_ = {};
   poi_ = -1, taxiCar = -1, nroom = nshow = 0, otherPed = -1, nrider = 0;
   player = Player{};
   player.look = heroLook(hero), slow = 0;
@@ -206,6 +207,34 @@ void Session::boarders() {
     traffic.join(q.car, Job::Wander);
   }
 }
+void Session::curbside(float dt) {
+  if (drop_.car < 0) {
+    if ((drop_.next -= dt) > 0 || crime.wanted.stars()) return;
+    drop_.next = 1.5f;
+    for (int i = 0; i < Vehicles::kMax && drop_.car < 0; ++i) {
+      const Vehicle& c = cars[i];
+      const Driver& d = traffic.driver(i);
+      const float r = flat(c.p, player.pos());
+      if (c.mode != CarMode::Rail || !d.on || d.job != Job::Wander || d.inCurve || d.pause > 0 || d.npath || c.police || c.mission || c.kind == CarKind::Bus || c.kind == CarKind::Truck || c.kind == CarKind::Moto || c.kind == CarKind::Ambulance) continue;
+      const WEdge& E = traffic.lanes.E(d.lane);
+      if (r < 14 || r > 52 || c.speed() < 3 || c.speed() > 13 || E.cls >= WC_HIGHWAY || E.sw <= 0 || (E.lanes > 1 && !Lanes::idx(d.lane)) || d.s < 14 || d.s > traffic.lanes.length(d.lane) - 34) continue;
+      drop_.car = i, drop_.ped = -1, drop_.t = 0;
+    }
+    return;
+  }
+  const Vehicle& c = cars[drop_.car];
+  Driver& d = traffic.driver(drop_.car);
+  drop_.t += dt;
+  if (c.mode != CarMode::Rail || !d.on || !c.driver || drop_.t > 16) {
+    drop_.car = -1, drop_.next = 12;
+    return;
+  }
+  d.pause = fmaxf(d.pause, .7f), d.dlatTo = .75f;
+  if (drop_.ped < 0) {
+    if (c.speed() < .15f && drop_.t > .6f && (drop_.ped = crowd.dropOff(drop_.car, catalogue.doors(c.kind).rear() && (c.driver & 1) ? 3 : 1)) < 0) drop_.t = 99;
+  } else if (!crowd.ped[drop_.ped].riding())
+    drop_.car = -1, drop_.next = rng_.r(14, 32);
+}
 int Session::taxi() {
   if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;
   const V3 p = where();
@@ -218,7 +247,10 @@ int Session::taxi() {
     if (l < 0 || traffic.lanes.E(l).cls >= WC_HIGHWAY) continue;
     if (r->gfx->visible({q.x, q.y + 1, q.z}, 3)) continue;
     taxiCar = traffic.spawnGoto(CarKind::Taxi, 0, q, p, Job::Taxi, Temper::Pro);
-    if (taxiCar >= 0) return taxiCar;
+    if (taxiCar >= 0) {
+      if (player.state == PState::Foot && poi_ < 0) player.gesture(Anim::Wave, 1.5f);
+      return taxiCar;
+    }
   }
   return -1;
 }
@@ -564,6 +596,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
       crowd.update(dt, cc);
       boarders();
+      if (!intro) curbside(dt);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
       if (!intro) neighbour();

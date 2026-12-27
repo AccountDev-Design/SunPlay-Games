@@ -706,16 +706,16 @@ void Game::scrHelp() {
   struct Topic { const char* name; Icon icon; const char* text; };
   char k[10][16];
   auto key = [&](int i, Action a) { snprintf(k[i], sizeof k[i], "%s", keyName(cfg.key[a])); return k[i]; };
-  static char body[900];
-  static const char* const N[12] = {"Moverse", "Conducir", "Iconos de acción", "Mapa y rutas", "Teléfono", "Jason y Lucía", "Misiones", "Vecinos", "Policía", "La casa", "Guardar", "Fotos y cinemáticas"};
-  static const Icon I[12] = {I_HAND, I_WHEEL, I_PLAN, I_MAP, I_PHONE, I_SWAP, I_STAR, I_TALK, I_POLICE, I_PHOME, I_SAVE, I_CAMERA};
+  static char body[1000];
+  static const char* const N[13] = {"Moverse", "Conducir", "Iconos de acción", "Mapa y rutas", "Teléfono", "Jason y Lucía", "Misiones", "Vecinos", "Policía", "Atracos y objetos", "La casa", "Guardar", "Fotos y cinemáticas"};
+  static const Icon I[13] = {I_HAND, I_WHEEL, I_PLAN, I_MAP, I_PHONE, I_SWAP, I_STAR, I_TALK, I_POLICE, I_FIST, I_PHOME, I_SAVE, I_CAMERA};
   ui.backdrop(14);
   art.round(10, 10, 136, 220, Night, 26), art.round(150, 10, 240, 220, Night, 26);
   art.text(20, 14, "Ayuda", Sand, F_HEAD);
-  ui.list(14, 34, 128, 13, 14.6f);
-  for (int i = 0; i < 12; ++i) ui.item(N[i], nullptr, true, I[i]);
+  ui.list(14, 33, 128, 14, 13.7f);
+  for (int i = 0; i < 13; ++i) ui.item(N[i], nullptr, true, I[i]);
   const bool out = ui.item("Volver") || ui.back();
-  const int t = ui.selected() < 12 ? ui.selected() : 0;
+  const int t = ui.selected() < 13 ? ui.selected() : 0;
   ui.endList();
   switch (t) {
     case 0: snprintf(body, sizeof body, "%s %s %s %s: caminar.\n%s: correr. %s: saltar.\nEl ratón mueve la cámara; la rueda la acerca.\n%s: cambiar de cámara. %s: mirar atrás.\n%s: cámara de cine.\n\nBotón izquierdo: golpear o usar el equipo. Botón derecho: cubrirse o apuntar.\nQuien cae se queda aturdido un rato y luego se levanta.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_RUN), key(5, A_JUMP), key(6, A_CAMERA), key(7, A_LOOKBACK), key(8, A_CINEMA)); break;
@@ -726,9 +726,10 @@ void Game::scrHelp() {
     case 5: snprintf(body, sizeof body, "Cada uno tiene su dinero, su ropa, su equipo y sus vehículos, y se queda donde lo dejas.\n\nCuando se conocen, %s o el teléfono pasan de uno a otro, siempre que no haya una misión a medias ni policía detrás.\n\nEn el mapa, la estrella dorada es la historia de quien manejas; la gris, la del otro.", key(0, A_SWAP)); break;
     case 6: snprintf(body, sizeof body, "Las historias empiezan en la estrella. Los personajes te dicen qué hacer: escucha o lee los subtítulos.\n\nSi se te olvida, está en Pausa, Partida. También se puede activar un recordatorio breve en Configuración, Jugabilidad.\n\nSi algo sale mal: flecha circular para repetir, aspa para dejarlo.\nHay decisiones que cambian lo que viene después."); break;
     case 7: snprintf(body, sizeof body, "En la ciudad viven 2.500 personas con casa, trabajo, horarios y amistades. Siempre son las mismas, y se acuerdan de cómo las tratas.\n\nSi te pegas demasiado, les cortas el paso o las sigues, primero miran, luego se apartan, protestan y al final se van o piden ayuda.\nTambién hay 1.000 vehículos, cada uno con su matrícula y quien lo conduce."); break;
-    case 8: snprintf(body, sizeof body, "Nadie sabe lo que nadie ve. Si alguien llama o te ve una patrulla, el marco del minimapa late en rojo y azul y aparecen escudos.\n\nPara despistarlos, sal de su vista y aléjate de la zona punteada. Entrar en un local cuando no miran también vale.\n\nSi te atrapan pierdes el equipo, pagas la fianza y amanece en la puerta de la comisaría."); break;
-    case 9: snprintf(body, sizeof body, "Jason vive en la casa del cayo y Lucía en el depto con su madre. Con la historia, la casa cambia.\n\nDentro: la cama para dormir y guardar, la nevera, la ducha, la tele, el armario con tu ropa, la mochila y el tablero con lo pendiente.\n\nLa casa compartida es una idea de esta edición."); break;
-    case 10: snprintf(body, sizeof body, "La partida se guarda sola en momentos tranquilos: el disquete de la esquina parpadea un instante. También puedes guardar en Pausa o en la cama, en cuatro ranuras.\n\nCada ranura tiene una copia. Si se corta la luz o se suelta la unidad mientras escribe, la anterior sigue bien."); break;
+    case 8: snprintf(body, sizeof body, "Nadie sabe lo que nadie ve. Si alguien llama o te ve una patrulla, el marco del minimapa late y aparecen escudos. Para despistarlos, sal de su vista y aléjate de la zona punteada.\n\nPor poca cosa solo hay multa. Lo grave deja un expediente con lo que sabían: tu ropa, tu coche. Un agente que te vea igual acaba reconociéndote (el ojo del minimapa avisa). Cambiarte o cambiar de coche despista; los días lo enfrían.\n\nEl teléfono, en Expediente, dice qué tienen. En la comisaría se paga y se cierra. Si te detienen pierdes el equipo, el botín y los objetos."); break;
+    case 9: snprintf(body, sizeof body, "Quien queda aturdido suelta lo que lleva: la mano y %s para agacharte a recogerlo. El dinero va al bolsillo y lo demás a la mochila; en un bar lo compran.\n\nEn tiendas, cafés, gasolineras, bares y en el banco, mantén %s mirando a quien atiende. Sin nada en la mano muchos se niegan. No dejes de mirarlo mientras llena la bolsa y recógela en el mostrador.\n\nPuede haber un aviso silencioso: no te entretengas. El local cierra hasta la mañana siguiente, no te vende en unos días y sube los precios.", key(0, A_USE), key(1, A_BLOCK)); break;
+    case 10: snprintf(body, sizeof body, "Jason vive en la casa del cayo y Lucía en el depto con su madre. Con la historia, la casa cambia.\n\nDentro: la cama para dormir y guardar, la nevera, la ducha, la tele, el armario con tu ropa, la mochila y el tablero con lo pendiente.\n\nLa casa compartida es una idea de esta edición."); break;
+    case 11: snprintf(body, sizeof body, "La partida se guarda sola en momentos tranquilos: el disquete de la esquina parpadea un instante. También puedes guardar en Pausa o en la cama, en cuatro ranuras.\n\nCada ranura tiene una copia. Si se corta la luz o se suelta la unidad mientras escribe, la anterior sigue bien."); break;
     default: snprintf(body, sizeof body, "Las cinemáticas y conversaciones se saltan con Esc. Las que ya viste están en Galería.\n\nEstudio fotográfico: %s %s %s %s para volar, ratón para mirar, rueda para el zoom, flechas para el filtro, %s para ocultar los datos e Intro o clic para disparar.\nLas fotos se guardan junto a tus partidas y se ven en Galería.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_HORN)); break;
   }
   if (t == 2) {  // la tecla de la combinacion se escribe aparte: puede ser cualquiera

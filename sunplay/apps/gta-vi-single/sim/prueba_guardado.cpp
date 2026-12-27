@@ -94,6 +94,8 @@ int main(int, char** argv) {
   g.mis->done = 0x3FF, g.mis->choice[0] = 2, g.mis->spots = 0x55, g.mis->races = 1, g.mis->fares = 3;
   s.eco.money = 4321, s.eco.bank = 999, s.homeStage = 1;
   s.eco.items[1] = 4;
+  s.eco.goods[(int)Good::Watch] = 3;
+  s.crime.cases.report(Crime::Robbery, 2300, 1500, 6, s.crime.appearance(), CLUE_CLOTHES | CLUE_CAMERA, s.crime.clock(), 1), s.crime.cases.robbed(6, s.weather.day());
   s.swapHero(), A.settle();
   s.eco.money = 77, s.eco.items[2] = 2;
   s.crowd.folk.remember(1234, Memory::Hurt, 1), s.crowd.folk.remember(77, Memory::Hurt, 1);
@@ -115,6 +117,22 @@ int main(int, char** argv) {
   CHECK(fabsf(b->hour - a->hour) < .3f, "la hora no vuelve: %.2f y %.2f", a->hour, b->hour);
   CHECK(s.crowd.folk.memo[1234].fear > 100 && s.crowd.folk.memo[77].fear > 100, "los vecinos no recuerdan");
   CHECK(a->nfolk == b->nfolk, "vecinos con memoria: %d y %d", a->nfolk, b->nfolk);
+  CHECK(!memcmp(a->goods, b->goods, sizeof a->goods) && a->goods[0][(int)Good::Watch] == 3, "los objetos recogidos no vuelven");
+  CHECK(!memcmp(a->shops, b->shops, sizeof a->shops) && b->cases[0].state == 1 && b->cases[0].poi == 6 && b->cases[0].fine == a->cases[0].fine && s.crime.cases.closed(6, s.weather.day(), s.weather.hour()), "los expedientes y los locales no vuelven");
+  {  // una partida de la 1.0.0, mas corta: se completa con lo de fabrica
+    auto o = std::make_unique<SaveFile>();
+    o->magic = kSaveMagic, o->version = 1, o->size = offsetof(SaveData, goods), o->seq = 9000, o->data = *a;
+    o->crc = o->sum();
+    char p[48];
+    snprintf(p, sizeof p, "gp4/partidas/ranura2.sav");
+    const int h = A.fs.open(p, true);
+    A.fs.write(h, o.get(), (uint32_t)(offsetof(SaveFile, data) + o->size)), A.fs.close(h);
+    g.toMenu(), A.wait(1);
+    CHECK(g.saves.slot(2).used && g.loadSlot(2), "no abre una partida de la 1.0.0 (%u bytes)", o->size);
+    A.settle();
+    CHECK(s.eco.money == 77 && g.mis->done == 0x3FF && !s.crime.cases.open(0) && !s.eco.goods[(int)Good::Watch], "una partida de la 1.0.0 no vuelve igual");
+    A.fs.remove(p);
+  }
   printf("ida y vuelta: %zu bytes por partida, %d vehiculos y %d vecinos fuera de lo normal\n%s\n", sizeof(SaveFile), a->nfleet, a->nfolk, bad ? "MAL" : "OK");
   return bad != 0;
 }

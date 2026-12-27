@@ -375,7 +375,10 @@ void Game::voices(float dt) {
   if (screen == Screen::Play && S.crime.line && !mis->line) {
     const bool cop = !strcmp(S.crime.who, "Policía") || !strcmp(S.crime.who, "Unidad especial");
     const int k = cop ? S.crime.police.nearest(S.player.pos(), 40) : -1;
-    if (!strcmp(S.crime.who, me)) speak(S.crime.line, me, 6 + S.hero, 1, -1, -1, true, true, false, 2);
+    int clerk = -1;
+    for (int i = 0; i < S.nroom && !strcmp(S.crime.who, "Dependiente"); ++i) if (S.room[i].clerk && S.room[i].folk >= 0) clerk = i;
+    if (clerk >= 0) speak(S.crime.line, S.crime.who, S.crowd.folk.voice(S.room[clerk].folk), S.crowd.folk.pitch(S.room[clerk].folk), -1, clerk, false, false, false, 1);
+    else if (!strcmp(S.crime.who, me)) speak(S.crime.line, me, 6 + S.hero, 1, -1, -1, true, true, false, 2);
     else speak(S.crime.line, S.crime.who, cop ? 1 : (int)(near_++ % 6), cop ? .94f : 1, k, -1, false, false, false, 1);
   }
   if (S.inside() < 0)
@@ -520,12 +523,7 @@ void Game::prompts(const Input& in) {
     case Do::Jack: S.crime.startJack(p.id); break;
     case Do::Counter:
       if (S.crime.threatened()) break;
-      if (S.crime.cases.grudge(S.inside(), S.weather.day()) && S.crime.robbable(S.inside())) {  // se acuerda de el
-        for (int i = 0; i < S.nroom; ++i)
-          if (S.room[i].clerk) S.room[i].anim = (int8_t)Anim::Point, S.room[i].body.restart(Anim::Point), S.room[i].face.eye = 7;
-        S.crime.say("Dependiente", "A usted no le vendo nada. Váyase de aquí.");
-        break;
-      }
+      if (S.crime.refused()) break;  // se acuerda de lo que hizo
       openShop(S.inside(), false);
       break;
     case Do::Bed: openShop(S.inside(), false); break;

@@ -90,8 +90,15 @@ void leg(Joints& j, int side, const Foot& f) {
   }
   solve(kLeg[side], t, turn, 1, up, low);
   j.r[th] = up, j.r[th + 1] = {low, 0, 0};
-  // La planta queda paralela al suelo (o con el cabeceo pedido) haga lo que haga la pierna
-  j.r[th + 2] = {clampf(-f.pitch - (j.r[B_PELVIS].x + up.x + low), -1.4f, 1.4f), clampf(f.yaw - j.r[B_PELVIS].y - up.y, -.8f, .8f), clampf(-j.r[B_PELVIS].z - up.z, -.4f, .4f)};
+  // La planta queda paralela al suelo (o con el cabeceo pedido) haga lo que haga la pierna: se deshacen los giros de los padres
+  const Rot U(up);
+  const auto [ls, lc] = sinCos(low);
+  const auto [ys, yc] = sinCos(f.yaw);
+  const auto [ps, pc] = sinCos(-f.pitch);
+  auto into = [&](V3 d) { const V3 q = U.back(P.back(d)); return V3{q.x, q.y * lc + q.z * ls, q.z * lc - q.y * ls}; };
+  const V3 X = into({yc, 0, -ys}), Y = into({ys * ps, pc, yc * ps}), Z = into({ys * pc, -ps, yc * pc});
+  const float s = clampf(-Z.y, -.985f, .985f);
+  j.r[th + 2] = {atan2Q(s, sqrtf(1 - s * s)), clampf(atan2Q(Z.x, Z.z), -.9f, .9f), clampf(atan2Q(X.y, Y.y), -.7f, .7f)};
 }
 float hipRoom(const Joints& j, int side, const Foot& f) {
   const int th = side ? B_THIGH_R : B_THIGH_L;

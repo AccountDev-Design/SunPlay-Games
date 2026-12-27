@@ -132,6 +132,8 @@ class Session {
   void drivers(Gfx& g);
   void boarders();                         // quien acaba de sentarse en un vehiculo pasa a conducirlo o a acompanar
   void riders(Gfx& g);
+  void curbside(float dt);                 // un coche para junto a la acera y deja a alguien
+  struct { int car = -1, ped = -1; float t = 0, next = 9; } drop_;
   void neighbour();                        // el otro protagonista, si anda cerca
   void findPrompt();
   void rescue(const char* why);

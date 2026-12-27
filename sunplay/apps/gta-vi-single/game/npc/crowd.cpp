@@ -104,6 +104,7 @@ void Crowd::social(int i, float dt, const Context& c) {
     if (r < 2.4f && social > .55f) {
       p.told = true, p.gaze = 1.6f;
       say(i, m.mood > 175 && m.talks ? Say::HelloFriend : Say::Hello);
+      if (m.mood > 150) act(i, Anim::Wave, 1.15f);  // a los conocidos los saluda con la mano
       ++stats.greeted;
       folk.remember(p.folk, Memory::Met, c.day);
     }
@@ -349,6 +350,9 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
           p.goal = b + V3{sinF(ya), 0, cosF(ya)} * (kSeatBack + .02f);
           p.goal.y = p.p.y;
         }
+        else if (r < .205f && flat(p.p, c.focus) < 36) {  // coge su coche, aparcado aqui mismo
+          if (const int k = v_->takeParked(p.p, 13); k >= 0 && (*v_)[k].kind != CarKind::Bus) p.st = PedDo::ToCar, p.ride = (int16_t)k, p.t = 13;
+        }
         else if (r < .22f)
           for (int k = 0; k < w_->npoi; ++k) {  // entra en un local cercano
             const V3 q2{w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
@@ -495,6 +499,20 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
         return;
       }
       break;
+    case PedDo::ToCar: {
+      const Vehicle& q = (*v_)[p.ride];
+      V3 at;
+      if ((q.mode != CarMode::Parked && q.mode != CarMode::Loose) || q.driver || q.used || (p.t -= dt) <= 0) {  // se lo han llevado
+        p.ride = -1, resume(p);
+        break;
+      }
+      if (atDoor(i, p.ride, 0, &at)) {
+        p.v = {};
+        if (board(i, p.ride, 0, false)) { ++stats.drivenOff; return; }
+      } else
+        go(p, v_->around(p.ride, p.p, at), fminf(p.pace, .7f + flat(p.p, at)), dt, near);
+      break;
+    }
     case PedDo::ToSeat: {  // hasta el banco, se da la vuelta y se sienta
       const float ya = p.s, d = flat(p.p, p.goal);
       if (d > .16f) {
@@ -770,6 +788,12 @@ int Crowd::alight(Role r, const Look& l, int car, int seat, bool haste) {
   getOff(i, car, seat, haste);
   return i;
 }
+int Crowd::dropOff(int car, int seat) {
+  const V3 at = (*v_)[car].p;
+  const int who = folk.pick(at, rng_.u(), w_->zoneAt(at.x, at.z)), i = who < 0 ? -1 : alloc(who);
+  if (i >= 0) getOff(i, car, seat, false), ++stats.dropped;
+  return i;
+}
 void Crowd::getOff(int i, int car, int seat, bool haste) {
   Ped& p = ped[i];
   p.st = PedDo::Alight, p.ride = (int16_t)car, p.place = (uint8_t)seat, p.haste = haste, p.t = .001f;
@@ -842,7 +866,7 @@ void Crowd::ride(Ped& p, float dt) {
     p.queued = false;
     if (p.then == PedDo::Down) p.st = PedDo::Down, p.v = p.kick * .6f, p.kick = {}, p.body.set(Anim::Fall);
     else if (p.then == PedDo::Agent) p.st = PedDo::Agent;
-    else react((int)(&p - ped), p.then, c.p, .1f);
+    else p.st = PedDo::Idle, react((int)(&p - ped), p.then, c.p, .1f);
   } else if (p.role == Role::Civil) resume(p);
   else p.st = PedDo::Agent;
 }

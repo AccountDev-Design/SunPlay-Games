@@ -80,6 +80,7 @@ class CrimeSystem {
   // ---- Atracos (heist.cpp) y expedientes (cases.cpp) ----
   Cases cases;
   bool robbable(int poi) const;                   // hay caja, hay dependiente y no esta precintado
+  bool refused();                                 // el dependiente se acuerda y no le vende
   bool robbing() const { return heist_.st != Heist::None && heist_.st != Heist::Done; }
   bool threatened() const { return heist_.st != Heist::None; }
   Seen appearance() const;                        // como se le ve ahora
@@ -157,6 +158,7 @@ class CrimeSystem {
   void minutes(float dt);                         // pasa el tiempo para los expedientes
   int tab_ = 0, worst_ = 0;                       // multas acumuladas y lo mas grave de esta racha
   float clueT_ = 0, ageT_ = 0;
+  const char* refusal_ = nullptr;
   float again_[(int)Crime::Count] = {};           // para no contar dos veces lo mismo
   float fresh_[(int)Crime::Count] = {};           // repetir lo mismo enseguida pesa menos
   float cool_ = 0, hitT_ = 0, comboT_ = 0, safe_ = 0, hornT_ = 0, sceneT_ = 0;
