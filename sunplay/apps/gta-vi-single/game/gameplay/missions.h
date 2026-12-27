@@ -100,6 +100,7 @@ class Missions {
   int vehicle() const { return car_; }
   int cast(int k) const { return cast_[k]; }
   int foes() const;                         // cuantos quedan en pie
+  int foe(int k) const { return foe_[k]; }
 
   JobKind job = JobKind::None;
   int index = -1;                           // mision o circuito

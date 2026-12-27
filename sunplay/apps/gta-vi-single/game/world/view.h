@@ -38,6 +38,8 @@ class WorldView {
   bool hidden(int index) const;
   void clearHidden() { nhide_ = 0; }
   bool occlude = true;          // false: dibuja tambien lo tapado (pruebas)
+  uint8_t shadowQ = 2, lightQ = 2;  // ajustes: 0 nada, 1 lo cercano, 2 todo
+  bool particles = true;
 
  private:
   void sector(Gfx& g, int s, float d);

@@ -237,7 +237,7 @@ void Player::drive(float dt, const Input& in, bool control) {
   if (c.fuel > 0 && !c.dead()) c.fuel = fmaxf(0, c.fuel - dt * (.00016f + fabsf(sp) * .000032f * (1 + fabsf(c.throttle))));
   if (c.impact > 3) {
     const float k = c.impact - 3;
-    c.health = fmaxf(0, c.health - k * 2.6f);
+    c.health = fmaxf(0, c.health - k * 2.6f * v_->harm);
     if (c.impact > 9) health = fmaxf(5, health - (c.impact - 9) * 1.6f);
     carImpact = c.impact;
   }

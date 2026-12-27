@@ -1,0 +1,158 @@
+#pragma once
+// Juega la campana solo, con las mismas teclas que una persona: camina, sube, conduce, habla, sigue coches, se defiende, despista
+// a la policia y toma decisiones. Si algo es imposible o se bloquea, la prueba falla.
+#include "game/opt/autopilot.h"
+#include "game/game.h"
+namespace gp4 {
+struct Bot {
+  Autopilot ap;
+  float wait = 0, t = 0, fast = 19, hide = 0;
+  int rescues = 0, helper = -1;      // helper: coche prestado para llegar a los sitios
+  int choose = 1;
+  uint32_t taps = 0;                 // acciones que se pulsan en esta imagen
+  static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+  void tap(Action a, float pause = 1) { if (wait <= 0) taps |= 1u << a, wait = pause; }
+  void release(Input& in) { ap.release(in); }
+  bool getOut(Session& s, Input& in) {  // true cuando esta a pie
+    if (s.player.state == PState::Foot) return true;
+    if (s.player.driving()) {
+      release(in);
+      if (fabsf(s.player.speed()) > 1) Autopilot::key(in, A_BRAKE, true); else tap(A_VEHICLE, 1.2f);
+    }
+    return false;
+  }
+  bool getIn(Session& s, Input& in, float dt, int car) {
+    if (s.player.driving() && s.player.car() == car) return true;
+    if (!getOut(s, in) && s.player.driving()) return false;
+    if (s.player.state != PState::Foot) return release(in), false;
+    const V3 d = s.cars.door(car);
+    if (flat(d, s.player.p) < 1.3f || flat(s.cars[car].p, s.player.p) < 2.1f) release(in), tap(A_VEHICLE, 1.5f);
+    else ap.walk(s, in, dt, d, .8f, flat(d, s.player.p) > 6);
+    return false;
+  }
+  bool anyCar(Session& s, Input& in, float dt) {
+    if (s.player.driving() && s.cars[s.player.car()].dead()) return helper = -1, getOut(s, in), false;  // averiado: pide otro
+    if (s.player.driving()) return true;
+    if (helper < 0 || s.cars[helper].dead() || s.cars[helper].mode == CarMode::None || flat(s.cars[helper].p, s.player.pos()) > 80) helper = s.deliver(CarKind::Sedan, 2, 100, 1);
+    if (helper < 0)  // no cabe un coche nuevo aqui: vale el aparcado mas cercano
+      for (int i = 0; i < Vehicles::kMax; ++i)
+        if ((s.cars[i].mode == CarMode::Parked || s.cars[i].mode == CarMode::Loose) && !s.cars[i].dead() && flat(s.cars[i].p, s.player.pos()) < 60 && (helper < 0 || flat(s.cars[i].p, s.player.pos()) < flat(s.cars[helper].p, s.player.pos()))) helper = i;
+    return helper >= 0 && getIn(s, in, dt, helper);
+  }
+  // Ir a un punto: en coche si esta lejos, y a pie el final.
+  bool reach(Session& s, Input& in, float dt, V3 to, float r, bool needCar, bool needFoot) {
+    const float d = flat(to, s.player.pos());
+    if (s.player.driving() && s.cars[s.player.car()].dead()) return anyCar(s, in, dt), false;
+    if (s.player.driving()) {
+      if (needFoot && d < 48) return getOut(s, in), false;
+      if (!s.gps.on || flat(s.gps.to, to) > 4) s.gps.set(to, "bot");
+      ap.drive(s, in, dt, fmaxf(3, r * .6f), fast);
+      return d < r;
+    }
+    if (needCar || d > 130) return anyCar(s, in, dt), false;
+    ap.walk(s, in, dt, to, fmaxf(.8f, r * .7f));
+    return d < r;
+  }
+  // Pega a quien tenga mas cerca; si va mal de salud, se cubre y se aparta
+  void fight(Session& s, Missions& m, Input& in, float dt) {
+    int best = -1;
+    float bd = 1e9f;
+    for (int k = 0; k < 8; ++k)
+      if (const int f = m.foe(k); f >= 0 && s.crowd.ped[f].up() && flat(s.crowd.ped[f].p, s.player.p) < bd) bd = flat(s.crowd.ped[f].p, s.player.p), best = f;
+    if (best < 0) return release(in);
+    if (!getOut(s, in)) return;
+    const V3 q = s.crowd.ped[best].p;
+    if (bd > 1.7f) { ap.walk(s, in, dt, q, 1.2f, bd > 5); return; }
+    release(in);
+    const float e = Autopilot::wrap(atan2f(q.x - s.player.p.x, q.z - s.player.p.z) - s.cam.yaw);
+    in.lookX = -clampf(e, -dt * 9, dt * 9);
+    if (fabsf(e) < .5f) tap(A_ATTACK, .42f);
+  }
+  // Despistar: alejarse a toda prisa y, cuando nadie mira, quedarse lejos de la zona
+  void escape(Session& s, Input& in, float dt) {
+    const Wanted& w = s.crime.wanted;
+    const V3 p = s.player.pos();
+    if (!anyCar(s, in, dt)) return;
+    hide -= dt;
+    if (hide <= 0 || !s.gps.on || flat(s.gps.to, p) < 40) {
+      const V3 away = norm(V3{p.x - w.known.x, 0, p.z - w.known.z} + V3{.01f, 0, 0});
+      const float a = atan2f(away.x, away.z) + .6f * sinF(t * 1.7f);
+      V3 to{clampf(p.x + sinF(a) * 900, 200, kWorldW - 200), p.y, clampf(p.z + cosF(a) * 900, 200, kWorldD - 200)};
+      s.gps.set(to, "huida"), hide = 25;
+    }
+    ap.drive(s, in, dt, 5, 26);
+  }
+  // Una imagen. `in` conserva las teclas mantenidas.
+  void update(float dt, Game& G, Input& in) {
+    Session& s = *G.s;
+    Missions& m = *G.mis;
+    taps = 0;
+    wait -= dt, t += dt;
+    in.lookX = in.lookY = 0;
+    if (G.screen == Screen::Scene) { release(in); if (wait <= 0) tap(A_PAUSE, 2); return; }
+    if (s.moving() || G.screen != Screen::Play) return release(in);
+    if (m.talking() && !m.optA) { release(in); tap(A_USE, .7f); return; }
+    if (s.player.stuck > 14 && s.player.driving()) tap(A_USE, 1), ++rescues;  // como una persona: acepta la grua
+    const Step* q = m.step();
+    if (!q) {
+      const int o = m.offered();
+      if (o < 0) {  // al otro protagonista le toca
+        if (m.offeredTo(s.hero ^ 1) >= 0) { if (getOut(s, in)) release(in), tap(A_SWAP, 3); } else release(in);
+        return;
+      }
+      if (s.crime.wanted.stars()) return escape(s, in, dt);
+      if (reach(s, in, dt, m.startOf(o), 4, false, true) && s.player.state == PState::Foot) tap(A_USE, 1);
+      return;
+    }
+    const int own = m.vehicle();
+    ap.chase = q->op == Op::Tail;
+    switch (q->op) {
+      case Op::Talk:
+        if (reach(s, in, dt, s.crowd.ped[m.cast(q->k)].p, 2.1f, false, true)) tap(A_USE, 1);
+        break;
+      case Op::Board: getIn(s, in, dt, own); break;
+      case Op::Go:
+        if (q->k & GF_OWN && !(s.player.driving() && s.player.car() == own)) getIn(s, in, dt, own);
+        else reach(s, in, dt, m.target, q->x, q->k & (GF_CAR | GF_OWN), q->k & GF_FOOT);
+        break;
+      case Op::Enter:
+        if (reach(s, in, dt, m.target, 1.4f, false, true)) tap(A_USE, 1.5f);
+        break;
+      case Op::Leave:
+        if (s.inside() >= 0) { ap.walk(s, in, dt, {0, 0, s.col.room.d->d / 2 - .8f}, .7f, false); if (s.player.p.z > s.col.room.d->d / 2 - 1.2f) tap(A_USE, 2); }
+        break;
+      case Op::Checks:
+        if (!anyCar(s, in, dt)) break;
+        if (!s.gps.on || flat(s.gps.to, m.target) > 4) s.gps.set(m.target, "bot");
+        ap.drive(s, in, dt, 1, 27);
+        break;
+      case Op::Tail: {
+        if (!anyCar(s, in, dt)) break;
+        const float d = flat(s.cars[m.camCar].p, s.player.pos());
+        ap.drive(s, in, dt, 1, d < 20 ? 0.f : d < 40 ? 9.f : d < 60 ? 15.f : 26.f);
+        break;
+      }
+      case Op::Lose: escape(s, in, dt); break;
+      case Op::Fight: {
+        if (flat(m.target, s.player.pos()) > 45) reach(s, in, dt, m.target, 30, false, false); else fight(s, m, in, dt);
+        break;
+      }
+      case Op::Choice: release(in), tap(choose == 1 ? A_USE : A_VEHICLE, 2); break;
+      case Op::Photo: {
+        const float d = flat(m.target, s.player.pos());
+        if (d > q->x * .8f) { reach(s, in, dt, m.target, q->x * .6f, d > 130, false); break; }
+        if (s.player.driving() && fabsf(s.player.speed()) > 1) { release(in), Autopilot::key(in, A_BRAKE, true); break; }
+        release(in);
+        const Camera c = s.cam.camera();
+        const float want = atan2f(m.target.x - c.eye.x, m.target.z - c.eye.z), e = Autopilot::wrap(want - atan2f(c.at.x - c.eye.x, c.at.z - c.eye.z));
+        in.lookX = -clampf(e, -dt * 3, dt * 3);
+        const V3 f = c.at - c.eye, g = m.target + V3{0, q->y, 0} - c.eye;
+        in.lookY = -clampf(atan2f(g.y, sqrtf(g.x * g.x + g.z * g.z)) - atan2f(f.y, sqrtf(f.x * f.x + f.z * f.z)), -dt * 2, dt * 2);
+        if (fabsf(e) < .05f) tap(A_USE, 1);
+        break;
+      }
+      default: release(in); break;
+    }
+  }
+};
+}  // namespace gp4

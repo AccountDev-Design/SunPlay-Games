@@ -122,14 +122,14 @@ void Fleet::update(float dt, float hour, int day) {
       }
     day_ = day;
   }
-  constexpr int kTurns = 20;
+  const int kTurns = turns;
   // De madrugada hay menos prisa: los que circulan van mas despacio y casi no se cruzan con el jugador (densidad del trafico)
   const float k = hour < 5 ? .8f : 1;
   owed_ += dt;
   for (int i = at_; i < kCars; i += kTurns)
     if (car[i].st == St::Light) drive(i, owed_ * kTurns * k);
   owed_ = 0;
-  at_ = (at_ + 1) % kTurns;
+  if (++at_ >= kTurns) at_ = 0;
 }
 void Fleet::look(V3 e) {
   float d[kNear];

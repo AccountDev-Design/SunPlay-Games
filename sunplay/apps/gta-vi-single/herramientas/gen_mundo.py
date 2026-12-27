@@ -77,10 +77,11 @@ for k, (name, l) in enumerate(HW):
         e = 7.6 * up + 6.6 * red.smooth(c - 175, c - 45, s) * (1 - red.smooth(c + 45, c + 150, s))
     else:           # a ras de suelo por los pantanos; elevada desde el poligono industrial
         x = P[:, 0]
-        e = 7.6 * red.smooth(700, 880, x) * (1 - red.smooth(3215, 3372, x)) + 3 * red.smooth(2900, 2990, x) * (1 - red.smooth(3110, 3190, x))
+        e = 7.6 * red.smooth(700, 880, x) * (1 - red.smooth(3318, 3396, x)) + 3 * red.smooth(2900, 2990, x) * (1 - red.smooth(3110, 3190, x))
         e = np.where(x < 860, np.maximum(e, .14), e)
     y = gaussian_filter(g + e, 1.2, mode="nearest")
     y[0], y[-1] = gy(*P[0]) + .03, gy(*P[-1]) + .03
+    y = np.minimum(y, np.minimum(y[0] + (.09 if k == 0 else .05) * s, y[-1] + .09 * (l.length - s)))     # sin rampas bruscas en los extremos
     profile[k] = (s, y)
 hy = lambda k, s: float(np.interp(s, *profile[k]))
 hw_nodes = {0: [], 1: []}
@@ -292,7 +293,8 @@ FRONT = [("bahia", box(2860, 930, 3010, 3400)), ("lido", red.island), ("cayos", 
 urban = snap(shapely.union_all([town, red.island, red.key_a, red.key_b, box(2850, 940, 3010, 3420).intersection(red.dry), box(1290, 3560, 2990, 3744).intersection(red.dry)]).intersection(red.dry).buffer(-.5, join_style="mitre").buffer(.5, join_style="mitre").simplify(.4))
 sand_strip = Polygon([(3607, 1040), (3760, 1040), (3760, 2900), (3607, 2900), (3628, 2500), (3606, 2200), (3626, 1900), (3602, 1600), (3614, 1300)])
 urban = snap(urban.difference(sand_strip))
-blocks = polys(snap(urban.difference(road)), 14)
+bridge_area = shapely.union_all([LineString([(p[0], p[1]) for p in c]).buffer(h + 1, cap_style="flat") for k, h, c, _ in chains if k == 3])
+blocks = polys(snap(urban.difference(road).difference(bridge_area)), 14)   # nadie construye en la bajada de un puente
 apron = snap(box(470, 3352, 1208, 3560).difference(road.buffer(1)))      # plataforma del aeropuerto
 
 buildings, props, spots, texts = [], [], [], bytearray(b"\0")
@@ -673,6 +675,33 @@ for _ in range(400):  # cotas de los cruces de monte: pendientes que se puedan s
         if n not in fixed:
             w = sum(1 / L for _, L in adj[n])
             ny[n] = .6 * ny[n] + .4 * (sum(ny[m] / L for m, L in adj[n]) / w * .8 + .2 * float(gy(*nodes[n])))
+GRADE = .14                                                     # pendiente maxima de las carreteras de monte
+for _ in range(3000):
+    worst = 0
+    for i in rural_e:
+        a, b, l = edges[i][:3]
+        d = ny[b] - ny[a]
+        over_ = abs(d) - GRADE * .97 * l.length
+        if over_ > .05:
+            worst = max(worst, over_)
+            fa, fb = a not in fixed, b not in fixed
+            if fa or fb:
+                k = math.copysign(over_, d) * (.5 if fa and fb else 1)
+                if fa: ny[a] += k
+                if fb: ny[b] -= k
+    if not worst:
+        break
+
+
+def climb(y, s, ya, yb):
+    """El perfil mas parecido a `y` que sale de ya, llega a yb y no pasa de la pendiente maxima."""
+    G = max(GRADE, abs(yb - ya) / s[-1] * 1.02)
+    y = np.clip(y, np.maximum(ya - G * s, yb - G * (s[-1] - s)), np.minimum(ya + G * s, yb + G * (s[-1] - s)))
+    D = G * np.abs(s[:, None] - s[None, :])
+    return ((y[None, :] + D).min(1) + (y[None, :] - D).max(1)) / 2, G
+
+
+steep = []
 lines3 = []                                                     # (puntos, cotas, media anchura llana, hundido)
 for i in rural_e:
     a, b, l = edges[i][:3]
@@ -681,8 +710,10 @@ for i in rural_e:
     t = s / s[-1]
     lin = ny[a] + (ny[b] - ny[a]) * t
     g = gaussian_filter(gy(c[:, 0], c[:, 1]), 5, mode="nearest")
-    lim = .125 * np.minimum(s, s[-1] - s)
-    lines3.append((c, lin + np.clip(g - lin, -lim, lim) * .8, 6.4, 1))
+    prof, G = climb(lin + (g - lin) * .8, s, ny[a], ny[b])
+    steep.append((G, edges[i][5], l.length))
+    lines3.append((c, prof, 6.4, 1))
+print("carreteras de monte: pendiente maxima %.0f %% (%s)" % (max(steep)[0] * 100, max(steep)[1]))
 for kd, h, c, e in chains:
     q = np.array(c)
     if kd == 0:
@@ -718,8 +749,11 @@ H = np.where(wildmask & (nr < 12), ry, H)
 air_flat = red.mask(box(440, 3330, 1232, 3744))
 H = np.where(air_flat, 3.0, H)
 H = np.where(red.mask(box(420, 3310, 1250, 3760)) & ~air_flat, 3.0 * .6 + H * .4, H)
+# Las calles de la ciudad cruzan el rio y bordean el agua sobre un terraplen: siempre en seco
+town_road = shapely.union_all([strip_poly(p) for m, p, _, _ in strips if m != M_RURAL] + hulls)
+H = np.where(red.mask(town_road.buffer(HC * 1.45)), np.maximum(H, 1.6), H)
 HQ = np.round(H * 64).astype(int)
-HQ = np.clip((HQ & ~1) | (sunk & (near < 17) & wildmask), -2000, 32000).astype(np.int16)
+HQ = np.clip((HQ & ~1) | (sunk & (near < 17) & wildmask & ~red.mask(town_road.buffer(HC * 1.45))), -2000, 32000).astype(np.int16)
 H = HQ / 64.0
 gy = lambda x, z: red.sample(H, x, z)
 # Que se pisa y que es pared
@@ -747,6 +781,11 @@ for kd, h, c, e in chains:                                    # autopista a ras 
             if a[2] - gy(a[0], a[1]) < 1.3:
                 paint_box(LineString([a[:2], b[:2]]).buffer(h + .4, cap_style="flat"), G_RURAL)
                 paint_box(LineString([a[:2], b[:2]]).buffer(h + 9, cap_style="flat"), G_WILD, G_FOREST)
+    if True:
+        for a, b in zip(q, q[1:]):
+            if a[2] - gy(a[0], a[1]) < 8.5:                     # bajo un tablero bajo no crece nada
+                for k_ in (G_FOREST, G_WILD, G_MARSH, G_PARK):
+                    paint_box(LineString([a[:2], b[:2]]).buffer(h + 2.4, cap_style="flat"), G_CONCRETE, k_)
 cell[(np.abs(cz - 590) < 10) & (cx > 1187) & (cx < 1325)] = G_ROCK
 cell[(cx < 22) | (cz < 22)] = np.where(cell[(cx < 22) | (cz < 22)] == G_WATER, G_WATER, G_ROCK)
 at = lambda x, z: int(cell[min(NC - 1, max(0, int(z / CELL))), min(NC - 1, max(0, int(x / CELL)))])
@@ -1044,6 +1083,9 @@ for z in (3368, 3380, 3392):          # aparcamiento del aeropuerto
     for x in np.arange(476, 1190, 3.2):
         if at(x, z) == G_CONCRETE and at(x, z - 3) == G_CONCRETE and at(x, z + 3) == G_CONCRETE and rng.random() < .3:
             spots.append([float(x), z, 0 if rng.random() < .5 else math.pi])
+low_deck = shapely.union_all([LineString([a[:2], b[:2]]).buffer(h + 1.2, cap_style="flat") for kd, h, c, _ in chains for a, b in zip(c, c[1:]) if min(a[2], b[2]) - float(gy((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) < 6.2])
+shapely.prepare(low_deck)
+props = [p for p in props if not shapely.contains_xy(low_deck, p[0], p[1])]      # nada de pie donde el tablero pasa bajo
 props = [p for p in props if p[2] in (PK["Boat"], PK["Signal"]) or at(p[0], p[1]) not in (G_ROAD, G_CROSS, G_WATER, G_BUILDING, G_RURAL, G_RUNWAY)]
 spots = [s for s in spots if at(s[0], s[1]) not in (G_BUILDING, G_WATER, G_ROCK)]
 
@@ -1060,6 +1102,8 @@ for i, (a, b, l, h, cls, name) in enumerate(edges):
         y = np.full(len(c), 122.0)
     else:
         y = np.array([float(gy(*p)) for p in c])
+        for n, k in ((a, 0), (b, -1)):                          # la boca del tunel, a la cota del tunel y no a la del monte
+            if any(math.dist(p, nodes[n]) < 5 for p in (net.T1, net.T2)): y[k] = 122.0
     fst = len(pts)
     pts += [(p[0], float(v), p[1], float(q)) for p, v, q in zip(c, y, s)]
     m = l.interpolate(.5, normalized=True)

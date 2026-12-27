@@ -90,6 +90,8 @@ class Session {
   float traffic01 = 1, people01 = 1;       // ajustes de densidad
   float reach = 900;                       // distancia de dibujo
   bool effects = true;                     // particulas y lluvia
+  bool reflect = true, haze = true, water = true;  // ajustes graficos
+  Environment environment() const;         // la del clima, con los ajustes aplicados
   float slow = 0;                          // segundos de camara lenta que quedan
   // Quien acompana en la misma casa o escena (el otro protagonista, sus padres...)
   bool fill = false;                       // poblar la calle a la vista (pantalla en negro)

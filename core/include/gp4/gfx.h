@@ -83,6 +83,9 @@ struct GfxBuffers {           // los aporta quien llama (SRAM interna en la plac
   void* tables = nullptr;      // Gfx::tablesSize() bytes, alineado a 4 (puede ir en PSRAM)
 };
 
+#ifdef GP4_TILES
+extern int gfxMipBias;          // calidad de texturas: medios niveles de mas (0 = nitidas). Solo lo usa GTA VI The Single Edition
+#endif
 class Gfx {
  public:
 #ifndef GP4_SKY_ROWS

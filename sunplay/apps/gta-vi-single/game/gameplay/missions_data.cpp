@@ -35,6 +35,7 @@ const Step J1[] = {  // Motor frio
     {Op::Go, "Varadero Sur", "Llevar la camioneta al varadero, sin golpes", 15, 0, GF_OWN | GF_STOP},
     {Op::Say, "Teo", "Ni un rayón. Con dos más como tú, me retiro."},
     {Op::Say, "Jason", "Con dos más como yo, no te queda café."},
+    {Op::Hero, "Depto de Lucía", nullptr, 0, 0, 1},
     {Op::End}};
 const Step L1[] = {  // Puerta abierta
     {Op::Scene, nullptr, nullptr, 0, 0, 2},

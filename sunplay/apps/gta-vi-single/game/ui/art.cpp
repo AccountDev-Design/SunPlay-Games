@@ -1,0 +1,137 @@
+#include "game/ui/art.h"
+#include <cstdarg>
+#include <cstdio>
+#include <cstring>
+namespace gp4 {
+bool Art::open(const uint8_t* b, size_t size) {
+  uint32_t head, all;
+  if (size < 32) return false;
+  memcpy(&head, b, 4), memcpy(&all, b + 4, 4);
+  uint32_t magic;
+  uint16_t n[4];
+  memcpy(&magic, b + 8, 4), memcpy(n, b + 12, 8);
+  if (magic != 0x32495556 || all != size || n[1] != I_COUNT || n[2] != P_COUNT || n[3] != 3) return false;
+  memcpy(iconSize_, b + 20, 3);
+  nglyph_ = n[0], nicon_ = n[1];
+  const uint8_t* p = b + 24;
+  for (Font& f : fonts_) f.asc = p[0], f.h = p[1], f.g = (const Glyph*)(p + 4), p += 4 + sizeof(Glyph) * (size_t)nglyph_;
+  icon_ = (const uint32_t*)p, pic_ = icon_ + nicon_ * 3;
+  blob_ = b + head;
+  return true;
+}
+// Las letras van en orden de codigo; las ASCII, en su sitio
+const Art::Glyph& Art::glyph(const Font& f, uint32_t cp) const {
+  if (cp >= 32 && cp < 127) return f.g[cp - 32];
+  for (int i = 95; i < nglyph_; ++i) if (f.g[i].cp == cp) return f.g[i];
+  return f.g['?' - 32];
+}
+void Art::alpha(int X, int Y, int w, int h, const uint8_t* a, uint16_t c, int k) const {
+  const int row = (w + 1) >> 1, x0 = X < 0 ? -X : 0, x1 = X + w > h_.w ? h_.w - X : w;
+  const uint32_t C = (c | (uint32_t)c << 16) & 0x07E0F81F;
+  for (int y = Y < 0 ? -Y : 0; y < h && Y + y < h_.h; ++y) {
+    uint16_t* o = h_.px + (Y + y) * h_.w + X;
+    const uint8_t* p = a + y * row;
+    for (int x = x0; x < x1; ++x) {
+      const int v = p[x >> 1] >> ((x & 1) * 4) & 15;
+      if (!v) continue;
+      const uint32_t q = (uint32_t)(v * k * 17 + 128) >> 8;   // 0..32
+      if (q >= 31) { o[x] = c; continue; }
+      const uint32_t D = (o[x] | (uint32_t)o[x] << 16) & 0x07E0F81F, r = ((C * q + D * (32 - q)) >> 5) & 0x07E0F81F;
+      o[x] = (uint16_t)(r | r >> 16);
+    }
+  }
+}
+float Art::width(const char* s, FontId f, int n) const {
+  if (!ready()) return (float)textLen(s) * 6;
+  const Font& F = fonts_[mode_ * 3 + f];
+  int w = 0;
+  for (uint32_t c; n && (c = utf8Next(s)); --n) w += glyph(F, c).adv;
+  return (float)w / k_;
+}
+void Art::text(float x, float y, const char* s, uint16_t c, FontId f, int a, int n) const {
+  if (!ready()) { h_.text(u(x), u(y), s, c, f == F_BIG ? 2 : 1); return; }
+  const Font& F = fonts_[mode_ * 3 + f];
+  int X = u(x);
+  const int Y = u(y) + F.asc;
+  for (uint32_t cp; n && (cp = utf8Next(s)); --n) {
+    const Glyph& g = glyph(F, cp);
+    if (g.w) alpha(X + g.x, Y + g.y, g.w, g.h, blob_ + g.ofs, c, a);
+    X += g.adv;
+  }
+}
+void Art::textC(float x, float y, const char* s, uint16_t c, FontId f, int a) const { text(x - width(s, f) / 2, y, s, c, f, a); }
+void Art::textR(float x, float y, const char* s, uint16_t c, FontId f, int a) const { text(x - width(s, f), y, s, c, f, a); }
+void Art::shade(float x, float y, const char* s, uint16_t c, FontId f, int a) const {
+  text(x + 1.1f / k_, y + 1.1f / k_, s, 0x0841, f, a), text(x, y, s, c, f, a);
+}
+void Art::printf(float x, float y, uint16_t c, const char* fmt, ...) const {
+  char b[160];
+  va_list l;
+  va_start(l, fmt), vsnprintf(b, sizeof b, fmt, l), va_end(l);
+  text(x, y, b, c);
+}
+float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, bool center, int a, bool measure) const {
+  const float L = line(f) * 1.02f;
+  while (*s) {
+    const char *e = s, *cut = nullptr;
+    float used = 0;
+    int n = 0, ncut = 0;
+    const Font* F = ready() ? &fonts_[mode_ * 3 + f] : nullptr;
+    for (;;) {
+      const char* q = e;
+      const uint32_t cp = utf8Next(q);
+      if (!cp || cp == '\n') { cut = e, ncut = n; break; }
+      if (cp == ' ') cut = e, ncut = n;
+      used += F ? (float)glyph(*F, cp).adv / k_ : 6;
+      if (used > w && cut) break;
+      e = q, ++n;
+    }
+    if (!measure) {
+      if (center) text(x + (w - width(s, f, ncut)) / 2, y, s, c, f, a, ncut); else text(x, y, s, c, f, a, ncut);
+    }
+    y += L;
+    s = cut;
+    if (*s == ' ' || *s == '\n') ++s;
+  }
+  return y;
+}
+void Art::icon(float x, float y, Icon i, uint16_t c, int a) const {
+  if (!ready()) return;
+  const int z = iconSize_[mode_];
+  alpha(u(x) - z / 2, u(y) - z / 2, z, z, blob_ + icon_[mode_ * nicon_ + i], c, a);
+}
+void Art::iconHalf(float x, float y, Icon i, uint16_t c, int al) const {
+  if (!ready()) return;
+  const int z = iconSize_[mode_], n = z / 2, row = (z + 1) >> 1;
+  const uint8_t* p = blob_ + icon_[mode_ * nicon_ + i];
+  uint8_t b[128] = {};
+  auto at = [&](int X, int Y) { return p[Y * row + (X >> 1)] >> ((X & 1) * 4) & 15; };
+  for (int Y = 0; Y < n; ++Y)
+    for (int X = 0; X < n; ++X) b[Y * ((n + 1) >> 1) + (X >> 1)] |= (uint8_t)(((at(X * 2, Y * 2) + at(X * 2 + 1, Y * 2) + at(X * 2, Y * 2 + 1) + at(X * 2 + 1, Y * 2 + 1) + 2) >> 2) << ((X & 1) * 4));
+  alpha(u(x) - n / 2, u(y) - n / 2, n, n, b, c, al);
+}
+void Art::picture(float x, float y, Picture p, int a) const {
+  if (!ready()) return;
+  const uint8_t* q = blob_ + pic_[mode_ * P_COUNT + p];
+  uint16_t w, h;
+  memcpy(&w, q, 2), memcpy(&h, q + 2, 2);
+  const uint16_t* px = (const uint16_t*)(q + 4);
+  const uint8_t* m = q + 4 + w * h * 2;
+  const int X = u(x) - w / 2, Y = u(y) - h / 2, row = (w + 1) >> 1;
+  for (int j = Y < 0 ? -Y : 0; j < h && Y + j < h_.h; ++j) {
+    uint16_t* o = h_.px + (Y + j) * h_.w + X;
+    for (int i = X < 0 ? -X : 0; i < w && X + i < h_.w; ++i) {
+      const int v = m[j * row + (i >> 1)] >> ((i & 1) * 4) & 15;
+      if (!v) continue;
+      const uint32_t k = (uint32_t)(v * a * 17 + 128) >> 8, c = px[j * w + i], C = (c | c << 16) & 0x07E0F81F, D = (o[i] | (uint32_t)o[i] << 16) & 0x07E0F81F, r = ((C * k + D * (32 - k)) >> 5) & 0x07E0F81F;
+      o[i] = k >= 31 ? (uint16_t)c : (uint16_t)(r | r >> 16);
+    }
+  }
+}
+void Art::round(float x, float y, float w, float h, uint16_t c, int a) const {
+  const int X = u(x), Y = u(y), W = u(x + w) - X, H = u(y + h) - Y;
+  h_.blend(X + 2, Y, W - 4, 1, c, a), h_.blend(X + 1, Y + 1, W - 2, 1, c, a);
+  h_.blend(X, Y + 2, W, H - 4, c, a);
+  h_.blend(X + 1, Y + H - 2, W - 2, 1, c, a), h_.blend(X + 2, Y + H - 1, W - 4, 1, c, a);
+}
+}  // namespace gp4

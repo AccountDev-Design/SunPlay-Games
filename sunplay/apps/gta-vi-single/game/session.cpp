@@ -24,7 +24,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden();
   weather.begin(seed, hour);
-  r->gfx->setEnvironment(weather.environment());
+  r->gfx->setEnvironment(environment());
   stream.relightAll(*r->gfx);
   rng_ = Rng(seed + 17);
   col.setRoom(nullptr);
@@ -78,6 +78,13 @@ int Session::addRoom(const Look& l, V3 p, float yaw, bool sit, const char* name)
   q = RoomPed{};
   q.look = l, q.p = p, q.yaw = yaw, q.sit = sit, q.name = name;
   return nroom++;
+}
+Environment Session::environment() const {
+  Environment e = weather.environment();
+  if (!reflect) e.wet *= .25f;                              // se nota que ha llovido, pero sin brillo del cielo
+  if (!haze) e.fogStart = fmaxf(e.fogStart, reach * .55f), e.fogEnd = fmaxf(e.fogEnd, reach);
+  e.fogEnd = fminf(e.fogEnd, reach), e.fogStart = fminf(e.fogStart, e.fogEnd * .6f);  // lo que no se dibuja, lo tapa la bruma
+  return e;
 }
 void Session::go(Go g, int id, V3 p, float yaw, float hours) {
   go_ = g, goId_ = id, goP_ = p, goYaw_ = yaw, goHours_ = hours;
@@ -201,6 +208,7 @@ V3 Session::outside(const WPoi& q) const {
   V3 p = at + d * fmaxf(0, 3.4f * k - .6f);
   GroundHit g;
   p.y = (col.ground(p.x, p.z, q.y + 2, g) ? g.y : q.y) + .1f;
+  col.push(p, .32f, 1.7f);  // un banco o una farola justo delante
   return p;
 }
 void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
@@ -217,7 +225,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       poi_ = -1;
       player.place(outside(q), q.yaw + PI);
       cam.reset(player.target());
-      r->gfx->setEnvironment(weather.environment());
+      r->gfx->setEnvironment(environment());
       stream.relightAll(*r->gfx);
       ev.door = true;
       break;
@@ -231,7 +239,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       if (crime.busted) crime.clear();  // detenido: se limpia con la pantalla ya en negro
       player.ejectAt(goP_, goYaw_);
       cam.reset(player.target());
-      r->gfx->setEnvironment(weather.environment());
+      r->gfx->setEnvironment(environment());
       stream.relightAll(*r->gfx);
       break;
     case Go::Hours: {
@@ -240,7 +248,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       if (goHours_ >= 3) crime.wanted.clear();  // al despertar ya nadie se acuerda
       weather.setHour(h);
       player.health = 100;
-      if (poi_ < 0) r->gfx->setEnvironment(weather.environment()), stream.relightAll(*r->gfx);
+      if (poi_ < 0) r->gfx->setEnvironment(environment()), stream.relightAll(*r->gfx);
       break;
     }
     default: break;
@@ -478,7 +486,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   // La luz se recalcula poco a poco: cada 3 s empieza una vuelta con la hora actual.
   if (poi_ < 0) {
     relightT_ -= dt;
-    if (!g.relighting() && relightT_ <= 0) g.setEnvironment(weather.environment(), 1), relightT_ = 3;
+    if (!g.relighting() && relightT_ <= 0) g.setEnvironment(environment(), 1), relightT_ = 3;
     light(10);
   }
   const bool frozen = black_ > .98f && atBlack_;
@@ -591,7 +599,7 @@ void Session::draw(const Camera& c) {
   Gfx& g = *r->gfx;
   g.beginFrame(c);
   WorldView::Params p;
-  p.reach = reach, p.lod = lod, p.night = weather.night(), p.time = time, p.rain = weather.rain(), p.interior = poi_ >= 0 && col.room.d;
+  p.reach = fminf(reach, r->gfx->environment().fogEnd), p.lod = lod, p.night = weather.night(), p.time = water ? time : 3, p.rain = weather.rain(), p.interior = poi_ >= 0 && col.room.d;
   if (!p.interior) cars.fleet.look(c.eye);
   view.draw(g, c, p);
   people.beginFrame();
@@ -613,7 +621,7 @@ void Session::draw(const Camera& c) {
 }
 void Session::overlay(const Hud& h, float dt) {
   const float rain = poi_ < 0 ? weather.rain() : 0;
-  if (rain > .03f) {
+  if (effects && rain > .03f) {
     // Gotas alrededor de la camara: caja de 16x10x16 m que se mueve con ella.
     const Camera c = cam.camera();
     if (!rainInit_) {

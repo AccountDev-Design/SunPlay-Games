@@ -306,13 +306,13 @@ void Vehicles::step(float dt, V3 focus, float grip) {
       if (obbHit(c.p, c.yaw, d.length + .3f, d.width + .2f, {P.x, P.y, P.z}, P.yaw, e.length, e.width, n, dep, at)) bring(id, {P.x, P.y, P.z}, P.yaw, CarMode::Parked);
     }
   }
-  int full = 0;  // fisica completa: el del jugador y los ocho sueltos mas cercanos; los demas, un paso por imagen
+  int nfull = 0;  // fisica completa: el del jugador y los ocho sueltos mas cercanos; los demas, un paso por imagen
   for (int i = 0; i < kMax; ++i) {
     Vehicle& c = v_[i];
     if (c.mode != CarMode::Loose && c.mode != CarMode::Player) continue;
     const V3 d = c.p - focus;
     if (d.x * d.x + d.z * d.z > 260 * 260) continue;
-    const int n = dt > .02f && (c.mode == CarMode::Player || ++full <= 8) ? 2 : 1;
+    const int n = dt > .02f && (c.mode == CarMode::Player || ++nfull <= full) ? fine : 1;
     for (int k = 0; k < n; ++k) {
       physics(c, dt / n, grip);
       walls(i, dt / n);

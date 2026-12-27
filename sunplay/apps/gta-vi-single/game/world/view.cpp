@@ -95,18 +95,20 @@ void WorldView::push(Batch& b, V3 base, float hw, float h, float light, int cell
   if (b.n == b.cap) return;
   b.s[b.n++] = {base, hw, h, (uint8_t)clampf(light * 255, 0, 252), (uint8_t)cell, (uint8_t)cells, 0};
 }
-void WorldView::halo(V3 p, float size, float light, HaloColor c) { push(halo_[c], {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
+void WorldView::halo(V3 p, float size, float light, HaloColor c) { if (lightQ == 2 || (lightQ && len(p - cam_.eye) < 70)) push(halo_[c], {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
 void WorldView::star(V3 p, float size, float light) { push(star_, {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
-void WorldView::smoke(V3 p, float size, float light) { push(smoke_, {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
+void WorldView::smoke(V3 p, float size, float light) { if (particles) push(smoke_, {p.x, p.y - size / 2, p.z}, size / 2, size, light); }
 void WorldView::object(Gfx& g, const ObjSet& s, const M4& m, const M4* bones, const Recolor* rc, int nrc, int boost) const {
   g.draw(s.pick(len(m.pos() - cam_.eye) / p_.lod), m, bones, false, rc, nrc, boost);
 }
 void WorldView::shadow(Gfx& g, const ObjSet& s, V3 p, V3 n, float yaw, float k) const {
+  if (!shadowQ || (shadowQ < 2 && len(p - cam_.eye) > 16)) return;
   M4 m = onSlope(p + n * .025f, n, yaw);
   if (k != 1) for (int i = 0; i < 12; ++i) m.m[i] *= k;
   g.draw(*s.lod[0], m);
 }
 void WorldView::lightPool(Gfx& g, V3 p, V3 n, float r) {
+  if (!lightQ) return;
   M4 m = onSlope(p + n * .04f, n, 0);
   for (int i : {0, 1, 2, 8, 9, 10}) m.m[i] *= r;
   g.draw(*pool_->lod[0], m);

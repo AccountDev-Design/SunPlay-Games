@@ -4,6 +4,9 @@
 #include <cstring>
 #include "gfx_internal.h"
 namespace gp4 {
+#ifdef GP4_TILES
+int gfxMipBias = 0;
+#endif
 namespace {
 
 // Vertice ya proyectado (16 bytes).
@@ -205,7 +208,11 @@ struct Emitter {  // salida de triangulos de un grupo
       int uvc = (b->u - a->u) * (c->v - a->v) - (c->u - a->u) * (b->v - a->v);
       if (uvc < 0) uvc = -uvc;
       if (area < 0) area = -area;
+#ifdef GP4_TILES
+      int lv = (floatBits(asFloat(uvc) * texArea) - floatBits(asFloat(area)) + ((1 + gfxMipBias) << 23)) >> 24;
+#else
       int lv = (floatBits(asFloat(uvc) * texArea) - floatBits(asFloat(area)) + (1 << 23)) >> 24;
+#endif
       info = lv < 0 ? 0 : lv > maxLevel ? maxLevel : lv;
       // Correccion de perspectiva solo si el error afin superaria ~3/4 de texel.
       const float lo = minF(wa, minF(wb, wc)), hi = maxF(wa, maxF(wb, wc));

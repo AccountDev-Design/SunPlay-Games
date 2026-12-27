@@ -1,0 +1,947 @@
+#include "game/game.h"
+#include <cstdio>
+#include <cstring>
+#include <new>
+namespace gp4 {
+using namespace theme;
+static constexpr int kMaxPal = 430;
+static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+
+bool Game::begin(Platform* p) {
+  plat = p;
+  if (!plat->loadConfig(&cfg, sizeof cfg) || !cfg.valid()) cfg.defaults();
+  if (!r.create(kMaxPal)) return false;
+  r.mode = cfg.res < kScreenModes ? cfg.res : 1;
+  void* q = fastAlloc(sizeof(Storage));  // Game (esta clase) tambien debe estar en memoria interna o ser estatica
+  void* m = bigAlloc(sizeof(Session));
+  void* n = bigAlloc(sizeof(Missions));
+  void* w = bigAlloc(sizeof(WorldData));
+  void* a = bigAlloc(sizeof(Assets));
+  if (!q || !m || !n || !w || !a || !audio.begin()) return false;
+  queue = new (q) Storage;
+  s = new (m) Session;
+  mis = new (n) Missions;
+  world_ = new (w) WorldData;
+  assets_ = new (a) Assets;
+  if (!saves.begin(queue, plat->usb())) return false;
+  h_ = Hud{r.gfx->pixels(), r.w(), r.h()};
+  memset(h_.px, 0, (size_t)(h_.w * h_.h) * 2);
+  loadStep_ = 1;
+  queue->post(doLoad, this);
+  return true;
+}
+// Todos los ajustes pasan por aqui: cada uno cambia algo que se ve, se oye o se nota.
+void Game::applySettings() {
+  const uint8_t bus[(int)Bus::Count] = {cfg.vSfx, cfg.vVoice, cfg.vAmbient, cfg.vUi, cfg.vCar, cfg.vWeather};
+  audio.volumes(cfg.vMaster, cfg.vMusic, bus);
+  audio.smallSpeaker(!cfg.bigSpeaker);
+  plat->brightness(cfg.bright);
+  if (!loaded_) return;
+  s->cam.autoCenter = cfg.autoCenter;
+  static const float Dist[3] = {.82f, 1, 1.25f}, Fov[5] = {46, 51, 56, 62, 68};
+  s->cam.reach = Dist[cfg.camDist % 3], s->cam.fovBase = Fov[cfg.fov % 5], s->cam.shakeK = (float)cfg.shake / 5;
+  s->traffic.limit = 4 + cfg.traffic * 26 / 10, s->crowd.limit = 3 + cfg.people * 27 / 10;
+  s->traffic01 = .35f + .09f * (float)cfg.traffic, s->people01 = .35f + .09f * (float)cfg.people;
+  static const int Turns[3] = {50, 20, 8};
+  s->cars.fleet.turns = Turns[cfg.farSim % 3];
+  static const float Time[3] = {30, 60, 120};
+  s->weather.timeScale = Time[cfg.timeSpeed % 3];
+  static const float Reach[4] = {380, 620, 900, 1050};
+  s->reach = Reach[cfg.reach & 3];
+  s->view.shadowQ = cfg.shadows, s->view.lightQ = cfg.lights, s->view.particles = s->effects = cfg.particles;
+  s->reflect = cfg.reflect, s->haze = cfg.fog, s->water = cfg.water;
+  s->people.faceRange = cfg.lod == 0 ? 5.f : cfg.lod == 1 ? 9.f : 13.f;
+  gfxMipBias = 2 - cfg.tex;
+  static const int Full[3] = {3, 8, 14};
+  s->cars.full = Full[cfg.physics % 3], s->cars.fine = cfg.collide ? 2 : 1;
+  static const float Harm[3] = {.35f, 1, 1.7f};
+  s->cars.harm = Harm[cfg.damage % 3];
+  if (!cfg.dynRes) r.setMode(cfg.res);
+  else if (r.mode > cfg.res) r.setMode(cfg.res);
+  s->r->gfx->setEnvironment(s->environment(), 1);
+}
+void Game::saveSettings() {
+  cfg.seal();
+  plat->saveConfig(&cfg, sizeof cfg);
+  cfgDirty_ = false;
+}
+// Detalle automatico: primero acorta distancias y, si no basta, baja la resolucion interna. Vuelve a subir despacio.
+void Game::setQuality() {
+  static const float Fix[3] = {.72f, .9f, 1.1f};
+  if (cfg.dynamic) lod.update(perf.work, 2, budget());
+  else lod.value = 1;
+  s->lod = fminf(lod.value, 1.12f) * Fix[cfg.lod % 3];
+  s->stream.lod = s->lod;
+  if (!cfg.dynRes || !cfg.dynamic) return;
+  if (lod.value < .58f) ++modeBad_, modeCalm_ = 0;
+  else if (lod.value > 1.02f) ++modeCalm_, modeBad_ = 0;
+  else modeBad_ = modeCalm_ = 0;
+  if (modeBad_ > 45 && r.mode > 0) r.setMode(r.mode - 1), lod.value = .9f, modeBad_ = 0;
+  if (modeCalm_ > 400 && r.mode < cfg.res) r.setMode(r.mode + 1), lod.value = .8f, modeCalm_ = 0;
+}
+
+// ---- Tarea de almacenamiento ----
+bool Game::io() {
+  if (queue->step()) return true;
+  if (!ioOn_.load(std::memory_order_acquire)) return false;
+  bool w = audio.stream();
+  if (s->stream.step()) w = true;
+  return w;
+}
+static uint8_t* readAll(FileSystem& fs, const char* path, size_t& n, std::atomic<int>* pct, int a, int b) {
+  const int64_t size = fs.size(path);
+  if (size <= 0 || size > 12 << 20) return nullptr;
+  uint8_t* m = (uint8_t*)bigAlloc((size_t)size + 64);
+  if (!m) return nullptr;
+  m = (uint8_t*)(((uintptr_t)m + 63) & ~(uintptr_t)63);
+  const int f = fs.open(path, false);
+  bool ok = f >= 0;
+  for (int64_t o = 0; ok && o < size; o += 1 << 16) {
+    const uint32_t k = (uint32_t)(size - o < 1 << 16 ? size - o : 1 << 16);
+    ok = fs.read(f, (uint32_t)o, m + o, k) == (int32_t)k;
+    if (pct) pct->store(a + (int)((b - a) * (o + k) / size));
+  }
+  if (f >= 0) fs.close(f);
+  n = (size_t)size;
+  return ok ? m : nullptr;
+}
+void Game::doLoad(void* g) {
+  auto& G = *(Game*)g;
+  FileSystem& fs = *G.plat->usb();
+  const char* e = nullptr;
+  size_t n = 0;
+  if (!(G.artMem_ = readAll(fs, "gp4/interfaz.bin", n, nullptr, 0, 0)) || !G.art.open(G.artMem_, n)) e = "No se puede leer interfaz.bin";
+  G.artOk_ = !e;
+  if (!e && !(G.common_ = readAll(fs, "gp4/comun.gp4", n, &G.loadPct_, 2, 48))) e = "No se puede leer comun.gp4";
+  if (!e) e = G.assets_->open(G.common_, n);
+  if (!e) e = G.world_->load(fs, "gp4/mundo.bin");
+  G.loadPct_ = 60;
+  if (!e) e = G.audio.open(&fs, "gp4/audio.gp4");
+  if (!e) G.audio.openVoices(&fs, "gp4/voces.bin");  // sin voces se puede jugar: quedan los subtitulos
+  G.loadPct_ = 68;
+  if (!e) e = G.s->begin(&fs, G.assets_, G.world_, &G.r);
+  G.loadPct_ = 100;
+  G.loadError_ = e;
+  G.loadStep_.store(e ? 3 : 2, std::memory_order_release);
+}
+bool Game::finishLoading() {
+  if ((int)assets_->bank().npal > kMaxPal || !r.attach(assets_->bank())) {
+    error = "El motor no acepta los recursos";
+    return false;
+  }
+  mis->begin(s);
+  loaded_ = true;
+  ioOn_.store(true, std::memory_order_release);
+  saves.scan();
+  applySettings();
+  return true;
+}
+
+// ---- Partida ----
+void Game::newGame() {
+  mis->reset();
+  s->eco.reset(), s->other = Session::HeroState{}, s->other.eco.reset();
+  s->eco.money = 220, s->other.eco.money = 90;  // Lucia sale con lo puesto
+  s->hero = 0, s->homeStage = 0;
+  s->crime.stats = {};
+  s->intro = false, s->cam.forced = false;
+  s->weather.frozen = false;
+  s->cars.clear(), s->cars.fleet.reset(), s->crowd.clear(), s->crowd.folk.reset();
+  const WPoi& a = world_->poi[std::max(0, world_->poiNamed("Varadero Sur"))];
+  const WPoi& b = world_->poi[std::max(0, world_->poiNamed("Depto de Lucía"))];
+  s->other.p = V3{b.x, b.y, b.z} - V3{sinF(b.yaw), 0, cosF(b.yaw)} * 3.2f, s->other.yaw = b.yaw + PI, s->other.placed = true;
+  s->start(V3{a.x, a.y + .5f, a.z} - V3{sinF(a.yaw), 0, cosF(a.yaw)} * 4.f, a.yaw + PI, 7, 1);
+  for (auto& q : pin_) q = {};
+  pinNow_ = -1, scenesSeen = 1;
+  played = 0, playing = true;
+  autoT_ = 0, lastZone_ = -1, moneyWas_ = s->eco.money, objWas_ = nullptr, tvOn_ = false;
+  go(Screen::Play);
+  mis->startStory(0);  // la historia empieza sola
+}
+void Game::toMenu() {
+  if (mis->active()) mis->abort("");
+  mis->giveUp();
+  quiet(9);
+  playing = false;
+  s->col.setRoom(nullptr);
+  s->cars.clear(), s->cars.fleet.reset(), s->crowd.clear();
+  s->start({3420, 5, 1640}, 0, 18.6f, 3);
+  menuView_.start(*s);
+  audio.stopAll();
+  audio.music(Track::Menu);
+  if (!saves.busy()) saves.scan();
+  go(Screen::Main);
+}
+static SaveData::Car carOf(const OwnedCar& c) { return {c.kind, c.paint, c.on, c.tuned, c.model, 0, c.health, c.fuel}; }
+static void heroOut(SaveData::Hero& h, const Economy& e, V3 p, float yaw, float health, int gear, int ammo) {
+  h = SaveData::Hero{};
+  h.x = p.x, h.y = p.y, h.z = p.z, h.yaw = yaw, h.health = health;
+  h.money = e.money, h.bank = e.bank, h.debt = e.debt, h.earned = e.earned, h.spent = e.spent, h.fines = e.fines, h.visited = e.visited;
+  h.km = e.km, h.walked = e.walked, h.outfits = e.outfits, h.wearing = e.wearing, h.gear = gear, h.ammo = ammo, h.placed = 1;
+  for (int i = 0; i < (int)Item::Count; ++i) h.items[i] = e.items[i];
+  for (int i = 0; i < 8; ++i) h.garage[i] = carOf(e.garage[i]);
+}
+void Game::capture(SaveData& d) const {
+  d = SaveData{};
+  Session& S = *s;
+  V3 p = S.where();
+  float yaw = S.inside() >= 0 ? S.poi(S.inside()).yaw + PI : S.player.heading();
+  if (S.inside() >= 0) p = S.outside(S.poi(S.inside()));
+  Economy e = S.eco;
+  for (int i = 0; i < Vehicles::kMax; ++i)  // los coches propios que estan en la calle guardan su estado actual
+    if (const Vehicle& c = S.cars[i]; c.mode != CarMode::None && c.garage >= 0) e.garage[c.garage].health = c.health, e.garage[c.garage].fuel = c.fuel, e.garage[c.garage].paint = c.paint;
+  // El vehiculo que conduce o el mas cercano que no sea de una mision
+  int b = S.player.car();
+  if (b < 0) {
+    float bd = 30;
+    for (int i = 0; i < Vehicles::kMax; ++i)
+      if (S.cars[i].mode == CarMode::Loose && !S.cars[i].driver && flat(S.cars[i].p, p) < bd) bd = flat(S.cars[i].p, p), b = i;
+  }
+  if (b >= 0 && S.player.state != PState::Ride && !S.cars[b].mission && !S.cars[b].dead()) {
+    const Vehicle& c = S.cars[b];
+    d.last = {(uint8_t)c.kind.k, c.paint, (uint8_t)(c.garage >= 0 ? 2 + c.garage : 1), c.tuned, c.kind.model, (uint16_t)(c.fleet + 1), c.health, c.fuel};
+    d.lx = c.p.x, d.ly = c.p.y, d.lz = c.p.z, d.lyaw = c.yaw;
+    if (S.player.car() >= 0) p = S.cars.door(b);  // al cargar aparece de pie junto a la puerta
+  }
+  d.who = S.hero;
+  heroOut(d.hero[S.hero], e, p, yaw, S.player.health, S.crime.gear, S.crime.ammo);
+  heroOut(d.hero[S.hero ^ 1], S.other.eco, S.other.p, S.other.yaw, S.other.health, S.other.gear, S.other.ammo);
+  d.hour = S.weather.hour(), d.day = S.weather.day(), d.sky = (int)S.weather.sky(), d.played = played;
+  d.missions = mis->done, d.spots = mis->spots, d.races = mis->races, d.scenes = scenesSeen, d.home = S.homeStage;
+  for (int i = 0; i < SC_COUNT; ++i) d.choice[i] = mis->choice[i];
+  for (int i = 0; i < 8; ++i) d.best[i] = mis->best[i], d.pin[i] = pin_[i];
+  d.fares = mis->fares, d.parcels = mis->parcels, d.arrests = S.crime.stats.arrests, d.escapes = S.crime.stats.escapes;
+  snprintf(d.place, sizeof d.place, "%.39s", S.street());
+  d.nfleet = S.cars.fleet.save(d.fleet, 90), d.nfolk = S.crowd.folk.save(d.folk, 500);
+}
+void Game::restore(const SaveData& d) {
+  Session& S = *s;
+  auto good = [](float v, float lo, float hi, float def) { return v >= lo && v <= hi ? v : def; };  // tambien rechaza NaN
+  auto heroIn = [&](const SaveData::Hero& h, Economy& e) {
+    e.reset();
+    e.money = h.money, e.bank = h.bank, e.debt = h.debt, e.earned = h.earned, e.spent = h.spent, e.fines = h.fines, e.visited = h.visited;
+    e.km = h.km, e.walked = h.walked, e.outfits = (uint16_t)(h.outfits | 1), e.wearing = (uint8_t)(h.wearing < (uint32_t)kOutfits ? h.wearing : 0);
+    for (int i = 0; i < (int)Item::Count; ++i) e.items[i] = h.items[i] < 10 ? h.items[i] : 9;
+    for (int i = 0; i < 8; ++i)
+      if (const SaveData::Car& c = h.garage[i]; c.on && c.kind < (uint8_t)CarKind::Count) {
+        OwnedCar& o = e.garage[i];
+        o.on = true, o.kind = c.kind, o.paint = c.paint & 15, o.tuned = c.tuned, o.model = c.model < kModels ? c.model : kNoModel, o.health = good(c.health, 0, 100, 60), o.fuel = good(c.fuel, 0, 1, .5f);
+      }
+  };
+  mis->reset();
+  quiet(9);
+  S.intro = false, S.cam.forced = false, S.weather.frozen = false;
+  S.cars.clear(), S.cars.fleet.reset(), S.crowd.clear(), S.crowd.folk.reset();
+  S.cars.fleet.restore(d.fleet, d.nfleet < 0 ? 0 : d.nfleet > 90 ? 90 : d.nfleet), S.crowd.folk.restore(d.folk, d.nfolk < 0 ? 0 : d.nfolk > 500 ? 500 : d.nfolk);
+  S.hero = d.who & 1;
+  const SaveData::Hero &h = d.hero[S.hero], &o = d.hero[S.hero ^ 1];
+  S.other = Session::HeroState{};
+  heroIn(o, S.other.eco);
+  S.other.p = {good(o.x, 0, kWorldW, 1760), good(o.y, -10, 400, 5), good(o.z, 0, kWorldD, 2314)}, S.other.yaw = good(o.yaw, -10, 10, 0), S.other.health = good(o.health, 1, 100, 100), S.other.gear = (uint8_t)(o.gear > 0 && o.gear <= G_BURST ? o.gear : 0), S.other.ammo = o.ammo > 0 && o.ammo < 200 ? o.ammo : 0, S.other.placed = o.placed != 0;
+  S.homeStage = d.home < 0 ? 0 : d.home > 2 ? 2 : d.home;
+  S.start({good(h.x, 0, kWorldW, 3166), good(h.y, -10, 400, 5) + .5f, good(h.z, 0, kWorldD, 3575)}, good(h.yaw, -10, 10, 0), good(d.hour, 0, 24, 9), (uint32_t)d.day * 31 + 7);
+  heroIn(h, S.eco);
+  S.weather.setDay(d.day);
+  if (d.sky >= 0 && d.sky < (int)Sky::Count) S.weather.setSky((Sky)d.sky, 3), S.weather.snap();
+  S.player.health = good(h.health, 1, 100, 100);
+  S.crime.gear = h.gear > 0 && h.gear <= G_BURST ? (uint8_t)h.gear : (uint8_t)0, S.crime.ammo = h.ammo > 0 && h.ammo < 200 ? h.ammo : 0;
+  S.crime.stats = {}, S.crime.stats.arrests = d.arrests, S.crime.stats.escapes = d.escapes;
+  S.player.look.top = kOutfit[S.eco.wearing].top, S.player.look.bottom = kOutfit[S.eco.wearing].bottom;
+  if (d.last.on && d.last.kind < (uint8_t)CarKind::Count) {
+    const int id = (int)d.last.pad - 1;
+    const V3 at{d.lx, d.ly, d.lz};
+    const int i = id >= 0 && id < Fleet::kCars ? S.cars.bring(id, at, d.lyaw, CarMode::Loose) : S.cars.spawn({(CarKind)d.last.kind, d.last.model < kModels ? d.last.model : kNoModel}, d.last.paint, at, d.lyaw, CarMode::Loose);
+    if (i >= 0) S.cars[i].health = good(d.last.health, 0, 100, 60), S.cars[i].fuel = good(d.last.fuel, 0, 1, .5f), S.cars[i].paint = d.last.paint & 15, S.cars[i].owned = d.last.on >= 2, S.cars[i].garage = (int8_t)(d.last.on >= 2 && d.last.on < 10 ? d.last.on - 2 : -1), S.cars[i].tuned = d.last.tuned, S.cars[i].brake = 1, S.cars[i].used = true;
+  }
+  mis->done = d.missions & ((1u << kMissions) - 1), mis->spots = d.spots & ((1u << kSpots) - 1), mis->races = (uint16_t)d.races;
+  for (int i = 0; i < SC_COUNT; ++i) mis->choice[i] = d.choice[i] < 3 ? d.choice[i] : 0;
+  for (int i = 0; i < 8; ++i) mis->best[i] = d.best[i], pin_[i] = d.pin[i];
+  mis->fares = d.fares, mis->parcels = d.parcels, scenesSeen = d.scenes;
+  pinNow_ = -1, played = good(d.played, 0, 1e9f, 0), playing = true;
+  autoT_ = 0, lastZone_ = -1, moneyWas_ = S.eco.money, objWas_ = nullptr;
+  go(Screen::Play);
+}
+bool Game::loadSlot(int k) {
+  if (k < 0 || k >= kSlots || !saves.slot(k).used) return false;
+  restore(saves.slot(k).data);
+  return true;
+}
+bool Game::saveSlot(int k, bool quietly) {
+  if (!playing || saves.busy() || s->moving() || mis->active() || film.playing()) return false;
+  if (s->crime.wanted.stars() || s->crime.holds() || s->player.state == PState::Down) {
+    if (!quietly) note("Con la policía detrás no se puede guardar");
+    return false;
+  }
+  capture(*saves.draft());
+  if (!saves.write(k)) return false;
+  wasSaving_ = true;
+  autoT_ = 0;
+  return true;
+}
+void Game::autosave() {
+  if (cfg.autosave && playing) saveSlot(0, true);
+}
+void Game::ask(const char* q, const char* yes, int act) {
+  snprintf(ask_, sizeof ask_, "%s", q);
+  snprintf(askYes_, sizeof askYes_, "%s", yes);
+  askAct_ = act;
+  open(Screen::Confirm);
+}
+void Game::answer(int a) {
+  if (a == ACT_NEW) newGame();
+  else if (a >= ACT_LOAD0 && a < ACT_LOAD0 + kSlots) loadSlot(a - ACT_LOAD0);
+  else if (a == ACT_MENU) toMenu();
+  else if (a >= ACT_SAVE0 && a < ACT_SAVE0 + kSlots) {
+    go(Screen::Pause);
+    if (saveSlot(a - ACT_SAVE0, false)) note("Guardando...");
+  } else if (a == ACT_EXIT) {
+    if (cfgDirty_) saveSettings();
+    audio.music(Track::None, .4f), audio.stopAll();
+    plat->leave();
+  } else if (a == ACT_ABORT) {
+    mis->abort("Cancelada"), mis->giveUp();
+    go(Screen::Play);
+  } else if (a == ACT_RESET) {
+    const uint8_t seen = cfg.introSeen;
+    cfg.defaults(), cfg.introSeen = seen;
+    applySettings(), saveSettings();
+    close();
+    note("Ajustes de fábrica restaurados");
+  } else if (a == ACT_DELPHOTO) {
+    if (queue->post(doErase, this)) photoState_ = 7;
+    close(), close();
+  }
+}
+void Game::close() {
+  if (screen == Screen::Settings && cfgDirty_) saveSettings();
+  const int sel = depth_ ? backSel_[depth_ - 1] : -1;
+  go(depth_ ? back_[--depth_] : playing ? Screen::Play : loaded_ ? Screen::Main : Screen::Boot);
+  restoreSel_ = sel;
+}
+
+// ---- Voz -------------------------------------------------------------------------------------------------
+float Game::speechTime(const char* t, int v) const {
+  const float k = audio.length(t, v);
+  return k > 0 ? k + .2f : 1.2f + .055f * (float)textLen(t);
+}
+void Game::speak(const char* t, const char* who, int voice, float pitch, int ped, int room, bool hero, bool close, bool radio, int prio) {
+  Talk* q = nullptr;
+  for (Talk& k : talk_)  // nadie dice dos cosas a la vez
+    if (k.on && ((ped >= 0 && k.ped == ped) || (room >= 0 && k.room == room) || (hero && k.hero) || (prio >= 2 && k.prio == prio))) {
+      if (k.prio > prio) return;
+      audio.hush(k.voz), q = &k;
+      break;
+    }
+  if (!q) for (Talk& k : talk_) if (!k.on) { q = &k; break; }
+  if (!q) for (Talk& k : talk_) if (k.prio < prio) { audio.hush(k.voz), q = &k; break; }
+  if (!q) return;
+  *q = Talk{};
+  q->on = q->wait = true, q->text = t, q->who = who, q->voice = voice, q->pitch = pitch, q->ped = ped, q->room = room, q->hero = hero, q->close = close, q->radio = radio, q->prio = prio;
+  q->left = speechTime(t, voice) / pitch;
+}
+void Game::quiet(int prio) {
+  for (Talk& k : talk_) if (k.on && k.prio <= prio) audio.hush(k.voz), k = Talk{};
+}
+void Game::voices(float dt) {
+  Session& S = *s;
+  const char* me = S.hero ? "Lucía" : "Jason";
+  // La historia
+  if (mis->lineNew && mis->line) {
+    const Character& c = character(mis->speaker);
+    const bool hero = mis->speakerPed < 0 && !strcmp(mis->speaker, me);
+    speak(mis->line, mis->speaker, c.voice, 1, mis->speakerPed, -1, hero, true, mis->speakerPed < 0 && !hero, 3);
+    mis->lineT = speechTime(mis->line, c.voice) + .15f, mis->lineNew = false;
+  } else if (!mis->line && !film.playing()) quiet(3);
+  if (film.playing() && film.lineNew) {
+    const Character& c = character(film.who);
+    const bool in = S.inside() >= 0;
+    speak(film.line, film.who, c.voice, 1, in ? -1 : film.speaker, in ? film.speaker : -1, false, true, false, 4);
+    film.hold = fmaxf(film.hold, speechTime(film.line, c.voice) + .5f), film.lineNew = false;
+  }
+  // La policia, los conductores y la gente
+  if (screen == Screen::Play && S.crime.line && !mis->line) {
+    const bool cop = !strcmp(S.crime.who, "Policía") || !strcmp(S.crime.who, "Unidad especial");
+    const int k = cop ? S.crime.police.nearest(S.player.pos(), 40) : -1;
+    if (!strcmp(S.crime.who, me)) speak(S.crime.line, me, 6 + S.hero, 1, -1, -1, true, true, false, 2);
+    else speak(S.crime.line, S.crime.who, cop ? 1 : (int)(near_++ % 6), cop ? .94f : 1, k, -1, false, false, false, 1);
+  }
+  if (S.inside() < 0)
+    for (int i = 0; i < S.crowd.nutter; ++i) {
+      const Ped& p = S.crowd.ped[S.crowd.utter[i].ped];
+      if (p.folk >= 0 && flat(p.p, S.cam.camera().eye) < 24) speak(S.crowd.utter[i].text, nullptr, S.crowd.folk.voice(p.folk), S.crowd.folk.pitch(p.folk), S.crowd.utter[i].ped, -1, false, false, false, 0);
+    }
+  // Bocas
+  Player& P = S.player;
+  const float blink = fmodf(time_ + (float)S.hero * 1.3f, 4.1f);
+  P.face.eye = blink < .12f ? 5 : 0, P.face.mouth = 0;
+  for (Talk& t : talk_) {
+    if (!t.on) continue;
+    V3 at = P.p;
+    if (t.ped >= 0) {
+      const Ped& p = S.crowd.ped[t.ped];
+      if (!p.on) { audio.hush(t.voz), t = Talk{}; continue; }
+      at = p.p + V3{0, 1.5f, 0};
+    }
+    if (t.wait) {
+      const int k = audio.say(t.text, t.voice, at, t.close, t.pitch, t.radio, t.prio);
+      if (k >= 0) t.voz = k, t.wait = false;
+      else if (k == -1 || t.left < .5f) t.wait = false;
+    }
+    if (t.voz >= 0) audio.moveVoice(t.voz, at);
+    const uint8_t m = t.voz >= 0 ? audio.mouth(t.voz) : (uint8_t)(1 + (int)(time_ * 9 + (float)t.ped) % 4);
+    if (t.ped >= 0) S.crowd.ped[t.ped].face.mouth = m;
+    else if (t.room >= 0 && t.room < S.nroom) S.room[t.room].face.mouth = m;
+    else if (t.hero) P.face.mouth = m;
+    t.left -= dt;
+    if (t.voz >= 0 ? !audio.saying(t.voz) && t.left < .3f : t.left <= 0) t = Talk{};
+  }
+}
+// Conversacion con un vecino: lo que dice depende de lo que recuerda, del sitio, de la hora y del tiempo que hace
+void Game::chat(int i) {
+  Session& S = *s;
+  Ped& p = S.crowd.ped[i];
+  if (p.folk < 0) return;
+  Folk& F = S.crowd.folk;
+  const Folk::Memo& m = F.memo[p.folk];
+  const int z = world_->zoneAt(p.p.x, p.p.z);
+  const uint32_t d = vi::hash((uint32_t)p.folk, (uint32_t)(played * .1f) + m.talks);
+  Say k = Say::Chat;
+  if (m.mood < 70 || m.fear > 140) k = Say::Grudge;
+  else if (m.talks && m.mood > 150 && d % 3 == 0) k = Say::HelloFriend;
+  else if (S.weather.rain() > .4f && d % 2) k = Say::Rain;
+  else if (S.weather.night() > .7f && d % 2) k = Say::Night;
+  else if (z == WZ_BEACH && d % 3 == 1) k = Say::Beach;
+  else if ((z == WZ_FOREST || z == WZ_MOUNTAIN || z == WZ_PARK) && d % 2) k = Say::Woods;
+  else if (F.doing(p.folk, S.weather.hour(), S.weather.day()) == Doing::Commute) k = Say::Job;
+  const char* t = sayLine(k, d >> 8);
+  const int v = F.voice(p.folk);
+  speak(t, nullptr, v, F.pitch(p.folk), i, -1, false, false, false, 1);
+  S.crowd.talkTo(i, S.player.p, speechTime(t, v) + 1.2f);
+  p.mute = 6;
+  F.remember(p.folk, k == Say::Grudge ? Memory::Met : Memory::Talked, S.weather.day());
+}
+
+// ---- Acciones ----------------------------------------------------------------------------------------------
+bool Game::swapAllowed() const { return playing && mis->canSwap() && !s->moving() && s->other.placed; }
+void Game::prompts(const Input& in) {
+  Session& S = *s;
+  prompt_ = S.prompt();
+  Prompt m;
+  if (mis->prompt(m)) prompt_ = m;
+  if (S.player.driving() && S.player.stuck > 5) prompt_.what = Do::Rescue, prompt_.id = -1;
+  if (mis->talking() || mis->optA || (mis->line && prompt_.what != Do::Mission)) prompt_ = Prompt{};  // E pasa la frase: no debe abrir puertas
+  if (S.player.state == PState::Ride) {
+    const int c = S.player.car();
+    const bool taxi = S.cars[c].kind == CarKind::Taxi, still = fabsf(S.cars[c].speed()) < .4f;
+    prompt_ = Prompt{};
+    prompt_.what = Do::Bus, prompt_.id = -1;
+    const bool there = taxi && S.traffic.driver(c).arrived;
+    if (!in.hit(A_USE) && !in.hit(A_VEHICLE) && !there) return;
+    auto letOff = [&] {
+      S.traffic.driver(c).job = Job::Wander, S.traffic.driver(c).npath = 0, S.traffic.driver(c).arrived = false, S.traffic.driver(c).goalS = -1;
+      S.taxiCar = -1;
+      S.gps.clear();
+    };
+    if (taxi && !there) {  // pasa el tiempo y aparece en el destino
+      const V3 to = S.gps.to;
+      const float d = flat(to, S.player.pos());
+      S.eco.pay(4 + (int)(d * .02f));
+      letOff();
+      float q, l;
+      const int e = world_->nearestEdge(to.x, to.z, 200, &q, &l);
+      const V3 at = e >= 0 ? world_->along(e, q, (l >= 0 ? 1 : -1) * (world_->edge[e].hw + 1.4f)) : to;
+      S.weather.setHour(S.weather.hour() + d / 12 / 60);
+      S.go(Session::Go::Place, -1, at + V3{0, .5f, 0}, 0);
+      return;
+    }
+    if (!taxi && !still) {
+      float mt;
+      const int k = S.traffic.nextStop(c, &mt);
+      if (k < 0) return;
+      const BusStop& b = S.traffic.stops()[k];
+      V3 u;
+      const V3 q = S.traffic.lanes.at(b.lane, b.s, S.traffic.lanes.E(b.lane).hw + 1.f, &u);
+      S.weather.setHour(S.weather.hour() + mt / 7 / 60);
+      S.go(Session::Go::Place, -1, q + V3{0, .5f, 0}, atan2f(u.x, u.z) - PI / 2);
+      return;
+    }
+    const Vehicle& v = S.cars[c];
+    const float w = Vehicles::dims(v.kind).width * .5f + .7f;
+    if (taxi) S.eco.pay(10), letOff();
+    S.player.place(v.p - v.side() * w + V3{0, .5f, 0}, v.yaw - PI / 2);
+    audio.play(Sfx::CarDoor, .8f);
+    return;
+  }
+  if (in.hit(A_VEHICLE) && !mis->optA && !mis->talking()) {
+    if (S.player.driving()) {
+      audio.play(S.player.tryExit() ? Sfx::CarDoor : Sfx::Back, .8f);
+    } else if (S.player.state == PState::Foot) {
+      if (prompt_.what == Do::Jack) S.crime.startJack(prompt_.id);
+      else if (S.player.tryEnter()) audio.play(Sfx::CarDoor, .7f, .95f);
+    }
+  }
+  if (in.hit(A_SWAP) && swapAllowed() && !S.player.driving()) {
+    audio.play(Sfx::Ok);
+    quiet(9);
+    S.swapHero();
+    swapT_ = 1;
+    return;
+  }
+  if (!in.hit(A_USE) || prompt_.what == Do::None) return;
+  const Prompt p = prompt_;
+  if (mis->act(p)) {
+    if (p.id == 1) audio.play(Sfx::Photo), flashT_ = 1;
+    return;
+  }
+  if (S.act(p)) {
+    if (p.what == Do::Door || p.what == Do::Leave) audio.play(Sfx::Door, .8f);
+    return;
+  }
+  switch (p.what) {
+    case Do::Talk: chat(p.id); break;
+    case Do::EnterCar:
+      if (S.player.tryEnter()) audio.play(Sfx::CarDoor, .7f, .95f);
+      break;
+    case Do::Jack: S.crime.startJack(p.id); break;
+    case Do::Counter: case Do::Bed: openShop(S.inside(), false); break;
+    case Do::Garage: openShop(p.id, true); break;
+    case Do::Use: usePlace(S.ev.use); break;
+    case Do::Fuel: {
+      Vehicle& c = S.cars[S.player.car()];
+      const int full = fuelCost(c), n = S.eco.money < full ? S.eco.money : full;
+      if (n < 1) { audio.play(Sfx::Fail, .5f); break; }
+      c.fuel = fminf(1, c.fuel + (1 - c.fuel) * (float)n / (float)full);
+      S.eco.pay(n);
+      audio.play(Sfx::Cash);
+      break;
+    }
+    case Do::Bus:
+      if (S.cars[p.id].kind == CarKind::Taxi) {  // el destino se elige en el mapa
+        mapPick_ = true, mapX_ = S.where().x, mapZ_ = S.where().z;
+        open(Screen::Map);
+        break;
+      }
+      if (!S.eco.pay(2)) { audio.play(Sfx::Fail, .5f); break; }
+      S.player.ride(p.id);
+      audio.play(Sfx::CarDoor, .6f, .8f);
+      break;
+    case Do::Rescue:
+      if (!S.rescue()) audio.play(Sfx::Fail, .5f);
+      break;
+    default: break;
+  }
+}
+// Objetos de la vivienda (y de otros interiores)
+void Game::usePlace(int use) {
+  Session& S = *s;
+  switch (use) {
+    case 6: tvOn_ = !tvOn_, audio.play(Sfx::Beep, .5f); break;                                                     // tele: noticias de fondo
+    case 7: audio.play(Sfx::Door, .5f, 1.3f), S.player.health = fminf(100, S.player.health + 25), S.player.gesture(Anim::Use, 1.4f); break;   // nevera
+    case 8: audio.play(Sfx::Splash, .35f, 1.4f), S.player.health = fminf(100, S.player.health + 10); S.go(Session::Go::Hours, -1, {}, 0, .3f); break;   // ducha
+    case 9: openShop(S.inside(), false), page_ = 1; break;                                                         // armario
+    case 10: open(Screen::Phone), page_ = 3; break;                                                                // mochila: inventario
+    case 11: open(Screen::Pause), page_ = 1; break;                                                                // tablero con lo pendiente
+    default: break;
+  }
+}
+bool Game::openShop(int poi, bool car) {
+  if (poi < 0) return false;
+  shop_ = poi, shopCar_ = car, preview_ = -1;
+  open(Screen::Shop);
+  return true;
+}
+
+// Lo que pide el sistema de criminalidad. Pocos canales a la vez: dos sirenas y una alarma como mucho.
+void Game::crimeSounds(V3 ear) {
+  Session& S = *s;
+  const Cues& q = S.crime.cue;
+  for (int i = 0; i < q.n; ++i) audio.playAt(q.q[i].s, q.q[i].at, q.q[i].vol, q.q[i].pitch, q.q[i].range);
+  if (S.inside() >= 0) return;
+  int a = -1, b = -1, al = -1;
+  float da = 135, db = 135, dl = 60;
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    const Vehicle& c = S.cars[i];
+    if (c.mode == CarMode::None) continue;
+    const float d = len(c.p - ear);
+    if (c.alarm > 0 && d < dl) dl = d, al = i;
+    if (!(c.lights & CL_SIREN) || d >= db) continue;
+    if (d < da) db = da, b = a, da = d, a = i;
+    else db = d, b = i;
+  }
+  const Sfx siren = S.crime.wanted.stars() >= 3 ? Sfx::Yelp : Sfx::Siren;
+  if (a >= 0) audio.loop(siren, 1100, .60f * (1 - da / 135) * (1 - da / 135), 1);
+  if (b >= 0) audio.loop(Sfx::Siren, 1101, .40f * (1 - db / 135) * (1 - db / 135), 1.06f);
+  if (al >= 0) audio.loop(Sfx::Alarm, 1102, .40f * (1 - dl / 60) * (1 - dl / 60), 1);
+  const int run = S.crime.police.nearest(S.player.pos(), 16);  // pasos del agente que viene detras
+  if (run >= 0) {
+    const Ped& p = S.crowd.ped[run];
+    const float ph = p.body.phase;
+    if (p.body.anim == Anim::Move && sinF(ph) * sinF(copStep_) < 0) audio.playAt(Sfx::Step, p.p, .5f, 1.1f, 18);
+    copStep_ = ph;
+  }
+}
+void Game::sounds(float dt) {
+  Session& S = *s;
+  const V3 ear = S.inside() >= 0 ? S.player.p : S.cam.camera().eye;
+  audio.listener(ear);
+  const bool in = S.inside() >= 0;
+  const float muffle = in ? .22f : 1, slow = slow_ > 0 ? .55f : 1;
+  auto engine = [](const Vehicle& c) { return c.kind == CarKind::Moto ? Sfx::EngineMoto : c.kind == CarKind::Bus || c.kind == CarKind::Truck ? Sfx::EngineHeavy : Sfx::EngineCar; };
+  // Cada modelo tiene su propio tono de motor
+  auto tone = [](const Vehicle& c) { return c.kind.model < kModels ? .88f + .24f * vi::hash01(c.kind.model, 0x33) : 1.f; };
+  const int pc = S.player.car();
+  if (pc >= 0) {
+    const Vehicle& c = S.cars[pc];
+    engineT_ += (c.rpm() - engineT_) * fminf(1, dt * 9);
+    if (c.fuel > 0 && !c.dead()) audio.loop(engine(c), 1000, .34f + .30f * fabsf(c.throttle), (.55f + engineT_ * 1.55f) * tone(c) * slow);
+    if (c.slip > .35f && !c.air) audio.loop(Sfx::Skid, 1001, clampf(c.slip * .7f, 0, .75f), (.85f + c.slip * .1f) * slow);
+    const float v = fabsf(c.speed());
+    if (v > 8) audio.loop(Sfx::Wind, 1002, clampf((v - 8) * .014f, 0, .5f), (.7f + v * .012f) * slow);
+    if (S.player.driving() && in_.hit(A_HORN)) audio.play(c.kind == CarKind::Bus || c.kind == CarKind::Truck ? Sfx::HornBig : Sfx::Horn, .8f, (c.kind == CarKind::Moto ? 1.35f : 1) * tone(c));
+  }
+  // Los tres motores ajenos mas cercanos
+  int near[3] = {-1, -1, -1};
+  float nd[3] = {45, 45, 45};
+  static uint32_t hornWas[2];
+  if (!in)
+    for (int i = 0; i < Vehicles::kMax; ++i) {
+      const Vehicle& c = S.cars[i];
+      if (c.mode == CarMode::None || i == pc) continue;
+      const float d = len(c.p - ear);
+      uint32_t& w = hornWas[i >> 5];
+      if (c.horn && !(w >> (i & 31) & 1)) audio.playAt(c.kind == CarKind::Bus || c.kind == CarKind::Truck ? Sfx::HornBig : Sfx::Horn, c.p, .7f, tone(c), 85);
+      w = c.horn ? w | 1u << (i & 31) : w & ~(1u << (i & 31));
+      if (c.mode == CarMode::Parked || !c.driver || d >= nd[2]) continue;
+      int k = 2;
+      while (k > 0 && nd[k - 1] > d) nd[k] = nd[k - 1], near[k] = near[k - 1], --k;
+      nd[k] = d, near[k] = i;
+    }
+  for (int k = 0; k < 3; ++k) {
+    if (near[k] < 0) continue;
+    const Vehicle& c = S.cars[near[k]];
+    const float a = 1 - nd[k] / 45;
+    audio.loop(engine(c), near[k], .42f * a * a, (.55f + c.rpm() * 1.35f) * tone(c) * slow);
+  }
+  // Ambiente segun el barrio, el mar, la lluvia y la hora
+  const V3 p = S.where();
+  const int z = world_->zoneAt(p.x, p.z);
+  const float night = S.weather.night(), rain = S.weather.rain();
+  static const float City[WZ_COUNT] = {1, .95f, .7f, .5f, .8f, .7f, .1f, .06f, .3f, .25f};
+  audio.loop(Sfx::City, 2000, .26f * City[z] * muffle * (1 - .4f * night), 1);
+  float sea = 0;
+  for (int k = 0; k < 8; ++k) {  // cuanta agua hay alrededor
+    const float a = (float)k * .785f;
+    sea += .125f * (float)(world_->zoneAt(p.x + cosF(a) * 90, p.z + sinF(a) * 90) == WZ_WATER);
+  }
+  if (sea > .05f) audio.loop(Sfx::Sea, 2001, .4f * fminf(1, sea * 1.6f) * muffle, 1);
+  if (rain > .03f) audio.loop(Sfx::Rain, 2002, .6f * rain * (in ? .35f : pc >= 0 ? .7f : 1), in ? .7f : 1);
+  if (night > .5f && rain < .3f && (z == WZ_SUBURB || z == WZ_FOREST || z == WZ_MOUNTAIN || z == WZ_PARK || z == WZ_RESIDENTIAL)) audio.loop(Sfx::Night, 2003, .22f * (night - .5f) * 2 * muffle, 1);
+  if ((z == WZ_MOUNTAIN || z == WZ_FOREST) && !in) audio.loop(Sfx::Wind, 2004, z == WZ_MOUNTAIN ? .2f : .1f, .6f);
+  crimeSounds(ear);
+  // Sucesos
+  const uint8_t gm = S.player.mat;
+  if (S.ev.stepped) audio.play(S.player.ground && (gm == GM_GRASS || gm == GM_SAND || gm == GM_DIRT || gm == GM_FOREST || gm == GM_FIELD) ? Sfx::StepSoft : Sfx::Step, .28f + .06f * S.player.speed(), .9f + .2f * fmodf(time_ * 7.3f, 1));
+  if (S.ev.crash > 1.6f) audio.playAt(S.ev.crash > 5 ? Sfx::Crash : Sfx::Bump, S.ev.crashAt, clampf(S.ev.crash * .11f, .2f, 1), (.9f + .2f * fmodf(time_ * 3.1f, 1)) * slow, 80);
+  if (S.ev.thunder) audio.play(Sfx::Thunder, .9f * muffle + .1f, .85f + .3f * fmodf(time_, 1));
+  if (S.ev.splash) audio.play(Sfx::Splash);
+  // Musica: radio en el coche, tele en casa, y la tension cuando toca
+  const int hot = S.crime.on ? S.crime.wanted.stars() : 0;
+  if (hot >= 2 && S.crime.wanted.phase == Wanted::Phase::Search) audio.duck(.55f);  // baja mientras se esconde
+  const bool fight = mis->step() && mis->step()->op == Op::Fight && mis->hasTarget && flat(mis->target, p) < 60;
+  audio.music(S.crime.holds() ? Track::None : hot >= 4 ? Track::Chase2 : hot >= 2 ? Track::Chase1 : mis->camCar >= 0 || fight ? Track::Tension : pc >= 0 && radioOn_ && S.player.state != PState::Enter ? radio_ : in && tvOn_ ? Track::Radio2 : Track::None, .8f);
+  if (in && tvOn_ && pc < 0) audio.duck(.4f);
+  for (const Talk& t : talk_) if (t.on && t.prio > 0) audio.duck(.35f);
+}
+
+// Detenido: amanece en la calle, sin equipo y con la fianza pagada. Sin rotulos: se nota en el reloj, en el bolsillo y en el sitio.
+void Game::bust() {
+  Session& S = *s;
+  if (mis->active()) mis->abort("Detenido");
+  S.crime.gear = 0, S.crime.ammo = 0;
+  S.player.health = 100;
+  S.gps.clear();
+  const int bail = std::min(S.eco.money / 6, 400);
+  if (bail > 0) S.eco.pay(bail);
+  const V3 p = S.where();
+  const int k = world_->findPoi("police", p);
+  float h = S.weather.hour() + 6;
+  if (h >= 24) h -= 24, S.weather.setDay(S.weather.day() + 1);
+  S.weather.setHour(h);
+  if (k >= 0) S.go(Session::Go::Place, -1, S.outside(world_->poi[k]) + V3{0, .5f, 0}, world_->poi[k].yaw + PI);
+  else S.go(Session::Go::Place, -1, p + V3{0, .5f, 0}, 0);
+  quiet(9);
+}
+void Game::play(float dt, const Input& in) {
+  Session& S = *s;
+  // Accidente: el mundo se ralentiza un instante
+  const float scale = slow_ > 0 ? .28f : 1;
+  slow_ = fmaxf(0, slow_ - dt);
+  S.cam.crash = slow_ > 0 && cfg.crashCam;
+  const float step = dt * scale;
+  played += dt;
+  Input use = in;
+  if (mis->failed()) {  // elegir: repetir o dejarlo
+    if (in.hit(A_USE) || in.hit(A_OK)) mis->retry();
+    else if (in.hit(A_VEHICLE) || in.hit(A_CANCEL)) mis->giveUp();
+    use.pressed = 0;
+  }
+  const bool talking = mis->talking();
+  if (talking) {
+    if (in.hit(A_PAUSE)) mis->skipTalk(), quiet(9);
+    const uint32_t keep = use.pressed & (1u << A_USE | 1u << A_OK | 1u << A_VEHICLE);
+    use = Input{}, use.pressed = keep;
+  }
+  if (in.hit(A_CAMERA)) S.cam.mode = (CamMode)(((int)S.cam.mode + 1) % 2);
+  if (in.hit(A_CINEMA)) S.cam.mode = S.cam.mode == CamMode::Cinema ? CamMode::Follow : CamMode::Cinema;
+  if (S.player.car() >= 0 && !mis->failed()) {  // flechas: emisora (si no se usan para conducir)
+    const int d = in.hit(A_MRIGHT) && cfg.key[A_RIGHT] != 0x4F ? 1 : in.hit(A_MLEFT) && cfg.key[A_LEFT] != 0x50 ? -1 : 0;
+    if (d) {
+      static const Track T[4] = {Track::None, Track::Radio1, Track::Radio2, Track::Radio3};
+      int k = radioOn_ ? (int)radio_ - (int)Track::Radio1 + 1 : 0;
+      k = (k + d + 4) % 4;
+      radioOn_ = k > 0;
+      if (k) radio_ = T[k];
+      audio.play(Sfx::Radio, .3f, 1.2f);
+    }
+  }
+  const int poi0 = S.inside();
+  const PState st0 = S.player.state;
+  const int car0 = S.player.car();
+  const float hp0 = car0 >= 0 ? S.cars[car0].health : 100;
+  S.step(step, use, !mis->talking() && !mis->optA);
+  mis->update(step, use);
+  prompts(use);
+  voices(dt);
+  if (S.crime.busted && !S.moving()) return bust();
+  if (S.ev.rescued) S.eco.pay(std::min(S.eco.money, 30));
+  if (st0 == PState::Ride && S.player.car() >= 0 && S.cars[S.player.car()].mode == CarMode::None) S.player.place(S.player.p, 0);
+  // Golpes: tiemblan la camara y, si son serios, el tiempo se estira
+  if (car0 >= 0 && S.player.carImpact > 3) {
+    S.cam.jolt(S.player.carImpact * .06f);
+    if (S.player.carImpact > 11 && cfg.slowmo && slow_ <= 0) slow_ = 1.1f;
+    if (hp0 > 0 && S.cars[car0].health <= 0) S.ev.wreck = true, S.crime.fx.puff(S.cars[car0].p + V3{0, 1, 0}, 2.2f), slow_ = cfg.slowmo ? 1.6f : 0;
+  } else if (S.player.state == PState::Foot && S.crime.flash > .4f) S.cam.jolt(.1f);
+  if (S.player.health < 8 && !S.moving() && S.player.state == PState::Foot) {  // al hospital mas cercano
+    const int h = world_->findPoi("hospital", S.player.p);
+    if (mis->active()) mis->abort("Hospital");
+    S.eco.pay(std::min(S.eco.money, 80));
+    S.player.health = 100;
+    S.crime.clear();
+    if (h >= 0) S.go(Session::Go::Place, -1, S.outside(world_->poi[h]) + V3{0, .5f, 0}, world_->poi[h].yaw + PI);
+  }
+  // Resultado de misiones y guardado automatico en momentos seguros
+  if (mis->finished) {
+    mis->finished = false;
+    audio.play(Sfx::Win);
+    saveT_ = 1.5f;  // cuando acabe el fundido
+    if ((mis->done >> (kMissions - 1) & 1) && !credEnd_) credEnd_ = true, saveT_ = 2.5f;
+  }
+  if (saveT_ > 0 && (saveT_ -= dt) <= 0) {
+    if (!S.moving()) autosave(); else saveT_ = .5f;
+    if (saveT_ <= 0 && credEnd_ && !(scenesSeen >> 31)) { scenesSeen |= 1u << 31, creditsY_ = 0, open(Screen::Credits); return; }
+  }
+  if (mis->failed() && !failedWas_) audio.play(Sfx::Fail, .7f), quiet(9);
+  failedWas_ = mis->failed();
+  if (mis->found) audio.play(Sfx::Pickup, .7f, .8f);
+  if (S.eco.money != moneyWas_) {
+    if (moneyT_ <= 0) hurtT_ = 0;
+    moneyT_ = 3, audio.play(Sfx::Cash, .5f), moneyWas_ = S.eco.money;
+  }
+  moneyT_ = fmaxf(0, moneyT_ - dt), swapT_ = fmaxf(0, swapT_ - dt);
+  if (mis->objective != objWas_) objWas_ = mis->objective, remindT_ = objWas_ && *objWas_ ? 5.f : 0;
+  remindT_ = fmaxf(0, remindT_ - dt);
+  if (S.ev.door && mis->active()) audio.play(Sfx::Beep, .4f);
+  // Marcador del mapa alcanzado
+  if (pinNow_ >= 0 && flat({pin_[pinNow_].x, 0, pin_[pinNow_].z}, S.where()) < 14) {
+    if (!mis->active()) S.gps.clear();
+    pinNow_ = -1;
+  }
+  autoT_ += dt;
+  static const float Every[4] = {1e9f, 120, 300, 600};
+  if (autoT_ > Every[cfg.autosave & 3] && !S.moving()) autosave(), autoT_ = 0;
+  if (S.inside() >= 0 && poi0 < 0 && autoT_ > 45) autosave();
+  if (wasSaving_ && !saves.busy()) wasSaving_ = false;
+  flashT_ = fmaxf(0, flashT_ - dt * 2.2f);
+  if (in.toggleHud) cfg.hud ^= 1, saveSettings(), audio.play(Sfx::Move, .6f);
+  if (mis->scene >= 0 && !S.moving()) {
+    quiet(9);
+    film.start(mis->scene, S), scenesSeen |= 1u << mis->scene, sceneNext_ = 0, filmWas_ = -1;
+    audio.stopAll();
+    go(Screen::Scene);
+    return;
+  }
+  const V3 p = S.where();
+  if (talking || mis->talking()) return;
+  if (in.hit(A_PAUSE) && !mis->failed()) go(Screen::Pause), audio.play(Sfx::Back);
+  else if (in.hit(A_MAP)) mapX_ = p.x, mapZ_ = p.z, mapPick_ = false, open(Screen::Map), audio.play(Sfx::Ok);
+  else if (in.hit(A_PHONE) && !mis->failed()) open(Screen::Phone), audio.play(Sfx::Ok);
+  if (in.hit(A_PERF)) cfg.showFps = (uint8_t)((cfg.showFps + 1) % 3);
+}
+void Game::update(float dt, const Input& in) {
+  in_ = in;
+  time_ += dt, t_ += dt, noteT_ = fmaxf(0, noteT_ - dt);
+  if (noteT_ <= 0) note_ = nullptr;
+  scene_ = false;
+  saves.poll();
+  // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.
+  if (loaded_ && screen != Screen::Lost && screen != Screen::Fatal && (!plat->usb()->present() || s->stream.failed())) {
+    lostBack_ = screen, lostStep_ = 0;
+    ioOn_ = false;
+    audio.music(Track::None, .2f), audio.stopAll();
+    go(Screen::Lost);
+  }
+  if (loaded_) setQuality();
+  Session& S = *s;
+  switch (screen) {
+    case Screen::Boot:
+      if (loadStep_.load(std::memory_order_acquire) == 3) error = loadError_, go(Screen::Fatal);
+      else if (loadStep_.load(std::memory_order_acquire) == 2 && (instant || t_ > 4.6f)) {
+        loadStep_ = 0;
+        if (!finishLoading()) {
+          go(Screen::Fatal);
+          break;
+        }
+        if (instant) { toMenu(); break; }
+        S.start({3612, 5, 1900}, 0, 7, 3);
+        film.start(0, S), scenesSeen |= 1, sceneNext_ = 1;
+        audio.music(Track::Intro, .1f);
+        go(Screen::Intro);
+      }
+      break;
+    case Screen::Intro: case Screen::Scene: {
+      const bool skip = t_ > .5f && (in.hit(A_PAUSE) || in.hit(A_CANCEL));
+      const SceneDef& d = kScene[film.id()];
+      if (screen == Screen::Scene) audio.music(d.music, .5f);
+      const int was = film.id();
+      const bool on = film.update(dt, S, skip);
+      voices(dt);
+      audio.listener(S.cam.camera().eye);
+      if (skip) quiet(9);
+      if (!on) {
+        if (sceneNext_ == 1) {
+          cfg.introSeen = 1, saveSettings();
+          toMenu();
+        } else if (sceneNext_ == 2) {
+          toMenu(), go(Screen::Gallery);
+        } else
+          mis->sceneDone(), go(Screen::Play);
+        (void)was;
+        break;
+      }
+      S.drawPlay(), scene_ = true;
+      break;
+    }
+    case Screen::Play:
+      play(dt, in);
+      sounds(dt);
+      if (screen != Screen::Play && screen != Screen::Scene && !loaded_) break;
+      S.draw(S.cam.camera());
+      if (cfg.markers && !mis->talking()) mis->drawWorld(*r.gfx, S.view);
+      scene_ = true;
+      break;
+    case Screen::Photo:
+      photoMode(dt, in);
+      S.drawPlay(), scene_ = true;
+      break;
+    case Screen::Map: break;  // el mapa ocupa toda la imagen
+    default:
+      if (!loaded_) break;
+      if (!playing) {  // fondo vivo del menu
+        if (screen != Screen::Lost) menuView_.update(dt, S);
+      } else if (screen == Screen::Shop) {
+        Input none;
+        S.step(dt, none, false, S.inside() >= 0);
+        voices(dt);
+      } else if (screen != Screen::Lost)
+        S.light(4);
+      if (screen == Screen::Store && page_ >= 1) {  // escaparate: el modelo gira contra el cielo
+        const V3 c = playing ? S.where() + V3{0, 520, 0} : V3{3400, 520, 1600};
+        const float a = time_ * .5f;
+        S.cam.forced = true;
+        S.cam.manual = Camera{c + V3{sinF(a) * 6.4f, 1.5f, cosF(a) * 6.4f}, c + V3{-cosF(a) * 1.5f, .15f, sinF(a) * 1.5f}, 44, .2f, 1100};
+      }
+      S.drawPlay();
+      if (screen == Screen::Store && page_ >= 1 && preview_ >= 0) {
+        Vehicle v;
+        v.kind = catalogue.kind(preview_), v.paint = (uint8_t)(storeAt_ & 15), v.mode = CarMode::Parked;
+        v.p = playing ? S.where() + V3{0, 520, 0} : V3{3400, 520, 1600};
+        S.cars.show(*r.gfx, S.view, v);
+      }
+      scene_ = true;
+      if (wasSaving_ && !saves.busy()) wasSaving_ = false, note(saves.lastOk() ? "Partida guardada" : "No se pudo guardar: revisa la unidad USB");
+      break;
+  }
+  audio.frame(dt);
+}
+void Game::overlay(float dt) {
+  h_ = Hud{r.gfx->pixels(), r.w(), r.h()};
+  art.begin(h_, r.mode);
+  if (!scene_) {
+    const bool dark = screen == Screen::Boot;
+    for (int y = 0; y < h_.h; ++y) h_.fill(0, y, h_.w, 1, dark ? 0 : c565(16 + y * 24 / h_.h, 12, 34 + y * 24 / h_.h));
+  } else {
+    if (cfg.aa && loaded_) smoothEdges();
+    if (screen != Screen::Intro && screen != Screen::Scene && screen != Screen::Store) s->overlay(h_, screen == Screen::Play ? dt : 0);
+  }
+  ui.begin(art, in_, dt);
+  ui.screen((int)screen * 16 + page_);
+  if (restoreSel_ >= 0) ui.select(restoreSel_), restoreSel_ = -1;
+  ui.pointer = screen != Screen::Play && screen != Screen::Intro && screen != Screen::Scene && screen != Screen::Photo && screen != Screen::Boot;
+  const Screen now = screen;
+  switch (screen) {
+    case Screen::Boot: scrBoot(); break;
+    case Screen::Intro: case Screen::Scene:
+      if (film.playing()) {
+        film.overlay(h_);
+        subtitles();
+        if (film.title && !film.showing() && film.take() == 0 && film.titleT > .4f) {  // cartela de capitulo
+          const int a = (int)(clampf((film.titleT - .4f) * 1.6f, 0, 1) * 32);
+          if (film.over) art.textC(200, 92, film.over, Coral, F_TEXT, a);
+          art.textC(200, 106, film.title, Sand, F_BIG, a);
+        }
+      }
+      break;
+    case Screen::Main: scrMain(); break;
+    case Screen::Play: hud(dt); break;
+    case Screen::Pause: scrPause(); break;
+    case Screen::Slots: scrSlots(); break;
+    case Screen::Settings: scrSettings(); break;
+    case Screen::Keys: scrKeys(); break;
+    case Screen::Map: scrMap(); break;
+    case Screen::Phone: scrPhone(); break;
+    case Screen::Shop: scrShop(); break;
+    case Screen::Store: scrStore(); break;
+    case Screen::Help: scrHelp(); break;
+    case Screen::Gallery: scrGallery(); break;
+    case Screen::Viewer: scrViewer(); break;
+    case Screen::Photo: scrPhoto(); break;
+    case Screen::Credits: scrCredits(); break;
+    case Screen::Confirm: scrConfirm(); break;
+    case Screen::Lost: scrLost(); break;
+    case Screen::Fatal: scrFatal(); break;
+    case Screen::Count: break;
+  }
+  if (note_ && now == screen && screen != Screen::Play && screen != Screen::Photo) {
+    const float w = art.width(note_) + 20;
+    art.round(200 - w / 2, 222, w, 14, Night, 26), art.textC(200, 224, note_, Teal);
+  }
+  ui.end();
+  if (cfg.showFps && loaded_ && screen != Screen::Intro) perfPanel();
+  if (ui.pointer && ui.sound != Ui::None) audio.play(ui.sound == Ui::Move ? Sfx::Move : ui.sound == Ui::Ok ? Sfx::Ok : Sfx::Back, .6f);
+}
+// Suavizado de bordes: mezcla con el vecino de la izquierda y el de arriba donde hay un salto de brillo
+void Game::smoothEdges() {
+  const int W = h_.w, H = h_.h;
+  for (int y = 1; y < H; ++y) {
+    uint16_t *p = h_.px + y * W, *q = p - W;
+    int l = (p[0] >> 5) & 63;
+    for (int x = 1; x < W; ++x) {
+      const uint32_t c = p[x];
+      const int g = (int)(c >> 5 & 63), u = q[x] >> 5 & 63, a = g - l, b = g - u;
+      if (a > 9 || a < -9) p[x] = (uint16_t)((((c & 0xF7DE) >> 1) + ((p[x - 1] & 0xF7DE) >> 1)));
+      else if (b > 9 || b < -9) p[x] = (uint16_t)((((c & 0xF7DE) >> 1) + ((q[x] & 0xF7DE) >> 1)));
+      l = g;
+    }
+  }
+}
+}  // namespace gp4

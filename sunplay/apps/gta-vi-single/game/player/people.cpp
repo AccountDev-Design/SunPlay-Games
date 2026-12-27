@@ -7,6 +7,8 @@ Look folkLook(uint32_t seed, bool elder) {
   l.body = (uint8_t)r.i(People::kCivil);
   l.top = (uint8_t)(1 + r.i(24));
   l.bottom = (uint8_t)(1 + r.i(12));
+  if (l.top == 10 || l.top == 11 || l.top == 23) l.top = (uint8_t)(l.top - 5);  // tonos demasiado cercanos a la piel
+  if (l.bottom == 12 || l.bottom == 3) l.bottom = (uint8_t)(l.bottom - 1);
   static const uint8_t Hair[12] = {1, 2, 3, 7, 11, 1, 2, 11, 4, 6, 12, 8};
   l.hair = elder ? (uint8_t)(r.f() < .6f ? 9 : 5) : Hair[r.i(12)];
   l.skin = (uint8_t)(1 + r.i(8));

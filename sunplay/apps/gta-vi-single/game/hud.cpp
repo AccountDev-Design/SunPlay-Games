@@ -1,0 +1,517 @@
+// Lo que se ve encima de la partida: iconos de accion a la derecha, minimapa, subtitulos y pequenos indicadores. Ningun rotulo.
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+#include "game/game.h"
+namespace gp4 {
+using namespace theme;
+namespace {
+struct Place { const char* type; Icon icon; uint16_t color; const char* label; };
+constexpr Place kPlace[] = {{"gas", I_PGAS, c565(232, 104, 70), "Gasolinera"}, {"casa", I_PHOME, c565(96, 190, 110), "Vivienda"}, {"depto", I_PHOME, c565(96, 190, 110), "Vivienda"}, {"market", I_PMARKET, c565(80, 160, 220), "Tienda"},
+                            {"clothes", I_PCLOTHES, c565(214, 104, 196), "Ropa"}, {"cafe", I_PCAFE, c565(190, 136, 90), "Café"}, {"food", I_PFOOD, c565(226, 150, 60), "Restaurante"}, {"garage", I_PGARAGE, c565(160, 164, 176), "Taller"},
+                            {"dealer", I_PDEALER, c565(110, 140, 230), "Vehículos"}, {"hospital", I_PHOSPITAL, c565(236, 74, 84), "Hospital"}, {"police", I_PPOLICE, c565(84, 120, 240), "Comisaría"}, {"bank", I_PBANK, c565(76, 184, 140), "Banco"},
+                            {"gym", I_PGYM, c565(170, 110, 226), "Gimnasio"}, {"taxi", I_PTAXI, c565(236, 200, 60), "Taxis"}, {"bar", I_PBAR, c565(240, 110, 160), "Bar"}, {"motel", I_PMOTEL, c565(120, 200, 200), "Motel"},
+                            {"oficina", I_POFFICE, c565(170, 170, 200), "Imprenta"}, {"varadero", I_PBOAT, c565(90, 190, 220), "Varadero"}};
+constexpr uint16_t kRoute = c565(226, 96, 236);
+float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+}  // namespace
+Icon Game::poiIcon(const char* t, uint16_t* c) const {
+  for (const Place& p : kPlace)
+    if (!strcmp(p.type, t)) return c ? (void)(*c = p.color) : (void)0, p.icon;
+  if (c) *c = White;
+  return I_PIN;
+}
+void Game::mapIcon(float x, float y, Icon i, uint16_t c, float) const {
+  art.round(x - 5, y - 5, 10, 10, Night, 24);
+  art.iconHalf(x, y, i, c);
+}
+// ---- Iconos de accion --------------------------------------------------------------------------------------
+void Game::actions(float) {
+  Session& S = *s;
+  const Player& P = S.player;
+  struct Act { int icon; Action key; bool hot; } a[8];
+  int n = 0;
+  auto add = [&](int i, Action k, bool hot = true) { if (n < 8) a[n++] = {i, k, hot}; };
+  if (!mis->failed() && !mis->optA && !S.moving() && P.state != PState::Enter && P.state != PState::Exit && P.state != PState::Down && P.state != PState::Held) {
+    int e = -1;
+    switch (prompt_.what) {
+      case Do::Door: e = I_DOOR; break;
+      case Do::Leave: e = I_EXIT; break;
+      case Do::Counter: e = strcmp(S.inside() >= 0 ? S.poiType(S.inside()) : "", "gym") ? I_CART : I_PGYM; break;
+      case Do::Seat: case Do::Bench: e = I_SIT; break;
+      case Do::Bed: e = I_BED; break;
+      case Do::Talk: e = I_TALK; break;
+      case Do::Fuel: e = I_FUEL; break;
+      case Do::Garage: e = I_WRENCH; break;
+      case Do::Bus: e = P.state == PState::Ride ? I_EXIT : I_BUS; break;
+      case Do::Rescue: e = I_CRANE; break;
+      case Do::Gear: e = I_BOX; break;
+      case Do::Surrender: e = I_SURRENDER; break;
+      case Do::Mission: e = prompt_.id == 1 ? I_CAMERA : prompt_.id == 0 ? I_TALK : I_STAR; break;
+      case Do::Use: {
+        static const Icon U[6] = {I_TV, I_FRIDGE, I_WASH, I_CLOSET, I_BAG, I_PLAN};
+        const int u = S.col.room.d ? S.col.room.spot[prompt_.id].use - 6 : 0;
+        e = U[u < 0 || u > 5 ? 0 : u];
+        break;
+      }
+      default: break;
+    }
+    if (e >= 0) add(e, A_USE);
+    if (P.driving()) add(I_EXIT, A_VEHICLE, fabsf(P.speed()) < 3);
+    else if (P.state == PState::Foot && S.inside() < 0) {
+      bool car = prompt_.what == Do::EnterCar || prompt_.what == Do::Jack;
+      if (!car) {
+        const int c = S.cars.nearest(P.p, 2.4f);
+        car = (c >= 0 && S.cars[c].mode != CarMode::Rail && !S.cars[c].driver) || S.cars.parkedNear(P.p, 2.6f);
+      }
+      if (car) add(I_CAR, A_VEHICLE);
+    }
+    if (swapAllowed() && !P.driving()) add(S.hero ? I_JASON : I_LUCIA, A_SWAP, false);
+    add(I_PHONE, A_PHONE, false), add(I_MAP, A_MAP, false);
+  }
+  // Entran y salen con suavidad: cada icono conserva su sitio mientras exista
+  static struct Slot { int icon = -1; Action key = A_USE; float a = 0, y = 0; bool on = false; } slot[8];
+  for (Slot& q : slot) q.on = false;
+  const float H = 21, top = 120 - (float)n * H / 2;
+  for (int i = 0; i < n; ++i) {
+    Slot* q = nullptr;
+    for (Slot& k : slot) if (k.icon == a[i].icon && k.key == a[i].key) q = &k;
+    if (!q) for (Slot& k : slot) if (k.icon < 0) { q = &k, *q = Slot{a[i].icon, a[i].key, 0, top + (float)i * H, false}; break; }
+    if (!q) continue;
+    q->on = true, q->y += (top + (float)i * H - q->y) * .3f, q->a += ((a[i].hot ? 1.f : .5f) - q->a) * .22f;
+  }
+  for (Slot& q : slot) {
+    if (q.icon < 0) continue;
+    if (!q.on && (q.a -= .12f) <= 0) { q.icon = -1; continue; }
+    if (!cfg.hud) continue;
+    const char* k = keyName(cfg.key[q.key]);
+    char b[8];
+    snprintf(b, sizeof b, "%.5s", !strcmp(k, "Espacio") ? "Esp" : k);
+    const float w = fmaxf(12, art.width(b) + 7), W = 24 + w;
+    const int al = (int)(q.a * 32), back = (int)(q.a * (float)(4 + cfg.hudAlpha * 2));
+    art.round(396 - W, q.y, W, 19, Night, back);
+    art.icon(396 - W + 11, q.y + 9.5f, (Icon)q.icon, White, al);
+    ui.key(396 - w - 3, q.y + 3.5f, b, al);
+  }
+}
+void Game::subtitles() {
+  if (!cfg.subtitles) return;
+  const Talk* t = nullptr;
+  for (const Talk& k : talk_)
+    if (k.on && k.text && (!t || k.prio > t->prio) && (k.prio > 0 || (k.ped >= 0 && flat(s->crowd.ped[k.ped].p, s->player.pos()) < 9))) t = &k;
+  if (!t) return;
+  const FontId f = cfg.subSize ? F_HEAD : F_TEXT;
+  const float w = 236;
+  const float h = art.wrap(0, 0, w, t->text, White, f, true, 32, true), y = (film.playing() ? 210 : 226) - h;
+  if (cfg.subBack && !film.playing()) art.round(200 - w / 2 - 6, y - 3 - (t->who ? 11 : 0), w + 12, h + 6 + (t->who ? 11 : 0), Night, 13);
+  if (t->who) art.textC(200, y - 11, t->who, t->radio ? Teal : Coral);
+  if (t->radio) art.iconHalf(200 - art.width(t->who ? t->who : "") / 2 - 9, y - 5, I_PHONE, Teal);
+  art.wrap(200 - w / 2 + .9f, y + .9f, w, t->text, 0, f, true), art.wrap(200 - w / 2, y, w, t->text, White, f, true);
+}
+// Minimapa: gira con la camara (o con el norte arriba). Sin letras.
+void Game::minimap(float X, float Y, float WW, float HH, float dt) {
+  const V3 p = s->where();
+  const Camera cam = s->cam.camera();
+  const float a = cam.at.x - cam.eye.x, b = cam.at.z - cam.eye.z, l = sqrtf(a * a + b * b);
+  const float fx = cfg.mapNorth ? 0 : l > .01f ? a / l : 0, fz = cfg.mapNorth ? -1 : l > .01f ? b / l : 1;  // adelante; la derecha es (-fz, fx)
+  static float zoom = 3;
+  const float want = s->player.car() >= 0 ? 3.1f + clampf(fabsf(s->player.speed()) / 40, 0, 1) * 2.6f : 2.1f;  // metros por unidad
+  zoom += (want - zoom) * fminf(1, dt * 2);
+  const int x0 = art.u(X), y0 = art.u(Y), w = art.u(X + WW) - x0, h = art.u(Y + HH) - y0;
+  const float mpp = zoom / art.k();
+  const int cx = w / 2, cy = s->player.car() >= 0 && !cfg.mapNorth ? h * 2 / 3 : h / 2;
+  const int32_t dxx = (int32_t)(-fz * mpp / kMapScale * 65536), dxz = (int32_t)(fx * mpp / kMapScale * 65536);
+  for (int j = 0; j < h; ++j) {
+    const float U = (float)-cx, t = (float)(cy - j);
+    int32_t mx = (int32_t)((p.x + (-fz * U + fx * t) * mpp) / kMapScale * 65536), mz = (int32_t)((p.z + (fx * U + fz * t) * mpp) / kMapScale * 65536);
+    uint16_t* o = h_.px + (y0 + j) * h_.w + x0;
+    const int cut = j < 2 ? 2 - j : j > h - 3 ? j - h + 3 : 0;  // esquinas suaves
+    mx += dxx * cut, mz += dxz * cut;
+    for (int i = cut; i < w - cut; ++i, mx += dxx, mz += dxz) o[i] = world_->mapAt(mx >> 16, mz >> 16);
+  }
+  auto put = [&](float wx, float wz, float& sx, float& sy) {
+    const float dx = (wx - p.x) / mpp, dz = (wz - p.z) / mpp;
+    sx = (float)cx - fz * dx + fx * dz, sy = (float)cy - fx * dx - fz * dz;
+    return sx >= 0 && sy >= 0 && sx < (float)w && sy < (float)h;
+  };
+  const Gps& g = s->gps;
+  if (g.on && g.n > 1) {  // ruta: gruesa, recortada al recuadro
+    float ax = (float)cx, ay = (float)cy;
+    bool in0 = true;
+    const int th = art.u(2.2f);
+    for (int i = g.first + 1; i < g.n; ++i) {
+      float bx, by;
+      const bool in1 = put(g.line[i].x, g.line[i].z, bx, by);
+      if (in0 || in1) {
+        const int n = (int)fmaxf(fabsf(bx - ax), fabsf(by - ay));
+        if (n < 700)
+          for (int k = 0; k <= n; ++k) {
+            const int qx = (int)(ax + (n ? (bx - ax) * (float)k / (float)n : 0)), qy = (int)(ay + (n ? (by - ay) * (float)k / (float)n : 0));
+            if (qx >= 1 && qy >= 1 && qx < w - th && qy < h - th) h_.fill(x0 + qx, y0 + qy, th, th, kRoute);
+          }
+      } else if (i > g.first + 60) break;
+      ax = bx, ay = by, in0 = in1;
+    }
+  }
+  auto icon = [&](float wx, float wz, Icon k, uint16_t c, bool stick) {
+    float sx, sy;
+    if (!put(wx, wz, sx, sy)) {
+      if (!stick) return;
+      const float ex = sx - (float)cx, ey = sy - (float)cy;
+      float q = 1;
+      if (ex > 0) q = fminf(q, (float)(w - 6 - cx) / ex);
+      if (ex < 0) q = fminf(q, (float)(5 - cx) / ex);
+      if (ey > 0) q = fminf(q, (float)(h - 6 - cy) / ey);
+      if (ey < 0) q = fminf(q, (float)(5 - cy) / ey);
+      sx = (float)cx + ex * q, sy = (float)cy + ey * q;
+    }
+    mapIcon(X + clampf(sx / art.k(), 5, WW - 5), Y + clampf(sy / art.k(), 5, HH - 5), k, c);
+  };
+  for (int i = 0; i < world_->npoi; ++i) {
+    if (fabsf(world_->poi[i].x - p.x) > 300 || fabsf(world_->poi[i].z - p.z) > 300) continue;
+    uint16_t c;
+    const Icon k = poiIcon(s->poiType(i), &c);
+    icon(world_->poi[i].x, world_->poi[i].z, k, c, false);
+  }
+  if (!mis->active()) {
+    if (const int o = mis->offered(); o >= 0) {
+      const V3 q = mis->startOf(o);
+      icon(q.x, q.z, I_STAR, Gold, flat(q, p) < 420);
+    }
+    if (swapAllowed()) icon(s->other.p.x, s->other.p.z, s->hero ? I_JASON : I_LUCIA, Teal, false);
+  }
+  for (const auto& q : pin_) if (q.on) icon(q.x, q.z, I_PIN, Teal, &q == pin_ + (pinNow_ < 0 ? 0 : pinNow_) && pinNow_ >= 0);
+  for (int i = 0; i < Vehicles::kMax; ++i)
+    if (s->cars[i].mode != CarMode::None && s->cars[i].garage >= 0 && s->player.car() != i) icon(s->cars[i].p.x, s->cars[i].p.z, I_CAR, White, false);
+  if (mis->camCar >= 0) icon(s->cars[mis->camCar].p.x, s->cars[mis->camCar].p.z, I_EYE, Coral, true);
+  else if (g.on) icon(g.to.x, g.to.z, I_FLAG, mis->active() ? Gold : kRoute, true);
+  // Policia: zona que registran, patrullas y agentes
+  const CrimeSystem& C = s->crime;
+  if (C.wanted.stars()) {
+    const float R = C.wanted.radius();
+    for (int i = 0; C.wanted.phase != Wanted::Phase::Pursuit && i < 60; ++i) {
+      float sx, sy;
+      if (put(C.wanted.known.x + cosF((float)i * PI / 30) * R, C.wanted.known.z + sinF((float)i * PI / 30) * R, sx, sy)) h_.fill(x0 + (int)sx, y0 + (int)sy, 2, 2, Coral);
+    }
+    const bool f = fmodf(time_, .5f) < .25f;
+    for (const Unit& u : C.police.unit) {
+      float sx, sy;
+      if (u.st != Unit::St::Free && u.car >= 0 && put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) h_.fill(x0 + (int)sx - 2, y0 + (int)sy - 2, 4, 4, f ? c565(232, 40, 52) : c565(60, 110, 255));
+    }
+    for (int i = 0; i < Crowd::kMax; ++i) {
+      float sx, sy;
+      if (C.police.officer(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 2, 2, f ? c565(60, 110, 255) : White);
+    }
+  }
+  for (int f : {0, 1, 2, 3, 4, 5, 6, 7}) {  // rivales en pie
+    float sx, sy;
+    if (const int k = mis->foe(f); k >= 0 && put(s->crowd.ped[k].p.x, s->crowd.ped[k].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 3, 3, Red);
+  }
+  // Protagonista: flecha segun su orientacion respecto al mapa
+  const float yaw = s->player.heading(), ux = sinF(yaw), uz = cosF(yaw), dx = -fz * ux + fx * uz, dy = -(fx * ux + fz * uz), z = art.k();
+  const int px = x0 + cx, py = y0 + cy;
+  for (int pass = 0; pass < 2; ++pass)
+    for (float k = -4.5f * z; k <= 5.5f * z; k += .5f) {
+      const float hw = (5.5f * z - k) * .45f + (pass ? 0 : 1.4f);
+      if (k < -2.5f * z && !pass) continue;
+      for (float q = -hw; q <= hw; q += .5f) {
+        if (k < -2.2f * z && fabsf(q) < (-2.2f * z - k) * 1.6f) continue;
+        h_.fill(px + (int)floorf(dx * k - dy * q + .5f), py + (int)floorf(dy * k + dx * q + .5f), 1, 1, pass ? White : Night);
+      }
+    }
+  // Marco: con la policia encima late en rojo y azul
+  const uint16_t edge = C.wanted.stars() ? (fmodf(time_ * (C.wanted.phase == Wanted::Phase::Pursuit ? 2.2f : 1.1f), 1) < .5f ? c565(226, 50, 62) : c565(60, 104, 240)) : c565(30, 26, 48);
+  h_.fill(x0 + 2, y0, w - 4, 1, edge), h_.fill(x0 + 2, y0 + h - 1, w - 4, 1, edge), h_.fill(x0, y0 + 2, 1, h - 4, edge), h_.fill(x0 + w - 1, y0 + 2, 1, h - 4, edge);
+  h_.fill(x0 + 1, y0 + 1, 1, 1, edge), h_.fill(x0 + w - 2, y0 + 1, 1, 1, edge), h_.fill(x0 + 1, y0 + h - 2, 1, 1, edge), h_.fill(x0 + w - 2, y0 + h - 2, 1, 1, edge);
+}
+void Game::hud(float dt) {
+  Session& S = *s;
+  const Player& P = S.player;
+  char b[64];
+  const bool cine = mis->talking() || S.cam.mode == CamMode::Cinema;
+  // Golpe recibido: los bordes se enrojecen un instante. Poca salud: tambien se nota
+  const float hurt = fmaxf(S.crime.flash, P.health < 30 ? .35f + .15f * sinF(time_ * 5) : 0);
+  if (hurt > .05f)
+    for (int i = 0; i < 6; ++i) {
+      const float k = (float)i * 3;
+      const int q = (int)(hurt * (float)(14 - i * 2));
+      art.blend(k, k, 400 - 2 * k, 3, Red, q), art.blend(k, 237 - k, 400 - 2 * k, 3, Red, q), art.blend(k, k + 3, 3, 234 - 2 * k, Red, q), art.blend(397 - k, k + 3, 3, 234 - 2 * k, Red, q);
+    }
+  if (mis->talking()) {
+    const int bar = h_.h * 26 / 240;
+    h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
+  }
+  // Minimapa e indicadores pegados a el
+  static const float MW[3] = {62, 80, 104}, MH[3] = {42, 54, 70};
+  const float W = MW[cfg.mapSize % 3], H = MH[cfg.mapSize % 3], x = 6, y = 240 - 12 - H;
+  if (!cine && !S.moving()) {
+    if (cfg.minimap && S.inside() < 0) minimap(x, y, W, H, dt);
+    const float by = 240 - 9;
+    ui.bar(x, by, W * .62f, 2.4f, P.health / 100, P.health < 30 ? Red : Green);
+    if (P.car() >= 0) {
+      const Vehicle& c = S.cars[P.car()];
+      ui.bar(x + W * .62f + 2, by, W * .19f - 2, 2.4f, c.fuel, c.fuel < .15f ? Red : Gold);
+      ui.bar(x + W * .81f + 2, by, W * .19f - 2, 2.4f, c.health / 100, c.health < 40 ? Red : Teal);
+    }
+    float iy = y - 7;
+    if (const int k = S.crime.wanted.stars())  // busqueda: un escudo pequeno por nivel; se apagan al esconderse
+      for (int i = 0; i < k; ++i) art.iconHalf(x + 5 + (float)i * 9, iy, I_POLICE, i == k - 1 && S.crime.wanted.phase == Wanted::Phase::Search && fmodf(time_, .8f) < .4f ? Off : White);
+    if (S.crime.gear && !P.driving()) {
+      art.iconHalf(x + W - 14, iy, I_BOX, Teal);
+      if (S.crime.ammo > 0) snprintf(b, sizeof b, "%d", S.crime.ammo), art.shade(x + W - 8, iy - 5, b, White);
+    }
+    if (mis->timer >= 0) {
+      const int t = (int)ceilf(mis->timer);
+      snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
+      const float tx = 200 - art.width(b, F_HEAD) / 2;
+      art.icon(tx - 11, 14, I_CLOCK, t < 15 ? Coral : White), art.shade(tx, 6, b, t < 15 && fmodf(time_, .5f) < .25f ? Red : White, F_HEAD);
+    }
+    if (mis->total > 1) snprintf(b, sizeof b, "%d/%d", mis->count, mis->total), art.shade(200 - art.width(b) / 2, mis->timer >= 0 ? 24 : 8, b, White);
+    if (mis->hasTarget && mis->camCar >= 0) {  // distancia al perseguido: un punto entre dos marcas
+      const float d = flat(S.cars[mis->camCar].p, P.pos());
+      const Step* q = mis->step();
+      const float hi = q && q->y > 0 ? q->y : 120, lo = q ? q->x : 11;
+      ui.bar(160, 12, 80, 2.4f, 0, Teal);
+      art.fill(160 + 80 * fminf(1, lo / hi), 10, 1, 6, Coral), art.icon(160 + 80 * clampf(d / hi, 0, 1), 13, I_EYE, d < lo || d > hi * .9f ? Coral : Teal);
+    }
+    if (moneyT_ > 0) {  // el bolsillo, solo cuando cambia
+      snprintf(b, sizeof b, "%d $", S.eco.money);
+      const int al = (int)(fminf(1, moneyT_ * 2) * 32);
+      art.textR(394.8f, 8.8f, b, 0, F_HEAD, al), art.textR(394, 8, b, S.eco.lastChange < 0 ? Coral : Green, F_HEAD, al);
+    }
+    if (swapT_ > 0) art.icon(200, 120, S.hero ? I_LUCIA : I_JASON, White, (int)(fminf(1, swapT_ * 2) * 32));
+    if (cfg.reminder && remindT_ > 0 && mis->objective) art.shade(x, y - 24, mis->objective, Sand, F_TEXT, (int)(fminf(1, remindT_) * 32));
+    actions(dt);
+    // Mira: solo al apuntar
+    if (P.guard && P.gear >= G_PULSE) {
+      const int cx = h_.w / 2, cy = h_.h / 2;
+      h_.fill(cx - 6, cy, 4, 1, White), h_.fill(cx + 3, cy, 4, 1, White), h_.fill(cx, cy - 6, 1, 4, White), h_.fill(cx, cy + 3, 1, 4, White);
+    }
+  }
+  if (saves.busy()) art.iconHalf(392, 232, I_SAVE, fmodf(time_, .6f) < .3f ? Teal : Off);
+  // Decision de la historia
+  if (mis->optA && !S.moving()) {
+    const char* o[2] = {mis->optA, mis->optB};
+    for (int i = 0; i < 2; ++i) {
+      const char* k = keyName(cfg.key[i ? A_VEHICLE : A_USE]);
+      const float tw = art.width(o[i], F_HEAD) + 34, px = i ? 206 : 194 - tw;
+      art.round(px, 168, tw, 20, Night, 24);
+      const float kw = ui.key(px + 5, 172, k);
+      art.text(px + kw + 10, 170, o[i], White, F_HEAD);
+    }
+  }
+  if (mis->failed()) {  // sin rotulo: la imagen se apaga y quedan dos salidas
+    art.blend(0, 0, 400, 240, Night, 18);
+    const struct { Icon i; Action k; uint16_t c; } o[2] = {{I_RETRY, A_USE, Teal}, {I_CROSS, A_VEHICLE, Coral}};
+    for (int i = 0; i < 2; ++i) {
+      const float px = i ? 212 : 152;
+      art.round(px, 106, 36, 40, Night, 26), art.icon(px + 18, 118, o[i].i, o[i].c);
+      const char* k = keyName(cfg.key[o[i].k]);
+      ui.key(px + 18 - fmaxf(12, art.width(k) + 7) / 2, 130, k);
+    }
+  }
+  subtitles();
+  if (flashT_ > 0) art.blend(0, 0, 400, 240, White, (int)(flashT_ * 32));
+}
+
+// ---- Mapa completo ---------------------------------------------------------------------------------------------
+void Game::scrMap() {
+  const Session& S = *s;
+  if (in_.wheel > 0 || in_.hit(A_ZOOMIN)) mapZoom_ = fminf(7, mapZoom_ * 1.35f);
+  if (in_.wheel < 0 || in_.hit(A_ZOOMOUT)) mapZoom_ = fmaxf(.85f, mapZoom_ / 1.35f);
+  const bool full = mapFull_ > .5f;
+  if (in_.hit(A_VEHICLE)) mapFull_ = full ? 0 : 1;
+  const float mpu = 15.6f / mapZoom_, mpp = mpu / art.k();  // metros por unidad y por punto
+  const float st = 160 * mpu / 30;
+  if (in_.on(A_MLEFT) || in_.on(A_LEFT)) mapX_ -= st;
+  if (in_.on(A_MRIGHT) || in_.on(A_RIGHT)) mapX_ += st;
+  if (in_.on(A_UP) || in_.on(A_FORWARD)) mapZ_ -= st;
+  if (in_.on(A_DOWN) || in_.on(A_BACK)) mapZ_ += st;
+  mapX_ += in_.mouseX * mpu * .35f, mapZ_ += in_.mouseY * mpu * .35f;
+  const float CX = full ? 200 : 150, CY = 120;
+  if (in_.touchX >= 0) mapX_ += (in_.touchX / art.k() - CX) * mpu, mapZ_ += (in_.touchY / art.k() - CY) * mpu;
+  mapX_ = clampf(mapX_, 0, kWorldW), mapZ_ = clampf(mapZ_, 0, kWorldD);
+  ui.pointer = false;
+  const int32_t d = (int32_t)(mpp / kMapScale * 65536);
+  int32_t mz = (int32_t)((mapZ_ - CY * mpu) / kMapScale * 65536);
+  const uint16_t sea = world_->mapAt(kMapW - 1, kMapH - 1);
+  for (int j = 0; j < h_.h; ++j, mz += d) {
+    uint16_t* o = h_.px + j * h_.w;
+    int32_t mx = (int32_t)((mapX_ - CX * mpu) / kMapScale * 65536);
+    for (int i = 0; i < h_.w; ++i, mx += d) o[i] = (mx | mz) < 0 || mx >= kMapW << 16 || mz >= kMapH << 16 ? sea : world_->mapAt(mx >> 16, mz >> 16);
+  }
+  auto put = [&](float x, float z, float& sx, float& sy) {
+    sx = CX + (x - mapX_) / mpu, sy = CY + (z - mapZ_) / mpu;
+    return sx > 5 && sy > 5 && sx < 395 && sy < 235;
+  };
+  float sx, sy, ax = 0, ay = 0;
+  if (S.gps.on)
+    for (int i = S.gps.first; i < S.gps.n; ++i) {
+      put(S.gps.line[i].x, S.gps.line[i].z, sx, sy);
+      if (i > S.gps.first && fabsf(sx) < 2000 && fabsf(sy) < 2000 && fabsf(ax) < 2000 && fabsf(ay) < 2000)
+        for (int k = 0; k < 2; ++k) h_.line(art.u(ax) + k, art.u(ay), art.u(sx) + k, art.u(sy), kRoute), h_.line(art.u(ax), art.u(ay) + k, art.u(sx), art.u(sy) + k, kRoute);
+      ax = sx, ay = sy;
+    }
+  // Barrios de lejos; calles con nombre de cerca
+  static V3 zone[WZ_COUNT];
+  if (zone[0].y == 0) {  // centro de cada barrio: la casilla mas cercana a su media
+    V3 m[WZ_COUNT];
+    for (int k = 0; k < kZoneW * kZoneW; ++k) { V3& q = m[world_->zone[k]]; q.x += (float)(k % kZoneW), q.z += (float)(k / kZoneW), q.y += 1; }
+    for (int z = 0; z < WZ_COUNT; ++z) {
+      float bd = 1e9f;
+      for (int k = 0; k < kZoneW * kZoneW; ++k)
+        if (world_->zone[k] == z && m[z].y > 0)
+          if (const float e = powf((float)(k % kZoneW) - m[z].x / m[z].y, 2) + powf((float)(k / kZoneW) - m[z].z / m[z].y, 2); e < bd) bd = e, zone[z] = {((float)(k % kZoneW) + .5f) * kZoneCell, 1, ((float)(k / kZoneW) + .5f) * kZoneCell};
+    }
+  }
+  struct Box4 { float x0, y0, x1, y1; } used[26];
+  int nused = 0;
+  auto room = [&](const char* t, float x, float y) {  // sin pisar otro rotulo
+    const float w = art.width(t) / 2 + 2;
+    const Box4 b{x - w, y - 5, x + w, y + 6};
+    for (int i = 0; i < nused; ++i) if (b.x0 < used[i].x1 && b.x1 > used[i].x0 && b.y0 < used[i].y1 && b.y1 > used[i].y0) return false;
+    if (nused < 26) used[nused++] = b;
+    return true;
+  };
+  if (mapZoom_ < 2.4f) {
+    for (int z = 0; z < WZ_COUNT; ++z) if (put(zone[z].x, zone[z].z, sx, sy) && room(kZoneName[z], sx, sy)) art.shade(sx - art.width(kZoneName[z]) / 2, sy - 6, kZoneName[z], White, F_TEXT, 28);
+  } else {
+    uint32_t seen[14];
+    int n = 0;
+    for (int e = 0; e < world_->nedge && n < 14; ++e) {
+      const WEdge& E = world_->edge[e];
+      if (E.cls == WC_RAMP || E.len < (E.cls == WC_AVENUE || E.cls == WC_HIGHWAY ? 60.f : mapZoom_ > 4 ? 60.f : 1e9f)) continue;
+      const V3 m = world_->along(e, E.len / 2, 0);
+      if (!put(m.x, m.z, sx, sy) || (!full && sx > 290)) continue;
+      bool dup = false;
+      for (int k = 0; k < n; ++k) dup |= seen[k] == E.name;
+      if (dup) continue;
+      if (!room(world_->str(E.name), sx, sy)) continue;
+      seen[n++] = E.name;
+      art.shade(sx - art.width(world_->str(E.name)) / 2, sy - 5, world_->str(E.name), Sand, F_TEXT, 26);
+    }
+  }
+  float best = 9 * mpu;
+  const char* name = nullptr;
+  int pin = -1;
+  V3 snap{mapX_, 0, mapZ_};
+  auto near = [&](V3 p, const char* n) {
+    if (const float q = flat(p, {mapX_, 0, mapZ_}); q < best) return best = q, name = n, snap = p, pin = -1, true;
+    return false;
+  };
+  for (int i = 0; i < world_->npoi; ++i) {
+    const WPoi& p = world_->poi[i];
+    uint16_t c;
+    const Icon k = poiIcon(S.poiType(i), &c);
+    if (put(p.x, p.z, sx, sy)) mapIcon(sx, sy, k, c);
+    near({p.x, p.y, p.z}, S.poiName(i));
+  }
+  for (int i = 0; i < kSpots; ++i)
+    if (mis->spots >> i & 1) {
+      const V3 p = mis->anchor(kSpot[i].place);
+      if (put(p.x, p.z, sx, sy)) mapIcon(sx, sy, I_EYE, Teal);
+      near(p, kSpot[i].name);
+    }
+  if (!mis->active())
+    for (int who = 0; who < 2; ++who)
+      if (const int o = mis->offeredTo(who); o >= 0 && playing && (who == S.hero || mis->offeredTo(S.hero) != o)) {
+        const V3 p = mis->startOf(o);
+        if (put(p.x, p.z, sx, sy)) mapIcon(sx, sy, I_STAR, who == S.hero ? Gold : Off);
+        if (who == S.hero) near(p, kMission[o].title);
+      }
+  for (int i = 0; i < Vehicles::kMax; ++i)
+    if (S.cars[i].mode != CarMode::None && S.cars[i].garage >= 0 && put(S.cars[i].p.x, S.cars[i].p.z, sx, sy)) mapIcon(sx, sy, I_CAR, White);
+  if (S.other.placed && put(S.other.p.x, S.other.p.z, sx, sy)) mapIcon(sx, sy, S.hero ? I_JASON : I_LUCIA, Teal);
+  for (int i = 0; i < 8; ++i)
+    if (pin_[i].on) {
+      if (put(pin_[i].x, pin_[i].z, sx, sy)) mapIcon(sx, sy, I_PIN, i == pinNow_ ? kRoute : Teal);
+      if (near({pin_[i].x, 0, pin_[i].z}, "Tu marcador")) pin = i;
+    }
+  if (S.gps.on && put(S.gps.to.x, S.gps.to.z, sx, sy)) mapIcon(sx, sy, I_FLAG, mis->active() ? Gold : kRoute);
+  if (S.crime.wanted.stars())
+    for (int i = 0; i < 80; ++i)
+      if (put(S.crime.wanted.known.x + cosF((float)i * PI / 40) * S.crime.wanted.radius(), S.crime.wanted.known.z + sinF((float)i * PI / 40) * S.crime.wanted.radius(), sx, sy)) art.fill(sx, sy, 1.4f, 1.4f, Coral);
+  // Jugador
+  const V3 p = S.where();
+  if (put(p.x, p.z, sx, sy)) {
+    const float yaw = S.player.heading(), ux = sinF(yaw), uy = cosF(yaw), z = art.k();
+    const int px = art.u(sx), py = art.u(sy);
+    for (int pass = 0; pass < 2; ++pass)
+      for (float k = -4 * z; k <= 6 * z; k += .5f) {
+        const float hw = (6 * z - k) * .45f + (pass ? 0 : 1.3f);
+        for (float q = -hw; q <= hw; q += .5f) h_.fill(px + (int)floorf(ux * k - uy * q + .5f), py + (int)floorf(uy * k + ux * q + .5f), 1, 1, pass ? White : Night);
+      }
+  }
+  // Cursor
+  for (int k = 4; k < 11; ++k) art.fill(CX - (float)k, CY, 1, .9f, White), art.fill(CX + (float)k, CY, 1, .9f, White), art.fill(CX, CY - (float)k, .9f, 1, White), art.fill(CX, CY + (float)k, .9f, 1, White);
+  if (!name) {
+    const int e = world_->nearestEdge(mapX_, mapZ_, 40);
+    name = e >= 0 ? world_->str(world_->edge[e].name) : kZoneName[world_->zoneAt(mapX_, mapZ_)];
+  }
+  const float nw = art.width(name, F_HEAD) + 18;
+  art.round(CX - nw / 2, 6, nw, 18, Night, 25), art.textC(CX, 7, name, White, F_HEAD);
+  if (!full) {  // leyenda
+    art.round(302, 6, 94, 228, Night, 26);
+    art.text(309, 9, mapPick_ ? "¿Adónde vamos?" : "Mapa", Sand, F_HEAD);
+    float y = 31;
+    auto row = [&](Icon i, uint16_t c, const char* t) { art.iconHalf(313, y, i, c), art.text(321, y - 6, t, Dim), y += 10.2f; };
+    for (const Place& q : kPlace) if (strcmp(q.type, "depto")) row(q.icon, q.color, q.label);
+    row(I_STAR, Gold, "Historia"), row(I_EYE, Teal, "Lugar visto"), row(I_PIN, Teal, "Marcador");
+  }
+  const char* help = mapPick_ ? "Intro elegir   + - zoom   Esc cancelar" : "Intro marcar   + - zoom   R tu sitio   F pantalla completa";
+  if (!full) art.round(6, 220, 290, 14, Night, 23), art.text(12, 221.5f, help, Dim);
+  if (in_.hit(A_RESETCAM)) mapX_ = p.x, mapZ_ = p.z;
+  const bool pick = ui.ok() || ui.clicked(0, 0, 400, 240);
+  if (ui.back() || (in_.hit(A_MAP) && t_ > .1f)) {
+    mapPick_ = false, mapFull_ = 0;
+    close();
+    return;
+  }
+  if (!pick) return;
+  ui.sound = Ui::Ok;
+  if (!mapPick_) {
+    if (pin >= 0) {  // quitar
+      pin_[pin].on = 0;
+      if (pin == pinNow_) { pinNow_ = -1; if (!mis->active()) s->gps.clear(); }
+      return;
+    }
+    int k = 0;
+    while (k < 7 && pin_[k].on) ++k;
+    pin_[k].on = 1, pin_[k].x = snap.x, pin_[k].z = snap.z, pinNow_ = k;
+    if (!mis->active()) s->gps.set(snap, "");
+    return;
+  }
+  // Taxi: destino elegido
+  mapPick_ = false;
+  const int c = s->taxiCar;
+  if (c >= 0 && flat(snap, p) > 40 && s->eco.money >= 10 && s->traffic.route(c, snap)) {
+    s->player.ride(c);
+    s->gps.set(snap, "");
+    audio.play(Sfx::CarDoor, .8f);
+  } else
+    audio.play(Sfx::Fail, .5f);
+  go(Screen::Play);
+}
+void Game::perfPanel() {
+  const PerfMonitor& P = perf;
+  char b[80];
+  if (cfg.showFps == 1) {
+    snprintf(b, sizeof b, "%.1f", P.fps);
+    art.round(186, 1, 28, 12, Night, 22), art.textC(200, 1.5f, b, P.fps < (cfg.pace ? 18.5f : 28.5f) ? Coral : Green);
+    return;
+  }
+  static const char* const N[] = {"lógica", "escena", "geometría", "relleno", "interfaz", "pantalla", "total"};
+  art.round(2, 2, 176, 150, Night, 26);
+  float y = 4;
+  auto line = [&](uint16_t c, const char* t) { art.text(7, y, t, c), y += 11; };
+  snprintf(b, sizeof b, "%.1f IPS   tarde %u de %u", P.fps, (unsigned)P.lost, (unsigned)P.frames), line(Green, b);
+  for (int i = 0; i < (int)Phase::Count; ++i) snprintf(b, sizeof b, "%s  %.1f  (máx %.1f) ms", N[i], (float)P.avg[i] / 1000, (float)P.peak[i] / 1000), line(i == (int)Phase::Total ? White : Dim, b);
+  const GfxStats g = r.gfx->stats();
+  snprintf(b, sizeof b, "%dx%d  tri %d  obj %d  det %.2f", h_.w, h_.h, g.trisOut, g.objects, lod.value), line(Sand, b);
+  if (loaded_) snprintf(b, sizeof b, "sect %d +%d  leído %u MB  mallas +%d", s->stream.stats.ready, s->stream.stats.pending, (unsigned)(s->stream.stats.bytes >> 20), s->stream.obra.pending), line(Sand, b);
+  if (loaded_) snprintf(b, sizeof b, "coches %d  gente %d  sonidos %d", s->traffic.stats.active, s->crowd.stats.active, audio.stats.active), line(Sand, b);
+  const MemoryInfo m = plat->memory();
+  snprintf(b, sizeof b, "interna %u K (mín %u)", (unsigned)(m.fastFree >> 10), (unsigned)(m.fastMin >> 10)), line(Sand, b);
+  snprintf(b, sizeof b, "PSRAM %u K (mín %u)", (unsigned)(m.bigFree >> 10), (unsigned)(m.bigMin >> 10)), line(Sand, b);
+}
+}  // namespace gp4

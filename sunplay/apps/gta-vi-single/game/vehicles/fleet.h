@@ -40,6 +40,7 @@ class Fleet {
   void leave(int i, V3 p, float yaw, float health, float fuel, uint8_t paint);
   void wreck(int i) { car[i].st = St::Workshop, car[i].days = 2; }
   Car* car = nullptr;
+  int turns = 20;                                // ajustes: cada cuantas imagenes avanza cada uno de los que no se ven
   struct Stats { int light = 0, active = 0, parked = 0, shop = 0; } stats;
   void count();
   // Partida guardada: solo lo que ha cambiado respecto al reparto inicial
