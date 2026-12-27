@@ -15,6 +15,9 @@ fotogramas por segundo son una estimación, no una medida.
 >
 > **Segundo juego:** [NEON REQUIEM](docs/11_neon_requiem.md), supervivencia cyberpunk. Copia
 > `sunplay/bin/neon-requiem-1.1.1.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
+>
+> **Tercer juego:** [LUMBRE](docs/12_lumbre.md), terror psicológico en seis episodios con cinemáticas y voces. Está en
+> `sunplay/bin/lumbre-1.0.0.spg` y se instala igual. Probado solo en simulación.
 
 ## Llevarlo a la placa
 
@@ -66,6 +69,7 @@ pantalla.
 | [Grabar y probar](docs/grabar_en_la_placa.md) | Guía para la primera vez y lista de pruebas físicas |
 | [06 Informe del juego](docs/06_informe_juego.md) | Fases 3 a 10: hecho, probado, estimado y pendiente |
 | [11 NEON REQUIEM](docs/11_neon_requiem.md) | El segundo juego: controles, estado real, coste estimado y pruebas físicas |
+| [12 LUMBRE](docs/12_lumbre.md) | El tercer juego: controles, estado real, coste estimado y pruebas físicas |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

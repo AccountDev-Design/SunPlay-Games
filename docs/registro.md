@@ -11,6 +11,7 @@
 | Historia completa jugada ocho veces | `8144eeb` | Estable en simulación |
 | Criminalidad y policía, contenido versión 2 | `b2e8f3f` | Estable en simulación; compila; sin probar en placa |
 | Firmware y contenido entregados | `85699e7` (versión que enseña la placa) | Compila; sin probar en placa |
+| LUMBRE 1.0.0, tercer juego | `8f51939` | Estable en simulación; el módulo del P4, en QEMU; sin probar en placa |
 
 Para volver a uno: `git checkout COMMIT`. La versión grabada sale abajo en el
 launcher.
@@ -67,6 +68,19 @@ launcher.
 | Un peatón saltaba 2,5 m junto a un coche lento | El coche lo sacaba de golpe | Lo aparta poco a poco |
 | Las patrullas sabían dónde se escondía el jugador | Salían de alrededor de su posición real | Salen del último sitio conocido |
 | Un coche sin salud no avanzaba y no lo decía | Quedaba a 0 sin mensaje | Aviso de avería y taller o coche nuevo |
+
+### LUMBRE
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Un sector del valle podía soltarse mientras se dibujaba | La espera contaba vueltas de la tarea de fondo, no imágenes | Se suelta cuando han empezado tres imágenes. Lo encontró el detector de carreras |
+| Una frase nueva podía mezclarse con la anterior | El canal se reutilizaba con una lectura de la unidad a medias | Un canal que se está leyendo no se reutiliza |
+| Sin pilas y con la linterna encendida, la carga no volvía nunca | Gastaba más de lo que recuperaba | Sin concentrar el haz, siempre recupera |
+| Un callado esperaba para siempre detrás de una pared | Se paraba al borde de la luz sin mirar si te veía | Solo espera si te tiene a la vista |
+| Una persona encima de un objeto impedía cogerlo | *Hablar* ganaba siempre | Lo que se coge va primero |
+| Los vecinos nunca charlaban | El estado se borraba en la misma imagen en que empezaba | Corregido; además, se acercan unos a otros |
+| Un módulo recién construido se colgaba al abrirlo | `compilar.sh` llamado una vez con ruta relativa y otra absoluta: las dependencias no casaban y quedaban objetos viejos | La carpeta de objetos se usa siempre en absoluto |
+| El humo de las entidades parecía discos negros | La mezcla usaba la misma opacidad en toda la imagen | La opacidad sale del brillo de cada punto |
 
 ## Fallos que eran de las pruebas
 

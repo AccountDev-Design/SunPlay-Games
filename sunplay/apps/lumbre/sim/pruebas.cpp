@@ -73,10 +73,11 @@ static void put(const std::string& p, const std::vector<uint8_t>& d) { FILE* f =
 
 // ---- Grupos -------------------------------------------------------------------------------------------------------------------
 static void recursos() {
-  const std::string app = pc.app, tmp = pc.save + "/rec", kit = app + "/../../build/apps/lumbre/paquete/comun.gp4";
+  const std::string app = pc.app, tmp = pc.save + "/rec";
   std::filesystem::create_directories(tmp);
   uint32_t n = 0;
-  std::vector<uint8_t> z = get(app + "/comun.lbz");
+  std::vector<uint8_t> z = get(app + "/../paquete/comun.gp4");      // lo deja construir.sh
+  if (z.empty()) z = get(app + "/comun.lbz");
   if (ok(z.size() > 1000 && !memcmp(z.data(), "LBZ1", 4), "hay un recurso comprimido que probar")) {
     pc.app = tmp, put(tmp + "/x", z);
     uint8_t* p = loadFile("x", n);
@@ -153,13 +154,15 @@ static void guardado() {
   g.at(1, 0);
   g.until([&] { return g.g.prog.point >= 1; }, 60), g.run(2);
   Progress x;
-  ok(loadProgress(x) && x.point == 1, "al llegar a un punto de control se guarda solo (punto %d)", x.point);
+  const bool got = loadProgress(x);
+  ok(got && x.point == 1, "al llegar a un punto de control se guarda solo (punto %d)", x.point);
   pc.unplugged = true, g.g.driveLost(true);
   g.g.script.stage.savePoint = 2, g.g.script.stage.saveText = "Prueba";
   g.play = false, g.run(3);
   const bool warned = g.g.saveFailed;
   pc.unplugged = false, g.g.driveLost(false), g.run(8);
-  ok(warned && loadProgress(x) && x.point == 2 && !g.g.saveFailed, "sin unidad avisa; al volver, guarda sin perder nada (punto %d)", x.point);
+  const bool again = loadProgress(x);
+  ok(warned && again && x.point == 2 && !g.g.saveFailed, "sin unidad avisa; al volver, guarda sin perder nada (punto %d)", x.point);
   ok(g.g.saveNow() == 1, "el boton Guardar de SunPlay OS funciona a mitad de un tramo");
   Bench h;
   ok(h.g.hasSave && h.g.resume() && h.g.prog.point == 2 && h.g.script.episode == 0, "al volver a abrir el juego, Continuar sigue en el punto guardado");
@@ -319,7 +322,7 @@ static void vista(int e) {   // un episodio entero viendo todas las escenas y bu
 static void pies() {   // el pie apoyado no patina
   Bench b;
   b.calm("carretera");
-  struct Foot { V3 p; bool down = false; } last[2];
+  struct Foot { V3 p, toe, heel; bool down = false; } last[2];
   auto walk = [&](const char* name, std::initializer_list<Action> keys, float turn, float limit) {
     for (Action a : keys) b.g.input.key(b.g.settings.binds.key[(int)a][0], true, pc.micros());
     b.run(1);
@@ -330,10 +333,21 @@ static void pies() {   // el pie apoyado no patina
       if (turn != 0) b.g.input.move((int)turn, 0, pc.micros());
       b.frame();
       const Rig& r = b.me().rig;
-      for (int s = 0; s < 2; ++s) { const Foot now{r.foot[s].at, r.foot[s].down}; if (now.down && last[s].down) { const float d = sqrtf(dist2(now.p, last[s].p)) * 100; worst = std::max(worst, d), sum += d, ++n; } last[s] = now; }
+      const Person& q = b.me();
+      const float scale = kCast[q.who].height / kHumanHeight;
+      Pose pose;
+      rigPose(r, {q.p, q.vel, q.yaw, scale, &kCast[q.who].style, &kHuman}, pose);
+      const M4 body = bodyMatrix(q.p, q.yaw, scale);
+      for (int s = 0; s < 2; ++s) {
+        // Donde se dibuja el pie: la punta y el talon del hueso, no lo que pretende la marcha
+        const V3 a = kHuman.j[s ? B_FOOT_R : B_FOOT_L];
+        const M4& k = pose.bone[s ? B_FOOT_R : B_FOOT_L];
+        const Foot now{r.foot[s].at, body.point(k.point(a + V3{0, -a.y, .13f})), body.point(k.point(a + V3{0, -a.y, -.06f})), r.foot[s].down};
+        if (now.down && last[s].down) { const float d = std::max(sqrtf(dist2(now.p, last[s].p)), std::min(sqrtf(dist2(now.toe, last[s].toe)), sqrtf(dist2(now.heel, last[s].heel)))) * 100; worst = std::max(worst, d), sum += d, ++n; } last[s] = now; }
     }
     for (Action a : keys) b.g.input.key(b.g.settings.binds.key[(int)a][0], false, pc.micros());
     const float v = sqrtf(b.me().vel.x * b.me().vel.x + b.me().vel.z * b.me().vel.z);
+    if (b.g.cast.quiet) b.tap(b.g.settings.binds.key[(int)Action::Quiet][0]);
     b.run(1);
     ok(n > 25 && worst < limit, "%s (%.1f m/s): el pie apoyado se mueve %.2f cm por imagen de media y %.2f como mucho", name, (double)v, (double)(sum / (float)std::max(n, 1)), (double)worst);
   };

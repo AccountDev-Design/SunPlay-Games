@@ -50,3 +50,13 @@ SunPlay OS (sunplay/)
   Tipografia Figtree: SIL Open Font License 1.1 (sunplay/assets/fonts/OFL.txt).
   sunplay/bin/esp32-c6-2.13.1.bin contiene el firmware de ESP-Hosted para el
   ESP32-C6, sin cambios.
+
+LUMBRE (sunplay/apps/lumbre/)
+  Historia, personajes, dialogos, modelos, texturas, efectos y musica son
+  originales y se generan con el codigo de este repositorio. No se ha extraido
+  ni copiado nada de ningun otro juego. "Alan Wake" es una marca de Remedy
+  Entertainment; este proyecto no esta afiliado ni respaldado por ella.
+  Las voces (voces.bin, dentro del paquete) se han sintetizado con SVOX Pico
+  (https://android.googlesource.com/platform/external/svox/), Copyright 2008-2009
+  SVOX AG, licencia Apache-2.0. Debian lo reparte en "non-free" porque los datos
+  de idioma se publican sin sus fuentes. El sintetizador no va en el juego.
