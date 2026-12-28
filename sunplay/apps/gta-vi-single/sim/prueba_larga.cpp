@@ -90,7 +90,7 @@ int main(int argc, char** argv) {
     if (f % 900 == 0) {
       s.cars.fleet.count();
       const auto& F = s.cars.fleet.stats;
-      CHECK(F.light + F.active + F.parked + F.shop == 1000, "el parque suma %d", F.light + F.active + F.parked + F.shop);
+      CHECK(F.light + F.active + F.parked + F.shop + F.garage == Fleet::kCars, "el parque suma %d", F.light + F.active + F.parked + F.shop + F.garage);
       for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& c = s.cars[i]; c.mode != CarMode::None) CHECK(c.p.x == c.p.x && c.p.y > -40 && c.p.y < 420 && c.yaw == c.yaw, "coche %d en %.0f %.0f %.0f", i, c.p.x, c.p.y, c.p.z);
       for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& q = s.crowd.ped[i]; q.on) CHECK(q.p.x == q.p.x && q.p.y > -40 && q.p.y < 420, "vecino %d en %.0f %.0f %.0f", i, q.p.x, q.p.y, q.p.z);
       noRoad += s.world->nearestEdge(p.x, p.z, 200) < 0;

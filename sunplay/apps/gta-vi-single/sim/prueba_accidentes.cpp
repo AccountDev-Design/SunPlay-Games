@@ -185,6 +185,8 @@ static void vuelos(Mesa& M) {
   w.along(e, ss, 0, &d);
   int lento = 0, deprisa = 0;
   float brusco = 0;
+  V.clear();                                          // la calle, vacia: aqui se prueba el bordillo, no lo que haya aparcado
+  for (int k = 0; k < Fleet::kCars; ++k) if (V.fleet.car[k].st == Fleet::St::Parked || V.fleet.car[k].st == Fleet::St::Left) V.fleet.car[k].st = Fleet::St::Garage;
   for (int k : {2, 7, 9, 10}) for (int q = 0; q < 2; ++q) {     // de lado contra un bordillo: despacio aguanta, deprisa se tropieza
     V.clear(), V.cuenta = {};
     const int i = V.spawn((CarKind)k, 1, w.along(e, ss, -w.edge[e].hw * .2f), atan2f(d.x, d.z), CarMode::Loose);
@@ -594,9 +596,10 @@ static void danos(Mesa& M) {
   check(lado, "cada golpe rompe el faro de su lado y deja su marca");
   check(orden, "la luna se raja, luego salta, y en el taller vuelve todo a estar entero");
   check(espejo, "el retrovisor que cae es el del lado golpeado");
+  ObjSet tres;
   for (int m = 0; m < kModels + 11; m += 7) {         // sobre las mallas de verdad: capo y retrovisores tienen su hueso y nada se abre
     const ObjSet* o = nullptr;
-    for (int i = 0; i < 40 && !(o = M.s.stream.car(m)); ++i) M.s.stream.step(), M.s.stream.update(M.s.player.p, {}, {0, 0, 1}, *M.G.r.gfx, 0);
+    for (int i = 0; i < 40 && !(o = M.s.stream.car(m, tres)); ++i) M.s.stream.step(), M.s.stream.update(M.s.player.p, {}, {0, 0, 1}, *M.G.r.gfx, 0);
     const ModelKind k = m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels));
     if (!o || k == CarKind::Moto) continue;
     ++modelos;

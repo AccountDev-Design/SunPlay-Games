@@ -32,7 +32,7 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WNode), 2, sizeof(WEdge), sizeof(WPt), sizeof(vi::Deck), sizeof(vi::Building), 4, sizeof(WProp), 4, sizeof(WSpot), 4, sizeof(WPoi), sizeof(WPlace), 1, 1, 1, 2, 2, 1, sizeof(WCar), sizeof(WFolk)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WNode), 2, sizeof(WEdge), sizeof(WPt), sizeof(vi::Deck), sizeof(vi::Building), 4, sizeof(WProp), 4, sizeof(WSpot), 4, sizeof(WPoi), sizeof(WPlace), 1, 1, 1, 2, 2, 1, sizeof(WCar), sizeof(WFolk), sizeof(WSocial), sizeof(WGroup), 2, 2};
   for (int i = 0; i < WS_COUNT; ++i)
     if (h.sec[i].ofs % 4 || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
@@ -46,6 +46,8 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE);
   zone = at<uint8_t>(WS_ZONE), map = at<uint8_t>(WS_MAP), mapPal = at<uint16_t>(WS_MAPPAL);
   fleet = at<WCar>(WS_FLEET), nfleet = count(WS_FLEET), folk = at<WFolk>(WS_FOLK), nfolk = count(WS_FOLK);
+  social = at<WSocial>(WS_SOCIAL), nsocial = count(WS_SOCIAL), group = at<WGroup>(WS_GROUP), ngroup = count(WS_GROUP);
+  member = at<uint16_t>(WS_MEMBER), nmember = count(WS_MEMBER), mine = at<uint16_t>(WS_MINE), nmine = count(WS_MINE);
   if (count(WS_SECTOR) != kBig || count(WS_MAP) != kMapW * kMapH / 2 || count(WS_ZONE) != kZoneW * kZoneW || count(WS_PROP_OF) != kSectors + 1) return "El índice de mundo.bin está dañado";
   if (!first) return nullptr;
   box_ = (float(*)[4])bigAlloc((size_t)nedge * 16);

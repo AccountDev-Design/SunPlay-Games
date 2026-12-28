@@ -16,10 +16,11 @@ int main(int n, char** v) {
   Session& s = P.s;
   int cars = 0, torn = 0, tornCars = 0, none = 0, odd = 0, loose = 0, wide = 0, leak = 0, far = 0;
   float worst = 0, gap = 0;
+  ObjSet tres;
   for (int m = 0; m < kModels + (int)CarKind::Count; ++m) {
     const ModelKind k = m < kModels ? catalogue.kind(m) : ModelKind{(CarKind)(m - kModels)};
     const ObjSet* o = nullptr;
-    for (int i = 0; i < 40 && !(o = s.stream.car(m)); ++i) s.stream.step(), s.stream.update(s.player.p, {}, {0, 0, 1}, *P.r.gfx, 0);
+    for (int i = 0; i < 40 && !(o = s.stream.car(m, tres)); ++i) s.stream.step(), s.stream.update(s.player.p, {}, {0, 0, 1}, *P.r.gfx, 0);
     if (!o) { check(false, "el modelo carga", "%.0f", m); continue; }
     ++cars;
     const Mesh& M = *o->lod[0];
@@ -51,12 +52,13 @@ int main(int n, char** v) {
       }
     }
     torn += bad, tornCars += bad > 0;
+    if (bad && getenv("VER")) printf("     %d %s: %d triangulos a caballo\n", m, catalogue.name(k), bad);
     for (int d = 0; d < kDoors; ++d) {
       const bool has = (d < 2 ? D.front() : D.rear()) && !(k == CarKind::Bus && d & 1);  // el autobus solo abre a la acera
       if (has != (used[1 + d] > 0)) ++odd;
       if (!has || k == CarKind::Bus) continue;
       const float za = (float)(d < 2 ? D.za : D.zc) * .001f, zb = (float)(d < 2 ? D.zb : D.zd) * .001f;
-      if (hi[1 + d] > za + .06f || lo[1 + d] < zb - .06f) ++wide;                          // la pieza ocupa justo el hueco de la puerta
+      if (hi[1 + d] > za + .06f || lo[1 + d] < zb - .06f) { ++wide; if (getenv("VER")) printf("     %d %s, puerta %d: de %.2f a %.2f, y el hueco de %.2f a %.2f\n", m, catalogue.name(k), d, hi[1 + d], lo[1 + d], za, zb); }                          // la pieza ocupa justo el hueco de la puerta
       const V3 h{(d & 1 ? -1.f : 1.f) * (float)D.hx * .001f, .6f, za}, e{h.x, .6f, zb};
       gap = fmaxf(gap, len(B[1 + d].point(h) - h));                                        // la bisagra no se mueve
       const V3 e2 = B[1 + d].point(e);
@@ -65,7 +67,7 @@ int main(int n, char** v) {
     if (len(B[14].pos() - B[1].pos()) + len(B[15].pos() - B[2].pos()) > 1e-4f) ++leak;     // y abren con ella
     for (int i = 1; i < 5; ++i) if (B[i].pos().x != B[i].pos().x) ++far;
   }
-  check(cars == 512, "se revisan todos", "%.0f vehiculos", cars);
+  check(cars == kModels + (int)CarKind::Count, "se revisan todos", "%.0f vehiculos", cars);
   check(torn == 0, "ninguna pieza a caballo entre la puerta y la carroceria", "%.0f triangulos en %.0f vehiculos", torn, tornCars);
   check(worst < .004f, "al abrir, nada se estira", "lo que mas cambia, %.3f m", worst);
   check(none == 0 && odd == 0, "cada puerta tiene su pieza, y solo una", "%.0f sin puertas, %.0f descuadres", none, odd);

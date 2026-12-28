@@ -1,6 +1,7 @@
 #pragma once
-// Peatones: pasean por las aceras, esperan y cruzan por los pasos, charlan, se sientan,
-// entran en los locales, cogen el autobus y se apartan de los coches.
+// Peatones: van a algun sitio por las aceras, esperan y cruzan por los pasos, charlan, se sientan, entran en los locales, cogen el
+// autobus o su coche y se apartan de los demas. Van solos o con los suyos: familia y amigos caminan juntos, se esperan, se reconocen al
+// cruzarse y reaccionan a la vez. Quien es de quien lo dice el padron (Folk), nunca la casualidad de estar cerca.
 #include "game/npc/folk.h"
 #include "game/npc/speech.h"
 #include "game/player/people.h"
@@ -8,7 +9,9 @@
 #include "game/world/doors.h"
 namespace gp4 {
 class Accidentes;
-enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
+enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam,
+                             With,                                         // acompana a otro: camina a su lado, lo espera, charla con el
+                             Dodge, Flee, Down, Scripted, Aboard,
                              Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
                              Agent,                                        // lo dirige game/crime: policias y quien pelea
                              ToSeat, Perch, ToCar,                         // va a un banco; se sienta o se levanta; va a su coche
@@ -56,6 +59,15 @@ struct Ped {
   bool mine = false;        // lo ha dejado aturdido el protagonista
   bool stay = false;        // acompanante: al sentarse o al bajar sigue siendo el mismo peaton
   bool haste = false, queued = false;  // con prisa; al bajar ya sabe como va a reaccionar
+  // Compania y destino
+  int16_t lead = -1;        // peaton al que acompana; -1: va solo o es quien guia
+  uint8_t rank = 0;         // su sitio en el grupo: 1 al lado, 2 y 3 detras
+  uint8_t hops = 0;         // pasos de peatones seguidos en el mismo cruce
+  uint32_t party = 0;       // grupo con el que va (0: nadie)
+  Folk::Goal dest;          // adonde se dirige
+  float seenT = 0;          // segundos hasta volver a pararse con un conocido
+  bool jog = false;         // sale a correr
+  bool waited = false;      // ya ha esperado a los suyos en el punto de encuentro
   int8_t caido = -1;        // en el suelo o por el aire con la fisica de personajes: su hueco en Accidentes
   bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch || st == PedDo::ToCar; }
   bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st < PedDo::Board; }
@@ -78,6 +90,9 @@ class Crowd {
     int day = 1;
     float playerYaw = 0;
     bool threat = false; // el jugador va armado o acaba de pegar
+    bool quiet = false;  // en plena mision: la calle, como antes de haber grupos
+    V3 keep;             // sitio de un objetivo de la mision: aqui nadie se queda parado ni aparece
+    float keepR = 0;
   };
   void update(float dt, const Context& c);
   void draw(Gfx& g, WorldView& w, People& p) const;
@@ -124,15 +139,32 @@ class Crowd {
   int nutter = 0;
   void say(int i, Say s);
   void drop(Ped& p);          // deja de tener cuerpo: su ficha lo recuerda todo
+  bool incarnate(int i, int who);   // ese cuerpo es ese vecino. false: ya tiene otro
+  bool boarding(int car) const;     // viene alguien a subirse de acompanante
+  void join(int leader, int i);     // desde ahora van juntos
+  int party(int i) const;           // cuantos van con el, contandolo
+  static constexpr int kInside = 10;
+  int16_t inside[kInside];          // vecinos que estan en el local donde ha entrado el jugador
+  int ninside = 0;
+  void enter(int who);              // y los que se apuntan o se van
+  void leaveRoom();
   int hitCount = 0;     // atropellos desde la ultima lectura (los cuenta la partida)
   struct Stats {
     int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, drivenOff = 0, dropped = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
+    int known = 0, joined = 0, waits = 0, arrived = 0, together = 0;   // conocidos que se saludan, grupos formados, esperas, llegadas al destino; acompanados ahora
   } stats;
 
  private:
   V3 onPath(const Ped& p, float s) const;
   float walkLat(int e, float u) const;
   void atNode(Ped& p);
+  bool turnToTalk(const Context& c, int i) const;
+  void follow(int i, float dt, const Context& c, bool near, Anim& rest);
+  void regroup(int i);        // se ha quedado sin quien guiaba
+  void meet(int i, const Context& c);   // mira si hay algun conocido cerca
+  void arrive(int i, const Context& c);
+  int bring(int first, const Context& c, int max);   // hace venir a los suyos junto a quien acaba de aparecer
+  void verify();              // repaso por turnos: nadie sigue "al volante" de un coche que ya no lleva
   void step(int i, float dt, const Context& c, bool near);
   void go(Ped& p, V3 to, float speed, float dt, bool near);
   void danger(int i, float dt, const Context& c);
@@ -154,8 +186,9 @@ class Crowd {
   Vehicles* v_ = nullptr;
   Traffic* t_ = nullptr;
   Rng rng_{9};
-  float spawnT_ = 0;
-  uint32_t ids_ = 1;
+  float spawnT_ = 0, leaveT_ = 6, guestT_ = 4;   // hasta que aparezca alguien; hasta que alguien venga a por su coche; hasta que llegue un conocido
+  uint32_t ids_ = 1, parties_ = 0;
   int frame_ = 0, day_ = 1;
+  float hour_ = 12;
 };
 }  // namespace gp4

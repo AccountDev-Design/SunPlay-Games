@@ -4,6 +4,7 @@
 #include "game/traffic/lanes.h"
 #include "game/vehicles/vehicle.h"
 namespace gp4 {
+class Folk;
 enum class Temper : uint8_t { Normal, Cautious, Impatient, Distracted, Pro, Count };
 enum class Job : uint8_t { Wander, Bus, Taxi, Goto, Emergency, Police };  // Police: suelto y conducido por game/crime
 struct Driver {
@@ -70,6 +71,7 @@ class Traffic {
   int nextStop(int car, float* meters) const;  // proxima parada del autobus, -1 si no hay
   int busAt(int stop) const;        // autobus detenido en esa parada, o -1
   // Quien conduce: vecino del padron (o -1 si es de servicio). Su aspecto y su voz son siempre los mismos.
+  Folk* folk = nullptr;
   int folkOf(int car) const { return (*v_)[car].who >= 0 ? (*v_)[car].who : (*v_)[car].fleet >= 0 ? v_->fleet.driver((*v_)[car].fleet) : -1; }
   Lanes lanes;
   RoutePlanner planner;
@@ -77,6 +79,8 @@ class Traffic {
   float ease = 1;                   // menos trafico durante los circuitos
   int guests = 0;                   // patrullas activas: por cada una circulan menos coches normales
   void detach(int car);             // el coche deja de ser del trafico (lo conduce otro o se queda sin nadie)
+  int hire(CarKind k, V3 near, float minD) const { return v_->fleet.find(k, near, minD); }   // un vehiculo de servicio que ya circula: taxi, autobus
+  void assume(int car, int id) { embody(car, id); }   // lo mismo, para quien crea el coche por su cuenta (taxi pedido por telefono)
   void join(int car, Job j);        // un coche suelto con conductor vuelve al trafico: busca su carril conduciendo
   // Incidente: cada conductor cercano frena, se da prisa, toca la bocina o cambia de ruta segun su caracter.
   void alarm(V3 at, float radius, float seconds);
@@ -116,6 +120,7 @@ class Traffic {
   bool hiddenFrom(const Context& c, V3 p, float r) const;
   bool spotFree(Lane l, float s, float len) const;
   void letGo(int i);                // deja de tener cuerpo: sigue circulando en el parque
+  void embody(int i, int id);       // ese vehiculo es el numero `id` del parque: su conductor, y a veces alguien de los suyos al lado
   int create(ModelKind k, int paint, Lane l, float s, Temper t, Job j);
   const WorldData* w_ = nullptr;
   const Collision* c_ = nullptr;

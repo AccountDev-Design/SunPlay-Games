@@ -1,8 +1,73 @@
 #include "game/world/streaming.h"
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#include "game/vehicles/model.h"
 namespace gp4 {
 using vi::mundo;
+uint8_t* Arena::alloc(uint32_t n) {
+  n = (n + 63) & ~63u;
+  if (n_ == kMax) return nullptr;
+  uint32_t best = 0xFFFFFFFF, at = 0, end = 0;   // el hueco mas ajustado: deja intactos los grandes
+  int pos = -1;
+  for (int i = 0; i <= n_; ++i) {
+    const uint32_t gap = (i < n_ ? b_[i].ofs : size_) - end;
+    if (gap >= n && gap < best) best = gap, at = end, pos = i;
+    if (i < n_) end = b_[i].ofs + b_[i].n;
+  }
+  if (pos < 0) return nullptr;
+  memmove(b_ + pos + 1, b_ + pos, (size_t)(n_ - pos) * sizeof(Block));
+  b_[pos] = {at, n}, ++n_;
+  return mem_ + at;
+}
+void Arena::free(const uint8_t* p) {
+  for (int i = 0; i < n_; ++i)
+    if (mem_ + b_[i].ofs == p) {
+      memmove(b_ + i, b_ + i + 1, (size_t)(n_ - i - 1) * sizeof(Block)), --n_;
+      return;
+    }
+}
+uint32_t Arena::used() const {
+  uint32_t n = 0;
+  for (int i = 0; i < n_; ++i) n += b_[i].n;
+  return n;
+}
+bool Streamer::openCars() {
+  const char* const path = "gp4/coches.bin";
+  vi::CarFileHeader& h = carHead_;
+  if ((carFile_ = fs_->open(path, false)) < 0) return false;
+  if (fs_->read(carFile_, 0, &h, sizeof h) != (int32_t)sizeof h || h.magic != vi::kCarMagic || h.n != (uint32_t)(kModels + (int)CarKind::Count)) return false;
+  uint32_t most = 0;
+  for (int l = 0; l < 3; ++l) if (h.packed[l] > 65535 || h.most[l] > 512 << 10) return false; else most = std::max(most, h.packed[l]);
+  const uint32_t nt = h.n * (uint32_t)sizeof(vi::CarEntry);
+  uint8_t lens[vi::CS_COUNT][256];
+  if (!carTab_ && (!(carTab_ = (vi::CarEntry*)bigAlloc(nt)) || !(carOf_ = (uint8_t*)bigAlloc(h.n * 3)) || !(packed_ = (uint8_t*)bigAlloc(most + 1024)))) return false;
+  for (uint32_t o = 0; o < nt; o += 32768) if (const uint32_t k = std::min<uint32_t>(32768, nt - o); fs_->read(carFile_, (uint32_t)sizeof h + o, (uint8_t*)carTab_ + o, k) != (int32_t)k) return false;
+  if (fs_->read(carFile_, (uint32_t)sizeof h + nt, lens, sizeof lens) != (int32_t)sizeof lens || !codec_.begin(lens)) return false;
+  memset(carOf_, 255, h.n * 3);
+  auto* m = (uint8_t*)bigAlloc(kCarBytes + 64);
+  if (!m) return false;
+  arena_.begin((uint8_t*)(((uintptr_t)m + 63) & ~(uintptr_t)63), kCarBytes);
+  stats.used += kCarBytes;
+  return true;
+}
+bool Streamer::fetchCar(int id, uint8_t* to) {
+  const vi::CarEntry& e = carTab_[id / 3];
+  const int l = id % 3;
+  uint32_t at = e.ofs;
+  for (int k = 0; k < l; ++k) at += e.size[k];
+  if (carFile_ < 0) carFile_ = fs_->open("gp4/coches.bin", false);
+  if (carFile_ < 0) return add(errors_, 1), false;
+  // Se piden sectores enteros de 512: la unidad los lee sin copiarlos dos veces
+  const uint32_t a = at & ~511u, n = at + e.size[l] - a;
+  auto* buf = (uint8_t*)(((uintptr_t)packed_ + 63) & ~(uintptr_t)63);
+  if (fs_->read(carFile_, a, buf, n) != (int32_t)n) return fs_->close(carFile_), carFile_ = -1, add(errors_, 1), false;
+  const uint8_t* p = buf + (at - a);
+  const uint32_t size = e.size[l] - 2u;
+  if ((uint16_t)crc32(p + 2, size) != (p[0] | p[1] << 8) || !codec_.decode(p + 2, size, to, e.mem[l] * 8u, common_->bank().ntex, common_->bank().npal)) return add(crcErrors_, 1), add(errors_, 1), false;
+  errors_ = 0, add(loads_, 1), add(bytes_, n);
+  return true;
+}
 bool Streamer::openBin(Bin& b, const char* path) {
   uint32_t h[4];
   if ((b.file = fs_->open(path, false)) < 0) return false;
@@ -13,12 +78,10 @@ bool Streamer::openBin(Bin& b, const char* path) {
 }
 bool Streamer::begin(FileSystem* fs, const WorldData* w, const Assets* common) {
   fs_ = fs, w_ = w, common_ = common;
-  if (!openBin(cars_, "gp4/coches.bin") || !openBin(rooms_, "gp4/interiores.bin")) return false;
-  for (int16_t& k : carOf_) k = -1;
+  if (!openCars() || !openBin(rooms_, "gp4/interiores.bin")) return false;
   for (Slot& s : sec_) if (!(s.data = (uint8_t*)bigAlloc(w->hdr->maxSector))) return false;
-  for (Slot& s : car_) if (!(s.data = (uint8_t*)bigAlloc(cars_.most))) return false;
   if (!(in_.data = (uint8_t*)bigAlloc(rooms_.most))) return false;
-  stats.used = w->hdr->maxSector * kSec + cars_.most * kCarSlots + rooms_.most;
+  stats.used += w->hdr->maxSector * kSec + rooms_.most;
   const vi::Extra* x = (const vi::Extra*)common->extra();
   if (common->extraSize() < sizeof(vi::Extra) || x->magic != vi::kExtraMagic) return false;
   return obra.begin(x);
@@ -84,38 +147,55 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
     if (e) printf("interior %d: %s\n", in_.chunk, e), add(errors_, 1);
     in_.state.store(e ? (uint8_t)BAD : (uint8_t)READY, std::memory_order_release);
   }
-  for (Slot& s : car_)
+  for (CarSlot& s : car_)
     if (s.state.load(std::memory_order_acquire) == LOADED) {
-      const char* e = s.pack.open(s.data, cars_.tab[s.chunk].size, common_, false);
-      if (!e && onCar) onCar(s.chunk, s.pack.set(0));
-      s.state.store(e ? (uint8_t)BAD : (uint8_t)READY, std::memory_order_release);
+      if (onCar) onCar(s.chunk / 3, ((vi::CarPiece*)s.data)->mesh[0]);
+      s.state.store(READY, std::memory_order_release);
     }
   if (active) obra.want(p, look, 205 * lod);
   obra.gate->leave();
   stats.loads = loads_, stats.bytes = bytes_, stats.crcErrors = crcErrors_;
 }
-const ObjSet* Streamer::car(int m) {
-  if (m < 0 || m >= (int)cars_.n) return nullptr;
-  if (const int k = carOf_[m]; k >= 0) {
-    Slot& s = car_[k];
+const vi::CarPiece* Streamer::piece(int m, int level) {
+  if (m < 0 || m >= (int)carHead_.n) return nullptr;
+  const int id = m * 3 + level;
+  if (const int k = carOf_[id]; k < kPieces) {
+    CarSlot& s = car_[k];
     s.used = frame_;
-    return s.state.load(std::memory_order_acquire) == READY ? &s.pack.set(0) : nullptr;
+    const uint8_t st = s.state.load(std::memory_order_acquire);
+    if (st == BAD && !(frame_ & 127)) s.state.store(QUEUED, std::memory_order_release);   // se reintenta de vez en cuando
+    return st == READY ? (const vi::CarPiece*)s.data : nullptr;
   }
   if (!obra.gate->enter()) return nullptr;
-  int best = -1;
-  uint32_t old = frame_ - 20;
-  for (int k = 0; k < kCarSlots; ++k) {
-    if (car_[k].chunk < 0) { best = k; break; }
-    const uint8_t st = car_[k].state.load(std::memory_order_acquire);
-    if (st != LOADING && st != LOADED && car_[k].used < old) old = car_[k].used, best = k;
+  // Sitio: el hueco libre, y si no hay memoria se sueltan las piezas que llevan mas tiempo sin dibujarse
+  const uint32_t need = carTab_[m].mem[level] * 8u;
+  uint8_t* mem = nullptr;
+  int at = -1;
+  for (int tries = 0; tries < 24; ++tries) {
+    if (at < 0) for (int k = 0; k < kPieces && at < 0; ++k) if (car_[k].chunk < 0) at = k;
+    if (at >= 0 && (mem = arena_.alloc(need))) break;
+    int old = -1;
+    uint32_t t = frame_ - 20;
+    for (int k = 0; k < kPieces; ++k) {
+      const uint8_t st = car_[k].state.load(std::memory_order_acquire);
+      if (car_[k].chunk >= 0 && st != LOADING && st != LOADED && car_[k].used < t) t = car_[k].used, old = k;
+    }
+    if (old < 0) break;
+    CarSlot& s = car_[old];
+    arena_.free(s.data), carOf_[s.chunk] = 255, s.chunk = -1, s.data = nullptr;
+    s.state.store(FREE, std::memory_order_release);
   }
-  if (best < 0) return obra.gate->leave(), nullptr;
-  Slot& s = car_[best];
-  if (s.chunk >= 0) carOf_[s.chunk] = -1, s.pack.close();
-  s.chunk = (int16_t)m, s.used = frame_, carOf_[m] = (int16_t)best;
+  if (!mem) return ++stats.denied, obra.gate->leave(), nullptr;
+  CarSlot& s = car_[at];
+  s.chunk = (int16_t)id, s.used = frame_, s.data = mem, carOf_[id] = (uint8_t)at;
   s.state.store(QUEUED, std::memory_order_release);
   obra.gate->leave();
   return nullptr;
+}
+const ObjSet* Streamer::car(int m, ObjSet& o) {
+  o = ObjSet{}, o.levels = 3, o.d1 = 11, o.d2 = 30;
+  for (int l = 0; l < 3; ++l) if (const vi::CarPiece* p = piece(m, l)) o.lod[l] = &p->mesh[0];
+  return o.lod[0] && o.lod[1] && o.lod[2] ? &o : nullptr;
 }
 bool Streamer::settled() const {
   if (interior_ >= 0) return interior(interior_) != nullptr;
@@ -141,22 +221,25 @@ bool Streamer::step() {
   if (!obra.gate->enter()) return false;
   auto queued = [](const Slot& q) { return q.state.load(std::memory_order_acquire) == QUEUED; };
   Slot *s = nullptr, *what = nullptr;
+  CarSlot* car = nullptr;
   vi::Obra::Job job;
   for (Slot& q : sec_) if (queued(q) && (!s || q.prio < s->prio)) s = &q;
   if (queued(in_) && !(s && s->prio < 60)) what = &in_;
   else if (s && s->prio < 160) what = s;
   else if (!obra.pick(job)) {
-    for (Slot& q : car_) if (queued(q) && (!what || q.used > what->used)) what = &q;
-    if (!what) what = s;
+    // Coches: lo que se esta dibujando ahora, y antes lo mas lejano, que son mil bytes y ya se ve como es
+    for (CarSlot& q : car_) if (q.state.load(std::memory_order_acquire) == QUEUED && (!car || q.used > car->used || (q.used == car->used && q.chunk % 3 > car->chunk % 3))) car = &q;
+    if (!car) what = s;
   }
-  const int id = what ? what->chunk : -1;
+  const int id = car ? car->chunk : what ? what->chunk : -1;
+  if (car) car->state.store(LOADING, std::memory_order_release);
   if (what) what->state.store(LOADING, std::memory_order_release);
   obra.gate->leave();
   if (job.near || job.detail) return obra.make(job), true;
+  if (car) return car->state.store(fetchCar(id, car->data) ? (uint8_t)LOADED : (uint8_t)BAD, std::memory_order_release), true;
   if (!what) return false;
   bool ok = false;
   if (what == &in_) ok = id >= 0 && id < (int)rooms_.n && fetch(rooms_.file, "gp4/interiores.bin", rooms_.tab[id], in_.data);
-  else if (what >= car_ && what < car_ + kCarSlots) ok = fetch(cars_.file, "gp4/coches.bin", cars_.tab[id], what->data);
   else ok = fetch(file_, "gp4/mundo.bin", w_->chunk[id], what->data);
   what->state.store(ok ? (uint8_t)LOADED : what == &in_ ? (uint8_t)QUEUED : (uint8_t)BAD, std::memory_order_release);
   return ok || what != &in_;

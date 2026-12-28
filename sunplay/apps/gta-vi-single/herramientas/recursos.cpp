@@ -1,4 +1,4 @@
-// Fabrica comun.gp4 (texturas, paletas, personas, objetos), coches.bin (500 modelos) e interiores.bin.
+// Fabrica comun.gp4 (texturas, paletas, personas, objetos), coches.bin (3.500 modelos, comprimidos: compactar.h) e interiores.bin.
 //   recursos CARPETA_DATOS [hoja_texturas.ppm]        lee rotulos.txt y coches.txt de esa carpeta
 #include <cstdio>
 #include <fstream>
@@ -13,6 +13,7 @@
 #include "gp4/gfx.h"
 #include "gp4/world_format.h"
 #include "armas.h"
+#include "compactar.h"
 #include "interiores.h"
 #include "personas.h"
 #include "texturas.h"
@@ -255,77 +256,90 @@ int main(int argc, char** argv) {
   loose = true;
   // ---- Catalogo de coches ----
   std::ifstream cat(D + "coches.txt");
-  struct Entry { std::string name; int kind, own; Prof p; CarTrait t; float scale = 1; };
+  struct Entry { std::string name; int kind, own; Prof p; CarTrait t; };
   std::vector<Entry> E;
   for (std::string l; std::getline(cat, l);) {
     Entry e;
-    e.name = l;
-    cat >> e.kind >> e.own;
-    if (e.own) {
-      Prof& q = e.p;
-      float bed, win, opq;
-      cat >> q.L >> q.W >> q.wheelR >> q.frontZ >> q.rearZ >> q.hoodF >> q.hoodR >> q.belt >> q.deck >> q.sill >> q.wsBase >> q.wsTop >> q.roofR >> q.rwBase >> q.roofH >> q.roofW >> bed >> q.glassTop >> win >> opq;
-      q.bed = bed > .5f, q.windows = (int)win, q.opaque = opq > .5f;
-      int open, roof, seat;
-      CarTrait& t = e.t;
-      cat >> t.lamp >> t.tail >> t.grille >> t.tailBar >> t.spoiler >> t.rack >> t.spare >> t.scoop >> t.steps >> t.stripe >> t.ladder >> roof >> open >> seat;
-      t.roof = (uint16_t)roof, t.open = open, t.seat = (uint16_t)seat;
-    } else cat >> e.scale;
+    e.name = l, e.own = 1;
+    cat >> e.kind;
+    Prof& q = e.p;
+    float bed, win, opq;
+    cat >> q.L >> q.W >> q.wheelR >> q.frontZ >> q.rearZ >> q.hoodF >> q.hoodR >> q.belt >> q.deck >> q.sill >> q.wsBase >> q.wsTop >> q.roofR >> q.rwBase >> q.roofH >> q.roofW >> bed >> q.glassTop >> win >> opq;
+    q.bed = bed > .5f, q.windows = (int)win, q.opaque = opq > .5f;
+    int open, roof, seat, third, two, load, fit;
+    CarTrait& t = e.t;                           // en el orden de RASGOS, en catalogo.py
+    cat >> t.lamp >> t.tail >> t.grille >> t.tailBar >> t.spoiler >> t.rack >> t.spare >> t.scoop >> t.steps >> t.stripe >> t.ladder >> roof >> open >> seat;
+    cat >> t.nose >> t.stern >> t.noseL >> t.sternL >> t.drop >> t.tailDrop >> t.hoodPow >> t.hip >> t.edge >> t.low >> t.side >> t.belt >> t.flare >> t.bulgeF >> t.bulgeR >> t.cutB >> t.cutC;
+    cat >> third >> two >> t.lampKind >> t.tailKind >> t.bumper >> t.sides >> t.kit >> t.exhaust >> t.cargo >> load >> fit >> t.sx >> t.sy >> t.sz;
+    t.roof = (uint16_t)roof, t.open = open, t.seat = (uint16_t)seat, t.third = third, t.two = two, t.load = (uint16_t)load, t.fit = fit;
+    if (!cat) die("coches.txt: faltan datos");
     std::getline(cat, l);
     E.push_back(e);
   }
-  if (E.size() != 500) die("coches.txt");
-  // Detras de los 500, uno por clase: los de servicio y los de mision, con su malla cercana y sus puertas
+  constexpr size_t kN = 3500;
+  if (E.size() != kN) die("coches.txt");
+  // Detras de los 3.500, uno por clase: los de servicio y los de mision, con su malla cercana y sus puertas
   for (int k = 0; k < (int)CarKind::Count; ++k) { Entry e; e.kind = k, e.own = 0; E.push_back(e); }
-  std::vector<std::vector<uint8_t>> cars(E.size());
   std::vector<CarDims> dims(E.size());
+  std::vector<V3> seats(E.size());
   std::vector<uint64_t> sig(E.size());
   size_t ct[3] = {};
-  std::vector<std::vector<Model>> cm(E.size());
+  std::vector<std::array<Model, 4>> cm(E.size());   // tres detalles y quien va dentro
+  auto join = [](Model& a, const Model& c) { for (const Part& p : c.parts) a.parts.push_back(p); };
   for (size_t i = 0; i < E.size(); ++i) {  // el modelado usa variables globales: en serie
     const Entry& e = E[i];
     const CarKind k = (CarKind)e.kind;
     gProf = e.own ? &e.p : nullptr, gTrait = e.t;
-    cm[i] = lods(3, [&](int l) { return buildCar({k, basePaint(k)}, l); });
-    for (Model& m : cm[i]) snap(m);
-    dims[i] = carDims(k);
-    if (i < 500) doorCard.push_back(cardOf(carDoors(k), e.own ? 1 : e.scale));
-    if (!e.own) for (Model& m : cm[i]) { for (Part& p : m.parts) for (Vtx& v : p.v) v.p.z *= e.scale; m.bound.r *= fmaxf(1, e.scale); }
-    if (!e.own) dims[i].length *= e.scale, dims[i].frontZ *= e.scale, dims[i].rearZ *= e.scale;
+    for (int l = 0; l < 3; ++l) cm[i][(size_t)l] = buildCar({k, basePaint(k)}, l);
     uint64_t s = 1469598103934665603ull;
     for (const Part& p : cm[i][0].parts) for (const Vtx& v : p.v) for (float f : {v.p.x, v.p.y, v.p.z}) s = (s ^ (uint64_t)(int64_t)lroundf(f * 40)) * 1099511628211ull;
     sig[i] = s;
-    for (int l = 0; l < 3; ++l) { ct[l] += cm[i][(size_t)l].tris(); for (const Part& p : cm[i][(size_t)l].parts) bk->palette(p.mat); }
+    for (int l = 0; l < 3; ++l) ct[l] += cm[i][(size_t)l].tris();
+    join(cm[i][2], buildFarWheels(k));
+    cm[i][3] = buildOccupants(k, SK[0], TO[0]);
+    for (Model& m : cm[i]) snap(m);
+    dims[i] = carDims(k), seats[i] = carSeat(k);
+    if (i < kN) doorCard.push_back(cardOf(carDoors(k)));
+    for (Model& m : cm[i]) for (const Part& p : m.parts) bk->palette(p.mat);
   }
   gProf = nullptr;
   bk->frozen = true;
   std::vector<std::thread> th;
   std::atomic<size_t> next{0};
+  std::vector<std::array<vi::CarWriter::Piece, 3>> pieceOf(E.size());
+  std::vector<std::array<uint32_t, 3>> memOf(E.size());
   for (unsigned q = 0; q < std::max(1u, std::thread::hardware_concurrency()); ++q)
     th.emplace_back([&] {
       for (size_t i; (i = next++) < E.size();) {
-        std::vector<BakedMesh> m(3);
-        PackSet s{};
-        snprintf(s.name, sizeof s.name, "c%zu", i);
-        const float big = E[i].kind == (int)CarKind::Bus || E[i].kind == (int)CarKind::Truck ? 1.7f : 1.f;
-        s.levels = 3, s.d1 = 11 * big, s.d2 = 30 * big;
-        for (int l = 0; l < 3; ++l) bk->bake(cm[i][(size_t)l], m[(size_t)l], l < 2), m[(size_t)l].link(), s.mesh[l] = (uint16_t)l;
-        std::vector<PackSet> v{s};
-        const std::vector<uint8_t> e((uint8_t*)&dims[i], (uint8_t*)(&dims[i] + 1));
-        cars[i] = chunk(m, v, &e);
+        std::array<BakedMesh, 4> m;
+        for (size_t l = 0; l < 4; ++l) bk->bake(cm[i][l], m[l], l < 2), m[l].link(), cm[i][l] = Model{};
+        for (int l = 0; l < 3; ++l) {
+          const BakedMesh* two[2] = {&m[(size_t)l], l == 1 ? &m[3] : nullptr};
+          pieceOf[i][(size_t)l] = vi::CarWriter::piece(two[0], two[1]), memOf[i][(size_t)l] = vi::CarWriter::need(two, 2);
+        }
       }
     });
   for (auto& t : th) t.join();
-  sig.resize(500);
+  sig.resize(kN);
+  if (argc > 2) { std::ofstream f(D + "firmas.txt"); for (uint64_t v : sig) f << v << "\n"; }
   std::sort(sig.begin(), sig.end());
   const size_t distinct = (size_t)(std::unique(sig.begin(), sig.end()) - sig.begin());
   // Fichas del catalogo, siempre en memoria: van detras de los materiales
   std::vector<uint8_t> extra((uint8_t*)&x, (uint8_t*)(&x + 1));
   while (extra.size() % 4) extra.push_back(0);
-  struct Card { uint8_t kind, old; uint16_t name; float dims[7]; };
+  struct Card { uint8_t kind, spare; uint16_t name; float dims[7]; int16_t seat[3]; uint16_t flags; };   // como game/vehicles/model.h
+  static_assert(sizeof(Card) == 40);
   std::string names(1, '\0');
   std::vector<Card> card;
-  for (size_t i = 0; i < 500; ++i) { Card c{}; c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0', card.push_back(c); }
+  for (size_t i = 0; i < kN; ++i) {
+    Card c{};
+    c.kind = (uint8_t)E[i].kind, c.name = (uint16_t)names.size(), memcpy(c.dims, &dims[i], 28), names += E[i].name, names += '\0';
+    c.spare = 0;
+    c.seat[0] = (int16_t)lroundf(seats[i].x * 1000), c.seat[1] = (int16_t)lroundf(seats[i].y * 1000), c.seat[2] = (int16_t)lroundf(seats[i].z * 1000);
+    c.flags = (uint16_t)((E[i].t.open ? 1 : 0) | (E[i].p.opaque ? 2 : 0));
+    card.push_back(c);
+  }
+  if (names.size() > 65535) die("los nombres no caben");
   extra.insert(extra.end(), (uint8_t*)card.data(), (uint8_t*)(card.data() + card.size()));
   extra.insert(extra.end(), (uint8_t*)doorCard.data(), (uint8_t*)(doorCard.data() + doorCard.size())), extra.insert(extra.end(), names.begin(), names.end());
   for (auto& m : mesh) m.link();
@@ -334,10 +348,18 @@ int main(int argc, char** argv) {
   const std::vector<uint8_t> o = writePack(ps);
   Assets a;
   if (const char* e = a.open(o.data(), o.size())) die(e);
-  size_t mc, mr;
-  const auto cb = pieces(cars, mc), rb = pieces(rooms, mr);
+  size_t mr;
+  const auto cb = vi::CarWriter::file(pieceOf, memOf), rb = pieces(rooms, mr);
+  const vi::CarFileHeader& ch = *(const vi::CarFileHeader*)cb.data();
+  {  // se abre todo otra vez, como hara la consola
+    vi::CarCodec dec;
+    const auto* en = (const vi::CarEntry*)(cb.data() + sizeof ch);
+    if (!dec.begin((const uint8_t(*)[256])(en + ch.n))) die("tablas de coches.bin");
+    std::vector<uint8_t> tmp(std::max({ch.most[0], ch.most[1], ch.most[2]}) + 16);
+    for (uint32_t i = 0; i < ch.n; ++i) for (uint32_t l = 0, at = en[i].ofs; l < 3; at += en[i].size[l++]) if (!dec.decode(cb.data() + at + 2, en[i].size[l] - 2u, tmp.data(), en[i].mem[l] * 8u, (uint32_t)bk->tex.size(), (uint32_t)bk->pal.size())) printf("modelo %u, pieza %u\n", i, l), die("coches.bin no se puede leer");
+  }
   save(D + "comun.gp4", o.data(), o.size()), save(D + "coches.bin", cb.data(), cb.size()), save(D + "interiores.bin", rb.data(), rb.size());
-  printf("comun.gp4: %zu KB, %zu paletas, %zu KB de texturas, %zu objetos\ncoches.bin: %zu KB, %zu modelos (%zu formas distintas), el mayor %zu KB; %zu / %zu / %zu triangulos de media\ninteriores.bin: %zu KB, %zu salas, la mayor %zu KB\n", o.size() / 1024, bk->pal.size(), bk->texels.size() / 1024, sets.size(), cb.size() / 1024, cars.size(), distinct, mc / 1024, ct[0] / E.size(), ct[1] / E.size(), ct[2] / E.size(),
+  printf("comun.gp4: %zu KB, %zu paletas, %zu KB de texturas, %zu objetos\ncoches.bin: %zu KB, %zu modelos (%zu formas distintas), piezas de hasta %u / %u / %u bytes en memoria y %u / %u / %u en disco; %zu / %zu / %zu triangulos de media\ninteriores.bin: %zu KB, %zu salas, la mayor %zu KB\n", o.size() / 1024, bk->pal.size(), bk->texels.size() / 1024, sets.size(), cb.size() / 1024, E.size(), distinct, ch.most[0], ch.most[1], ch.most[2], ch.packed[0], ch.packed[1], ch.packed[2], ct[0] / E.size(), ct[1] / E.size(), ct[2] / E.size(),
          rb.size() / 1024, rooms.size(), mr / 1024);
   if (argc > 2) {
     const int N = 1400;
@@ -352,5 +374,5 @@ int main(int argc, char** argv) {
     FILE* f = fopen(argv[2], "wb");
     fprintf(f, "P6 %d %d 255\n", N, N), fwrite(im.data(), 1, im.size(), f), fclose(f);
   }
-  return distinct == 500 ? 0 : 1;
+  return distinct == kN ? 0 : 1;
 }

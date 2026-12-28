@@ -45,7 +45,8 @@ void Game::applySettings() {
   s->cam.autoCenter = cfg.autoCenter;
   static const float Dist[3] = {.82f, 1, 1.25f}, Fov[5] = {46, 51, 56, 62, 68};
   s->cam.reach = Dist[cfg.camDist % 3], s->cam.fovBase = Fov[cfg.fov % 5], s->cam.shakeK = (float)cfg.shake / 5;
-  s->traffic.limit = 4 + cfg.traffic * 26 / 10, s->crowd.limit = 3 + cfg.people * 27 / 10;
+  s->missionCars = 4 + cfg.traffic * 26 / 10, s->missionPeople = 3 + cfg.people * 27 / 10;
+  s->traffic.limit = 4 + cfg.traffic * 37 / 10, s->crowd.limit = 3 + cfg.people * 33 / 10;
   s->traffic01 = .35f + .09f * (float)cfg.traffic, s->people01 = .35f + .09f * (float)cfg.people;
   static const int Turns[3] = {50, 20, 8};
   s->cars.fleet.turns = Turns[cfg.farSim % 3];
@@ -506,7 +507,7 @@ void Game::chat(int i) {
   else if (F.doing(p.folk, S.weather.hour(), S.weather.day()) == Doing::Commute) k = Say::Job;
   const char* t = sayLine(k, d >> 8);
   const int v = F.voice(p.folk);
-  speak(t, nullptr, v, F.pitch(p.folk), i, -1, false, false, false, 1);
+  speak(t, F.name(p.folk, neighbour_), v, F.pitch(p.folk), i, -1, false, false, false, 1);   // con nombre y apellidos
   S.crowd.talkTo(i, S.player.p, speechTime(t, v) + 1.2f);
   p.mute = 6;
   F.remember(p.folk, k == Say::Grudge ? Memory::Met : Memory::Talked, S.weather.day());
@@ -820,6 +821,7 @@ void Game::play(float dt, const Input& in) {
   const float hp0 = car0 >= 0 ? S.cars[car0].health : 100;
   S.step(step, use, !mis->talking() && !mis->optA);
   mis->update(step, use);
+  s->keep = mis->target, s->keepR = mis->active() && mis->hasTarget ? fminf(mis->targetR, 8) + 5 : 0;   // los vecinos dejan libre el objetivo
   prompts(use);
   voices(dt);
   if (S.crime.busted && !S.moving()) return bust();

@@ -1,16 +1,26 @@
 #pragma once
-// Los 1000 vehiculos de la ciudad. Cada uno existe siempre: modelo, color, matricula, estado, combustible y sitio. Solo unos
+// Los 3.500 vehiculos de la bahia. Cada uno existe siempre: modelo, color, matricula, dueno, estado, combustible y sitio. Solo unos
 // pocos son vehiculos completos a la vez (Vehicles); el resto vive aqui y cuesta casi nada:
 //
-//   Parked   en su plaza          Light    circula por la red sin fisica, a turnos
-//   Active   ocupa un hueco de Vehicles     Left  donde alguien lo dejo      Workshop  siniestro total: vuelve dias despues
+//   Parked   en su plaza          Light    circula por la red sin fisica, a turnos: mas a menudo cuanto mas cerca
+//   Garage   guardado             Active   ocupa un hueco de Vehicles
+//   Left     donde alguien lo dejo      Workshop  siniestro total: vuelve dias despues
+//
+// Un coche solo sale si quien lo conduce quiere ir a algun sitio y esta libre: la agenda es del padron (Vida, que rellena game/npc/folk).
 #include "game/traffic/lanes.h"
 #include "game/vehicles/model.h"
 namespace gp4 {
+enum class Busy : uint8_t { Free, Wheel, Passenger, Inside };   // al volante, de acompanante, dentro de un local
+struct Vida {                                    // en que anda cada vecino. Lo comparten el padron, el parque y el trafico
+  uint8_t doing = 0, busy = 0;                   // Doing y Busy
+  uint8_t quiere = 0;                            // le hace falta el coche ahora
+  uint8_t cuerpo = 0;                            // tiene cuerpo: va a pie cerca del jugador
+  uint16_t cita = 0xFFFF;                        // grupo con el que ha quedado
+};
 class Fleet {
  public:
-  static constexpr int kCars = 1000;
-  enum class St : uint8_t { Parked, Light, Active, Left, Workshop };
+  static constexpr int kCars = 3500;
+  enum class St : uint8_t { Parked, Light, Active, Left, Workshop, Garage };   // las partidas guardan Left y Workshop: lo nuevo, detras
   struct Car {
     float x, y, z, yaw;           // Light: ultima posicion calculada
     float s, v;                   // Light: metros en el carril y velocidad
@@ -20,43 +30,54 @@ class Fleet {
     St st;
     uint8_t days, zone;
     uint8_t golpes;               // chapa hundida, dos bits por lado (guardarChapa)
+    uint16_t tick;                // Light: cuando se movio por ultima vez, en 1/16 s
   };
   bool begin(const WorldData* w, const Lanes* l);
   void reset();                                  // partida nueva
-  void update(float dt, float hour, int day);    // avanza una parte cada vez
+  void settle();                                 // cada uno donde toca segun la agenda, de golpe
+  void update(float dt, float hour, int day, V3 focus);    // avanza una parte cada vez
   ModelKind kind(int i) const { return catalogue.kind(w_->fleet[i].model); }
   uint32_t plate(int i) const { return w_->fleet[i].plate; }
   const char* plateText(int i, char (&b)[12]) const;
-  int driver(int i) const;                       // numero en el padron: siempre la misma persona
+  int driver(int i) const { return w_->fleet[i].driver; }   // numero en el padron: siempre la misma persona, que no lleva otro
+  bool works(int i) const { return w_->fleet[i].moving == 1; }    // taxi, reparto, autobus...
+  Vida* vida = nullptr;                          // agenda del padron
   // Vehiculos aparcados cerca de un punto, del mas cercano al mas lejano. Se recalcula una vez por imagen.
   void look(V3 eye);
   static constexpr int kNear = 96;
   int16_t near[kNear];
   int nnear = 0;
-  // Uno que circula, para darle cuerpo cerca de `at`. Los que no se ven pueden adelantar camino: primero el que ya esta en el
-  // sitio, despues uno del mismo barrio.
+  // Uno que circula, para darle cuerpo cerca de `at`: el que ya anda por ahi. Si no hay ninguno, uno del mismo barrio de los que no se ven.
   int pick(V3 at, int zone, V3 focus, float keep, uint32_t dice) const;
+  int find(CarKind k, V3 at, float minD) const;  // el mas cercano de esa clase que circula a mas de minD; si no hay, uno de la cochera; o -1
   void activate(int i, int slot) { car[i].st = St::Active, car[i].slot = (int16_t)slot; }
-  void toLight(int i, Lane l, float s, float v);
+  void toLight(int i, Lane l, float s, float v); // con su conductor al volante
   void leave(int i, V3 p, float yaw, float health, float fuel, uint8_t paint);
-  void wreck(int i) { car[i].st = St::Workshop, car[i].days = 2; }
+  void wreck(int i) { release(i), car[i].st = St::Workshop, car[i].days = 2; }
   Car* car = nullptr;
   int turns = 20;                                // ajustes: cada cuantas imagenes avanza cada uno de los que no se ven
-  struct Stats { int light = 0, active = 0, parked = 0, shop = 0; } stats;
+  struct Stats { int light = 0, active = 0, parked = 0, shop = 0, garage = 0; } stats;
   void count();
   // Partida guardada: solo lo que ha cambiado respecto al reparto inicial
   struct Saved { uint16_t id; uint8_t st, health, fuel, paint; int16_t yaw; float x, y, z; };
   int save(Saved* out, int max) const;
   void restore(const Saved* in, int n);
 
-  void home(int i);                              // vuelve a su sitio de siempre
+  void home(int i);                              // vuelve a su plaza o a su garaje
 
  private:
   void drive(int i, float dt);
+  bool outing(int i, V3 focus, bool all);        // sale o se recoge, si le toca
+  void release(int i) { if (vida && car[i].st == St::Light && vida[driver(i)].busy == (uint8_t)Busy::Wheel) vida[driver(i)].busy = (uint8_t)Busy::Free; }
+  V3 base(int i) const;
   const WorldData* w_ = nullptr;
   const Lanes* l_ = nullptr;
-  int at_ = 0, day_ = -1;
-  float owed_ = 0;
+  int at_ = 0, day_ = -1, round_ = 0, plan_ = 0;
+  float clock_ = 0;
   Rng rng_{71};
+  uint16_t *parkOf_ = nullptr, *parkIdx_ = nullptr;   // los que tienen plaza en la calle, por trozos de 117 m
+  static constexpr int kLeft = 160;
+  int16_t left_[kLeft];                          // los que alguien dejo por ahi
+  int nleft_ = 0;
 };
 }  // namespace gp4

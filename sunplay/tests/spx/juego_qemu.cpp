@@ -48,8 +48,8 @@ struct File { const char* name; const uint8_t* p; uint32_t n; };
 static File app[] = {{"ciudad.bin", (uint8_t*)0x90000000, NEON_A}, {"comun.gp4", (uint8_t*)0x91000000, NEON_B}, {"audio.bin", (uint8_t*)0x92000000, NEON_C}, {"-", nullptr, 0}};
 constexpr uint32_t kRoom = 1 << 20;
 #elif defined(VI)  // apps/gta-vi-single/sim/spx.sh
-static File app[] = {{"gp4/mundo.bin", (uint8_t*)0x90000000, VI_1}, {"gp4/comun.gp4", (uint8_t*)0x91000000, VI_2}, {"gp4/coches.bin", (uint8_t*)0x92000000, VI_3}, {"gp4/interiores.bin", (uint8_t*)0x94000000, VI_4},
-                     {"gp4/interfaz.bin", (uint8_t*)0x94800000, VI_5}, {"gp4/audio.gp4", (uint8_t*)0x95000000, VI_6}, {"gp4/voces.bin", (uint8_t*)0x96000000, VI_7}};
+static File app[] = {{"gp4/mundo.bin", (uint8_t*)0x90000000, VI_1}, {"gp4/comun.gp4", (uint8_t*)0x91000000, VI_2}, {"gp4/coches.bin", (uint8_t*)0x92000000, VI_3}, {"gp4/interiores.bin", (uint8_t*)0x95000000, VI_4},
+                     {"gp4/interfaz.bin", (uint8_t*)0x95800000, VI_5}, {"gp4/audio.gp4", (uint8_t*)0x96000000, VI_6}, {"gp4/voces.bin", (uint8_t*)0x97000000, VI_7}};
 constexpr uint32_t kRoom = 1 << 20;
 #else
 constexpr uint32_t kRoom = 65536;

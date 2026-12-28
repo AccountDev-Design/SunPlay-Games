@@ -5,6 +5,7 @@ Orden: terreno, agua, calles, autopistas y puentes, parcelas, edificios, mobilia
 semilla fija. El archivo lleva un indice que la consola tiene siempre en memoria y 64 sectores sueltos (suelo, alturas y
 superficies) que se leen al acercarse. El formato esta en src/mundo.h y la revision, en sim/auditar.cpp."""
 import math
+import os
 import struct
 import sys
 import zlib
@@ -14,7 +15,7 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter, label
 from shapely import LineString, Point, Polygon, box
 from shapely.affinity import rotate
-import catalogo
+import poblacion
 import red
 from red import (AVENUE, BEACH, BRIDGE, CELL, DOWNTOWN, FINANCIAL, FOREST, HC, HIGHWAY, INDUSTRIAL, MOUNTAIN, NC, NH, PARKS, RAMP, RESIDENTIAL, RURAL, S, SECTOR, STREET, SUB, SUBURB, TUNNEL, WATERS)
 
@@ -1206,7 +1207,6 @@ so = lambda x, z: min(SUBS - 1, max(0, int(z / SUB))) * SUBS + min(SUBS - 1, max
 buildings.sort(key=lambda b: so(b["x"], b["z"]))
 props.sort(key=lambda p: so(p[0], p[1]))
 spots.sort(key=lambda p: so(p[0], p[1]))
-FLEET = [("Downtown", 180, .5), ("Residential City", 160, .42), ("Suburban City", 100, .36), ("Financial District", 90, .5), ("Autopistas", 140, 1), ("Vice Beach", 100, .46), ("Industrial District", 70, .4), ("Aeropuerto", 50, .16), ("Bosques y montañas", 60, .8), ("Carreteras rurales", 50, 1)]
 airport = lambda x, z: 400 < x < 1240 and z > 3290
 fz = {DOWNTOWN: 0, RESIDENTIAL: 1, SUBURB: 2, FINANCIAL: 3, BEACH: 5, INDUSTRIAL: 6}
 spot_by, edge_by = {i: [] for i in range(10)}, {i: [] for i in range(10)}
@@ -1227,70 +1227,11 @@ for i, (a, b, l, h, cls, name) in enumerate(edges):
         if z is not None:
             edge_by[z].append(i)
 edge_by[7] = edge_by[7] or [i for i in range(BASE) if edges[i][5] == "Acceso al Aeropuerto"]
-CARS = catalogo.build()
-left = [2] * len(CARS)
-frng = np.random.default_rng(1000)
-fleet, busy_edge = [], {}
-like = {4: {catalogo.TRUCK: 3, catalogo.VAN: 1.5, catalogo.SPORT: 1.5}, 5: {catalogo.SPORT: 3, catalogo.MOTO: 3}, 6: {catalogo.TRUCK: 9, catalogo.VAN: 6, catalogo.PICKUP: 3, catalogo.SPORT: .1}, 7: {catalogo.TAXI: 9, catalogo.VAN: 2}, 8: {catalogo.PICKUP: 5, catalogo.SUV: 3, catalogo.SPORT: .2, catalogo.BUS: 0},
-        9: {catalogo.PICKUP: 5, catalogo.VAN: 2, catalogo.TRUCK: 2, catalogo.BUS: 0}, 0: {catalogo.TAXI: 4, catalogo.BUS: 3, catalogo.POLICE: 3}, 3: {catalogo.TAXI: 3, catalogo.TRUCK: .1}, 2: {catalogo.SUV: 2, catalogo.TRUCK: .05, catalogo.BUS: .2}, 1: {catalogo.HATCH: 2, catalogo.TRUCK: .1, catalogo.BUS: 1}}
-for z, (zn, n, moving) in enumerate(FLEET):
-    free_spots = list(frng.permutation(spot_by[z])) if spot_by[z] else []
-    for k in range(n):
-        mov = frng.random() < moving or not free_spots
-        w = np.array([0 if not left[m] else like.get(z, {}).get(c["kind"], 1.0) * (1.6 if left[m] == 2 else 1) for m, c in enumerate(CARS)], float)
-        if not mov:
-            w *= [0 if c["kind"] in (catalogo.BUS, catalogo.TRUCK) else 1 for c in CARS]
-        if w.sum() == 0:
-            w = np.array(left, float)
-            mov = True
-        m = int(frng.choice(len(CARS), p=w / w.sum()))
-        left[m] -= 1
-        d = s = 0
-        if mov:
-            for _ in range(60):
-                e = int(frng.choice(edge_by[z], p=(lambda q: q / q.sum())(np.array([edges[i][2].length for i in edge_by[z]]))))
-                d = 0 if e in one_way else int(frng.integers(2))
-                s = float(frng.uniform(trim[e][0] + 4, edges[e][2].length - trim[e][1] - 4)) if edges[e][2].length - sum(trim[e]) > 10 else edges[e][2].length / 2
-                if all(abs(s - q) > 13 for q in busy_edge.get((e, d), [])):
-                    break
-            busy_edge.setdefault((e, d), []).append(s)
-            where = e
-        else:
-            where = int(free_spots.pop())
-        fleet.append((m, int(frng.integers(16)), z, where, int(mov), d, s, int(frng.integers(1, 2 ** 31))))
-rep_ = np.bincount([f[0] for f in fleet], minlength=len(CARS))
-print("vehiculos:", len(fleet), "de", int((rep_ > 0).sum()), "modelos; como mucho", int(rep_.max()), "iguales;", sum(f[4] for f in fleet), "circulando;", {FLEET[z][0]: sum(f[2] == z for f in fleet) for z in range(10)})
-FOLK = [("Downtown", 520), ("Residential City", 600), ("Financial District", 320), ("Vice Beach", 300), ("Suburban City", 300), ("Industrial District", 140), ("Aeropuerto", 100), ("Parques", 120), ("Bosques y montañas", 60), ("Carreteras rurales", 40)]
-HOMES = {ST[k] for k in ("Walkup", "Slab", "Corner", "Row", "House", "Bungalow", "Villa", "Court", "Deco", "Motel")}
-WORKS = {ST[k] for k in ("Tower", "Twin", "Octagon", "Fins", "Cross", "Office", "Mall", "Shops", "Hotel", "Hospital", "Civic", "Warehouse", "Factory", "Garage", "Corner", "Gas", "Terminal", "Hangar", "Deco")}
-bz = [7 if airport(b["x"], b["z"]) else b["zone"] for b in buildings]
-homes = [i for i, b in enumerate(buildings) if b["style"] in HOMES and bz[i] in (RESIDENTIAL, SUBURB, DOWNTOWN, BEACH)]
-hx = np.array([[buildings[i]["x"], buildings[i]["z"]] for i in homes])
-hw_ = np.array([buildings[i]["floors"] ** .8 for i in homes])
-ZK = [DOWNTOWN, RESIDENTIAL, FINANCIAL, BEACH, SUBURB, INDUSTRIAL]
-folk = []
-place_id = {n: i for i, (n, _, _) in enumerate(places)}
-parks_i = [i for i, (n, _, _) in enumerate(places) if n.startswith(("Parque", "Plaza", "Jardín"))]
-wild_i = [place_id[n] for n in ("Mirador Centella", "Mirador del Viento", "Mirador del Halcón", "Laguna del Monte", "Laguna Escondida", "Bosque Alto")]
-rural_i = [place_id[n] for n in ("Humedal del Sur", "Laguna del Monte", "Bosque Alto")]
-beach_i = [place_id[n] for n in ("Playa del Lido", "Paseo de la Bahía", "Faro del Cayo", "Muelle del Cayo")]
-for z, (zn, n) in enumerate(FOLK):
-    if z < 6:
-        cand = [i for i, b in enumerate(buildings) if bz[i] == ZK[z] and b["style"] in (WORKS if z != 1 and z != 4 else WORKS | HOMES)]
-    elif z == 6:
-        cand = [i for i, b in enumerate(buildings) if bz[i] == 7]
-    else:
-        cand = []
-    wt = np.array([min(buildings[i]["floors"], 14) ** .7 for i in cand], float)
-    for k in range(n):
-        fun = int(frng.choice(parks_i + beach_i)) if z < 7 else int(frng.choice(parks_i if z == 7 else wild_i if z == 8 else rural_i))
-        w = int(frng.choice(cand, p=wt / wt.sum())) if cand else 0xFFFF
-        cx_, cz_ = (buildings[w]["x"], buildings[w]["z"]) if cand else places[fun][1:]
-        q = hw_ * np.exp(-np.hypot(hx[:, 0] - cx_, hx[:, 1] - cz_) / 520) + 1e-9
-        h = homes[int(frng.choice(len(homes), p=q / q.sum()))]
-        job = int(frng.choice([0, 1, 1, 3, 5, 6], p=[.44, .2, .1, .08, .08, .1])) if z in (0, 2) else int(frng.choice([1, 3, 6, 4, 5], p=[.36, .16, .26, .12, .1])) if z == 3 else 8 if z == 6 else 2 if z == 5 else 7 if z in (8, 9) else int(frng.choice([4, 5, 6], p=[.4, .4, .2])) if z == 7 else int(frng.choice([0, 1, 4, 5, 9], p=[.24, .26, .18, .22, .1]))
-        folk.append((int(frng.integers(1, 2 ** 32)), h, w, fun, z, job, int(frng.integers(80)), int(frng.integers(80))))
-print("padron:", len(folk), {FOLK[z][0]: sum(f[4] == z for f in folk) for z in range(10)})
+if os.environ.get("VI_POBLACION"):                  # para retocar la poblacion sin rehacer la ciudad
+    import pickle
+    pickle.dump(dict(buildings=[{k: v for k, v in b.items() if k in ("x", "z", "style", "zone", "floors")} for b in buildings], spots=spots, edges=edges, trim=trim, one_way=one_way, places=places, spot_by=spot_by, edge_by=edge_by, pois=[(n, k, dict(x=b["x"], z=b["z"])) for n, k, b in pois]), open(os.environ["VI_POBLACION"], "wb"))
+fleet, folk, social, groups, members, mine = poblacion.poblar(sys.argv[1].replace("mundo.bin", "poblacion.json"), buildings=buildings, spots=spots, edges=edges, trim=trim, one_way=one_way, places=places, pois=pois, spot_by=spot_by, edge_by=edge_by, airport=airport, ST=ST,
+                                                              DOWNTOWN=DOWNTOWN, RESIDENTIAL=RESIDENTIAL, FINANCIAL=FINANCIAL, BEACH=BEACH, SUBURB=SUBURB, INDUSTRIAL=INDUSTRIAL)
 
 # ---- 15. Escritura ----------------------------------------------------------------------------------------------------------------------------------------
 count = lambda L, f: np.searchsorted([f(p) for p in L], np.arange(SUBS * SUBS + 1)).astype(np.uint32).tobytes()
@@ -1310,9 +1251,10 @@ ps = [b"\0" * (64 * 16), b"".join(nout), np.array(narm, np.uint16).tobytes(), b"
       b"".join(struct.pack("<4f", x, float(gy(x, z)) + (CURB if at(x, z) in raised else 0), z, y) for x, z, y in spots), count(spots, lambda p: so(p[0], p[1])),
       poi_b, b"".join(struct.pack("<Ifff", text(n), x, float(gy(x, z)), z) for n, x, z in places), None, zones.tobytes(), (mp[:, 0::2] | mp[:, 1::2] << 4).astype(np.uint8).tobytes(),
       np.array([(r >> 3) << 11 | (g >> 2) << 5 | b >> 3 for r, g, b in PALM], np.uint16).tobytes(), farh.tobytes(), farm.tobytes(),
-      b"".join(struct.pack("<HBBHBBfI", *f) for f in fleet), b"".join(struct.pack("<IHHHBBHH", *f) for f in folk)]
+      b"".join(struct.pack("<HBBHBBHHI", *f) for f in fleet), b"".join(struct.pack("<IHHHBBHH", *f) for f in folk),
+      b"".join(struct.pack("<HHHBBBBBB", *f) for f in social), b"".join(struct.pack("<BBHHBBBBH", *g) for g in groups), np.array(members, np.uint16).tobytes(), np.array(mine, np.uint16).tobytes()]
 ps[14] = bytes(texts) + b"\0" * (-len(texts) % 4)
-size = [16, 20, 2, 52, 16, 32, 32, 4, 10, 4, 16, 4, 32, 16, 1, 1, 1, 2, 2, 1, 16, 16]
+size = [16, 20, 2, 52, 16, 32, 32, 4, 10, 4, 16, 4, 32, 16, 1, 1, 1, 2, 2, 1, 16, 16, 12, 12, 2, 2]
 HEAD = 32 + 8 * len(ps)
 out, table = bytearray(HEAD), b""
 for p, z in zip(ps, size):
@@ -1343,7 +1285,7 @@ for sj in range(8):
 o0 = struct.unpack("<I", table[:4])[0]
 out[o0:o0 + len(sect)] = sect
 out[32:32 + len(table)] = table
-out[:32] = struct.pack("<8I", 0x31574956, 1, index, 0, len(out), worst, len(ps), 0)
+out[:32] = struct.pack("<8I", 0x31574956, 2, index, 0, len(out), worst, len(ps), 0)
 crc = zlib.crc32(out[:index])
 out[12:16] = struct.pack("<I", crc)
 open(sys.argv[1], "wb").write(out)

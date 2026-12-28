@@ -9,7 +9,7 @@
 #include <cstdint>
 namespace gp4 {
 constexpr uint32_t kWorldMagic = 0x31574956;  // "VIW1"
-constexpr uint32_t kWorldVersion = 1;
+constexpr uint32_t kWorldVersion = 2;                                             // 2: 3.500 vehiculos con dueno, 6.000 vecinos y sus grupos
 constexpr int kSectorsX = 32, kSectorsZ = 32, kSectors = kSectorsX * kSectorsZ;     // trozos
 constexpr float kSectorSize = 117.f, kWorldW = 3744.f, kWorldD = 3744.f;
 constexpr int kBigX = 8, kBig = kBigX * kBigX;                                     // sectores que se leen de la unidad
@@ -21,7 +21,7 @@ constexpr float kZoneCell = 18.f, kPropUnit = 1 / 16.f;
 
 enum WSection {
   WS_SECTOR, WS_NODE, WS_ARM, WS_EDGE, WS_PT, WS_DECK, WS_BLD, WS_BLD_OF, WS_PROP, WS_PROP_OF, WS_SPOT, WS_SPOT_OF, WS_POI, WS_PLACE, WS_STR, WS_ZONE,
-  WS_MAP, WS_MAPPAL, WS_FARH, WS_FARM, WS_FLEET, WS_FOLK, WS_COUNT
+  WS_MAP, WS_MAPPAL, WS_FARH, WS_FARM, WS_FLEET, WS_FOLK, WS_SOCIAL, WS_GROUP, WS_MEMBER, WS_MINE, WS_COUNT
 };
 struct WSec { uint32_t ofs, n; };
 struct WHeader {
@@ -61,17 +61,18 @@ struct WPoi {
   float x, y, z, yaw;  // delante de la puerta, mirando al edificio
 };
 struct WPlace { uint32_t name; float x, y, z; };
-// Parque de vehiculos: 1000 coches con modelo, color y sitio propios.
+// Parque de vehiculos: 3.500, cada uno con modelo, color, sitio y dueno propios.
 struct WCar {
   uint16_t model;      // en coches.bin
   uint8_t paint, zone; // zone: reparto del encargo (FleetZone)
-  uint16_t at;         // plaza (aparcado) o tramo (circulando)
-  uint8_t moving, dir;
-  float s;             // metros desde el inicio del tramo
+  uint16_t at;         // plaza de aparcamiento, o tramo donde trabaja o donde da su garaje
+  uint8_t moving, dir; // moving: 0 tiene plaza en la calle, 1 trabaja en la calle, 2 duerme en un garaje
+  uint16_t s;          // decimetros desde el inicio del tramo
+  uint16_t driver;     // vecino: siempre el mismo, y de nadie mas
   uint32_t plate;
 };
 static_assert(sizeof(WCar) == 16, "WCar");
-// Padron: 2500 habitantes.
+// Padron: 6.000 habitantes.
 struct WFolk {
   uint32_t seed;       // aspecto, voz y caracter
   uint16_t home, work; // edificios
@@ -80,6 +81,26 @@ struct WFolk {
   uint16_t first, last;// nombre y apellido
 };
 static_assert(sizeof(WFolk) == 16, "WFolk");
+// Lo que cada vecino es para los demas
+enum class HouseRole : uint8_t { Alone, Parent, Child, Partner, Sibling, Grandparent, Flatmate };
+enum class GroupKind : uint8_t { Family, Kin, Friends, Work, Study, Neighbours, Regulars, Count };   // en este orden van numerados: de mas a menos cercanos
+struct WSocial {
+  uint16_t car, house; // su vehiculo (0xFFFF: no tiene) y el grupo con quien vive
+  uint16_t bond;       // primero de sus grupos en WS_MINE
+  uint8_t age, role;   // role: HouseRole
+  uint8_t flat, last2; // vivienda dentro del edificio; segundo apellido
+  uint8_t nbond, habits;
+};
+static_assert(sizeof(WSocial) == 12, "WSocial");
+struct WGroup {        // familia, amigos, companeros...: quienes son y donde y cuando se ven
+  uint8_t kind, n;
+  uint16_t first;      // en WS_MEMBER
+  uint16_t spot;       // lugar, local o edificio, segun `type`
+  uint8_t type, days;  // days: un bit por dia de la semana
+  uint8_t hour, len;   // en medias horas
+  uint16_t elders;     // parentela: los primeros son los mayores
+};
+static_assert(sizeof(WGroup) == 12, "WGroup");
 struct WInteriorData {
   float w, d, h;
   uint32_t nbox, nspot, oBox, oSpot;  // InteriorBox (4 float) e InteriorSpot

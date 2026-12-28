@@ -77,6 +77,8 @@ class People {
   Forge forge;
   void shade(Gfx& g, const WorldView& w, V3 p, const Collision* c) const;   // sombra en el suelo de quien esta en el aire o tumbado
   void held(Gfx& g, const WorldView& w, uint8_t gear, int boost);  // otro objeto en las manos de la ultima persona dibujada
+  struct Tonos { uint16_t piel0, piel, camisa0, camisa; };   // colores de base de esas dos piezas y los de esta persona
+  Tonos tonos(const Look& l) const;
   float faceRange = 9;       // hasta donde se dibujan ojos y boca (ajustes)
   void beginFrame() { n_ = 0, forge.frame(); }
 

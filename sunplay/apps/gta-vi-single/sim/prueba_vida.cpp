@@ -1,4 +1,4 @@
-// La ciudad sin menus: trafico del parque de 1000, vecinos del padron de 2500, choques y memoria. Falla si algo no cuadra.
+// La ciudad sin menus: trafico del parque de 3.500, vecinos del padron de 6.000, choques y memoria. Falla si algo no cuadra.
 //   prueba_vida RAIZ [CARPETA_DE_CAPTURAS] [SEGUNDOS]
 #include "host.h"
 static int bad = 0;
@@ -37,7 +37,7 @@ int main(int argc, char** argv) {
     const auto& F = s.cars.fleet.stats;
     printf("%-11s coches %d (max %d)  vecinos %d (max %d)  parque: %d circulan, %d cerca, %d aparcados, %d taller | charlas %d saludos %d molestias %d | paso %.2f ms (peor %.1f) tris %d perdidos %d\n", q.name, sumC / n, maxCars, sumP / n, maxPeds, F.light, F.active, F.parked, F.shop,
            s.crowd.nutter, s.crowd.stats.greeted, s.crowd.stats.bothered, tStep / n, worst, tris, drop);
-    CHECK(F.light + F.active + F.parked + F.shop == 1000, "el parque no suma 1000");
+    CHECK(F.light + F.active + F.parked + F.shop + F.garage == Fleet::kCars, "el parque no suma 3500");
     int act = 0, folk = 0;
     for (int i = 0; i < Vehicles::kMax; ++i) {
       const Vehicle& c = s.cars[i];
@@ -67,9 +67,9 @@ int main(int argc, char** argv) {
   Folk& K = s.crowd.folk;
   K.remember(77, Memory::Hurt, 1);
   CHECK(K.memo[77].mood < 70 && K.memo[77].fear > 100, "la memoria no guarda el golpe");
-  int out24[7] = {};
+  int out24[8] = {};
   for (int i = 0; i < Folk::kPeople; ++i) ++out24[(int)K.doing(i, 11, 1)];
-  printf("a las 11: duermen %d, en casa %d, de camino %d, trabajan %d, comen %d, pasean %d, ocio %d\n", out24[0], out24[1], out24[2], out24[3], out24[4], out24[5], out24[6]);
+  printf("a las 11: duermen %d, en casa %d, de camino %d, trabajan %d, comen %d, pasean %d, ocio %d, han quedado %d\n", out24[0], out24[1], out24[2], out24[3], out24[4], out24[5], out24[6], out24[7]);
   puts(bad ? "MAL" : "OK");
   return bad != 0;
 }

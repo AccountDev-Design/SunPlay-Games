@@ -16,7 +16,7 @@ F="$(lista OPC) -DGP4_VERSION='\"$V\"' -Wall -Wextra -Wno-missing-field-initiali
 [ -n "$SOLO" ] && exit 0
 make -s -C "$D/herramientas" O="$O"
 if [ ! -f "$O/voces.bin" ]; then
-  python3 "$R/sunplay/tools/spg.py" extraer "$R/sunplay/bin/gta-vi-single-edition-$V.spg" "$B/anterior" > /dev/null
+  python3 "$R/sunplay/tools/spg.py" extraer "$(ls -v "$R"/sunplay/bin/gta-vi-single-edition-*.spg | tail -1)" "$B/anterior" > /dev/null
   cp "$B/anterior/gp4/voces.bin" "$O"
 fi
 for f in audio.gp4 coches.bin comun.gp4 interfaz.bin interiores.bin mundo.bin voces.bin; do cp -u "$O/$f" "$P/gp4/$f"; done

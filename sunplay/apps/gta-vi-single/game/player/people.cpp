@@ -272,6 +272,10 @@ bool People::begin(const Assets* common) {
   if (!forge.begin(common)) return false;
   return (shadow_ = common->find("sh_human")) != nullptr;
 }
+People::Tonos People::tonos(const Look& l) const {
+  const PackSet& p = *set_[l.body]->info;
+  return {x_->skin[0], l.skin ? x_->skin[(l.skin - 1) % 8] : p.paint[3], x_->top[0], l.top ? x_->top[(l.top - 1) % 24] : p.paint[0]};
+}
 void People::shade(Gfx& g, const WorldView& w, V3 p, const Collision* c) const {
   GroundHit h;
   if (len(p - w.eye()) < 40 && c->ground(p.x, p.z, p.y + .5f, h) && p.y - h.y < 6) w.shadow(g, *shadow_, {p.x, h.y, p.z}, h.n, 0);

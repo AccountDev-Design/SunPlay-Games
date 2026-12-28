@@ -106,6 +106,7 @@ class Game {
     float pitch = 1;
     bool radio = false, close = false;
   } talk_[4];
+  char neighbour_[56] = "";              // con quien se habla: para el subtitulo
   void speak(const char* text, const char* who, int voice, float pitch, int ped, int room, bool hero, bool close, bool radio, int prio);
   float speechTime(const char* text, int voice) const;
   void quiet(int prio);                          // calla lo que tenga esa preferencia o menos

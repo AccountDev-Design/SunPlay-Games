@@ -539,7 +539,12 @@ void Game::perfPanel() {
   const GfxStats g = r.gfx->stats();
   snprintf(b, sizeof b, "%dx%d  tri %d  obj %d  det %.2f", h_.w, h_.h, g.trisOut, g.objects, lod.value), line(Sand, b);
   if (loaded_) snprintf(b, sizeof b, "sect %d +%d  leído %u MB  mallas +%d", s->stream.stats.ready, s->stream.stats.pending, (unsigned)(s->stream.stats.bytes >> 20), s->stream.obra.pending.load()), line(Sand, b);
-  if (loaded_) snprintf(b, sizeof b, "coches %d  gente %d  sonidos %d", s->traffic.stats.active, s->crowd.stats.active, audio.stats.active), line(Sand, b);
+  if (loaded_) {
+    if (!(P.frames & 31)) s->cars.fleet.count();   // recorre el parque entero: una vez por segundo
+    const Fleet::Stats& F = s->cars.fleet.stats;
+    snprintf(b, sizeof b, "coches %d (circulan %d de %d)  piezas %d, %u K", s->traffic.stats.active, F.light + F.active, Fleet::kCars, s->stream.carPieces(), (unsigned)(s->stream.carBytes() >> 10)), line(Sand, b);
+    snprintf(b, sizeof b, "gente %d (%d con los suyos)  sonidos %d", s->crowd.stats.active, s->crowd.stats.together, audio.stats.active), line(Sand, b);
+  }
   const MemoryInfo m = plat->memory();
   snprintf(b, sizeof b, "interna %u K (mín %u)", (unsigned)(m.fastFree >> 10), (unsigned)(m.fastMin >> 10)), line(Sand, b);
   snprintf(b, sizeof b, "PSRAM %u K (mín %u)", (unsigned)(m.bigFree >> 10), (unsigned)(m.bigMin >> 10)), line(Sand, b);

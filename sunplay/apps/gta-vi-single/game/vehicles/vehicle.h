@@ -12,7 +12,7 @@ enum CarLight : uint8_t { CL_HEAD = 1, CL_BRAKE = 2, CL_SIREN = 4, CL_LEFT = 8, 
 enum class CarMode : uint8_t { None, Parked, Rail, Loose, Player };
 enum class Damage : uint8_t { Normal, Damaged, Severe, Disabled, Destroyed };  // de intacto a siniestro total
 
-// Cuanto se calcula de cada uno. Los que van por su carril (Rail) y los 1000 del parque no gastan fisica: los lleva el trafico.
+// Cuanto se calcula de cada uno. Los que van por su carril (Rail) y los 3.500 del parque no gastan fisica: los lleva el trafico.
 enum class Nivel : uint8_t {
   Completa,   // jugador, implicados en un choque y los sueltos mas cercanos: cuatro neumaticos, 60 pasos por segundo
   Simple,     // los demas sueltos a la vista: modelo de bicicleta, 30 pasos por segundo
@@ -44,7 +44,8 @@ struct Vehicle {
   float door[4] = {};            // 0 cerrada .. 1 abierta: delanteras (izquierda, derecha) y traseras
   uint8_t held = 0, ajar = 0;    // puertas que alguien esta moviendo en este paso; y las que estaban abiertas en el anterior
   uint8_t mate = 0;              // copiloto visible: 0 nadie; 1..: su aspecto
-  int16_t who = -1;              // vecino que lo conduce, si no es el de siempre
+  int16_t who = -1;              // vecino que lo conduce: su numero en el padron
+  int16_t con = -1;              // vecino que va a su lado: alguien de su familia o de sus amigos
   Nivel nivel = Nivel::Simple;
   Rueda rueda[4];                // delante izquierda, delante derecha, detras izquierda, detras derecha
   float ax = 0, ay = 0;          // aceleracion a lo largo y hacia la izquierda, suavizada: reparto de peso y balanceo
@@ -84,7 +85,7 @@ struct Vehicle {
   float alarm = 0;               // segundos de alarma sonando
   bool owned = false, mission = false, flooded = false, tuned = false;
   int8_t garage = -1;            // plaza del garaje del jugador, si es suyo
-  int16_t fleet = -1;            // numero en el parque de 1000 vehiculos; -1: de servicio o de una mision
+  int16_t fleet = -1;            // numero en el parque de 3.500 vehiculos; -1: de servicio o de una mision
   uint8_t mat = GM_ROAD2;
 
   V3 fwd() const { return {sinF(yaw), 0, cosF(yaw)}; }
@@ -124,9 +125,11 @@ class Vehicles {
   int bring(int fleetId, V3 p, float yaw, CarMode m);  // da cuerpo a uno del parque
   void step(float dt, V3 focus, float grip);  // fisica de Loose y Player, y choques
   void draw(Gfx& g, WorldView& w, float time, int playerCar);
+  bool gente(Gfx& g, WorldView& w, int i, uint16_t skin0, uint16_t skin, uint16_t top0, uint16_t top, int boost);   // despues de draw()
   int nearest(V3 p, float maxD) const;        // vehiculo al que se puede subir
   bool pushParked(V3& p, float half, V3* v = nullptr) const;  // saca a una persona de los aparcados que aun no son vehiculos
   int takeParked(V3 p, float maxD);           // convierte un aparcado del mapa en vehiculo
+  int takeOwn(int id, V3 p, float maxD);      // lo mismo con uno concreto: el de quien va a cogerlo
   void updateParked(V3 focus);                // los que se quedan lejos vuelven a su ficha
   bool parkedNear(V3 p, float r) const;       // hay un aparcado sin cuerpo a menos de r
   Fleet fleet;
@@ -206,7 +209,8 @@ class Vehicles {
   Rejilla rejilla_;
   void drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player);
   void drawParked(Gfx& g, WorldView& w);
-  void heridas(Gfx& g, const Vehicle& c, const ObjSet& set, const M4& K, const M4* hinge, float d, int boost);   // grietas y aranazos
+  const Mesh* malla(WorldView& w, ModelKind k, float d, bool open, int& nivel);   // la de su modelo; nivel: que detalle ha salido
+  void heridas(Gfx& g, const Vehicle& c, const Mesh& m, const M4& K, const M4* hinge, float d, int boost);   // grietas y aranazos
   const M4* bones(const Vehicle& c, ModelKind mesh);   // puertas abiertas y chapa hundida; nulo si no hace falta
   void golpear(Vehicle& c, V3 at, float dv, bool rasca = false);  // hunde la chapa, marca la pintura y, si es para tanto, rompe faros y saltan piezas
   void consecuencias(float dt, V3 eye);       // humo, fuego, reparaciones
@@ -220,6 +224,9 @@ class Vehicles {
   Recolor paintRc_[(int)CarKind::Count][vi::kPaints];  // el motor guarda el puntero hasta acabar el frame
   Recolor sinCristal_[kBones][3];             // pintura y cristales apagados de los que los han perdido, en esta imagen
   int nsin_ = 0;
+  static constexpr int kGente = 16;
+  Recolor gente_[kGente][2];                  // piel y camisa de quien se ve tras los cristales
+  int ngente_ = 0;
 };
 inline V3 Vehicle::centro() const { return p + (libre ? matriz(q, {}) : onSlope({}, n, yaw)).dir(Vehicles::cdg(kind)); }
 // Caja contra caja en planta. Devuelve la separacion minima: normal de b hacia a.

@@ -1,6 +1,6 @@
 #pragma once
 // Indice del mundo de 14 km2: red de calles, edificios, objetos, lugares, parque de vehiculos y padron. Se lee entero al
-// empezar (1,2 MB) y no cambia. Los sectores se cargan aparte (streaming.h).
+// empezar (1,6 MB) y no cambia. Los sectores se cargan aparte (streaming.h).
 #include "game/platform.h"
 #include "gp4/city.h"
 #include "gp4/world_format.h"
@@ -26,9 +26,12 @@ struct WorldData {
   const WPlace* place = nullptr;
   const WCar* fleet = nullptr;
   const WFolk* folk = nullptr;
+  const WSocial* social = nullptr;
+  const WGroup* group = nullptr;
+  const uint16_t *member = nullptr, *mine = nullptr;   // vecinos de cada grupo; grupos de cada vecino
   const uint8_t *zone = nullptr, *map = nullptr;
   const uint16_t* mapPal = nullptr;
-  int nnode = 0, nedge = 0, nbld = 0, nprop = 0, npoi = 0, nplace = 0, nspot = 0, nfleet = 0, nfolk = 0;
+  int nnode = 0, nedge = 0, nbld = 0, nprop = 0, npoi = 0, nplace = 0, nspot = 0, nfleet = 0, nfolk = 0, nsocial = 0, ngroup = 0, nmember = 0, nmine = 0;
 
   // Devuelve nullptr o el motivo del fallo (en espanol, para ensenarlo al jugador).
   const char* load(FileSystem& fs, const char* path);

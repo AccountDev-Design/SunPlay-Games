@@ -402,9 +402,10 @@ static void danos(Partida& P) {
   // La chapa no se abre: los vertices que estaban juntos siguen juntos, con las cuatro zonas hundidas en los modelos de verdad
   float gap = 0, out = 0;
   int models = 0, same = 0;
+  ObjSet tres;
   for (int m = 0; m < kModels + 12; m += 13) {
     const ObjSet* o = nullptr;
-    for (int i = 0; i < 40 && !(o = P.s.stream.car(m)); ++i) P.s.stream.step(), P.s.stream.update(P.s.player.p, {}, {0, 0, 1}, *P.r.gfx, 0);
+    for (int i = 0; i < 40 && !(o = P.s.stream.car(m, tres)); ++i) P.s.stream.step(), P.s.stream.update(P.s.player.p, {}, {0, 0, 1}, *P.r.gfx, 0);
     if (!o) continue;
     const ModelKind k = m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels));
     if (k == CarKind::Moto) continue;
@@ -423,7 +424,7 @@ static void danos(Partida& P) {
       out = fmaxf(out, fmaxf(fabsf(y.x) - D.width * .5f - .25f, fabsf(y.z) - D.length * .5f - .15f));
       for (uint32_t j = i + 1; j < M.nv && j < i + 260; ++j) {
         const PVtx& q = M.v[j];
-        if (abs(p.x - q.x) + abs(p.y - q.y) + abs(p.z - q.z) > 2 || puerta(p) != puerta(q)) continue;
+        if (abs(p.x - q.x) + abs(p.y - q.y) + abs(p.z - q.z) > 0 || puerta(p) != puerta(q)) continue;
         ++same, gap = fmaxf(gap, len(y - b[q.bones >> 4].point({q.x * M.scale, q.y * M.scale, q.z * M.scale})));
       }
     }

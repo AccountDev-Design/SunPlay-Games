@@ -49,6 +49,7 @@ class Session {
   V3 outside(const WPoi& q) const;         // unos pasos por delante de la puerta de un local
   int eject(int car, bool haste);          // el conductor se baja por su puerta: su numero de peaton, o -1
   Look driverLook(int car) const;          // el mismo dentro y fuera
+  Look mateLook(int car) const;
   float trafficDensity() const;
   float crowdDensity() const;
   void light(int budget);                  // reparte el recalculo de luces
@@ -77,6 +78,9 @@ class Session {
   bool intro = false;                      // la camara manda: sin protagonista
   float grace = 0;                     // segundos en los que la policia aun no puede echarle mano: al empezar una huida de la historia
   bool onMission = false;                  // en plena mision nadie lo reconoce por lo de otro dia
+  int missionCars = 22, missionPeople = 21;   // y como mucho hay los coches y la gente de antes de ampliar la poblacion (ajustes)
+  V3 keep;                                 // objetivo de la mision: ningun vecino se queda parado encima
+  float keepR = 0;
   bool brawl = false;                      // pelea de la historia: nadie llama a la policia por ella
   bool heroHidden = false;                 // cinematica dentro de un local: el protagonista es un figurante mas
   bool heroShown = false;                  // en la intro, mostrar tambien al protagonista

@@ -59,6 +59,11 @@ int Vehicles::spawn(ModelKind k, int paint, V3 p, float yaw, CarMode m) {
 }
 void Vehicles::remove(int i) {
   Vehicle& c = v_[i];
+  if (Vida* const V = fleet.vida) {               // quien iba dentro queda libre, salvo que el coche siga circulando con el al volante
+    if (c.con >= 0 && V[c.con].busy == (uint8_t)Busy::Passenger) V[c.con].busy = (uint8_t)Busy::Free;
+    const bool sigue = c.fleet >= 0 && fleet.car[c.fleet].st == Fleet::St::Light && fleet.driver(c.fleet) == c.who;
+    if (c.who >= 0 && !sigue && V[c.who].busy == (uint8_t)Busy::Wheel) V[c.who].busy = (uint8_t)Busy::Free;
+  }
   if (c.fleet >= 0 && fleet.car && fleet.car[c.fleet].st == Fleet::St::Active && fleet.car[c.fleet].slot == i) {
     if (c.health <= 0 || c.flooded) fleet.wreck(c.fleet);
     else {
@@ -119,17 +124,28 @@ V3 Vehicles::around(int i, V3 from, V3 to) const {
     return t0 < t1 - .01f;
   };
   if (!cuts(p, q)) return to;
+  auto taken = [&](P e) {  // otro coche tapa esa esquina: pegados de morro no se pasa entre los dos
+    const V3 g = c.p + s * e.x + f * e.z;
+    for (int o = 0; o < kMax; ++o) {
+      if (o == i || v_[o].mode == CarMode::None) continue;
+      const V3 u = g - v_[o].p, h = v_[o].fwd(), r = v_[o].side();
+      const CarDims& O = dims(v_[o].kind);
+      if (fabsf(u.x * h.x + u.z * h.z) < O.length * .5f + .22f && fabsf(u.x * r.x + u.z * r.z) < O.width * .5f + .22f && fabsf(u.y) < 3) return true;
+    }
+    return false;
+  };
   float best = 1e9f;
   P w = q;
   for (int k = 0; k < 4; ++k) {
     const P e{(k & 1 ? 1.f : -1.f) * hx, (k & 2 ? 1.f : -1.f) * hz};
     const float d0 = sqrtf((e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z)), d1 = sqrtf((e.x - q.x) * (e.x - q.x) + (e.z - q.z) * (e.z - q.z));
-    const float cost = d0 + d1 + (cuts(e, q) ? D.width + 1.f : 0) + (cuts(p, e) ? 40 : 0) + (d0 < .16f ? 90 : 0);
+    const float cost = d0 + d1 + (cuts(e, q) ? D.width + 1.f : 0) + (cuts(p, e) ? 40 : 0) + (d0 < .16f ? 90 : 0) + (taken(e) ? 200 : 0);
     if (cost < best) best = cost, w = e;
   }
   return {c.p.x + s.x * w.x + f.x * w.z, from.y, c.p.z + s.z * w.x + f.z * w.z};
 }
 V3 Vehicles::seatAt(ModelKind k) {
+  if (k.model < kModels) { const int16_t* s = catalogue.card[k.model].seat; return {(float)s[0] * .001f, (float)s[1] * .001f, (float)s[2] * .001f}; }
   const CarDims& d = dims(k);
   switch (k) {
     case CarKind::Moto: return {0, .06f, -.2f};
@@ -188,6 +204,12 @@ bool Vehicles::pushParked(V3& p, float half, V3* v) const {
   }
   return hit;
 }
+int Vehicles::takeOwn(int id, V3 p, float maxD) {   // el suyo, si esta aparcado aqui cerca
+  if (id < 0) return -1;
+  const Fleet::Car& P = fleet.car[id];
+  if ((P.st != Fleet::St::Parked && P.st != Fleet::St::Left) || (P.x - p.x) * (P.x - p.x) + (P.z - p.z) * (P.z - p.z) > maxD * maxD || fabsf(P.y - p.y) > 2.2f) return -1;
+  return bring(id, {P.x, P.y, P.z}, P.yaw, CarMode::Parked);
+}
 int Vehicles::takeParked(V3 p, float maxD) {
   int best = -1;
   float bd = maxD + 1;
@@ -237,19 +259,20 @@ const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada p
 }
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
-  // Los de servicio tienen el generico siempre en memoria; de cerca, el suyo, con puertas
-  const ObjSet* own = c.kind.model < kModels ? w.stream().car(c.kind.model) : d < 42 ? w.stream().car(kModels + (int)c.kind.k) : nullptr;
-  const ObjSet& set = own ? *own : *set_[(int)c.kind];  // mientras llega su modelo de la unidad, el generico de su clase
+  // De cada modelo solo se pide el detalle que toca. Mientras llega vale otro suyo, y si no hay ninguno, el generico de su clase
+  const bool abierto = d < 34 && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
+  int nivel = 3;
+  const Mesh* own = malla(w, c.kind, d, abierto, nivel);
+  const ObjSet& set = *set_[(int)c.kind];
   // Danos simplificados: la carroceria se vence hacia un lado, se funde un faro y sale humo.
   const float hurt = c.kind == CarKind::Moto ? 0 : clampf((62 - c.health) / 62, 0, 1);
   const M4 F = c.frame(), B = F * translate({0, c.bodyY - .05f * hurt, 0}) * rotX(c.bodyPitch + .022f * hurt) * rotZ(c.bodyRoll + c.lean + (c.driver & 1 ? .030f : -.030f) * hurt);
   const int boost = w.lampBoost(c.p);
   const bool burnt = c.health <= 0;
   const M4 K = own || c.kind.model >= kModels ? B : B * scale({D.width / dims(CarKind(c.kind)).width, D.height / dims(CarKind(c.kind)).height, D.length / dims(CarKind(c.kind)).length});
-  const M4* hinge = d < 34 && set.levels > 2 ? bones(c, own ? c.kind : ModelKind(c.kind.k)) : nullptr;
   // Solo la malla cercana tiene las puertas sueltas; la chapa hundida se ve en todas, y cada una cuesta lo que le toca por distancia
-  const bool open = hinge && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
-  const Mesh& malla = open ? *set.lod[0] : set.pick(d / w.lod());
+  const M4* hinge = d < 34 && own ? bones(c, c.kind) : nullptr;
+  const Mesh& malla = own ? *own : set.pick(d / w.lod());
   const Recolor* rc = &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15];
   int nrc = burnt || ownPaint(c.kind) ? 1 : 0;
   if (c.cristales >= 2 && d < 60 && nsin_ < kBones) {   // sin lunas: el hueco se ve negro
@@ -260,7 +283,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
     rc = q, nrc = k;
   }
   g.draw(malla, K, hinge, false, rc, nrc, burnt ? 0 : boost);
-  if (d < 26 && !burnt) heridas(g, c, set, K, hinge, d, boost);
+  if (d < 26 && !burnt) heridas(g, c, own && nivel < 2 ? *own : *set.lod[0], K, hinge, d, boost);
   if (c.police && c.kind == CarKind::Moto) g.draw(kit_->pick(d / w.lod()), B, nullptr, false, nullptr, 0, boost);
   if (d < 60) {
     V3 p = c.visto(), n = c.n;
@@ -270,7 +293,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
     }
     w.shadow(g, *shadow_[(int)c.kind], p, n, c.yaw + c.yawAtras, D.length / dims(CarKind(c.kind)).length);
   }
-  if (d < 70) {
+  if (d < 70 && nivel != 2) {                    // la malla lejana ya lleva las suyas
     const bool moto = c.kind == CarKind::Moto;
     const float steer = c.steer * carTune(c.kind).steer / (1 + c.speed() * c.speed() * .0052f);
     for (int i = 0; i < (moto ? 2 : 4); ++i) {
@@ -321,9 +344,35 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 14 ? .75f : c.health < 28 ? .45f : .22f));
     }
 }
-void Vehicles::heridas(Gfx& g, const Vehicle& c, const ObjSet& set, const M4& K, const M4* hinge, float d, int boost) {
+const Mesh* Vehicles::malla(WorldView& w, ModelKind k, float d, bool open, int& nivel) {
+  const int m = k.model < kModels ? k.model : kModels + (int)k.k;
+  const float big = k == CarKind::Bus || k == CarKind::Truck ? 1.7f : 1.f, q = d / w.lod();
+  if (m >= kModels && d > 42) return nullptr;     // los de servicio tienen el generico siempre en memoria
+  const int want = open || q < 11 * big ? 0 : q < 30 * big ? 1 : 2;
+  static const int8_t Order[3][3] = {{0, 1, 2}, {1, 2, 0}, {2, 1, 0}};
+  if (const vi::CarPiece* p = w.stream().piece(m, want)) return nivel = want, &p->mesh[0];
+  for (int i = 1; i < 3; ++i) if (const vi::CarPiece* p = w.stream().loaded(m, Order[want][i])) return nivel = Order[want][i], &p->mesh[0];
+  if (want != 2) w.stream().piece(m, 2);          // no hay ninguna: la lejana llega enseguida
+  return nullptr;
+}
+// Quien va dentro, visto desde fuera: a media distancia los cristales son opacos y su silueta va pintada encima
+bool Vehicles::gente(Gfx& g, WorldView& w, int i, uint16_t skin0, uint16_t skin, uint16_t top0, uint16_t top, int boost) {
+  const Vehicle& c = v_[i];
+  if (c.kind == CarKind::Moto || c.cristales >= 2 || ngente_ >= kGente) return false;
+  const float d = len(c.p - w.eye());
+  const vi::CarPiece* p = w.stream().loaded(c.kind.model < kModels ? c.kind.model : kModels + (int)c.kind.k, 1);
+  if (!p || !p->mesh[1].ncl || !g.visible({c.p.x, c.p.y + 1, c.p.z}, 3)) return false;
+  Recolor* r = gente_[ngente_++];
+  r[0] = {skin0, skin}, r[1] = {top0, top};
+  const float hurt = clampf((62 - c.health) / 62, 0, 1);
+  const M4 B = c.frame() * translate({0, c.bodyY - .05f * hurt, 0}) * rotX(c.bodyPitch + .022f * hurt) * rotZ(c.bodyRoll + c.lean + (c.driver & 1 ? .030f : -.030f) * hurt);
+  g.draw(p->mesh[1], B, nullptr, false, r, 2, boost);
+  (void)d;
+  return true;
+}
+void Vehicles::heridas(Gfx& g, const Vehicle& c, const Mesh& mesh, const M4& K, const M4* hinge, float d, int boost) {
   if (c.kind == CarKind::Moto) return;
-  if (c.cristales == 1 && d < 20) destrozos.grieta(g, *set.lod[0], K, c.driver & 1 ? .4f : -.35f, boost);
+  if (c.cristales == 1 && d < 20) destrozos.grieta(g, mesh, K, c.driver & 1 ? .4f : -.35f, boost);
   if (!c.nmarca) return;
   const CarDims& D = dims(c.kind);
   const float W = D.width * .5f, L = D.length * .5f;
@@ -377,7 +426,7 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
 }
 void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
   const V3 e = w.eye();
-  nhinge_ = nsin_ = 0;
+  nhinge_ = nsin_ = ngente_ = 0;
   for (int i = 0; i < kMax; ++i) {
     const Vehicle& c = v_[i];
     if (c.mode == CarMode::None) continue;

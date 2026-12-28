@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
         if (k < 4) s.go(Session::Go::Place, -1, to + V3{0, 1, 0}, r.r(-3, 3));
         else if (k == 4) { const int p = r.i(s.world->npoi); if (s.roomOf(p) >= 0 && s.inside() < 0) s.go(Session::Go::Enter, p), ++rooms; }
         else if (k == 5) saves += g.saveSlot(1, true);
-        else if (k == 6) s.crowd.folk.remember(r.i(2500), Memory::Hurt, 1);
+        else if (k == 6) s.crowd.folk.remember(r.i(Folk::kPeople), Memory::Hurt, 1);
         if (s.inside() >= 0 && k != 4) s.go(Session::Go::Leave, -1);
       }
       bot.taps = 0, bot.wait -= 1 / 30.f, bot.t += 1 / 30.f, in.lookX = in.lookY = 0;

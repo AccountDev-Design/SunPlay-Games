@@ -14,7 +14,7 @@ CrimeSystem::Pockets CrimeSystem::pockets(int i) const {
     if ((h >> 10 & 3) == 0) k.good = (int8_t)Good::Radio;
     return k;
   }
-  static const int Wage[10] = {46, 30, 26, 24, 34, 38, 12, 18, 40, 28};  // por oficio
+  static const int Wage[(int)FolkJob::Count] = {46, 30, 26, 24, 34, 38, 12, 18, 40, 28, 30, 36, 34};  // por oficio
   k.cash = 4 + (int)((p.folk >= 0 ? Wage[(int)s_->crowd.folk.job(p.folk)] : 24) * (.35f + 1.3f * r * r));
   static const int8_t G[16] = {(int)Good::Phone, (int)Good::Phone, (int)Good::Phone, (int)Good::Headset, (int)Good::Headset, (int)Good::Glasses, (int)Good::Glasses, (int)Good::Watch, (int)Good::Lighter, (int)Good::Camera, (int)Good::Chain, -1, -1, -1, -1, -1};
   k.good = G[h >> 12 & 15];

@@ -71,21 +71,26 @@ void repartirZonas(const Mesh& m, ModelKind k) {
         if (abs(v[i].x - q.x) + abs(v[i].y - q.y) + abs(v[i].z - q.z) <= 2) v[i].bones = q.bones;
       }
   }
-  // Retrovisores: lo unico que sobresale de los costados a la altura de la ventanilla
+  // Retrovisores: lo que sobresale de los costados a la altura de la ventanilla, junto a la bisagra de la puerta
+  const DoorCard& T = catalogue.doors(k);
+  if (k == CarKind::Bus || k == CarKind::Truck) return;   // los suyos van en un brazo: no se caen
+  // Se sabe donde los pone el torneado: a la altura de la cintura, justo detras de la bisagra. Solo falta cuanto salen
+  if (!T.front()) return;
+  const float y0 = (float)T.belt * .001f + .07f, z0 = (float)T.za * .001f - .28f;
+  bool puertas = false;                          // en la malla cercana son parte de la puerta; en las demas, de la carroceria
+  for (uint32_t i = 0; i < m.nv && !puertas; ++i) puertas = v[i].bones >> 4 == 1;
   for (int lado = 0; lado < 2; ++lado) {
     const float g = lado ? -1.f : 1.f;
-    V3 c;
-    int n = 0;
-    for (uint32_t i = 0; i < m.nv; ++i) {
-      const V3 q{(float)v[i].x * u * g, (float)v[i].y * u, (float)v[i].z * u};
-      if (q.x > W + .022f && q.y > D.height * .42f && q.z > p.zr) c = c + q, ++n;
-    }
-    if (!n) continue;
-    c = c * (1 / (float)n);
-    for (uint32_t i = 0; i < m.nv; ++i) {
-      const V3 q{(float)v[i].x * u * g, (float)v[i].y * u, (float)v[i].z * u};
-      if (q.x > W * .83f + .03f && fabsf(q.y - c.y) < .075f && fabsf(q.z - c.z) < .065f && v[i].weight == 255) v[i].bones = (uint8_t)((B_ESPEJO_I + lado) << 4);
-    }
+    float fuera = 0;
+    auto suyo = [&](const PVtx& p, V3& q) {
+      if (puertas && p.bones >> 4 != 1 + lado) return false;
+      q = {(float)p.x * u * g, (float)p.y * u, (float)p.z * u};
+      return fabsf(q.y - y0) < .0635f && fabsf(q.z - z0) < .049f;
+    };
+    V3 q;
+    for (uint32_t i = 0; i < m.nv; ++i) if (suyo(v[i], q)) fuera = fmaxf(fuera, q.x);
+    if (fuera < W * .9f) continue;
+    for (uint32_t i = 0; i < m.nv; ++i) if (suyo(v[i], q) && q.x > fuera - .178f && v[i].weight == 255) v[i].bones = (uint8_t)((B_ESPEJO_I + lado) << 4);
   }
 }
 int huesoDe(ModelKind k, V3 l) {

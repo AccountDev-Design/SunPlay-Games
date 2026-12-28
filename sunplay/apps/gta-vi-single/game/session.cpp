@@ -1,5 +1,6 @@
 #include "game/session.h"
 #include "game/opt/sonda.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 namespace gp4 {
@@ -13,10 +14,11 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   col.begin(w, &stream);
   if (!view.begin(w, &stream, c)) return "Faltan objetos en comun.gp4";
   if (!cars.begin(w, &col, c)) return "Faltan vehículos en comun.gp4";
-  stream.onCar = [](int m, const ObjSet& o) { for (int j = 0; j < o.levels; ++j) repartirZonas(*o.lod[j], m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels))); };
+  stream.onCar = [](int m, const Mesh& k) { repartirZonas(k, m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels))); };
   if (!people.begin(c)) return "Faltan personas en comun.gp4";
   if (!traffic.begin(w, &col, &cars, 5)) return "No hay memoria para el tráfico";
   if (!crowd.begin(w, &col, &cars, &traffic, 9)) return "No hay memoria para el padrón";
+  cars.fleet.vida = crowd.folk.vida, traffic.folk = &crowd.folk;
   if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
   if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
   crowd.doors = &doors, crowd.acc = &accidentes;
@@ -29,6 +31,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden(), accidentes.clear();
   weather.begin(seed, hour);
+  crowd.folk.plan(hour, weather.day()), cars.fleet.settle();   // a esta hora, cada uno en lo suyo
   r->gfx->setEnvironment(environment());
   stream.relightAll(*r->gfx);
   rng_ = Rng(seed + 17);
@@ -193,8 +196,14 @@ int Session::eject(int i, bool haste) {
   if (c.mode == CarMode::Rail) c.mode = CarMode::Loose;
   c.throttle = c.steer = 0, c.brake = 1, c.horn = false;
   const int k = c.driver ? crowd.alight(Role::Civil, l, i, 0, haste) : -1;
-  if (k >= 0 && who >= 0 && crowd.folk.memo[who].slot < 0) crowd.ped[k].folk = (int16_t)who, crowd.folk.memo[who].slot = (int16_t)k, crowd.folk.remember(who, Memory::Robbed, weather.day());
+  if (k >= 0 && who >= 0 && crowd.incarnate(k, who)) crowd.folk.remember(who, Memory::Robbed, weather.day());
   c.driver = 0, c.who = -1;
+  if (c.con >= 0 && c.mate && !c.police) {        // quien iba a su lado tampoco se queda
+    const int con = c.con, z = crowd.alight(Role::Civil, mateLook(i), i, 1, haste);
+    if (z >= 0) crowd.incarnate(z, con), crowd.react(z, PedDo::Panic, c.p, .1f);
+    else crowd.folk.vida[con].busy = (uint8_t)Busy::Free;
+    c.mate = 0, c.con = -1;
+  }
   return k;
 }
 void Session::boarders() {
@@ -206,9 +215,16 @@ void Session::boarders() {
       (q.seat ? c.mate : c.driver) = q.badge;
       continue;
     }
-    if (q.seat || c.driver) continue;
-    c.driver = (uint8_t)(1 + (q.folk >= 0 ? q.folk : q.car) % 200), c.who = q.folk;
+    if (q.seat) {                                // quien lo acompana: ya pueden irse
+      if (q.seat == 1 && !c.mate && q.folk >= 0) c.mate = (uint8_t)(1 + q.folk % 254), c.con = q.folk, crowd.folk.vida[q.folk].busy = (uint8_t)Busy::Passenger;
+      if (c.mode != CarMode::Parked) traffic.driver(q.car).pause = fminf(traffic.driver(q.car).pause, .4f);
+      continue;
+    }
+    if (c.driver) continue;
+    c.driver = (uint8_t)(1 + (q.folk >= 0 ? q.folk : q.car) % 254), c.who = q.folk;
+    if (q.folk >= 0) crowd.folk.vida[q.folk].busy = (uint8_t)Busy::Wheel;
     traffic.join(q.car, Job::Wander);
+    if (crowd.boarding(q.car)) traffic.driver(q.car).pause = 7;   // espera a quien viene con el
   }
 }
 void Session::curbside(float dt) {
@@ -243,6 +259,7 @@ int Session::taxi() {
   if (taxiCar >= 0 && cars[taxiCar].mode != CarMode::None) return taxiCar;
   const V3 p = where();
   // Sale de una calle a unos 90 m y llega conduciendo
+  const int id = traffic.hire(CarKind::Taxi, p, 0);   // el libre mas cercano del parque
   for (int t = 0; t < 24; ++t) {
     const float a = t * 2.4f, d = 75 + t * 2.f;
     const V3 q{p.x + cosF(a) * d, p.y, p.z + sinF(a) * d};
@@ -250,8 +267,9 @@ int Session::taxi() {
     const Lane l = traffic.lanes.nearest(q, 30, &s);
     if (l < 0 || traffic.lanes.E(l).cls >= WC_HIGHWAY) continue;
     if (r->gfx->visible({q.x, q.y + 1, q.z}, 3)) continue;
-    taxiCar = traffic.spawnGoto(CarKind::Taxi, 0, q, p, Job::Taxi, Temper::Pro);
+    taxiCar = traffic.spawnGoto(id >= 0 ? cars.fleet.kind(id) : ModelKind(CarKind::Taxi), 0, q, p, Job::Taxi, Temper::Pro);
     if (taxiCar >= 0) {
+      if (id >= 0) traffic.assume(taxiCar, id);
       if (player.state == PState::Foot && poi_ < 0) player.gesture(Anim::Wave, 1.5f);
       return taxiCar;
     }
@@ -281,7 +299,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       V3 sill;
       col.setRoom(nullptr);
       stream.wantInterior(-1);
-      nroom = nshow = 0;
+      nroom = nshow = 0, crowd.leaveRoom();
       passId_ = poi_, passOut_ = true;
       poi_ = -1;
       player.place(to, q.yaw + PI);
@@ -297,7 +315,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
       if (poi_ >= 0) {
         col.setRoom(nullptr);
         stream.wantInterior(-1);
-        nroom = nshow = 0, poi_ = -1;
+        nroom = nshow = 0, poi_ = -1, crowd.leaveRoom();
       }
       if (crime.busted) crime.clear();  // detenido: se limpia con la pantalla ya en negro
       player.ejectAt(goP_, goYaw_);
@@ -522,7 +540,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         player.place({0, 0, col.room.d->d / 2 - 1.5f}, PI);
         cam.reset(player.target());
         // Clientes y dependiente
-        nroom = nshow = 0;
+        nroom = nshow = 0, crowd.leaveRoom();
         for (uint32_t i = 0; i < col.room.d->nspot && nroom < 8; ++i) {
           const InteriorSpot& s = col.room.spot[i];
           if (s.use == USE_NONE && s.arg == 1 && nshow < 3) {
@@ -541,7 +559,11 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
           RoomPed& q = room[nroom];
           q = RoomPed{};
           // Quien atiende es siempre el mismo vecino; los clientes cambian de un dia a otro
-          q.folk = (int16_t)(vi::hash((uint32_t)(poi_ * 31 + (int)i), (uint32_t)(s.use == USE_PATRON ? weather.day() : 0)) % Folk::kPeople);
+          // El dependiente es el de toda la vida; los clientes, gente que para por aqui
+          const uint32_t dice = vi::hash((uint32_t)(poi_ * 31 + (int)i), (uint32_t)(s.use == USE_PATRON ? weather.day() * 24 + (int)weather.hour() : 0));
+          const int known = s.use == USE_PATRON ? crowd.folk.patron(poi_, dice) : -1;
+          q.folk = (int16_t)(known >= 0 ? known : (int)(dice % Folk::kFirst));
+          crowd.enter(q.folk);
           q.look = crowd.folk.look(q.folk);
           q.body = Body{};
           q.body.t = (float)i * 1.3f;
@@ -595,6 +617,9 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         const Vehicle& c = cars[i];
         if (c.mode == CarMode::Loose || c.mode == CarMode::Player || c.mode == CarMode::Parked) obs_[n++] = {c.p, c.v, Vehicles::dims(c.kind).width * .5f, (int16_t)i, false};
       }
+      // En plena mision, el trafico y la gente son los de siempre: la campana no nota que la ciudad ha crecido
+      const int cochesMas = traffic.limit, genteMas = crowd.limit;
+      if (onMission) traffic.limit = std::min(traffic.limit, missionCars), crowd.limit = std::min(crowd.limit, missionPeople);
       Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc, fill || black_ > .75f, weather.day()};
       { Sonda::Tramo t(Tr::Trafico); traffic.update(dt, tc, obs_, n); }
       { Sonda::Tramo t(Tr::Coches); cars.step(dt, focus, weather.grip()); }
@@ -606,7 +631,9 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
+      cc.quiet = onMission, cc.keep = keep, cc.keepR = keepR;
       { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); }
+      traffic.limit = cochesMas, crowd.limit = genteMas;
       boarders();
       accidentes.update(dt);
       if (!intro) curbside(dt);
@@ -665,20 +692,31 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
 }
 
 void Session::drivers(Gfx& g) {
-  // Conductores de los coches mas cercanos: los demas quedan tras el cristal oscuro.
+  // Nadie conduce solo. De cerca, y en todo lo que va sin techo, la persona entera al volante; a media distancia, donde los cristales ya son
+  // opacos, su silueta sobre ellos. Mas alla no se distinguiria.
   struct Near {
     float d;
     int i;
-  } best[5];
+  } best[7];
   int n = 0;
   const V3 e = view.eye();
+  const float lodk = view.lod();
   for (int i = 0; i < Vehicles::kMax; ++i) {
     const Vehicle& c = cars[i];
     if (c.mode == CarMode::None || !c.driver) continue;
-    const float d = len(c.p - e);
-    if (d > 26) continue;
-    if (n == 5 && best[4].d <= d) continue;
-    int k = n < 5 ? n++ : 4;
+    const float d = len(c.p - e), big = c.kind == CarKind::Bus || c.kind == CarKind::Truck ? 1.7f : 1.f;
+    const bool abierto = catalogue.open(c.kind) || c.kind == CarKind::Moto || c.cristales >= 2 || c.door[0] > .1f;
+    if (d > (abierto ? 62 : 26)) {
+      if (d > 26 && d < 42 * big) goto silueta;
+      continue;
+    }
+    if (!abierto && d / lodk >= 11 * big) {
+    silueta:
+      if (d / lodk < 30 * big) { const People::Tonos t = people.tonos(driverLook(i)); cars.gente(g, view, i, t.piel0, t.piel, t.camisa0, t.camisa, view.lampBoost(c.p)); }
+      continue;
+    }
+    if (n == 7 && best[6].d <= d) continue;
+    int k = n < 7 ? n++ : 6;
     while (k > 0 && best[k - 1].d > d) best[k] = best[k - 1], --k;
     best[k] = {d, i};
   }
@@ -691,8 +729,12 @@ void Session::drivers(Gfx& g) {
     people.draw(g, view, driverLook(best[k].i), sacudido(c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + c.driver, c.steer, true, floor), tira, c.aturdido > 0), m, view.lampBoost(c.p), false);
     if (!c.mate || k > 2) continue;
     cars.seat(best[k].i, &m, 1);
-    people.draw(g, view, c.police ? officerLook(c.mate, c.police > 1) : randomLook(c.mate * 613u), sacudido(seated(time + c.mate, 0, false, floor), tira, c.vidaCopiloto == 0), m, view.lampBoost(c.p), false);
+    people.draw(g, view, mateLook(best[k].i), sacudido(c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + c.mate, 0, false, floor), tira, c.vidaCopiloto == 0), m, view.lampBoost(c.p), false);
   }
+}
+Look Session::mateLook(int i) const {
+  const Vehicle& c = cars[i];
+  return c.police ? officerLook(c.mate, c.police > 1) : c.con >= 0 ? crowd.folk.look(c.con) : randomLook(c.mate * 613u);
 }
 void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
   const int pc = riderCar;

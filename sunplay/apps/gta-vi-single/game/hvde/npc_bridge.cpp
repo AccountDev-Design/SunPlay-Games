@@ -121,8 +121,8 @@ bool Accidentes::expulsa(int coche, int asiento, V3 rel, V3 abs, float fuerza) {
     S.player.lanzado(h);
   } else {
     const uint8_t placa = asiento ? c.mate : c.driver;
-    const Look look = !asiento ? S.driverLook(coche) : c.police ? officerLook(placa, c.police > 1) : randomLook(placa * 613u);
-    const int who = asiento ? -1 : S.traffic.folkOf(coche);
+    const Look look = !asiento ? S.driverLook(coche) : S.mateLook(coche);
+    const int who = asiento ? c.con : S.traffic.folkOf(coche);
     j = sacudido(moto ? jointsMoto(c.lean) : seated(S.time + placa, asiento ? 0 : c.steer, !asiento, cabinFloor(c.kind)), l, false), talla = look.height;
     const int k = S.crowd.agent(c.police ? c.police > 1 ? Role::Special : Role::Police : Role::Civil, look, as.pos(), c.yaw);
     if (k < 0) { ++stats.sinSitio; return false; }
@@ -130,11 +130,11 @@ bool Accidentes::expulsa(int coche, int asiento, V3 rel, V3 abs, float fuerza) {
       S.traffic.detach(coche);
       if (c.mode == CarMode::Rail) c.mode = CarMode::Loose;
       c.throttle = 0, c.horn = false, c.brake = .1f, c.who = -1;
-    }
+    } else c.con = -1;
     Ped& p = S.crowd.ped[k];
     p.hp *= (float)(asiento ? c.vidaCopiloto : c.vida) / 100;
     p.badge = placa, p.body.style = styleOf(look, false), p.st = PedDo::Down, p.t = 0, p.caido = (int8_t)h, p.body.set(Anim::Fall);
-    if (who >= 0 && S.crowd.folk.memo[who].slot < 0) p.folk = (int16_t)who, S.crowd.folk.memo[who].slot = (int16_t)k;
+    if (who >= 0) S.crowd.incarnate(k, who);
     (asiento ? c.mate : c.driver) = 0;
     if (c.police) S.crime.police.thrown(coche, asiento, k);
     quien = k;

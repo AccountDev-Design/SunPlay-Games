@@ -2,6 +2,7 @@
 #include "game/traffic/traffic.h"
 #include <algorithm>
 #include <cstring>
+#include "game/npc/folk.h"
 namespace gp4 {
 namespace {
 struct Nature {
@@ -780,14 +781,29 @@ void Traffic::letGo(int i) {
   const Driver& d = d_[i];
   Vehicle& c = (*v_)[i];
   release(i);
-  if (c.fleet >= 0 && c.mode == CarMode::Rail && !c.dead()) {
+  if (c.fleet >= 0 && c.mode == CarMode::Rail && !c.dead() && c.driver && c.who == v_->fleet.driver(c.fleet)) {
     Fleet::Car& f = v_->fleet.car[c.fleet];
     const Lane l = d.inCurve ? d.next : d.lane;
-    f.health = (uint8_t)c.health, f.paint = c.paint;
+    f.health = (uint8_t)c.health, f.paint = c.paint, f.golpes = guardarChapa(c);
     v_->fleet.toLight(c.fleet, l, clampf(d.inCurve ? 0 : d.s, 0, lanes.length(l) - .5f), fmaxf(d.v, lanes.E(l).speed * .7f));
   }
   d_[i] = Driver{};
   v_->remove(i);
+}
+void Traffic::embody(int i, int id) {
+  Vehicle& c = (*v_)[i];
+  const Fleet::Car& f = v_->fleet.car[id];
+  const int who = v_->fleet.driver(id);
+  c.health = f.health, c.fuel = (float)f.fuel / 255, c.fleet = (int16_t)id, c.who = (int16_t)who, c.driver = (uint8_t)(1 + who % 254);
+  ponerChapa(c, f.golpes, id), c.saludVista = c.health;
+  v_->fleet.activate(id, i);
+  if (v_->fleet.vida) v_->fleet.vida[who].busy = (uint8_t)Busy::Wheel;
+  if (!folk || c.police || c.kind == CarKind::Bus || c.kind == CarKind::Truck || c.kind == CarKind::Ambulance || c.kind == CarKind::Taxi) return;
+  // No todos van solos: a veces les acompana alguien de casa o un amigo que tambien tenia el rato libre
+  int con;
+  const uint32_t dice = vi::hash((uint32_t)who, (uint32_t)ticket_);
+  if (dice % 100 >= (folk->vida[who].cita != 0xFFFF ? 70u : c.kind == CarKind::Moto ? 14u : 34u) || !folk->company(who, &con, 1, dice >> 8)) return;
+  c.con = (int16_t)con, c.mate = (uint8_t)(1 + con % 254), folk->vida[con].busy = (uint8_t)Busy::Passenger;
 }
 void Traffic::populate(float dt, const Context& c) {
   spawnT_ -= dt;
@@ -841,8 +857,7 @@ void Traffic::populate(float dt, const Context& c) {
   const Fleet::Car& f = v_->fleet.car[id];
   const int made = create(k, f.paint, l, s, t, Job::Wander);
   if (made < 0) return;
-  (*v_)[made].health = f.health, (*v_)[made].fuel = (float)f.fuel / 255, (*v_)[made].fleet = (int16_t)id, (*v_)[made].driver = (uint8_t)(1 + v_->fleet.driver(id) % 254);
-  v_->fleet.activate(id, made);
+  embody(made, id);
 }
 bool Traffic::busWaits(int i) const {  // tiene parada mas adelante en este mismo carril
   const Driver& d = d_[i];
@@ -925,9 +940,7 @@ void Traffic::buses(float dt, const Context& c) {
         float at = d.s;
         for (int j = 0; j < d.ipath; ++j) at += lanes.length(Lanes::make(L.path[j] >> 1, L.path[j] & 1, 0)) + 16;
         b.at = at;
-        release(b.car);
-        d = Driver{};
-        v_->remove(b.car);
+        letGo(b.car);
         b.car = -1;
       }
       continue;
@@ -947,8 +960,12 @@ void Traffic::buses(float dt, const Context& c) {
     const V3 p = lanes.at(l, at, lanes.offset(l));
     const float q = sqrtf(dist2(p, c.focus));
     if (q > (b.line == waited ? 245 : 215) || q < (c.fill ? 14 : 60) || !(hiddenFrom(c, p, 8) || (b.line == waited && q > 140)) || !spotFree(l, at, 12)) continue;
-    const int i = create(CarKind::Bus, b.line & 3, l, at, Temper::Pro, Job::Wander);
+    // El de esta linea es un autobus del parque, con su conductor
+    const int id = v_->fleet.find(CarKind::Bus, p, 0);
+    if (id < 0) continue;
+    const int i = create(v_->fleet.kind(id), v_->fleet.car[id].paint, l, at, Temper::Pro, Job::Wander);
     if (i < 0) continue;
+    embody(i, id);
     d_[i].job = Job::Bus, d_[i].busLine = (int8_t)b.line, d_[i].ipath = (int16_t)j;
     chooseNext(i);
     b.car = i;
@@ -1040,7 +1057,7 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
     think(i, h, c, obs, q < 95 ? nobs : 0);
     move(i, h, near);
   }
-  v_->fleet.update(dt, c.hour, c.day);
+  v_->fleet.update(dt, c.hour, c.day, c.focus);
   populate(dt, c);
   for (int k = 0; c.fill && k < 16; ++k) spawnT_ = 0, populate(0, c);
   buses(dt, c);

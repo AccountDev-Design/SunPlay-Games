@@ -1,11 +1,11 @@
 #pragma once
-// Catalogo de vehiculos: 500 modelos con medidas, nombre y caracter de conduccion propios. Un vehiculo se identifica con su
+// Catalogo de vehiculos: 3.500 modelos con medidas, nombre y caracter de conduccion propios. Un vehiculo se identifica con su
 // clase (turismo, furgoneta...) y su modelo; sin modelo vale el generico de la clase, que siempre esta en memoria.
 #include "gp4/models.h"
 #include "gp4/pack.h"
 namespace gp4 {
 constexpr uint16_t kNoModel = 0xFFFF;
-constexpr int kModels = 500;
+constexpr int kModels = 3500;
 struct ModelKind {
   CarKind k = CarKind::Sedan;
   uint16_t model = kNoModel;
@@ -27,16 +27,30 @@ struct DoorCard {                               // puertas, en milimetros: bisag
   bool rear() const { return zc > zd; }
 };
 struct Catalogue {
-  struct Card { uint8_t kind, old; uint16_t name; CarDims dims; };  // tal como lo escribe herramientas/recursos.cpp
+ public:
+  struct Card {                                 // tal como lo escribe herramientas/recursos.cpp
+    uint8_t kind, spare;
+    uint16_t name;
+    CarDims dims;
+    int16_t seat[3];                            // de quien conduce, en milimetros
+    uint16_t flags;                             // 1 descubierto, 2 cristales oscuros detras
+  };
   bool begin(const Assets* common);
   ModelKind kind(int model) const { return {(CarKind)card[model].kind, (uint16_t)model}; }
   const char* name(ModelKind k) const;
+  bool open(ModelKind k) const { return k.model < kModels ? card[k.model].flags & 1 : k == CarKind::Moto; }
   int count() const { return kModels; }
   const DoorCard& doors(ModelKind k) const { return door[k.model < kModels ? (int)CarKind::Count + k.model : (int)k.k]; }
   const Card* card = nullptr;
-  const DoorCard* door = nullptr;               // las 12 clases y despues los 500 modelos
+  const DoorCard* door = nullptr;               // las 12 clases y despues los 3.500 modelos
   const char* names = nullptr;
-  CarTune* tune = nullptr;                      // calculado al empezar a partir de la clase y las medidas
+  const CarTune& tune(int model);               // vale mientras no se pidan otros 159 modelos: no guardar la referencia. Solo el hilo del juego
+ private:
+  static constexpr int kTunes = 160;
+  CarTune* pool_ = nullptr;
+  int16_t* owner_ = nullptr;
+  uint8_t* where_ = nullptr;
+  int next_ = 0;
 };
 extern Catalogue catalogue;
 const CarTune& carTune(ModelKind k);
