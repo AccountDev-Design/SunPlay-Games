@@ -12,7 +12,10 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.3.0:** vehículos que vuelan, caen y vuelcan, personas que salen despedidas y se levantan, cámara lenta en los
+**Novedades de la 1.4.0:** 3.500 vehículos distintos, cada uno con quien lo conduce, y 6.000 vecinos con familia, amigos, trabajo y
+horario ([18](18_gta_vi_poblacion.md)).
+
+**De la 1.3.0:** vehículos que vuelan, caen y vuelcan, personas que salen despedidas y se levantan, cámara lenta en los
 accidentes graves, sonidos según lo que choca y más daños a la vista ([17](17_gta_vi_accidentes.md)).
 
 **De la 1.2.0:** neumáticos por rueda, choques en tres dimensiones, daños visibles, y medidor con banco de pruebas
@@ -25,15 +28,15 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.3.0.spg` (34 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.4.0.spg` (62 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
-No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 54 MB, así que no cabe en
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 71 MB, así que no cabe en
 el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
 diga la configuración de SunPlay OS.
 
-Con un concentrador la memoria va a 1 MB/s. A esa velocidad, la instalación tardaría entre uno y dos minutos y
+Con un concentrador la memoria va a 1 MB/s. A esa velocidad, la instalación tardaría unos dos minutos y
 la carga del juego, unos 8 segundos (cálculo, no medida).
 
 | Tecla | A pie | En vehículo |
@@ -54,10 +57,10 @@ Todo se cambia en *Configuración*, y se recuerda.
 
 - **Ciudad** de 14,02 km² en 64 sectores: 127 km de calles, 3.175 edificios, 41 locales con interior, río, playa,
   dos cayos, puerto, aeropuerto, bosque, humedales, y una sierra de 300 m con túnel.
-- **1.000 vehículos** registrados de **500 modelos** con carrocería distinta, dos iguales como mucho y ningún
-  deportivo de competición. Cada uno tiene su barrio. Cinco estados de daño.
-- **2.500 vecinos** con nombre, aspecto, carácter, trabajo, horario y memoria: reaccionan a lo que haces y no lo
-  olvidan al alejarte ni al guardar.
+- **3.500 vehículos**, todos de modelos con carrocería distinta, y ningún deportivo de competición. Cada uno tiene su
+  barrio, su matrícula y su conductor. Cinco estados de daño.
+- **6.000 vecinos** con nombre, aspecto, carácter, familia, amigos, trabajo, horario y memoria: quedan, van juntos,
+  reaccionan a lo que haces y no lo olvidan al alejarte ni al guardar.
 - **Jason y Lucía**, cada uno con su dinero, ropa, equipo y garaje. Se cambia de uno a otro cuando la historia lo permite.
 - **Campaña** de cinco capítulos y 23 misiones, tres decisiones y dos finales; 13 cinemáticas con el propio motor.
 - Taxi, repartos, cuatro circuitos, 14 lugares por descubrir, 19 clases de local, tienda, galería y estudio de fotos.
@@ -94,9 +97,9 @@ Resultados de la última pasada:
 
 | Prueba | Resultado |
 |---|---|
-| Campaña completa sin nadie a los mandos | Terminada en 5 de 5 partidas, con las dos decisiones. Alguna misión necesita uno o dos reintentos; la última es la más difícil: jugada aparte, al robot se le resiste en 2 de 18 |
-| Estabilidad: tres horas de juego en cuatro partidas | 148 km, sin memoria nueva ni estados imposibles; 87 de 100 viajes llegan a tiempo |
-| Cuatro tareas reales a la vez | 53.500 imágenes, 1.185 lecturas, 0 errores; 0 carreras |
+| Campaña completa sin nadie a los mandos | Terminada en 8 de 8 partidas, con las dos decisiones. Alguna misión necesita uno o dos reintentos ([18](18_gta_vi_poblacion.md)) |
+| Estabilidad: tres horas de juego en cuatro partidas | 137 km, sin memoria nueva ni estados imposibles; 78 de 95 viajes llegan a tiempo |
+| Cuatro tareas reales a la vez | 61.000 imágenes, 1.728 lecturas, 0 errores; 0 carreras |
 | Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
 | Pruebas de SunPlay OS y del concentrador | Siguen pasando |
 | GTA Retro P4 y NEON REQUIEM | El motor compilado es idéntico byte a byte al de antes |
@@ -112,24 +115,24 @@ lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 m
 
 | Escena | Simple: media · peor | De cachés: media · pesimista |
 |---|---|---|
-| Centro | 26,4 · 28,5 | 21,2 · 24,9 |
-| Centro de noche con lluvia | 22,3 · 24,0 | 17,8 · 20,8 |
-| Playa | 27,1 · 29,3 | 21,7 · 25,2 |
-| Ciudad residencial | 28,1 · 32,2 | 22,9 · 26,9 |
-| Industrial | 23,1 · 27,7 | 18,7 · 21,8 |
-| Sierra | 21,3 · 22,3 | 16,5 · 19,3 |
-| Financiero de noche | 18,3 · 21,9 | 15,0 · 17,6 |
-| Al volante por el centro | 27,2 · **37,2** | 21,8 · 25,4 |
-| Al volante por la autopista | 27,1 · 28,9 | 21,5 · 25,2 |
-| Suburbio | 25,7 · 28,2 | 20,5 · 23,8 |
+| Centro | 24,9 · 26,9 | 20,2 · 23,8 |
+| Centro de noche con lluvia | 23,5 · 25,2 | 19,0 · 22,4 |
+| Playa | 27,2 · 29,8 | 21,9 · 25,6 |
+| Ciudad residencial | 27,3 · 31,4 | 22,5 · 26,5 |
+| Industrial | 20,3 · 23,6 | 16,8 · 19,8 |
+| Sierra | 22,2 · 23,5 | 17,4 · 20,4 |
+| Financiero de noche | 19,6 · 21,7 | 16,0 · 18,8 |
+| Al volante por el centro | 26,4 · 30,8 | 21,4 · 25,1 |
+| Al volante por la autopista | 28,1 · 28,8 | 22,7 · 26,6 |
+| Suburbio | 20,7 · 24,6 | 17,0 · 20,0 |
 
-Conducir por el centro es lo más justo: en el modelo simple, 9 de cada 90 imágenes pasan de los 33,3 ms.
-En la ciudad residencial, en el financiero y al volante, el ajuste automático baja a 320 × 192 para llegar. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
+Lo más justo es la ciudad residencial. En estas escenas ninguna imagen pasa de los 33,3 ms.
+En la ciudad residencial, en el industrial, en el suburbio y al volante, el ajuste automático baja a 320 × 192 para llegar. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
 *Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo, ver qué parte de la física pesa y pasar un banco de pruebas ([16](16_gta_vi_fisica.md)).
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 19,6 MB, más 1,0 de programa; no crece jugando |
+| PSRAM | 19,9 MB, más 1,0 de programa; no crece jugando |
 | Interna | 42 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
@@ -161,7 +164,7 @@ los tres juntos no está medido. Los detalles del concentrador están en [09](09
 |---|---|
 | 480 × 288 | 474 × 284, por el amplificador; por defecto, 400 × 240 |
 | Lista cerrada de superficies por zona | Diferencias de hasta 0,4 km²: más agua y menos parques |
-| Vecinos y coches a la vista | Hasta 24 vecinos y 26 coches con cuerpo; el resto sigue su vida sin dibujarse |
+| Vecinos y coches a la vista | De fábrica, unos 26 vecinos y 28 coches con cuerpo; el resto sigue su vida sin dibujarse |
 | Reflejos | Agua, cristales y suelo mojado con un reflejo aproximado, no de la escena real |
 | Voz de cada vecino | Seis voces con tono y ritmo variados, más ocho de personajes |
 | Tienda en línea | No: la tienda es del juego, con dinero del juego |
@@ -195,7 +198,7 @@ medía 2 km² y cargaba ciudad ya dibujada: a 14 km² no cabía, y por eso el mu
 | Pieza | Carpeta | Qué hace |
 |---|---|---|
 | Jugabilidad | `game/` | Lo que está aquí sustituye al archivo de `/game` con la misma ruta; lo demás se compila tal cual (`fuentes.mk`) |
-| Mundo | `src/` | Construye edificios y suelo en la consola a partir de 5 MB de datos |
+| Mundo | `src/` | Construye edificios y suelo en la consola a partir de 5,5 MB de datos |
 | Recursos | `herramientas/` | Generan ciudad, coches, personas, interiores, letra y voces |
 | Consola | `puerto.cpp` | Lo único que conoce SunPlay OS |
 | Pruebas | `sim/` | Simulador, robot, detectores y QEMU |
@@ -210,7 +213,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.3.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.4.0.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
 ```
 
@@ -232,6 +235,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 | `prueba_armas` | Lo de [14](14_armamento.md) |
 | `prueba_fisica` · `prueba_banco` | Lo de [16](16_gta_vi_fisica.md) |
 | `prueba_accidentes` | Los 16 escenarios de [17](17_gta_vi_accidentes.md), y lo que nunca debe pasar |
+| `prueba_poblacion` | Lo de [18](18_gta_vi_poblacion.md): el padrón dato a dato y la ciudad en marcha |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |

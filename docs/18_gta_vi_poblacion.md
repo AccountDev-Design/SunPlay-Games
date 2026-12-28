@@ -65,14 +65,15 @@ El centro y el financiero tienen 614 y 661 vehículos por km²; el suburbio, 258
 | Trabaja en la calle: taxi, autobús, reparto, patrulla | 397 |
 | Duerme en un garaje y sale cuando su dueño lo necesita | 2.106 |
 
-De día circulan entre 1.500 y 1.800 a la vez; a las tres de la madrugada, unos 250. Son fichas que avanzan por su carril; las que
+De día circulan entre 1.500 y 1.800 a la vez; a las tres de la madrugada, unos 250. Alrededor del jugador hay unos 24 en el
+centro, 28 en la ciudad residencial, 19 en el suburbio y 7 en la sierra. Son fichas que avanzan por su carril; las que
 están cerca del jugador tienen cuerpo.
 
 ## Conductores
 
 - El conductor es su dueño, siempre el mismo. Va sentado donde toca en cada carrocería, con las manos en el volante y girándolo.
 - Aparece y desaparece con su vehículo. Mientras conduce no puede estar en la calle, y al bajar es la misma persona.
-- Uno de cada tres turismos lleva además a alguien de la familia o un amigo que tenía el rato libre.
+- Más o menos uno de cada siete lleva además a alguien de la familia o a un amigo que tenía el rato libre.
 - Cerca se dibuja el cuerpo entero, los siete más próximos; a media distancia, su silueta tras el cristal, con su piel y su ropa.
 - Si dejó el coche aparcado, vuelve andando hasta él y se lo lleva.
 
@@ -129,19 +130,23 @@ distancia y de lejos. Solo se lee la que hace falta, y todas comparten 800 KB de
 No se ha tocado ningún archivo de misiones, escenas, diálogos ni guardado. Además:
 
 - Durante una misión vuelven los límites de gente y tráfico de la 1.3.0, no se forman grupos y nadie se queda junto al objetivo.
-- Ningún coche nuevo tiene su plaza a menos de 80 m de un sitio que nombre una misión. Hizo falta: en las primeras pruebas, uno
-  aparcado a 34 m del Taller Ancla podía dejar a Chispa sin sitio para subir.
+- Ningún coche nuevo tiene su plaza a menos de 80 m de un sitio que nombre una misión.
+- Quien sube a un coche rodea también los que tenga pegados. Hizo falta: con más coches aparcados, el jugador podía empujar uno
+  hasta dejarlo morro con morro, y Chispa se quedaba encajado entre los dos en «Todo el barrio». Con 3.801 casos así preparados
+  a propósito, en la 1.3.0 no llegaban a la puerta 922; ahora llegan todos.
 - Las partidas de la 1.3.0 siguen valiendo: mismo archivo, mismo sitio, misma misión.
 
 | Comprobación | 1.3.0 | 1.4.0 |
 |---|---|---|
-| Campaña entera jugada por el robot, con las dos decisiones | @CAMPB@ | @CAMP@ |
+| Campaña entera jugada por el robot, con las dos decisiones | 7 de 9 partidas | 8 de 8 |
 | Las 23 misiones por separado, con ocho semillas | 182 de 184 | 183 de 184 |
 | Otras cuatro semillas, con el código definitivo | — | 92 de 92 |
+| «Pleamar», la última, 24 semillas | 24 de 24 | 24 de 24 |
 | «El abogado», 30 semillas | 27 de 30 | 29 de 30 |
 
 En «El abogado» hay un fallo que ya estaba: si el jugador pierde al perseguido y deja su coche cruzado en la calle, al repetir la
-misión ese coche puede cerrarle el paso. Se arregla apartándolo. No lo he corregido porque está en la misión.
+misión ese coche puede cerrarle el paso y la misión no avanza. Se arregla apartándolo, o abandonando la misión y volviendo a
+empezarla. No lo he tocado: es de la misión.
 
 ## Pruebas
 
@@ -153,9 +158,9 @@ misión ese coche puede cerrarle el paso. Se arregla apartándolo. No lo he corr
 | 4 | Carriles, giros, semáforos y curvas | `prueba_vida`, `prueba_calles`, `prueba_larga` | Bien |
 | 5 | 6.000 vecinos | `prueba_poblacion` | Bien |
 | 6 | Relaciones y grupos | Ídem | Todos los que van juntos se conocen de verdad |
-| 7 | Conducta según la hora | Ídem, ocho barrios y horas | De madrugada, 4 vecinos alrededor; de día, 27 |
+| 7 | Conducta según la hora | Ídem, ocho barrios y horas | De madrugada, 4 vecinos alrededor; de día, entre 23 y 28 |
 | 8 | Pasar de un sector a otro | Ídem, ida y vuelta | Nadie se duplica ni cambia de cara; los aparcados son los mismos |
-| 9 | Partidas largas | `prueba_larga` | @LARGA@ |
+| 9 | Partidas largas | `prueba_larga` | Tres horas en cuatro partidas, 137 km: la memoria no crece y nadie se pierde |
 | 10 | Carga alta en el centro | `prueba_banco`, QEMU | La tabla de abajo |
 | 11 | Historia y misiones | `prueba_campana` | La tabla de arriba |
 | 12 | Que lo anterior siga | Las otras 13 pruebas de `sim/` | Todas pasan |
@@ -185,7 +190,7 @@ Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. El presupuesto es 
   ligeras de lejos y con el ajuste automático, que en el industrial y el suburbio baja antes la resolución.
 - A igual resolución, 400 × 240: industrial 23,0 frente a 23,1 ms, suburbio 25,9 frente a 25,8 y residencial 31,1 frente a 32,9.
 - En el banco de pruebas, *Tráfico elevado* sube de 25,6 · 28,7 a 26,7 · 30,2 ms. Las otras seis cambian menos de medio milisegundo.
-- Al cambiar de plano en la presentación siguen las imágenes sueltas de 138 ms, y ahora hay 16 lentas de 90 en vez de 5.
+- En la presentación, preparar cada plano lleva 16 imágenes lentas en vez de 5. La pantalla está en negro mientras tanto.
 
 | Memoria | 1.3.0 | 1.4.0 |
 |---|---|---|
@@ -215,7 +220,7 @@ El manifiesto pide ahora 21.500 KB de PSRAM en vez de 21.200.
 |---|---|
 | Hijos | Todos los vecinos son mayores de edad, de 18 a 87 años, y los hijos son hijos adultos. En el juego hay atropellos y peleas, y no he querido poner niños |
 | 3.500 vehículos y 6.000 vecinos a la vez | Existen todos, con su horario en marcha, pero con cuerpo solo los que rodean al jugador: unos 28 vehículos y 26 vecinos de fábrica |
-| Conductor siempre visible | De cerca y a media distancia. A más de unos 60 m se ve el cristal oscuro |
+| Conductor siempre visible | De cerca, el cuerpo; hasta unos 35 m, la silueta, y en motos y descapotables hasta 62. Más allá se ve el cristal oscuro: a esta resolución serían dos puntos |
 | Entrar en casa o en la oficina | Entran en los locales con interior. En los demás edificios llegan al portal, pero no se les ve entrar |
 | Saludos y encuentros | Pocos por minuto: entre 26 personas de 6.000 es raro cruzarse con un conocido. Lo que se ve a menudo son los grupos |
 | Conversaciones | Con gestos y las frases que ya había. No hay voces nuevas que hablen de su familia |
