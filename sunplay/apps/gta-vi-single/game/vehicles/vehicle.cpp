@@ -106,43 +106,71 @@ V3 Vehicles::door(int i) const {  // donde se pone quien va a abrir la del condu
   const Cabin s = cabin(c, 0);
   return c.frame().point({s.side * s.stand.x, 0, s.stand.z});
 }
+// Camino a pie hasta la puerta de un vehiculo, sin atravesarlo ni tropezar con los que tenga pegados. Devuelve el siguiente punto.
+// Se busca el recorrido entero mas corto por las esquinas de todos: ir paso a paso puede llevar a un hueco sin salida entre dos coches
 V3 Vehicles::around(int i, V3 from, V3 to) const {
-  const Vehicle& c = v_[i];
-  const CarDims& D = dims(c.kind);
-  const V3 f = c.fwd(), s = c.side(), a = from - c.p, b = to - c.p;
-  const float hx = D.width * .5f + .34f, hz = D.length * .5f + .36f;
-  struct P { float x, z; } p{a.x * s.x + a.z * s.z, a.x * f.x + a.z * f.z}, q{b.x * s.x + b.z * s.z, b.x * f.x + b.z * f.z};
-  const float wx = fminf(hx - .24f, fmaxf(fabsf(q.x) - .04f, .1f));  // margen: la carroceria; el destino queda siempre fuera
-  auto cuts = [&](P m, P n) {  // el tramo atraviesa el coche?
+  constexpr int kBox = 4, kNode = kBox * 4 + 2;
+  struct Box { V3 p, f, s; float w, l, in; } box[kBox];     // w y l: donde se apoya quien rodea; in: lo que no se pisa de ancho
+  int nb = 0;
+  auto add = [&](int k) {
+    const Vehicle& c = v_[k];
+    const CarDims& D = dims(c.kind);
+    box[nb++] = {c.p, c.fwd(), c.side(), D.width * .5f + .34f, D.length * .5f + .36f, D.width * .5f + .22f};
+  };
+  auto cuts = [&](const Box& B, V3 a, V3 b, float slack = 0) {   // el tramo atraviesa el coche? slack: cuanto puede rozarlo
+    a = a - B.p, b = b - B.p;
     float t0 = 0, t1 = 1;
     for (int k = 0; k < 2; ++k) {
-      const float o = k ? m.z : m.x, d = (k ? n.z : n.x) - o, h = k ? hz - .24f : wx;
+      const V3& e = k ? B.f : B.s;
+      const float o = a.x * e.x + a.z * e.z, d = b.x * e.x + b.z * e.z - o, h = (k ? B.l - .14f : B.in) - slack;
       if (fabsf(d) < 1e-5f) { if (fabsf(o) > h) return false; continue; }
       const float u = (-h - o) / d, v = (h - o) / d;
       t0 = fmaxf(t0, fminf(u, v)), t1 = fminf(t1, fmaxf(u, v));
     }
     return t0 < t1 - .01f;
   };
-  if (!cuts(p, q)) return to;
-  auto taken = [&](P e) {  // otro coche tapa esa esquina: pegados de morro no se pasa entre los dos
-    const V3 g = c.p + s * e.x + f * e.z;
-    for (int o = 0; o < kMax; ++o) {
-      if (o == i || v_[o].mode == CarMode::None) continue;
-      const V3 u = g - v_[o].p, h = v_[o].fwd(), r = v_[o].side();
-      const CarDims& O = dims(v_[o].kind);
-      if (fabsf(u.x * h.x + u.z * h.z) < O.length * .5f + .22f && fabsf(u.x * r.x + u.z * r.z) < O.width * .5f + .22f && fabsf(u.y) < 3) return true;
-    }
-    return false;
-  };
-  float best = 1e9f;
-  P w = q;
-  for (int k = 0; k < 4; ++k) {
-    const P e{(k & 1 ? 1.f : -1.f) * hx, (k & 2 ? 1.f : -1.f) * hz};
-    const float d0 = sqrtf((e.x - p.x) * (e.x - p.x) + (e.z - p.z) * (e.z - p.z)), d1 = sqrtf((e.x - q.x) * (e.x - q.x) + (e.z - q.z) * (e.z - q.z));
-    const float cost = d0 + d1 + (cuts(e, q) ? D.width + 1.f : 0) + (cuts(p, e) ? 40 : 0) + (d0 < .16f ? 90 : 0) + (taken(e) ? 200 : 0);
-    if (cost < best) best = cost, w = e;
+  add(i);
+  const V3 q = to - box[0].p;
+  box[0].in = fminf(box[0].in, fmaxf(fabsf(q.x * box[0].s.x + q.z * box[0].s.z) - .04f, .1f));   // el destino, junto a la chapa, queda siempre fuera
+  const float reach = box[0].l + 7;
+  for (int k = 0; k < kMax && nb < kBox; ++k) {
+    if (k == i || v_[k].mode == CarMode::None || fabsf(v_[k].p.y - from.y) > 3) continue;
+    const V3 d = v_[k].p - box[0].p;
+    if (d.x * d.x + d.z * d.z > reach * reach || fabsf(v_[k].speed()) > 1.5f) continue;           // lejos, o de paso
+    add(k);
+    if (cuts(box[nb - 1], to, to)) --nb;                                                           // tapa la propia puerta: no cuenta
   }
-  return {c.p.x + s.x * w.x + f.x * w.z, from.y, c.p.z + s.z * w.x + f.z * w.z};
+  float rub[kBox];                                         // quien ya esta apretado contra uno puede salir rozandolo
+  for (int k = 0; k < nb; ++k) rub[k] = cuts(box[k], from, from) ? fminf(.22f, box[k].in) : 0;
+  auto clear = [&](V3 a, V3 b, bool first = false) { for (int k = 0; k < nb; ++k) if (cuts(box[k], a, b, first ? rub[k] : 0)) return false; return true; };
+  if (clear(from, to, true)) return to;
+  V3 at[kNode] = {to};                                     // 0 es el destino; despues, las esquinas libres
+  int n = 1;
+  for (int k = 0; k < nb; ++k)
+    for (int e = 0; e < 4; ++e) {
+      const V3 c = box[k].p + box[k].s * (e & 1 ? box[k].w : -box[k].w) + box[k].f * (e & 2 ? box[k].l : -box[k].l);
+      bool open = true;
+      for (int o = 0; o < nb && open; ++o) {
+        const V3 u = c - box[o].p;
+        open = o == k || fabsf(u.x * box[o].s.x + u.z * box[o].s.z) > box[o].w - .12f || fabsf(u.x * box[o].f.x + u.z * box[o].f.z) > box[o].l - .14f;
+      }
+      if (open) at[n++] = {c.x, from.y, c.z};
+    }
+  float cost[kNode], best = 1e9f;
+  int8_t next[kNode] = {};
+  bool done[kNode] = {};
+  for (int k = 0; k < n; ++k) cost[k] = k ? 1e9f : 0;
+  auto far = [](V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); };
+  int step = 0;
+  for (int turn = 0; turn < n; ++turn) {                   // desde el destino hacia atras: al llegar a quien anda, ya se sabe por donde seguir
+    int k = -1;
+    for (int m = 0; m < n; ++m) if (!done[m] && cost[m] < 1e8f && (k < 0 || cost[m] < cost[k])) k = m;
+    if (k < 0 || cost[k] >= best) break;
+    done[k] = true;
+    if (const float d = far(from, at[k]); cost[k] + d < best && clear(from, at[k], true)) best = cost[k] + d, step = d < .16f && k ? next[k] : k;
+    for (int m = 1; m < n; ++m) if (const float d = cost[k] + far(at[k], at[m]); !done[m] && d < cost[m] && clear(at[k], at[m])) cost[m] = d, next[m] = (int8_t)k;
+  }
+  return at[step];
 }
 V3 Vehicles::seatAt(ModelKind k) {
   if (k.model < kModels) { const int16_t* s = catalogue.card[k.model].seat; return {(float)s[0] * .001f, (float)s[1] * .001f, (float)s[2] * .001f}; }

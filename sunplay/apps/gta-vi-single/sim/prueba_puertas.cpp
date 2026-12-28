@@ -1,4 +1,4 @@
-// Puertas de los 512 vehiculos: cada pieza se mueve entera con su puerta o se queda entera en la carroceria. Si un triangulo tiene
+// Puertas de los 3.512 vehiculos: cada pieza se mueve entera con su puerta o se queda entera en la carroceria. Si un triangulo tiene
 // esquinas de dos sitios, al abrir se estira y parece una segunda puerta.
 //   prueba_puertas CARPETA
 #include "host.h"
@@ -81,6 +81,48 @@ int main(int n, char** v) {
     bool back = false;
     for (; t < 5 && c.door[0] > 0; t += 1 / 30.f) s.cars.step(1 / 30.f, c.p, 1), jump = fmaxf(jump, last - c.door[0]), back |= c.door[0] > last, last = c.door[0];
     check(t > .4f && t < 1.6f && jump < .13f && !back, "una puerta suelta se cierra sola, con inercia", "en %.2f s, paso mayor %.2f", t, jump);
+  }
+  {  // llegar a la puerta aunque otro coche este pegado al morro o a la zaga: entre los dos no se pasa, hay que dar la vuelta
+    s.cars.clear();
+    Rng r(5);
+    int tries = 0, lost = 0;
+    float slow = 0;
+    const V3 o{0, 900, 0};
+    for (int k = 0; k < 4000; ++k) {
+      s.cars.clear();
+      const int mine = s.cars.spawn(catalogue.kind(r.i(kModels)), 0, o, 0, CarMode::Loose);
+      if (s.cars[mine].kind == CarKind::Moto || s.cars[mine].kind == CarKind::Bus) continue;
+      const int other = s.cars.spawn(catalogue.kind(r.i(kModels)), 0, o, 0, CarMode::Loose);
+      Vehicle &A = s.cars[mine], &B = s.cars[other];
+      A.p = o, A.yaw = r.r(-3, 3);
+      const float gapZ = Vehicles::dims(A.kind).length * .5f + Vehicles::dims(B.kind).length * .5f + r.r(.02f, .4f);
+      B.yaw = A.yaw + (r.f() < .5f ? PI : 0) + r.r(-.15f, .15f), B.p = o + A.fwd() * (r.f() < .5f ? gapZ : -gapZ) + A.side() * r.r(-1.2f, 1.2f);
+      auto push = [&](V3& p) {
+        for (const Vehicle* q : {&A, &B}) {
+          const V3 f = q->fwd(), x = q->side(), u = p - q->p;
+          const float a = u.x * x.x + u.z * x.z, b = u.x * f.x + u.z * f.z, w = Vehicles::dims(q->kind).width * .5f + .24f, l = Vehicles::dims(q->kind).length * .5f + .24f;
+          if (fabsf(a) >= w || fabsf(b) >= l) continue;
+          if (w - fabsf(a) < l - fabsf(b)) p = p + x * ((a < 0 ? -1.f : 1.f) * w - a); else p = p + f * ((b < 0 ? -1.f : 1.f) * l - b);
+        }
+      };
+      const float a = r.r(0, 2 * PI), d = r.r(3.5f, 8);
+      s.crowd.ped[0].p = o + V3{sinF(a) * d, 0, cosF(a) * d};
+      V3& p = s.crowd.ped[0].p;
+      push(p);
+      const int seat = 1 + r.i(3);
+      V3 door, was;
+      s.crowd.atDoor(0, mine, seat, &door), door.y = p.y, was = door, push(was);
+      if (len(was - door) > .05f) continue;                       // la puerta misma esta tapada
+      ++tries;
+      float t = 0;
+      for (; t < 25 && len(p - door) > .34f; t += 1 / 30.f) {
+        const V3 to = s.cars.around(mine, p, door), e{to.x - p.x, 0, to.z - p.z};
+        if (const float l = len(e); l > .01f) p = p + e * (fminf(2.4f / 30, l) / l);
+        push(p);
+      }
+      if (t >= 25) ++lost; else slow = fmaxf(slow, t);
+    }
+    check(tries > 1500 && lost == 0, "con otro coche pegado, el acompanante rodea y llega", "%.0f casos, %.0f sin llegar; el mas lento, %.1f s", tries, lost, slow);
   }
   puts(gFail ? "MAL" : "Puertas: bien");
   return gFail != 0;

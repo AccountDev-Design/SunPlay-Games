@@ -172,6 +172,7 @@ int main() {
     mark(7);
     const double z = 1.7 / 360e3, p[5] = {(double)(b - a) * z, (double)(p1 - b) * z, (double)(c - p1) * z / 1.75, fill * z * 2 / 1.75, (double)(e - d) * z};
     const double w = p[0] + p[1] + p[2] + p[3] + p[4];
+    if (on && w > 33.3) printf("TARDE;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f\n", f - warm, w, p[0], p[1], p[2], p[3], p[4]);   // imagen, total y sus fases
     if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w > 33.3; }
     PerfMonitor& P = g.perf;
     P.add(Phase::Logic, (uint32_t)(p[0] * 1000)), P.add(Phase::Prepare, (uint32_t)(p[1] * 1000)), P.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), P.add(Phase::Raster, (uint32_t)(p[3] * 1000)), P.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
