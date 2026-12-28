@@ -700,6 +700,8 @@ static Model buildMotoStyle(const CarSpec& s, const Prof& P, const CarTrait& T, 
   const float zf = P.frontZ, zr = P.rearZ, R = P.wheelR, bar = P.hoodF, tank = P.hoodR;
   auto tube = [&](V3 a, V3 c, float r0, float r1) { b.tube(a, c, r0, r1, lod ? 4 : 6, false, false); };
   const bool scooter = k == 4, sport = k == 2, cruiser = k == 3, trail = k == 6, tour = k == 5, box = k == 7, cafe = k == 8;
+  // Lo que se le pone encima, a medida de cada modelo: cajon, baul, cupula y alforjas
+  const float u = T.fit ? clampf((T.noseL - .4f) * 2, 0, 1) : .5f, v = T.fit ? clampf((T.sternL - .4f) * 2, 0, 1) : .5f, w = T.fit ? clampf((T.hip - .44f) * 4, 0, 1) : .5f, e = T.fit ? clampf((T.nose - .68f) * 5, 0, 1) - .5f : 0, h = T.fit ? clampf((T.stern - .68f) * 5, 0, 1) - .5f : 0;   // e y h, de -0,5 a 0,5
   b.mat = chrome;
   for (float x : {-.09f, .09f}) {
     tube({x, R, zf}, {x, bar - .06f, .46f}, .026f, .03f);
@@ -707,8 +709,8 @@ static Model buildMotoStyle(const CarSpec& s, const Prof& P, const CarTrait& T, 
   }
   if (!scooter) {   // escape: bajo a un lado, doble, o alto
     const float up = trail || T.exhaust == 3 ? .36f : .09f;
-    tube({.13f, R + .05f, .05f}, {.14f, R + up, zr - .10f}, .035f, .05f);
-    if (T.exhaust == 2) tube({-.13f, R + .05f, .05f}, {-.14f, R + up, zr - .10f}, .035f, .05f);
+    tube({.13f, R + .05f, .05f}, {.14f, R + up + .10f * e, zr - .10f + .34f * h}, .035f, .05f + .03f * e);
+    if (T.exhaust == 2) tube({-.13f, R + .05f, .05f}, {-.14f, R + up + .10f * e, zr - .10f + .34f * h}, .035f, .05f + .03f * e);
   } else if (T.exhaust > 1 && lod < 2) tube({-.17f, .30f, -.20f}, {-.18f, .36f, zr - .14f}, .035f, .045f);
   b.mat = dark;
   tube({-.34f, bar, .36f}, {.34f, bar, .36f}, .018f, .018f);
@@ -716,11 +718,11 @@ static Model buildMotoStyle(const CarSpec& s, const Prof& P, const CarTrait& T, 
   if (T.sides == 1 && lod < 2 && !scooter) b.mat = chrome, b.tube({-.13f, .48f, .12f}, {.13f, .48f, .12f}, .13f, .13f, 7, true, true), b.tube({-.13f, .46f, -.12f}, {.13f, .46f, -.12f}, .13f, .13f, 7, true, true), b.mat = dark;
   if (T.sides == 2 && lod < 2 && !scooter) { b.mat = chrome; for (float sx : {-1.f, 1.f}) for (float q : {-.10f, .12f}) b.box({sx * .17f, .50f, q}, {.10f, .16f, .12f}); b.mat = dark; }   // cilindros a los lados
   if (T.sides == 3 && lod < 2 && !scooter) { b.mat = paint; for (float sx : {-1.f, 1.f}) b.box({sx * .13f, .33f, .10f}, {.05f, .20f, .62f}); b.mat = dark; }                                                              // quilla
-  if (!scooter) b.box({0, .47f, .05f}, {.26f, .34f, .46f});
-  if (lod < 2 && !scooter) b.box({0, .28f, .02f}, {.18f, .10f, .5f});
+  if (!scooter) b.box({0, .47f - .04f * h, .05f}, {.26f + .08f * e, .34f + .08f * h, .46f + .14f * e});
+  if (lod < 2 && !scooter) b.box({0, .28f, .02f}, {.18f, .10f + .06f * e, .5f});
   // Cuerpo por secciones a lo largo de Z: deposito, colin
-  const float zz[6] = {.44f, .30f, .06f, -.14f, -.40f, zr - .14f}, dy = tank - .86f;
-  const float y[6] = {.84f + dy, .86f + dy, .82f + dy * .8f, .70f, .72f, sport || cafe ? .90f : cruiser ? .66f : trail ? .88f : .84f}, wd[6] = {.10f, cruiser ? .20f : trail ? .13f : .17f, cruiser ? .21f : .18f, .14f, cruiser ? .19f : .14f, sport ? .05f : cruiser ? .11f : .06f}, hh[6] = {.08f, sport ? .15f : .13f, .15f, .09f, .07f, .04f};
+  const float zz[6] = {.44f, .30f, .06f, -.14f, -.40f, zr - .14f - .22f * e}, dy = tank - .86f;
+  const float y[6] = {.84f + dy, .86f + dy, .82f + dy * .8f, .70f, .72f, (sport || cafe ? .90f : cruiser ? .66f : trail ? .88f : .84f) + .14f * h}, wd[6] = {.10f, cruiser ? .20f : trail ? .13f : .17f, cruiser ? .21f : .18f, .14f, cruiser ? .19f : .14f, sport ? .05f : cruiser ? .11f : .06f}, hh[6] = {.08f, sport ? .15f : .13f, .15f, .09f, .07f, .04f};
   if (!scooter)
     for (int i = 0; i < 5; ++i) {
       b.mat = i == 3 ? seat : paint;
@@ -732,21 +734,22 @@ static Model buildMotoStyle(const CarSpec& s, const Prof& P, const CarTrait& T, 
     }
   b.mat = seat, b.box({0, .80f, cafe ? -.24f : -.30f}, {cruiser ? .32f : .27f, .07f, cafe ? .42f : .56f});
   if (T.scoop == 1) b.box({0, .86f, -.62f}, {.24f, .07f, .26f});                                                     // plaza de atras, mas alta
-  if (T.scoop == 2 && lod < 2) { b.box({0, 1.10f, -.80f}, {.24f, .26f, .05f}); b.mat = chrome; for (float x : {-.11f, .11f}) tube({x, .74f, -.72f}, {x, 1.18f, -.84f}, .012f, .012f); }  // respaldo
-  if (T.kit == 1) { b.mat = flatMat(kGlassD); b.quad({-.17f, bar + .02f, .44f}, {.17f, bar + .02f, .44f}, {.14f, bar + .36f, .30f}, {-.14f, bar + .36f, .30f}), b.quad({.17f, bar + .02f, .43f}, {-.17f, bar + .02f, .43f}, {-.14f, bar + .36f, .29f}, {.14f, bar + .36f, .29f}); }
-  if (T.kit == 2) { b.mat = seat; for (float sx : {-1.f, 1.f}) b.box({sx * .23f, .62f, zr + .06f}, {.14f, .26f, .36f}, .6f); }
-  if (T.kit == 3) b.mat = dark, b.box({0, 1.00f, zr - .10f}, {.36f, .26f, .32f});
+  if (T.scoop == 2 && lod < 2) { b.box({0, 1.10f, -.80f}, {.24f + .08f * h, .26f + .14f * e, .05f}); b.mat = chrome; for (float x : {-.11f, .11f}) tube({x, .74f, -.72f}, {x, 1.18f, -.84f}, .012f, .012f); }  // respaldo
+  if (T.kit == 1) { b.mat = flatMat(kGlassD); const float h = bar + .20f + .32f * u, z = .36f - .12f * v; b.quad({-.17f, bar + .02f, .44f}, {.17f, bar + .02f, .44f}, {.14f, h, z}, {-.14f, h, z}), b.quad({.17f, bar + .02f, .43f}, {-.17f, bar + .02f, .43f}, {-.14f, h, z - .01f}, {.14f, h, z - .01f}); }
+  if (T.kit == 2) { b.mat = seat; for (float sx : {-1.f, 1.f}) b.box({sx * .23f, .62f, zr + .06f}, {.10f + .08f * w, .20f + .12f * u, .26f + .20f * v}, .6f); }
+  if (T.kit == 3) b.mat = dark, b.box({0, .87f + .09f + .08f * u, zr - .10f}, {.30f + .12f * w, .18f + .16f * u, .24f + .16f * v});
   if (T.kit == 4 && lod < 2) { b.mat = chrome; for (float sx : {-1.f, 1.f}) tube({sx * .10f, .70f, .30f}, {sx * .30f, .46f, .26f}, .016f, .016f), tube({sx * .30f, .46f, .26f}, {sx * .10f, .26f, .28f}, .016f, .016f); }
   if (cafe) b.mat = paint, b.box({0, .86f, -.56f}, {.22f, .13f, .20f});
   b.mat = paint;
   for (int i = 0; i < (lod < 2 ? 4 : 1); ++i) {
-    const float a = .5f + (float)i * .5f, c = a + .5f, r = trail ? R + .13f : R + .045f, w = scooter ? .09f : .07f;
+    const float a = .5f + (float)i * .5f, c = a + .5f, r = (trail ? R + .13f : R + .045f) + .05f * (T.fit ? u : 0), w = (scooter ? .09f : .07f) + .03f * e;
     b.quad({-w, R + sinf(a) * r, zf + cosf(a) * r}, {w, R + sinf(a) * r, zf + cosf(a) * r}, {w, R + sinf(c) * r, zf + cosf(c) * r}, {-w, R + sinf(c) * r, zf + cosf(c) * r});
     if (cruiser || scooter || tour) b.quad({-w, R + sinf(a) * r, zr + cosf(a) * r}, {w, R + sinf(a) * r, zr + cosf(a) * r}, {w, R + sinf(c) * r, zr + cosf(c) * r}, {-w, R + sinf(c) * r, zr + cosf(c) * r});
   }
   if (scooter) {   // escudo, piso y carenado trasero
-    b.quad({-.21f, .36f, .50f}, {.21f, .36f, .50f}, {.17f, .92f, .40f}, {-.17f, .92f, .40f}), b.quad({.21f, .36f, .48f}, {-.21f, .36f, .48f}, {-.17f, .92f, .38f}, {.17f, .92f, .38f});
-    b.box({0, .33f, .16f}, {.38f, .07f, .66f}), b.box({0, .58f, -.44f}, {.32f, .40f, .72f}), b.box({0, bar - .02f, .37f}, {.30f, .13f, .14f});
+    const float a = .21f + .08f * e, c = .17f + .08f * h, y1 = .92f + (T.fit ? .10f * u - .07f : 0);
+    b.quad({-a, .36f, .50f}, {a, .36f, .50f}, {c, y1, .40f}, {-c, y1, .40f}), b.quad({a, .36f, .48f}, {-a, .36f, .48f}, {-c, y1, .38f}, {c, y1, .38f});
+    b.box({0, .33f, .16f}, {.38f + .10f * e, .07f + .04f * h, .66f}), b.box({0, .58f - .03f * h, -.44f - .10f * e}, {.32f + .10f * h, .40f + .06f * h, .72f + .20f * e}), b.box({0, bar - .02f, .37f}, {.30f + .10f * h, .13f + .06f * e, .14f});
   }
   if (sport || tour) {   // carenado y cupula
     const float x = tour ? .25f : .19f;
@@ -757,11 +760,11 @@ static Model buildMotoStyle(const CarSpec& s, const Prof& P, const CarTrait& T, 
     b.quad({-x * .8f, bar + .02f, .62f}, {x * .8f, bar + .02f, .62f}, {x * .6f, bar + t, .44f}, {-x * .6f, bar + t, .44f}), b.quad({x * .8f, bar + .02f, .61f}, {-x * .8f, bar + .02f, .61f}, {-x * .6f, bar + t, .43f}, {x * .6f, bar + t, .43f});
   }
   if (tour) { b.mat = paint; for (float sx : {-1.f, 1.f}) b.box({sx * .30f, .60f, zr + .02f}, {.18f, .30f, .46f}); b.box({0, .98f, zr - .06f}, {.38f, .24f, .30f}); }
-  if (box) b.mat = flatMat(T.stripe & 1 ? rgb(206, 60, 48) : kPale), b.box({0, 1.06f, zr + .02f}, {.46f, .42f, .44f}), b.mat = dark, b.box({0, .84f, zr + .02f}, {.40f, .03f, .46f});
+  if (box) b.mat = flatMat(T.stripe & 1 ? rgb(206, 60, 48) : kPale), b.box({0, .85f + .14f + .14f * u, zr + .05f - .06f * w}, {.36f + .20f * w, .28f + .28f * u, .34f + .20f * v}), b.mat = dark, b.box({0, .84f, zr + .02f}, {.40f, .03f, .46f});
   if (trail && lod < 2) b.mat = trim, b.box({0, .96f, zr + .02f}, {.24f, .03f, .34f});
   b.mat = lamp;
   if (!scooter && !sport && T.lampKind == 1) lampRow(b, 0, .86f, .56f + (tour ? .07f : 0), 1, .095f, 1, lod, lamp); else if (sport || T.lampKind == 2) for (float x : {-.09f, .09f}) b.box({x, .84f, .60f}, {.10f, .06f, .06f}); else b.box({0, scooter ? bar - .10f : .86f, scooter ? .45f : .56f + (tour ? .06f : 0)}, {.16f, .15f, .08f});
-  b.mat = tail, b.box({0, scooter ? .62f : y[5] - .02f, zr - (scooter ? .12f : .16f)}, {.14f, .06f, .04f});
+  b.mat = tail, b.box({0, scooter ? .62f : y[5] - .02f, zr - (scooter ? .12f + .20f * e : .16f + .22f * e)}, {.14f, .06f, .04f});
   return b.finish(48);
 }
 // Quien va dentro, pintado sobre los cristales: es lo que se ve desde unos metros, cuando la malla ya no tiene interior. Usa los colores

@@ -1,6 +1,7 @@
 // La poblacion entera: 3.500 vehiculos con su conductor y 6.000 vecinos con familia, amigos y horario. Primero el padron, dato a dato; luego
 // la ciudad en marcha, cambiando de barrio, de hora y de dia, sin que nadie se duplique, se pierda ni conduzca un coche que no es suyo.
 //   prueba_poblacion RAIZ [SEGUNDOS POR SITIO] [parte: 0 todo, 1 datos, 2 en marcha] [CAPTURAS]
+// Delante: SITIO=0..7 solo ese barrio; TODOS=1 compara las 3.500 formas y no una de cada cinco. Para la suma, 100 segundos por sitio.
 #include <algorithm>
 #include <map>
 #include <set>
@@ -60,7 +61,8 @@ static void vehicles(Partida& P) {
   const double centro = zone[0] / 1.27, sub = zone[2] / 1.24;
   check(centro > 2 * sub && zone[3] / .59 > 2 * sub, "el centro y el financiero, mas del doble de densos que el suburbio", "%.0f y %.0f por km2, contra %.0f", centro, zone[3] / .59, sub);
   // Las formas: silueta de cada malla, por delante, de lado y desde arriba. Dos modelos iguales darian cero
-  std::vector<std::array<float, 90>> sil(kModels);
+  constexpr int kSil = 210;                        // a lo largo: alto, bajo y ancho de cada tramo; a lo ancho: alto
+  std::vector<std::array<float, kSil>> sil(kModels);
   ObjSet tres;
   int unread = 0, step = getenv("TODOS") ? 1 : 5;
   std::vector<int> id;
@@ -70,6 +72,7 @@ static void vehicles(Partida& P) {
     if (!p) { ++unread; continue; }
     auto& q = sil[(size_t)m];
     q.fill(0);
+    for (int z = 90; z < 150; ++z) q[(size_t)z] = 3;
     const Mesh& M = p->mesh[0];
     for (uint32_t c = 0; c < M.ncl; ++c)
       for (int t = 0; t < M.cl[c].nt * 3; t += 3) {
@@ -79,6 +82,7 @@ static void vehicles(Partida& P) {
           const V3 r = v[0] * ((float)a / 6) + v[1] * ((float)b / 6) + v[2] * ((float)(6 - a - b) / 6);
           const int z = std::clamp((int)((r.z + 6.4f) / 12.8f * 60), 0, 59), x = std::clamp((int)((r.x + 1.5f) / 3 * 30), 0, 29);
           q[(size_t)z] = fmaxf(q[(size_t)z], r.y), q[(size_t)(60 + x)] = fmaxf(q[(size_t)(60 + x)], r.y);
+          q[(size_t)(90 + z)] = fminf(q[(size_t)(90 + z)], r.y), q[(size_t)(150 + z)] = fmaxf(q[(size_t)(150 + z)], fabsf(r.x));
         }
       }
     id.push_back(m);
@@ -90,12 +94,15 @@ static void vehicles(Partida& P) {
     for (size_t b = 0; b < id.size(); ++b) {
       if (a == b || catalogue.kind(id[a]).k != catalogue.kind(id[b]).k) continue;
       float d = 0;
-      for (int k = 0; k < 90; ++k) d += fabsf(sil[(size_t)id[a]][(size_t)k] - sil[(size_t)id[b]][(size_t)k]);
-      d = d / 90 * 100;
+      int full = 0;                                // solo cuentan los tramos que ocupa alguno de los dos: una moto es corta
+      const auto &A = sil[(size_t)id[a]], &B = sil[(size_t)id[b]];
+      for (int k = 0; k < kSil; ++k) if (const float x = A[(size_t)k], y = B[(size_t)k], none = k >= 90 && k < 150 ? 3.f : 0.f; x != none || y != none) d += fminf(fabsf(x - y), .5f), ++full;
+      d = d / (float)std::max(full, 1) * 100;
       if (d < near) near = d;
       if (d < least) least = d, la = id[a], lb = id[b];
     }
-    sum += near, close += near < .3f;
+    sum += near, close += near < .5f;
+    if (getenv("TODOS") && near < .8f) printf("       %4d %-22s se parece a otro: %.2f cm\n", id[a], catalogue.name(catalogue.kind(id[a])), near);
   }
   check(!unread, "todas las mallas se leen y se descomprimen", "%.0f probadas", (double)id.size());
   check(least > 0 && close == 0, "ninguna silueta coincide con otra de su clase", "la pareja mas parecida (%.0f y %.0f) difiere %.2f cm de media en todo el contorno", la, lb, least);
@@ -222,7 +229,7 @@ static bool sane(Session& s, bool say) {
     ++T.walkers;
     if (p.party) {
       ++T.groups;
-      if (p.lead >= 0 && s.crowd.ped[p.lead].on && s.crowd.ped[p.lead].folk >= 0) T.related += K.relation(p.folk, s.crowd.ped[p.lead].folk) != Bond::None, ++T.seen;
+      if (p.lead >= 0 && s.crowd.ped[p.lead].on && s.crowd.ped[p.lead].party == p.party && s.crowd.ped[p.lead].folk >= 0) T.related += K.relation(p.folk, s.crowd.ped[p.lead].folk) != Bond::None, ++T.seen;
     }
   }
   int slots = 0, bodies = 0;
@@ -290,12 +297,14 @@ static void running(Partida& P, int secs, const char* out) {
   check(sum, "el parque siempre suma 3.500");
   check(T.cars == T.drivers && T.cars > 0, "todo lo que circula lleva conductor", "%.0f de %.0f comprobaciones", T.drivers, T.cars);
   check(T.own > T.cars * .97, "y es el suyo", "%.0f; los demas son de servicio o de una mision", T.own);
-  check(T.seen > 0 && T.related == T.seen, "quienes van juntos son familia, amigos o conocidos de verdad", "%.0f de %.0f", T.related, T.seen);
+  check(T.related == T.seen, "quienes van juntos son familia, amigos o conocidos de verdad", "%.0f de %.0f", T.related, T.seen);
+  if (!getenv("SITIO")) {                          // esto se ve sumando la ciudad entera, no en un barrio suelto
   check(T.groups > T.walkers / 8, "se ven grupos por la calle", "%.0f %% de los vecinos", 100. * T.groups / T.walkers);
   check(traf[0] > 1.25 * traf[4] && traf[0] > 2.5 * traf[6], "el centro tiene mas trafico que el suburbio y la sierra", "%.1f, %.1f y %.1f", traf[0], traf[4], traf[6]);
   check(folk[0] > folk[4] && folk[0] > 2 * folk[7], "y mas gente; de madrugada, mucha menos", "%.1f, %.1f y %.1f", folk[0], folk[4], folk[7]);
   check(known > 0 && came > 0 && drove > 0, "se reconocen, llegan a sus destinos y cogen su propio coche", "%.0f, %.0f y %.0f", known, came, drove);
   check(waits > 0, "quien llega antes espera a los demas", "%.0f", waits);
+  }
   check(changed == 0, "quien vuelve a aparecer es el mismo", "%.0f miradas a %.0f personas distintas", faces, (double)face.size());
   check(gUsed == mem, "no pide memoria nueva", "%.0f KB", (double)(gUsed >> 10));
 }

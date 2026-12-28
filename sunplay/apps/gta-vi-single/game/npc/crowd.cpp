@@ -977,7 +977,10 @@ void Crowd::regroup(int i) {
   if (a < 0) a = i;
   ped[a].lead = -1, ped[a].rank = 0;
   int n = 0;
-  for (int k = 0; k < kMax; ++k) if (Ped& o = ped[k]; k != a && o.on && o.party == g && o.st == PedDo::With) o.lead = (int16_t)a, o.rank = (uint8_t)++n;
+  for (int k = 0; k < kMax; ++k) if (Ped& o = ped[k]; k != a && o.on && o.party == g && o.st == PedDo::With) {
+    if (o.folk >= 0 && ped[a].folk >= 0 && folk.relation(o.folk, ped[a].folk) == Bond::None) { o.lead = -1, o.rank = 0, o.party = 0, resume(o); continue; }   // solo conocia al que se ha ido
+    o.lead = (int16_t)a, o.rank = (uint8_t)++n;
+  }
   if (!n) ped[a].party = 0;
   resume(ped[a]);
 }
@@ -1082,7 +1085,9 @@ void Crowd::meet(int i, const Context& c) {
     const Doing d = (Doing)folk.vida[p.folk].doing, e = (Doing)folk.vida[o.folk].doing;
     const bool libres = d != Doing::Work && d != Doing::Commute && e != Doing::Work && e != Doing::Commute;
     const int a = o.lead >= 0 ? o.lead : k, n = party(i) + party(a);
-    if ((same || (b <= Bond::Friend && libres && rng_.f() < .3f + .5f * folk.temper(p.folk, 2))) && n <= 4) {
+    bool fits = folk.relation(p.folk, ped[a].folk) != Bond::None;   // en un grupo, todos conocen a quien lo guia
+    for (const Ped& q : ped) if (q.on && q.lead == i && q.party == p.party && p.party) fits &= folk.relation(q.folk, ped[a].folk) != Bond::None;
+    if (fits && n <= 4 && (same || (b <= Bond::Friend && libres && rng_.f() < .3f + .5f * folk.temper(p.folk, 2)))) {
       for (int q = 0; q < kMax; ++q) if (q != i && ped[q].on && ped[q].party && ped[q].party == p.party) join(a, q);   // y los que venian con el
       join(a, i), ++stats.joined;
       if (Ped& L = ped[a]; L.st == PedDo::Walk) L.st = PedDo::Idle, L.t = rng_.r(6, 15);
