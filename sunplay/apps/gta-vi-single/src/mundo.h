@@ -75,8 +75,9 @@ class Mundo {
   // Tras cargar el indice: reparte edificios y tableros en casillas y calcula volumenes. false: falta memoria
   bool prepare(const WHeader* h);
   // Sectores presentes: los pone y quita el cargador, desde el hilo del juego
-  void put(int id, const Sector& s) { sec_[id] = s; }
-  void drop(int id) { sec_[id] = Sector{}; }
+  void put(int id, const Sector& s) { sec_[id] = s, ++epoca; }
+  void drop(int id) { sec_[id] = Sector{}, ++epoca; }
+  uint32_t epoca = 1;                            // cambia cuando cambia el suelo cargado: lo que se recuerde de el deja de valer
   const Sector* sector(int id) const { return sec_[id].cell ? sec_ + id : nullptr; }
   static int sectorId(float x, float z) { const int i = (int)(x / kBigSize), j = (int)(z / kBigSize); return x < 0 || z < 0 || i >= kBigX || j >= kBigX ? -1 : j * kBigX + i; }
   bool loaded(float x, float z) const { const int s = sectorId(x, z); return s >= 0 && sec_[s].cell; }
@@ -95,6 +96,7 @@ class Mundo {
   float ground(float x, float z, float y, int* deck = nullptr) const;   // superficie pisable mas alta por debajo de y + 1
   V3 normal(float x, float z) const;
   bool collide(V3& p, float r, float h, V3* n = nullptr, float* depth = nullptr) const;
+  bool algoCerca(V3 p, float r) const;           // puede haber algo que empuje a menos de r (edificio, muro, roca o bosque); ante la duda, si
   bool ray(V3 o, V3 d, float far, Hit* h = nullptr) const;
   // Arboles del bosque: salen de la posicion, no ocupan sitio en el archivo
   static constexpr float kTreeCell = 7.5f;

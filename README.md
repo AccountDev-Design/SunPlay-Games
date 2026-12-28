@@ -71,6 +71,7 @@ pantalla.
 | [11 NEON REQUIEM](docs/11_neon_requiem.md) | El segundo juego: controles, estado real, coste estimado y pruebas físicas |
 | [13 GTA VI The Single Edition](docs/13_gta_vi_single_edition.md) | El tercer juego: controles, estado real, coste estimado, límites y pruebas físicas |
 | [15 GTA VI: acciones](docs/15_gta_vi_acciones.md) | Animaciones, puertas, atracos, investigación y multas |
+| [16 GTA VI: física](docs/16_gta_vi_fisica.md) | Neumáticos, choques, daños, niveles, medidor y banco de pruebas |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

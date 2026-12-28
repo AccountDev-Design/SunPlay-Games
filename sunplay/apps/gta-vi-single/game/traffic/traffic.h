@@ -47,6 +47,7 @@ class Traffic {
  public:
   bool begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_t seed);
   void clear();
+  void reseed(uint32_t seed);       // banco de pruebas: azar y semaforos como recien arrancado
   struct Context {
     V3 focus, camera, vel;
     const Gfx* gfx;                 // para no crear ni quitar coches a la vista

@@ -28,6 +28,15 @@ void Collision::setRoom(const Assets* a) {
   room.box = (const InteriorBox*)(a->extra() + room.d->oBox);
   room.spot = (const InteriorSpot*)(a->extra() + room.d->oSpot);
 }
+static const uint8_t kMat[vi::G_COUNT] = {GM_GRASS, GM_ROCK, GM_ROAD2, GM_CROSSWALK, GM_SIDEWALK, GM_PAVING, GM_GRASS, GM_DIRT, GM_CONCRETE, GM_WATER, GM_CONCRETE, GM_RURAL, GM_SAND, GM_FOREST, GM_DIRT, GM_ASPHALT};
+bool Collision::height(float x, float z, float yMax, float& y, uint8_t& mat) const {
+  if (room.d) return y = 0, mat = GM_WOOD, true;
+  if (!mundo->loaded(x, z)) return false;
+  int deck;
+  y = mundo->ground(x, z, yMax - 1, &deck);
+  mat = deck >= 0 ? (mundo->deck[deck].kind == 1 ? (uint8_t)GM_RURAL : (uint8_t)GM_ROAD4) : kMat[mundo->cell(x, z)];
+  return true;
+}
 bool Collision::ground(float x, float z, float yMax, GroundHit& h) const {
   if (room.d) return h = GroundHit{0, {0, 1, 0}, GM_WOOD}, true;
   if (!mundo->loaded(x, z)) return false;
@@ -39,9 +48,7 @@ bool Collision::ground(float x, float z, float yMax, GroundHit& h) const {
     h.n = norm({-(d.x1 - d.x0) / L * k, 1, -(d.z1 - d.z0) / L * k}), h.mat = d.kind == 1 ? GM_RURAL : GM_ROAD4;
     return true;
   }
-  const uint8_t g = mundo->cell(x, z);
-  static const uint8_t M[vi::G_COUNT] = {GM_GRASS, GM_ROCK, GM_ROAD2, GM_CROSSWALK, GM_SIDEWALK, GM_PAVING, GM_GRASS, GM_DIRT, GM_CONCRETE, GM_WATER, GM_CONCRETE, GM_RURAL, GM_SAND, GM_FOREST, GM_DIRT, GM_ASPHALT};
-  h.mat = M[g], h.n = mundo->normal(x, z);
+  h.mat = kMat[mundo->cell(x, z)], h.n = mundo->normal(x, z);
   return true;
 }
 bool Collision::water(float x, float z, float y) const {
@@ -68,7 +75,38 @@ static bool boxOut(V3& p, float r, float cx, float cz, float ux, float uz, float
   if (depth > best) { best = depth; if (n) *n = w; }
   return true;
 }
-bool Collision::push(V3& p, float r, float height, V3* n, bool props) const {
+bool Collision::Cerca::vale(V3 p, float radio) const {
+  const float dx = p.x - at.x, dz = p.z - at.z;
+  return epoca == mundo->epoca && radio <= r && dx * dx + dz * dz < kAndar * kAndar && fabsf(p.y - at.y) < .8f;
+}
+void Collision::look(Cerca& c, V3 p, float r) const {
+  c.at = p, c.r = r, c.epoca = mundo->epoca, c.n = 0, c.libre = false;
+  if (room.d) { c.epoca = 0; return; }
+  const float R = r + Cerca::kAndar + .6f;
+  // Objetos: los que pueda tocar cualquier punto del vehiculo mientras esto valga
+  const float Q = R + 6;                          // push() no mira mas alla de 6 m
+  const int i0 = std::max(0, (int)((p.x - Q) / kSectorSize)), i1 = std::min(kSectorsX - 1, (int)((p.x + Q) / kSectorSize)), j0 = std::max(0, (int)((p.z - Q) / kSectorSize)), j1 = std::min(kSectorsZ - 1, (int)((p.z + Q) / kSectorSize));
+  for (int j = j0; j <= j1; ++j)
+    for (int i = i0; i <= i1; ++i) {
+      const int s = j * kSectorsX + i;
+      for (uint32_t k = w_->propOf[s]; k < w_->propOf[s + 1]; ++k) {
+        const WProp& q = w_->prop[k];
+        const V3 o = WorldData::propPos(q);
+        const float dx = p.x - o.x, dz = p.z - o.z;
+        if (fabsf(dx) > Q || fabsf(dz) > Q) continue;
+        const float w = q.kind == (int)PropKind::Container ? 3.3f : q.kind == (int)PropKind::Barrier ? 1.6f : q.kind == (int)PropKind::Bench ? .9f : propRadius(q.kind) * (float)q.scale / 64.f;
+        if (w <= 0 || dx * dx + dz * dz > (R + w) * (R + w)) continue;
+        if (c.n >= Cerca::kProps) { c.n = -1; return; }
+        c.prop[c.n++] = (int32_t)k;
+      }
+    }
+  if (c.n) return;
+  c.libre = !mundo->algoCerca(p, R);
+}
+bool Collision::push(V3& p, float r, float height, V3* n, bool props) const { return pushAll(p, r, height, n, props, nullptr); }
+bool Collision::push(V3& p, float r, float height, V3* n, const Cerca& c) const { return pushAll(p, r, height, n, true, c.n >= 0 ? &c : nullptr); }
+bool Collision::pushAll(V3& p, float r, float height, V3* n, bool props, const Cerca* near) const {
+  const V3 from = p;
   float best = 0;
   bool hit = false;
   if (room.d) {
@@ -79,6 +117,8 @@ bool Collision::push(V3& p, float r, float height, V3* n, bool props) const {
   hit = mundo->collide(p, r, height, n, &best);
   if (hit) mundo->collide(p, r, height, nullptr, nullptr);
   if (!props) return hit;
+  // Un edificio lo ha echado lejos: lo que se habia mirado alrededor ya no es lo que tiene alrededor
+  if (near && hit && (fabsf(p.x - from.x) > .35f || fabsf(p.z - from.z) > .35f)) near = nullptr;
   auto round = [&](float x, float z, float R) {
     const float dx = p.x - x, dz = p.z - z, d2 = dx * dx + dz * dz, k = r + R;
     if (d2 >= k * k || d2 < 1e-8f) return;
@@ -86,23 +126,26 @@ bool Collision::push(V3& p, float r, float height, V3* n, bool props) const {
     p.x += dx / d * dep, p.z += dz / d * dep, hit = true;
     if (dep > best) { best = dep; if (n) *n = {dx / d, 0, dz / d}; }
   };
-  const int i0 = std::max(0, (int)((p.x - 6) / kSectorSize)), i1 = std::min(kSectorsX - 1, (int)((p.x + 6) / kSectorSize)), j0 = std::max(0, (int)((p.z - 6) / kSectorSize)), j1 = std::min(kSectorsZ - 1, (int)((p.z + 6) / kSectorSize));
-  for (int j = j0; j <= j1; ++j)
-    for (int i = i0; i <= i1; ++i) {
-      const int s = j * kSectorsX + i;
-      for (uint32_t k = w_->propOf[s]; k < w_->propOf[s + 1]; ++k) {
-        const WProp& q = w_->prop[k];
-        const V3 o = WorldData::propPos(q);
-        if (fabsf(p.x - o.x) > 6 || fabsf(p.z - o.z) > 6) continue;
-        const float R = propRadius(q.kind) * (q.kind == (int)PropKind::Container ? 1 : (float)q.scale / 64.f);
-        if (R <= 0 || o.y > p.y + height || o.y + 4 < p.y) continue;
-        if (q.kind == (int)PropKind::Container || q.kind == (int)PropKind::Barrier || q.kind == (int)PropKind::Bench) {
-          const float a = (float)q.yaw * (2 * PI / 256);
-          const bool c = q.kind == (int)PropKind::Container;
-          hit |= boxOut(p, r, o.x, o.z, cosF(a), -sinF(a), c ? 3.03f : q.kind == (int)PropKind::Barrier ? 1.5f : .8f, c ? 1.22f : .3f, best, n);
-        } else round(o.x, o.z, R);
+  auto one = [&](const WProp& q) {
+    const V3 o = WorldData::propPos(q);
+    if (fabsf(p.x - o.x) > 6 || fabsf(p.z - o.z) > 6) return;
+    const float R = propRadius(q.kind) * (q.kind == (int)PropKind::Container ? 1 : (float)q.scale / 64.f);
+    if (R <= 0 || o.y > p.y + height || o.y + 4 < p.y) return;
+    if (q.kind == (int)PropKind::Container || q.kind == (int)PropKind::Barrier || q.kind == (int)PropKind::Bench) {
+      const float a = (float)q.yaw * (2 * PI / 256);
+      const bool c = q.kind == (int)PropKind::Container;
+      hit |= boxOut(p, r, o.x, o.z, cosF(a), -sinF(a), c ? 3.03f : q.kind == (int)PropKind::Barrier ? 1.5f : .8f, c ? 1.22f : .3f, best, n);
+    } else round(o.x, o.z, R);
+  };
+  if (near) for (int k = 0; k < near->n; ++k) one(w_->prop[near->prop[k]]);
+  else {
+    const int i0 = std::max(0, (int)((p.x - 6) / kSectorSize)), i1 = std::min(kSectorsX - 1, (int)((p.x + 6) / kSectorSize)), j0 = std::max(0, (int)((p.z - 6) / kSectorSize)), j1 = std::min(kSectorsZ - 1, (int)((p.z + 6) / kSectorSize));
+    for (int j = j0; j <= j1; ++j)
+      for (int i = i0; i <= i1; ++i) {
+        const int s = j * kSectorsX + i;
+        for (uint32_t k = w_->propOf[s]; k < w_->propOf[s + 1]; ++k) one(w_->prop[k]);
       }
-    }
+  }
   const uint8_t g = mundo->cell(p.x, p.z);
   if (g == vi::G_FOREST || g == vi::G_WILD || g == vi::G_MARSH) {  // arboles del bosque
     const int ti = (int)(p.x / vi::Mundo::kTreeCell), tj = (int)(p.z / vi::Mundo::kTreeCell);

@@ -14,11 +14,11 @@
 #include "game/controls.h"
 #include "game/gameplay/missions.h"
 #include "game/intro/scene.h"
-#include "game/opt/perf.h"
+#include "game/opt/banco.h"
 #include "game/storage/save.h"
 #include "game/ui/ui.h"
 namespace gp4 {
-enum class Screen : uint8_t { Boot, Intro, Main, Play, Scene, Pause, Slots, Settings, Keys, Map, Phone, Shop, Store, Help, Gallery, Viewer, Photo, Credits, Confirm, Lost, Fatal, Count };
+enum class Screen : uint8_t { Boot, Intro, Main, Play, Scene, Pause, Slots, Settings, Keys, Map, Phone, Shop, Store, Help, Gallery, Viewer, Photo, Credits, Confirm, Lost, Fatal, Bench, Count };
 enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_ABORT = 3, ACT_EXIT = 4, ACT_RESET = 5, ACT_SAVE0 = 10, ACT_LOAD0 = 30, ACT_DELPHOTO = 50 };
 class Game {
  public:
@@ -59,6 +59,8 @@ class Game {
   bool openShop(int poi, bool car);
   bool ready() const { return loaded_; }
   void applySettings();
+  void bench();                                  // banco de pruebas de conduccion: solo desde el menu, sin partida abierta
+  Pasada* pasada = nullptr;                      // memoria grande
   uint32_t scenesSeen = 0;
   int unvoiced = 0;                              // frases dichas sin grabacion (deberia ser 0) y la ultima de ellas
   const char* unvoicedText = nullptr;
@@ -90,6 +92,7 @@ class Game {
   static void doList(void* g);
   static void doView(void* g);
   static void doErase(void* g);
+  static void doBench(void* g);
   void setQuality();
   // Hablar: une la frase con su voz, la boca de quien la dice y el subtitulo
   struct Talk {
@@ -105,7 +108,7 @@ class Game {
   float speechTime(const char* text, int voice) const;
   void quiet(int prio);                          // calla lo que tenga esa preferencia o menos
   // Pantallas
-  void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal();
+  void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal(), scrBench();
   void pageGame(float x, float y, float w);
   void hud(float dt);
   void actions(float dt);
@@ -184,6 +187,9 @@ class Game {
   uint16_t* shot_ = nullptr;                     // copia de la imagen que se guarda o se mira
   int shotW_ = 0, shotH_ = 0, shotN_ = 0, photos_ = 0;
   uint8_t photoId_[40] = {};
+  int benchSel_ = 0;                             // fila de Configuracion desde la que se lanzo
+  void benchBack();
+  std::atomic<int> benchState_{0};               // 1 guardando el informe, 2 guardado, 3 fallo
   std::atomic<int> photoState_{0};               // 1 guardando, 2 guardada, 3 fallo; 4 leyendo, 5 leida, 6 no se puede leer; 7 listando, 8 lista
   float flashT_ = 0;
   bool wantShot_ = false;

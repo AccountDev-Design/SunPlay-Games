@@ -87,6 +87,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
   for (Slot& s : car_)
     if (s.state.load(std::memory_order_acquire) == LOADED) {
       const char* e = s.pack.open(s.data, cars_.tab[s.chunk].size, common_, false);
+      if (!e && onCar) onCar(s.chunk, s.pack.set(0));
       s.state.store(e ? (uint8_t)BAD : (uint8_t)READY, std::memory_order_release);
     }
   if (active) obra.want(p, look, 205 * lod);

@@ -552,7 +552,7 @@ CameraRig::Target Player::target() const {
   if (c >= 0) {
     const Vehicle& k = (*v_)[c];
     const CarDims& d = Vehicles::dims(k.kind);
-    t.p = k.p;
+    t.p = k.visto();
     t.yaw = k.yaw;
     t.speed = k.speed();
     t.vehicle = true;

@@ -1,4 +1,5 @@
 #include "game/vehicles/boarding.h"
+#include "game/vehicles/goma.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -23,6 +24,7 @@ float Vehicle::rpm() const {
 bool Vehicles::begin(const WorldData* w, const Collision* c, const Assets* common) {
   static const char* const N[(int)CarKind::Count] = {"sedan", "hatch", "suv", "pickup", "taxi", "sport", "police", "van", "ambulance", "bus", "truck", "moto"};
   w_ = w, c_ = c;
+  goma.begin();
   for (int i = 0; i < (int)CarKind::Count; ++i) {
     char s[24];
     snprintf(s, sizeof s, "sh_%s", N[i]);
@@ -32,16 +34,20 @@ bool Vehicles::begin(const WorldData* w, const Collision* c, const Assets* commo
     for (int k = 0; k < vi::kPaints; ++k) paintRc_[i][k] = {set_[i]->info->paint[0], x.paint[k]};
   }
   wheel_ = common->find("wheel"), kit_ = common->find("motokit");
+  for (int i = 0; i < (int)CarKind::Count; ++i) for (int j = 0; j < set_[i]->levels; ++j) repartirZonas(*set_[i]->lod[j], (CarKind)i);
+  if (!destrozos.begin(common, set_[0]->info->paint[0])) return false;
   clear();
   return wheel_ && kit_;
 }
 void Vehicles::clear() {
   for (int i = 0; i < kMax; ++i) remove(i);
+  debe_ = 0, techo = 99, calma_ = 0;
+  destrozos.clear();
 }
 int Vehicles::spawn(ModelKind k, int paint, V3 p, float yaw, CarMode m) {
   for (int i = 0; i < kMax; ++i)
     if (v_[i].mode == CarMode::None) {
-      v_[i] = Vehicle{};
+      v_[i] = Vehicle{}, terreno_[i] = Terreno{};
       v_[i].mode = m, v_[i].kind = k, v_[i].p = p, v_[i].yaw = yaw;
       v_[i].paint = (uint8_t)(paint & (vi::kPaints - 1));
       GroundHit h;
@@ -56,18 +62,20 @@ void Vehicles::remove(int i) {
     if (c.health <= 0 || c.flooded) fleet.wreck(c.fleet);
     else {
       fleet.leave(c.fleet, c.p, c.yaw, c.health, c.fuel, c.paint);
+      fleet.car[c.fleet].golpes = guardarChapa(c);
       float lat;  // en mitad de la calzada estorbaria: la grua lo devuelve a su plaza
       const int e = w_->nearestEdge(c.p.x, c.p.z, 14, nullptr, &lat, c.p.y);
       if (e >= 0 && fabsf(lat) < w_->edge[e].hw - 1.9f) fleet.home(c.fleet);
     }
   }
-  c = Vehicle{};
+  c = Vehicle{}, terreno_[i] = Terreno{};
 }
 int Vehicles::bring(int id, V3 p, float yaw, CarMode m) {
   const Fleet::Car& f = fleet.car[id];
   const int i = spawn(fleet.kind(id), f.paint, p, yaw, m);
   if (i < 0) return -1;
   v_[i].fleet = (int16_t)id, v_[i].health = f.health, v_[i].fuel = (float)f.fuel / 255, v_[i].used = f.used;
+  ponerChapa(v_[i], f.golpes, id), v_[i].saludVista = v_[i].health;
   fleet.activate(id, i);
   return i;
 }
@@ -145,236 +153,6 @@ V3 Vehicles::seat(int i, M4* m, int which) const {
   return f.pos();
 }
 
-// ---- Fisica ------------------------------------------------------------------------------
-// Modelo de bicicleta con limite de adherencia: el coche gira segun el volante mientras
-// las ruedas agarran; por encima, desliza. Freno de mano = cola suelta.
-void Vehicles::physics(Vehicle& c, float dt, float gripK) {
-  const CarTune& T = carTune(c.kind);
-  const CarDims& D = dims(c.kind);
-  const float base = D.frontZ - D.rearZ;
-  V3 f = c.fwd(), s = c.side();
-  // Contacto de las cuatro ruedas con el suelo
-  float h[4], avg = 0;
-  int found = 0;
-  GroundHit g;
-  for (int i = 0; i < 4; ++i) {
-    const float lx = (i & 1 ? -1.f : 1.f) * D.wheelX, lz = i < 2 ? D.frontZ : D.rearZ;
-    const V3 q = c.p + s * lx + f * lz;
-    if (c_->ground(q.x, q.z, c.p.y + 1.1f, g)) h[i] = g.y, ++found, c.mat = g.mat;
-    else h[i] = c.p.y;
-    avg += h[i] * .25f;
-  }
-  if (!found) {  // sector aun sin cargar o fuera del mapa: se frena sobre su altura
-    c.v = c.v * (1 - fminf(1, dt * 3));
-    c.p = c.p + V3{c.v.x, 0, c.v.z} * dt;
-    return;
-  }
-  const float vf = c.v.x * f.x + c.v.z * f.z, av = fabsf(vf);
-  const bool soft = c.mat == GM_GRASS || c.mat == GM_SAND || c.mat == GM_FIELD || c.mat == GM_FOREST || c.mat == GM_DIRT || c.mat == GM_ROCK;
-  const bool offroad = c.kind == CarKind::Suv || c.kind == CarKind::Pickup;
-  const float mu = T.grip * gripK * (soft ? (offroad ? .82f : .62f) : 1);
-  float ax = 0;
-  if (!c.air) {
-    const bool dead = c.dead() || c.fuel <= 0 || c.flooded;
-    const float th = dead ? 0 : c.throttle;
-    // Potencia: a baja velocidad manda el agarre, a alta la resistencia del aire.
-    if (th > 0) ax += vf < -.5f ? T.brake * .8f * th : T.accel * th * clampf(1.18f - av / (T.vmax * (c.tuned ? 1.07f : 1)) * 1.1f, 0, 1) * (c.health < 40 ? .62f : c.tuned ? 1.2f : 1);
-    if (th < 0) ax += vf > .5f ? T.brake * .85f * th : T.accel * .55f * th * clampf(1 - av / 9, 0, 1);
-    ax = clampf(ax, -mu * 9.8f, mu * 9.8f);
-    const float roll = (soft ? .9f : .18f) + (th == 0 ? .55f : 0) + vf * vf * .00045f * (T.accel / 4);
-    const float stop = fminf(av / dt, roll + T.brake * c.brake * fminf(mu, 1.f) + (c.handbrake ? 4.5f * mu : 0));
-    ax -= vf > 0 ? stop : -stop;
-    // Pendiente: la gravedad empuja cuesta abajo, salvo parado con freno.
-    const float slope = -(c.n.x * f.x + c.n.z * f.z) * 9.8f;
-    if (av > .3f || (th != 0) || fabsf(slope) > 4.5f) ax -= slope;
-  }
-  // Direccion: menos angulo cuanto mas rapido
-  const float lim = T.steer / (1 + av * av * .0052f / T.grip), ang = c.steer * lim + (c.health < 40 && av > 3 ? (c.driver & 1 ? .02f : -.02f) : 0);  // muy danado: tira hacia un lado
-  float want = vf * tanf(ang) / base;
-  const float maxYaw = av > 1 ? mu * 9.8f * 1.12f / av : 9;
-  const float over = fabsf(want) / maxYaw;
-  want = clampf(want, -maxYaw, maxYaw);
-  if (c.air) want = c.yawRate;
-  if (c.handbrake && av > 4) want *= 1.75f;
-  const float loose = c.handbrake ? 3.2f : 9.f;
-  c.yawRate += (want - c.yawRate) * fminf(1, dt * loose);
-  if (av < .2f && fabsf(c.yawRate) < .3f && !c.air) c.yawRate *= 1 - fminf(1, dt * 10);
-  c.yaw += c.yawRate * dt;
-  if (c.yaw > PI) c.yaw -= 2 * PI;
-  if (c.yaw < -PI) c.yaw += 2 * PI;
-  // Agarre lateral: la velocidad sigue al coche solo hasta donde da el neumatico; el resto, derrapa
-  V3 nv = c.v + f * (ax * dt);
-  f = c.fwd(), s = c.side();
-  float ns = nv.x * s.x + nv.z * s.z;
-  if (!c.air) {
-    const float lat = mu * 9.8f * (c.handbrake ? .42f : 1.2f) * dt;
-    const float fix = clampf(-ns, -lat, lat);
-    nv = nv + s * fix;
-    ns += fix;
-  }
-  c.slip = c.air ? 0 : clampf((fabsf(ns) - .6f) * .25f + (over > 1 && av > 8 ? (over - 1) * .5f : 0) + (c.brake > .8f && av > 9 ? .25f : 0) + (c.handbrake && av > 3 ? .4f : 0), 0, 1);
-  c.v = nv;
-  if (av < .15f && c.throttle == 0 && fabsf(ns) < .15f && !c.air) c.v = {0, 0, 0};
-  c.p.x += c.v.x * dt, c.p.z += c.v.z * dt;
-  // Altura
-  const float slopeV = -(c.n.x * c.v.x + c.n.z * c.v.z) / fmaxf(c.n.y, .3f);
-  float vy = (c.air ? c.vy : slopeV) - 9.8f * dt;
-  const float y = c.p.y + vy * dt;
-  if (y <= avg + .03f) {
-    if (c.air && vy < -4) {
-      c.vY -= fminf(-vy, 12) * .16f;
-      c.impact = fmaxf(c.impact, -vy - 5);
-    }
-    c.air = false;
-    c.p.y += clampf(avg - c.p.y, -dt * 14, dt * 9);
-    if (avg - c.p.y > .5f) c.p.y = avg - .5f;
-  } else {
-    c.air = y > avg + .12f;
-    c.p.y = y;
-  }
-  c.vy = vy;
-  const V3 a = V3{0, h[0] - h[2] + h[1] - h[3], 0} * .5f + f * base, b = s * (2 * D.wheelX) + V3{0, (h[0] - h[1] + h[2] - h[3]) * .5f, 0};
-  V3 n = norm(cross(a, b));
-  if (n.y < 0) n = n * -1.f;
-  if (!c.air) c.n = norm(lerp(c.n, n, fminf(1, dt * 12)));
-  // Suspension: muelle amortiguado que cabecea al frenar y balancea en curva
-  const float k = 85 / T.soft, dmp = 11;
-  const float tp = clampf(-ax * .0068f * T.soft, -.09f, .09f), tr = c.kind == CarKind::Moto ? 0 : clampf(c.yawRate * vf * .0075f * T.soft, -.13f, .13f);
-  c.vPitch += ((tp - c.bodyPitch) * k - c.vPitch * dmp) * dt, c.bodyPitch += c.vPitch * dt;
-  c.vRoll += ((tr - c.bodyRoll) * k - c.vRoll * dmp) * dt, c.bodyRoll += c.vRoll * dt;
-  c.vY += (-c.bodyY * k - c.vY * dmp) * dt, c.bodyY = clampf(c.bodyY + c.vY * dt, -.12f, .12f);
-  if (soft && av > 3) c.vY += sinF(c.spin * .9f) * .012f * fminf(av, 20);
-  c.lean = c.kind == CarKind::Moto ? mix(c.lean, clampf(-c.yawRate * vf / 9.8f, -.75f, .75f), fminf(1, dt * 6)) : 0;
-  for (int i = 0; i < 4; ++i) {
-    const float lx = (i & 1 ? -1.f : 1.f) * D.wheelX, lz = i < 2 ? D.frontZ : D.rearZ;
-    const float plane = c.p.y - (c.n.x * (s.x * lx + f.x * lz) + c.n.z * (s.z * lx + f.z * lz)) / c.n.y;
-    c.wheelY[i] = mix(c.wheelY[i], c.air ? -.08f : clampf(h[i] - plane, -.10f, .10f), fminf(1, dt * 20));
-  }
-}
-void Vehicles::walls(int i, float dt) {
-  Vehicle& c = v_[i];
-  const CarDims& D = dims(c.kind);
-  const float r = D.width * .5f, reach = D.length * .5f - r;
-  const int n = D.length > 7 ? 5 : 3;
-  for (int k = 0; k < n; ++k) {
-    const float o = n == 1 ? 0 : reach * (1 - 2.f * k / (n - 1));
-    V3 q = c.p + c.fwd() * o;
-    V3 nn;
-    const V3 before = q;
-    if (!c_->push(q, r * .96f, D.height, &nn)) continue;
-    c.p.x += q.x - before.x, c.p.z += q.z - before.z;
-    const float vn = c.v.x * nn.x + c.v.z * nn.z;
-    if (vn < 0) {
-      if (-vn > 1.2f && nhits < 8) hits[nhits++] = {i, -1, q, -vn};
-      c.impact = fmaxf(c.impact, -vn);
-      c.v = c.v - nn * (vn * 1.18f);  // rebote corto
-      c.v = c.v * (1 - fminf(.5f, dt * 2.5f));
-      // El choque en una esquina hace girar el coche
-      const V3 f = c.fwd();
-      c.yawRate += (f.z * nn.x - f.x * nn.z) * o * -vn * .09f / fmaxf(D.length * .25f, 1);
-      c.yawRate = clampf(c.yawRate, -3, 3);
-    }
-  }
-}
-bool obbHit(V3 pa, float ya, float la, float wa, V3 pb, float yb, float lb, float wb, V3& n, float& depth, V3& at) {
-  const V3 ax[4] = {{sinF(ya), 0, cosF(ya)}, {cosF(ya), 0, -sinF(ya)}, {sinF(yb), 0, cosF(yb)}, {cosF(yb), 0, -sinF(yb)}};
-  const float dx = pa.x - pb.x, dz = pa.z - pb.z;
-  depth = 1e9f;
-  for (int i = 0; i < 4; ++i) {
-    auto ext = [&](const V3& f, const V3& s, float l, float w) { return fabsf(f.x * ax[i].x + f.z * ax[i].z) * l * .5f + fabsf(s.x * ax[i].x + s.z * ax[i].z) * w * .5f; };
-    const float d = dx * ax[i].x + dz * ax[i].z, o = ext(ax[0], ax[1], la, wa) + ext(ax[2], ax[3], lb, wb) - fabsf(d);
-    if (o <= 0) return false;
-    if (o < depth) depth = o, n = ax[i] * (d < 0 ? -1.f : 1.f);
-  }
-  // Punto de contacto: el de cada caja que mas penetra en la otra, promediado
-  auto support = [](V3 p, const V3& f, const V3& s, float l, float w, V3 d) {
-    return p + f * ((f.x * d.x + f.z * d.z) > .05f ? l * .5f : (f.x * d.x + f.z * d.z) < -.05f ? -l * .5f : 0) + s * ((s.x * d.x + s.z * d.z) > .05f ? w * .5f : (s.x * d.x + s.z * d.z) < -.05f ? -w * .5f : 0);
-  };
-  at = (support(pa, ax[0], ax[1], la, wa, n * -1.f) + support(pb, ax[2], ax[3], lb, wb, n)) * .5f;
-  return true;
-}
-bool Vehicles::collide(int i, int j) {
-  Vehicle &a = v_[i], &b = v_[j];
-  const CarDims &da = dims(a.kind), &db = dims(b.kind);
-  const float dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, R = (da.length + db.length) * .5f + .5f;
-  if (dx * dx + dz * dz > R * R || fabsf(a.p.y - b.p.y) > 2.6f) return false;
-  V3 n, at;
-  float dep;
-  if (!obbHit(a.p, a.yaw, da.length, da.width, b.p, b.yaw, db.length, db.width, n, dep, at)) return false;
-  const float ma = carTune(a.kind).mass, mb = carTune(b.kind).mass, ia = 1 / ma, ib = 1 / mb, sum = ia + ib;
-  const V3 ra = at - a.p, rb = at - b.p;
-  auto vel = [](const Vehicle& c, V3 r) { return V3{c.v.x + c.yawRate * r.z, 0, c.v.z - c.yawRate * r.x}; };
-  const V3 rel = vel(a, ra) - vel(b, rb);
-  const float vn = rel.x * n.x + rel.z * n.z;
-  a.p = a.p + n * (dep * ia / sum), b.p = b.p - n * (dep * ib / sum);
-  auto wake = [](Vehicle& c) {
-    if (c.mode == CarMode::Rail || c.mode == CarMode::Parked) c.mode = CarMode::Loose, c.still = 0;
-  };
-  wake(a), wake(b);
-  if (vn >= 0) return true;
-  const float Ia = ma * (da.length * da.length + da.width * da.width) / 12, Ib = mb * (db.length * db.length + db.width * db.width) / 12;
-  const float ca = ra.z * n.x - ra.x * n.z, cb = rb.z * n.x - rb.x * n.z;
-  const float J = -1.22f * vn / (sum + ca * ca / Ia + cb * cb / Ib);
-  a.v = a.v + n * (J * ia), b.v = b.v - n * (J * ib);
-  a.yawRate = clampf(a.yawRate + ca * J / Ia, -4, 4), b.yawRate = clampf(b.yawRate - cb * J / Ib, -4, 4);
-  a.impact = fmaxf(a.impact, J * ia), b.impact = fmaxf(b.impact, J * ib);
-  if (-vn > 1 && nhits < 8) hits[nhits++] = {i, j, at, -vn};
-  return true;
-}
-void Vehicles::step(float dt, V3 focus, float grip) {
-  nhits = ncue = 0;
-  fleet.look(focus);
-  for (int i = 0; i < kMax; ++i) {  // una puerta que nadie sujeta se cierra sola, y antes si el coche arranca
-    Vehicle& c = v_[i];
-    if (c.mode == CarMode::None) continue;
-    uint8_t open = 0;
-    for (int k = 0; k < 4; ++k) {
-      if (!(c.held >> k & 1) && c.door[k] > 0) c.door[k] = fmaxf(0, c.door[k] - dt * (.55f + 2.4f * (1 - c.door[k])) * (fabsf(c.speed()) > 2 ? 1.7f : 1));  // arranca despacio y acaba de golpe
-      open |= (uint8_t)((c.door[k] > .02f) << k);
-    }
-    if (open != c.ajar && ncue < 6) cue[ncue++] = {c.p, (open & c.ajar) == open};
-    c.ajar = open, c.held = 0;
-  }
-  // Un aparcado del parque despierta cuando algo en movimiento lo toca.
-  for (int i = 0; i < kMax; ++i) {
-    const Vehicle& c = v_[i];
-    if ((c.mode != CarMode::Player && c.mode != CarMode::Loose) || c.v.x * c.v.x + c.v.z * c.v.z < .04f) continue;
-    const CarDims& d = dims(c.kind);
-    for (int k = 0; k < fleet.nnear; ++k) {
-      const int id = fleet.near[k];
-      const Fleet::Car& P = fleet.car[id];
-      const float ex = P.x - c.p.x, ez = P.z - c.p.z;
-      if (ex * ex + ez * ez > 110 || fabsf(P.y - c.p.y) > 3 || P.st == Fleet::St::Active) continue;
-      const CarDims& e = dims(fleet.kind(id));
-      V3 n, at;
-      float dep;
-      if (obbHit(c.p, c.yaw, d.length + .3f, d.width + .2f, {P.x, P.y, P.z}, P.yaw, e.length, e.width, n, dep, at)) bring(id, {P.x, P.y, P.z}, P.yaw, CarMode::Parked);
-    }
-  }
-  int nfull = 0;  // fisica completa: el del jugador y los ocho sueltos mas cercanos; los demas, un paso por imagen
-  for (int i = 0; i < kMax; ++i) {
-    Vehicle& c = v_[i];
-    if (c.mode != CarMode::Loose && c.mode != CarMode::Player) continue;
-    const V3 d = c.p - focus;
-    if (d.x * d.x + d.z * d.z > 260 * 260) continue;
-    const int n = dt > .02f && (c.mode == CarMode::Player || ++nfull <= full) ? fine : 1;
-    for (int k = 0; k < n; ++k) {
-      physics(c, dt / n, grip);
-      walls(i, dt / n);
-    }
-    c.spin = fmodf(c.spin + c.speed() * dt / dims(c.kind).wheelR, 2 * PI);
-    c.still = c.v.x * c.v.x + c.v.z * c.v.z < .05f ? c.still + dt : 0;
-    if (c_->water(c.p.x, c.p.z, c.p.y)) c.flooded = true;
-  }
-  for (int i = 0; i < kMax; ++i) {
-    if (v_[i].mode == CarMode::None) continue;
-    for (int j = i + 1; j < kMax; ++j) {
-      if (v_[j].mode == CarMode::None) continue;
-      const bool fa = v_[i].mode == CarMode::Loose || v_[i].mode == CarMode::Player, fb = v_[j].mode == CarMode::Loose || v_[j].mode == CarMode::Player;
-      if (fa || fb) collide(i, j);  // entre dos de carril manda el trafico, no la fisica
-    }
-  }
-}
 int Vehicles::nearest(V3 p, float maxD) const {
   int best = -1;
   float bd = maxD;
@@ -434,9 +212,11 @@ void Vehicles::updateParked(V3 focus) {
 }
 
 // ---- Dibujo ------------------------------------------------------------------------------
-const M4* Vehicles::doorBones(const Vehicle& c) {  // giro de cada puerta sobre su bisagra; nulo si estan todas cerradas
-  if (c.door[0] + c.door[1] + c.door[2] + c.door[3] <= .001f || nhinge_ >= 6) return nullptr;
-  M4* b = hinge_[nhinge_++];
+const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada puerta sobre su bisagra y chapa hundida; nulo si no hay nada de eso
+  if (nhinge_ >= kBones) return nullptr;
+  const bool open = c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f;
+  if (!open && c.chapa[0] + c.chapa[1] + c.chapa[2] + c.chapa[3] < .08f && !c.roto) return nullptr;
+  M4* b = hinge_[nhinge_];
   for (int i = 0; i < 16; ++i) b[i] = M4{};
   const DoorCard& d = catalogue.doors(c.kind);
   for (int k = 0; k < 4; ++k) {
@@ -449,6 +229,8 @@ const M4* Vehicles::doorBones(const Vehicle& c) {  // giro de cada puerta sobre 
     const V3 h{(k & 1 ? -1.f : 1.f) * (float)d.hx * .001f, 0, (float)(k < 2 ? d.za : d.zc) * .001f};
     b[1 + k] = translate(h) * rotY((k & 1 ? 1.f : -1.f) * 1.10f * c.door[k]) * translate(h * -1.f);
   }
+  if (!zonas(c, mesh, b) && !open) return nullptr;
+  ++nhinge_;
   return b;
 }
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
@@ -462,10 +244,12 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
   const int boost = w.lampBoost(c.p);
   const bool burnt = c.health <= 0;
   const M4 K = own || c.kind.model >= kModels ? B : B * scale({D.width / dims(CarKind(c.kind)).width, D.height / dims(CarKind(c.kind)).height, D.length / dims(CarKind(c.kind)).length});
-  const M4* hinge = d < 34 && set.levels > 2 ? doorBones(c) : nullptr;
-  g.draw(hinge ? *set.lod[0] : set.pick(d / w.lod()), K, hinge, false, &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15], burnt || ownPaint(c.kind) ? 1 : 0, burnt ? 0 : boost);
+  const M4* hinge = d < 34 && set.levels > 2 ? bones(c, own ? c.kind : ModelKind(c.kind.k)) : nullptr;
+  // Solo la malla cercana tiene las puertas sueltas; la chapa hundida se ve en todas, y cada una cuesta lo que le toca por distancia
+  const bool open = hinge && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
+  g.draw(open ? *set.lod[0] : set.pick(d / w.lod()), K, hinge, false, &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15], burnt || ownPaint(c.kind) ? 1 : 0, burnt ? 0 : boost);
   if (c.police && c.kind == CarKind::Moto) g.draw(kit_->pick(d / w.lod()), B, nullptr, false, nullptr, 0, boost);
-  if (d < 60) w.shadow(g, *shadow_[(int)c.kind], c.p, c.n, c.yaw, D.length / dims(CarKind(c.kind)).length);
+  if (d < 60) w.shadow(g, *shadow_[(int)c.kind], c.visto(), c.n, c.yaw + c.yawAtras, D.length / dims(CarKind(c.kind)).length);
   if (d < 70) {
     const bool moto = c.kind == CarKind::Moto;
     const float steer = c.steer * carTune(c.kind).steer / (1 + c.speed() * c.speed() * .0052f);
@@ -473,8 +257,9 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       const bool left = !(i & 1) || moto, front = moto ? i == 0 : i < 2;
       const float k = D.wheelR / .34f;
       M4 m = moto ? B * translate({0, D.wheelR, front ? D.frontZ : D.rearZ}) : F * translate({left ? D.wheelX : -D.wheelX, D.wheelR + c.wheelY[i], front ? D.frontZ : D.rearZ});
+      if (hinge && !moto) { const V3 q = V3{left ? D.wheelX : -D.wheelX, 0, front ? D.frontZ : D.rearZ}, o = hinge[huesoRueda(i)].point(q) - q; m = translate(F.dir({o.x, 0, o.z})) * m; }
       if (front) m = m * rotY(steer);
-      m = m * rotX(left ? c.spin : c.spin);
+      m = m * rotX(c.nivel == Nivel::Completa ? c.rueda[moto ? i * 2 : i].giro : c.spin);
       if (!left) m = m * rotY(PI);
       if (moto) g.draw(wheel_->pick(d / w.lod()), m * rotY(PI) * scale({.5f, D.wheelR, D.wheelR}), nullptr, false, nullptr, 0, boost);  // se ve por los dos lados
       m = m * scale({moto ? .5f : k, D.wheelR, D.wheelR});  // la rueda esta modelada con radio 1
@@ -510,7 +295,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       if (c_->ground(q.x, q.z, q.y + 1.5f, gh)) w.lightPool(g, {q.x, gh.y, q.z}, gh.n, player ? 5.2f : 4.2f);
     }
   }
-  if (c.health < 40 && d < 90)
+  if (c.health < 40 && d < 90 && (d > 45 || c.mode == CarMode::None || !destrozos.motas))  // de cerca, el humo es de verdad (Destrozos)
     for (int i = 0; i < 3; ++i) {
       const float t = fmodf(time * .9f + i * .33f, 1);
       w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 14 ? .75f : c.health < 28 ? .45f : .22f));
@@ -527,10 +312,11 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
     if (P.st == Fleet::St::Active || d2 > R * R) continue;
     t.kind = fleet.kind(id);
     if (!g.visible({P.x, P.y + 1, P.z}, dims(t.kind).length * .6f)) continue;
-    t.paint = P.paint, t.health = P.health, t.driver = (uint8_t)id, t.yaw = P.yaw, t.p = {P.x, P.y, P.z}, t.n = {0, 1, 0};
+    t = Vehicle{}, t.kind = fleet.kind(id), t.paint = P.paint, t.health = P.health, t.driver = (uint8_t)id, t.yaw = P.yaw, t.p = {P.x, P.y, P.z}, t.n = {0, 1, 0};
     const float d = sqrtf(d2);
     GroundHit h;
     if (d < 60 && c_->ground(P.x, P.z, P.y + 1, h)) t.n = h.n, t.p.y = h.y;
+    if (d < 34) ponerChapa(t, P.golpes, id);
     drawOne(g, w, t, d, 0, false);
   }
 }
@@ -546,6 +332,7 @@ void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
     drawOne(g, w, c, d, time, i == player);
   }
   drawParked(g, w);
+  destrozos.draw(g, w);
 }
 int Vehicles::paints(ModelKind k) const { return ownPaint(k) ? vi::kPaints : 1; }
 const char* Vehicles::paintName(ModelKind k, int p) const {

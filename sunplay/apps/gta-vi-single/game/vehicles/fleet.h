@@ -18,7 +18,8 @@ class Fleet {
     int16_t slot;                 // Active: hueco de Vehicles
     uint8_t health, fuel, used, paint;
     St st;
-    uint8_t days, zone, pad;
+    uint8_t days, zone;
+    uint8_t golpes;               // chapa hundida, dos bits por lado (guardarChapa)
   };
   bool begin(const WorldData* w, const Lanes* l);
   void reset();                                  // partida nueva

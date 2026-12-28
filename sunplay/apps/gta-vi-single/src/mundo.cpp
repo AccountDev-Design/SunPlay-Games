@@ -312,6 +312,29 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   p.x = clampf(p.x, 24 + r, kWorldW - 8 - r), p.z = clampf(p.z, 24 + r, kWorldD - 8 - r);
   return hit;
 }
+bool Mundo::algoCerca(V3 p, float r) const {
+  if (p.x - r < 40 || p.z - r < 40 || p.x + r > kWorldW - 24 || p.z + r > kWorldD - 24) return true;   // el borde del mundo tambien empuja
+  const int i0 = (int)((p.x - r) / kCell), i1 = (int)((p.x + r) / kCell), j0 = (int)((p.z - r) / kCell), j1 = (int)((p.z + r) / kCell);
+  for (int j = j0; j <= j1; ++j)
+    for (int i = i0; i <= i1; ++i) {
+      const uint8_t g = cell(((float)i + .5f) * kCell, ((float)j + .5f) * kCell);
+      if (g == G_ROCK || g == G_FOREST || g == G_WILD || g == G_MARSH || g == G_BUILDING) return true;
+    }
+  const int a0 = (int)(p.x - r) / kBin, a1 = (int)(p.x + r) / kBin, b0 = (int)(p.z - r) / kBin, b1 = (int)(p.z + r) / kBin;
+  for (int j = b0; j <= b1; ++j)
+    for (int i = a0; i <= a1; ++i) {
+      int n;
+      pick(deckOf_, deckBin_, i, j, n);
+      if (n) return true;                        // autopistas, rampas y tuneles: siempre se mira de verdad
+      const uint16_t* l = bin(i, j, n);
+      for (int q = 0; q < n; ++q) {
+        const Building& b = bld[l[q]];
+        const V3 a = b.local(p);
+        if (fabsf(a.x) < b.w() / 2 + r + .1f && fabsf(a.z) < b.d() / 2 + r + .1f) return true;
+      }
+    }
+  return false;
+}
 static bool slab(const Box& b, V3 o, V3 inv, float far, float& t, int& axis) {
   float t0 = 0, t1 = far;
   int ax = -1;

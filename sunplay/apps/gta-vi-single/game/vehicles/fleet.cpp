@@ -74,7 +74,7 @@ void Fleet::home(int i) {
 }
 void Fleet::reset() {
   for (int i = 0; i < kCars; ++i) home(i);
-  nnear = 0, at_ = 0, day_ = -1, owed_ = 0;
+  nnear = 0, at_ = 0, day_ = -1, owed_ = 0, rng_ = Rng(71);
 }
 void Fleet::toLight(int i, Lane l, float s, float v) {
   Car& c = car[i];

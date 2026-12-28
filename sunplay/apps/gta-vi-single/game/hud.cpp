@@ -521,6 +521,19 @@ void Game::perfPanel() {
   }
   static const char* const N[] = {"lógica", "escena", "geometría", "relleno", "interfaz", "pantalla", "total"};
   art.round(2, 2, 176, 150, Night, 26);
+  if (cfg.showFps >= 3) {  // que parte de la logica pesa, medido en ciclos
+    float y = 4;
+    auto row = [&](uint16_t c, const char* t) { art.text(7, y, t, c), y += 11; };
+    art.round(2, 2, 176, 150, Night, 26);
+    snprintf(b, sizeof b, "%.1f IPS  p95 %.1f  p99 %.1f ms", (double)P.fps, (double)sonda.p95 / 1000, (double)sonda.p99 / 1000), row(Green, b);
+    snprintf(b, sizeof b, "%.0f MHz   lógica %.1f   relleno %.1f ms", (double)sonda.mhz, (double)P.avg[0] / 1000, (double)P.avg[(int)Phase::Raster] / 1000), row(Sand, b);
+    for (int i = 0; i < Sonda::kTramos; ++i) snprintf(b, sizeof b, "%s  %.2f  (máx %.2f) ms", Sonda::nombre(i), (double)sonda.ahora[i] / 1000, (double)sonda.pico[i] / 1000), row(Dim, b);
+    snprintf(b, sizeof b, "física: %d completa  %d simple  %d dormidos", sonda.nCompleta, sonda.nSimple, sonda.nDormidos), row(Sand, b);
+    const Sonda::Informe q = sonda.informe();
+    snprintf(b, sizeof b, "PSRAM usa %u K  libre %u K", (unsigned)(q.psramUsada >> 10), (unsigned)(q.psramLibre >> 10)), row(Sand, b);
+    snprintf(b, sizeof b, "interna pico %u K  libre %u K", (unsigned)(q.internaPico >> 10), (unsigned)(q.internaLibre >> 10)), row(Sand, b);
+    return;
+  }
   float y = 4;
   auto line = [&](uint16_t c, const char* t) { art.text(7, y, t, c), y += 11; };
   snprintf(b, sizeof b, "%.1f IPS   tarde %u de %u", P.fps, (unsigned)P.lost, (unsigned)P.frames), line(Green, b);

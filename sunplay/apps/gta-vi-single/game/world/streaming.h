@@ -21,6 +21,7 @@ class Streamer {
   bool step();                                   // tarea de carga: un trabajo; false si no hay nada pendiente
   const Assets* interior(int chunk) const { return in_.chunk == chunk && in_.state.load(std::memory_order_acquire) == READY ? &in_.pack : nullptr; }
   void wantInterior(int chunk) { interior_ = chunk; }   // -1 = ninguno
+  void (*onCar)(int model, const ObjSet& s) = nullptr;   // recien leido, antes de que nadie lo dibuje
   const ObjSet* car(int model);                  // malla de un modelo; si no esta, la pide y devuelve nullptr
   void relightAll(const Gfx&) {}                 // las paletas son todas comunes: no hay nada propio de cada sector
   bool settled() const;                          // todo lo necesario cerca ya esta listo

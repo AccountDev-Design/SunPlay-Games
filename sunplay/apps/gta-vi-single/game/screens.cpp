@@ -221,7 +221,7 @@ void Game::scrSettings() {
       static const char* R[kScreenModes] = {kScreenMode[0].name, kScreenMode[1].name, kScreenMode[2].name};
       if (ui.pick("Resolución interna", c.res, R, kScreenModes)) ch = true, r.setMode(c.res), c.preset = 3;
       ui.item("Pantalla", "800 x 480", false), ui.item("Sincronía vertical", "siempre", false);
-      static const char* const S2[2] = {"30 por segundo", "20 por segundo"}, *const P[3] = {"No", "Imágenes por segundo", "Detallado"};
+      static const char* const S2[2] = {"30 por segundo", "20 por segundo"}, *const P[5] = {"No", "Imágenes por segundo", "Detallado", "Física", "Física y puerto serie"};
       ch |= ui.pick("Imágenes", c.pace, S2, 2), ch |= ui.pick("Medidor", c.showFps, P, 3);
       break;
     }
@@ -264,7 +264,8 @@ void Game::scrSettings() {
     case 9: {
       ch |= ui.toggle("Detalle automático", c.dynamic), ch |= ui.toggle("Resolución automática", c.dynRes, c.dynamic);
       static const char* const S2[2] = {"30 por segundo", "20 por segundo"}, *const P[3] = {"No", "Imágenes por segundo", "Detallado"};
-      ch |= ui.pick("Objetivo", c.pace, S2, 2), ch |= ui.pick("Medidor", c.showFps, P, 3);
+      ch |= ui.pick("Objetivo", c.pace, S2, 2), ch |= ui.pick("Medidor", c.showFps, P, 5);
+      if (ui.item("Banco de pruebas", playing ? "sal antes al menú" : "minuto y medio", !playing)) { if (ch) cfgDirty_ = true, applySettings(); ui.endList(); benchSel_ = ui.selected(); return bench(); }
       snprintf(v, sizeof v, "%.1f", perf.fps), ui.item("Ahora mismo", v, false);
       snprintf(v, sizeof v, "%.1f ms", (float)perf.avg[(int)Phase::Total] / 1000), ui.item("Por imagen", v, false);
       const MemoryInfo m = plat->memory();
@@ -975,6 +976,37 @@ void Game::scrPhoto() {
   }
 }
 
+// ---- Banco de pruebas -------------------------------------------------------------------------------------------------------------------
+void Game::scrBench() {
+  char b[96];
+  if (pasada->on) {
+    snprintf(b, sizeof b, "Midiendo %d de %d: %s", std::min(pasada->hechas + 1, (int)Escenario::kN), (int)Escenario::kN, Escenario::sitio(std::min(pasada->hechas, Escenario::kN - 1)).name);
+    art.round(80, 4, 240, 14, Night, 24), art.textC(200, 6, b, Sand);
+    if (in_.hit(A_CANCEL) || in_.hit(A_PAUSE)) benchBack();
+    return;
+  }
+  ui.backdrop(14);
+  art.round(14, 8, 372, 224, Night, 26);
+  art.text(24, 12, "Banco de pruebas", Sand, F_HEAD);
+  static const float X[8] = {24, 122, 158, 192, 226, 266, 312, 348};
+  static const char* const H[8] = {"", "media", "p95", "peor", "coches", "choques", "suelo", "imagen"};
+  float y = 36;
+  for (int i = 1; i < 8; ++i) art.text(X[i], y, H[i], Dim);
+  for (int k = 0; k < pasada->hechas; ++k) {
+    const Sonda::Informe& q = pasada->r[k];
+    y += 15, art.text(X[0], y, Escenario::sitio(k).name, White);
+    const float v[7] = {q.media / 1000, q.p95 / 1000, q.peor / 1000, q.tramo[(int)Tr::Coches] / 1000, q.tramo[(int)Tr::Contactos] / 1000, (q.tramo[(int)Tr::Suelo] + q.tramo[(int)Tr::Paredes]) / 1000, (q.fase[(int)Phase::Geometry] + q.fase[(int)Phase::Raster]) / 1000};
+    for (int i = 0; i < 7; ++i) snprintf(b, sizeof b, i < 3 ? "%.1f" : "%.2f", (double)v[i]), art.text(X[i + 1], y, b, i < 3 && v[i] > 33.3f ? Coral : Green);
+  }
+  if (pasada->hechas) {
+    const Sonda::Informe& q = pasada->r[pasada->hechas - 1];
+    snprintf(b, sizeof b, "PSRAM: usa %u KB, pico %u, libre %u. Interna: pico %u, libre %u", (unsigned)(q.psramUsada >> 10), (unsigned)(q.psramPico >> 10), (unsigned)(q.psramLibre >> 10), (unsigned)(q.internaPico >> 10), (unsigned)(q.internaLibre >> 10));
+    art.text(24, y + 20, b, Dim);
+  }
+  const int st = benchState_.load(std::memory_order_acquire);
+  art.text(24, 214, st == 1 ? "Guardando banco.txt..." : st == 2 ? "Milisegundos. Guardado en banco.txt, con las partidas" : "Milisegundos. No se pudo guardar banco.txt", st == 3 ? Coral : Dim);
+  if (st != 1 && (ui.back() || in_.hit(A_OK) || in_.click)) benchBack();
+}
 // ---- Creditos, fallos -------------------------------------------------------------------------------------------------------------------
 void Game::scrCredits() {
   static const char* const T[] = {

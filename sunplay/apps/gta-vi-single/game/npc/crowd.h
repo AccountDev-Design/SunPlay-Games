@@ -65,6 +65,7 @@ class Crowd {
   static constexpr int kMax = 40;
   bool begin(const WorldData* w, const Collision* c, Vehicles* v, Traffic* t, uint32_t seed);
   void clear();
+  void reseed(uint32_t seed) { rng_ = Rng(seed), frame_ = 0; }
   struct Context {
     V3 focus, camera, player, playerVel;
     const Gfx* gfx;

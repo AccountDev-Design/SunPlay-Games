@@ -1,4 +1,5 @@
 #include "game/session.h"
+#include "game/opt/sonda.h"
 #include <cstdio>
 #include <cstring>
 namespace gp4 {
@@ -12,6 +13,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   col.begin(w, &stream);
   if (!view.begin(w, &stream, c)) return "Faltan objetos en comun.gp4";
   if (!cars.begin(w, &col, c)) return "Faltan vehículos en comun.gp4";
+  stream.onCar = [](int m, const ObjSet& o) { for (int j = 0; j < o.levels; ++j) repartirZonas(*o.lod[j], m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels))); };
   if (!people.begin(c)) return "Faltan personas en comun.gp4";
   if (!traffic.begin(w, &col, &cars, 5)) return "No hay memoria para el tráfico";
   if (!crowd.begin(w, &col, &cars, &traffic, 9)) return "No hay memoria para el padrón";
@@ -158,7 +160,7 @@ int Session::deliver(ModelKind k, int paint, float health, float fuel) {
   float yaw;
   if (!curb(where(), Vehicles::dims(k).length * .5f, false, &at, &yaw)) return -1;
   const int c = cars.spawn(k, paint, at, yaw, CarMode::Loose);
-  if (c >= 0) cars[c].owned = true, cars[c].brake = 1, cars[c].health = health, cars[c].fuel = fuel;
+  if (c >= 0) cars[c].owned = true, cars[c].brake = 1, cars[c].health = health, cars[c].fuel = fuel, ponerChapa(cars[c], 0, (int)k.model + paint), cars[c].saludVista = health;
   return c;
 }
 bool Session::rescue() {
@@ -592,8 +594,8 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
         if (c.mode == CarMode::Loose || c.mode == CarMode::Player || c.mode == CarMode::Parked) obs_[n++] = {c.p, c.v, Vehicles::dims(c.kind).width * .5f, (int16_t)i, false};
       }
       Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc, fill || black_ > .75f, weather.day()};
-      traffic.update(dt, tc, obs_, n);
-      cars.step(dt, focus, weather.grip());
+      { Sonda::Tramo t(Tr::Trafico); traffic.update(dt, tc, obs_, n); }
+      { Sonda::Tramo t(Tr::Coches); cars.step(dt, focus, weather.grip()); }
       if (((int)(time * 2) & 7) == 0) cars.updateParked(focus);
       for (int i = 0; i < cars.nhits; ++i)
         if (cars.hits[i].speed > ev.crash) ev.crash = cars.hits[i].speed, ev.crashAt = cars.hits[i].at;
@@ -601,7 +603,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
-      crowd.update(dt, cc);
+      { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); }
       boarders();
       if (!intro) curbside(dt);
       ev.hitPeds = crowd.hitCount;

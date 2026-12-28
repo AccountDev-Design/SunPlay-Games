@@ -96,7 +96,10 @@ static const Place L[] = {
     {"centro, giro", {2324, 30, 1560}, 0, 9, 25, 0, Sky::Clear, {}}, {"centro, lluvia de noche", {2324, 30, 1560}, 0, 21, 25, 0, Sky::Rain, {}}, {"playa, giro", {3340, 20, 1500}, 0, 11, 25, 0, Sky::Clear, {}},
     {"ciudad residencial, giro", {2280, 30, 2030}, 0, 18, 25, 0, Sky::Clear, {}}, {"industrial, giro", {2700, 20, 3200}, 0, 13, 25, 0, Sky::Clear, {}}, {"sierra, mirador", {1010, 300, 720}, 0, 15, 25, 0, Sky::Clear, {}},
     {"financiero de noche, giro", {2700, 30, 2960}, 1, 20, 25, 0, Sky::Clear, {}}, {"al volante por el centro", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}}, {"al volante, autopista", {2145, 30, 2100}, 0, 12, 0, 1, Sky::Clear, {2145, 5, 1000}},
-    {"menu principal", {}, 0, 0, 0, 2, Sky::Clear, {}}, {"presentacion", {}, 0, 0, 0, 3, Sky::Clear, {}}, {"suburbio, giro", {1700, 30, 2350}, 0, 10, 25, 0, Sky::Clear, {}}};
+    {"menu principal", {}, 0, 0, 0, 2, Sky::Clear, {}}, {"presentacion", {}, 0, 0, 0, 3, Sky::Clear, {}}, {"suburbio, giro", {1700, 30, 2350}, 0, 10, 25, 0, Sky::Clear, {}},
+    // El banco de conduccion (game/opt/banco): sitios 12 a 17
+    {"banco: centro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: residencial", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: trafico elevado", {}, 0, 0, 0, 6, Sky::Clear, {}},
+    {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}}};
 int main() {
   g.instant = L[arg.scene].kind != 3;
   const uint64_t t0 = instret();
@@ -113,6 +116,12 @@ int main() {
     s.start(q.p, q.yaw, q.hour, 5);
     s.weather.setSky(q.sky, 600), s.weather.snap();
   }
+  static Escenario banco;
+  if (q.kind == 6) {
+    g.newGame(), g.mis->abort(""), g.mis->giveUp(), g.mis->reset(), banco.begin(s, (int)arg.scene - 12);
+    for (int i = 0; i < 900 && (i < 30 || !s.ready() || s.moving()); ++i) { plat.us += 33333, g.update(1 / 30.f, Input{}); for (int k = 0; k < 6 && g.io(); ++k) {} }
+  }
+  sonda.mhz = 360 / 1.7f, sonda.on = true;       // mismo modelo que el resto: 1,7 ciclos por instruccion
   Autopilot ap;
   const int warm = (int)arg.warm, all = warm + (int)arg.frames;
   double sum[5] = {}, worst = 0, idle = 0;
@@ -126,9 +135,10 @@ int main() {
       if (!s.player.driving()) { static int car = -1; if (car < 0) car = s.deliver(CarKind::Sedan, 2, 100, 1); if (car >= 0) s.player.p = s.cars.door(car), in.pressed = f % 30 == 0 ? 1u << A_VEHICLE : 0; }
       else { if (!s.gps.on) s.gps.set(q.to, "prueba"); ap.drive(s, in, dt, 5, 19); }
     }
+    if (q.kind == 6) banco.drive(s, in, dt);
     plat.us += 33333;
     for (int k = 0; k < 6 && g.io(); ++k) {}
-    if (f == warm) profStart();
+    if (f == warm) profStart(), sonda.clear();
     if (on) mark(0);
     const uint64_t a = instret();
     g.update(dt, in);
@@ -173,5 +183,9 @@ int main() {
   hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
   printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; perdidos %d\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, drop);
   printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.w(), g.r.h(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  const Sonda::Informe R = sonda.informe();
+  printf("TRAMOS;%s;%.2f;%.2f", q.name, (double)R.p95 / 1000, (double)R.p99 / 1000);
+  for (int i = 0; i < Sonda::kTramos; ++i) printf(";%.0f;%.0f", (double)R.tramo[i], (double)R.tramoMax[i]);
+  printf(";%.1f;%.1f;%.1f\n", (double)R.completa, (double)R.simple, (double)R.dormidos);
   return 0;
 }

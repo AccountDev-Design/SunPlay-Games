@@ -105,6 +105,7 @@ class SunPlayPlatform : public Platform {
     A->mem_info(&m);
     return {m.fast_free, m.fast_min, m.big_free, m.big_min};
   }
+  void log(const char* t) override { A->log(SP_LOG_INFO, t); }
   uint64_t micros() override { return A->micros(); }
   bool hosted() override { return true; }
   void leave() override { out = true; }

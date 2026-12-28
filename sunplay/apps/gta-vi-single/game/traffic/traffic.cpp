@@ -106,6 +106,10 @@ bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_
   clear();
   return true;
 }
+void Traffic::reseed(uint32_t seed) {
+  rng_ = Rng(seed), frame_ = 0, spawnT_ = 0, ticket_ = 1;
+  for (int n = 0; n < w_->nnode; ++n) if (Light& L = light_[n]; L.nphase) L.phase = (uint8_t)(n % L.nphase), L.t = (float)(n * 7 % 11);
+}
 void Traffic::clear() {
   for (auto& d : d_) d = Driver{};
   for (auto& p : pass_) p = Pass{};

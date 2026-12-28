@@ -119,12 +119,12 @@ lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 m
 
 Conducir por el centro es lo más justo: en el modelo simple, 9 de cada 90 imágenes pasan de los 33,3 ms.
 En la ciudad residencial, en el financiero y al volante, el ajuste automático baja a 320 × 192 para llegar. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
-*Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo.
+*Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo, ver qué parte de la física pesa y pasar un banco de pruebas ([16](16_gta_vi_fisica.md)).
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 19,4 MB, más 0,8 de programa; no crece jugando |
-| Interna | 39 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
+| PSRAM | 19,4 MB, más 0,9 de programa; no crece jugando |
+| Interna | 41 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
 La PSRAM es ajustada: calculo que SunPlay OS deja unos 22 MB libres, y la placa puede dejar menos. Si no hay sitio, el
@@ -224,6 +224,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 | `prueba_campana` · `prueba_menus` · `prueba_guardado` | Historia · pantallas y ajustes · partidas |
 | `prueba_animacion` · `prueba_puertas` · `prueba_vehiculos` · `prueba_robos` | Lo de [15](15_gta_vi_acciones.md) |
 | `prueba_armas` | Lo de [14](14_armamento.md) |
+| `prueba_fisica` · `prueba_banco` | Lo de [16](16_gta_vi_fisica.md) |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |

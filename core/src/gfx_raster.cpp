@@ -348,6 +348,9 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
         c[P] = (uint16_t)zi, c[0] = (uint16_t)s;
         continue;
       }
+#ifdef GP4_VI
+      if (OP == OP_LIGHT && !s) continue;  // no suma nada: contra el cielo dejaba un recuadro que tapaba el humo de detras
+#endif
       uint32_t dst = c[0];
       if (!zd) dst = *sky, c[P] = (uint16_t)zi;
       if (OP == OP_LIGHT) {

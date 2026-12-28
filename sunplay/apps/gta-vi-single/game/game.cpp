@@ -10,6 +10,7 @@ static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - 
 
 bool Game::begin(Platform* p) {
   plat = p;
+  sonda.memoria(plat->memory());                 // lo libre antes de pedir nada: de ahi sale lo que gasta el juego
   if (!plat->loadConfig(&cfg, sizeof cfg) || !cfg.valid()) cfg.defaults();
   if (!r.create(kMaxPal)) return false;
   r.mode = cfg.res < kScreenModes ? cfg.res : 1;
@@ -18,12 +19,14 @@ bool Game::begin(Platform* p) {
   void* n = bigAlloc(sizeof(Missions));
   void* w = bigAlloc(sizeof(WorldData));
   void* a = bigAlloc(sizeof(Assets));
-  if (!q || !m || !n || !w || !a || !audio.begin()) return false;
+  void* b = bigAlloc(sizeof(Pasada));
+  if (!q || !m || !n || !w || !a || !b || !audio.begin()) return false;
   queue = new (q) Storage;
   s = new (m) Session;
   mis = new (n) Missions;
   world_ = new (w) WorldData;
   assets_ = new (a) Assets;
+  pasada = new (b) Pasada;
   if (!saves.begin(queue, plat->usb())) return false;
   h_ = Hud{r.gfx->pixels(), r.w(), r.h()};
   memset(h_.px, 0, (size_t)(h_.w * h_.h) * 2);
@@ -37,6 +40,7 @@ void Game::applySettings() {
   audio.volumes(cfg.vMaster, cfg.vMusic, bus);
   audio.smallSpeaker(!cfg.bigSpeaker);
   plat->brightness(cfg.bright);
+  if (!pasada->on) sonda.on = cfg.showFps >= 3, sonda.serie = cfg.showFps == 4;
   if (!loaded_) return;
   s->cam.autoCenter = cfg.autoCenter;
   static const float Dist[3] = {.82f, 1, 1.25f}, Fov[5] = {46, 51, 56, 62, 68};
@@ -55,6 +59,8 @@ void Game::applySettings() {
   gfxMipBias = 2 - cfg.tex;
   static const int Full[3] = {3, 8, 14};
   s->cars.full = Full[cfg.physics % 3], s->cars.fine = cfg.collide ? 2 : 1;
+  static const int Motas[3] = {40, 72, Destrozos::kMotas};
+  s->cars.destrozos.motas = cfg.particles ? Motas[cfg.physics % 3] : 0;
   static const float Harm[3] = {.35f, 1, 1.7f};
   s->cars.harm = Harm[cfg.damage % 3];
   if (!cfg.dynRes) r.setMode(cfg.res);
@@ -68,9 +74,11 @@ void Game::saveSettings() {
 }
 // Detalle automatico: primero acorta distancias y, si no basta, baja la resolucion interna. Vuelve a subir despacio.
 void Game::setQuality() {
+  if (pasada->on) { s->lod = s->stream.lod = .85f; return; }   // en el banco el detalle no cambia: las pasadas se comparan
   static const float Fix[3] = {.72f, .9f, 1.1f};
   if (cfg.dynamic) lod.update(perf.work, 2, budget());
   else lod.value = 1;
+  s->cars.govern(perf.work > budget(), (float)s->cars.ciclos / (sonda.mhz > 0 ? sonda.mhz : 360));
   s->lod = fminf(lod.value, 1.12f) * Fix[cfg.lod % 3];
   s->stream.lod = s->lod;
   // Un atasco con gente y puertas abiertas junta demasiados triangulos: se recorta enseguida y se recupera despacio
@@ -165,6 +173,35 @@ void Game::newGame() {
   go(Screen::Play);
   if (cfg.autosave && !saves.busy()) capture(*saves.draft()), saves.write(0);  // salir a mitad de la primera mision no obliga a empezar de cero
   mis->startStory(0);  // la historia empieza sola
+}
+void Game::bench() {
+  if (!loaded_ || playing || saves.busy()) return;
+  const uint8_t keep = cfg.autosave;             // la partida que se monta para medir no debe pisar el guardado automatico
+  cfg.autosave = 0, newGame(), cfg.autosave = keep;
+  mis->abort(""), mis->giveUp(), mis->reset();
+  playing = false, benchState_ = 0;
+  audio.stopAll(), audio.music(Track::None, .2f);
+  pasada->start(), go(Screen::Bench);
+}
+void Game::benchBack() {                          // a la misma fila de Configuracion de la que se salio
+  if (pasada->on) pasada->stop(), applySettings(), toMenu();
+  go(Screen::Main), open(Screen::Settings), page_ = 9, restoreSel_ = benchSel_;
+}
+void Game::doBench(void* g) {  // tarea de almacenamiento: el informe queda junto a las partidas, y sale por el puerto serie
+  auto& G = *(Game*)g;
+  FileSystem& fs = *G.plat->usb();
+  static char b[700];
+  const char* const p = "gp4/banco.txt";
+  if (fs.size(p) >= 0) fs.remove(p);
+  const int h = fs.open(p, true);
+  bool ok = h >= 0;
+  for (int k = -1; k < G.pasada->hechas; ++k) {
+    const int n = G.pasada->texto(b, sizeof b, G.plat->version(), k);
+    G.plat->log(b);
+    ok = ok && fs.write(h, b, (uint32_t)n);
+  }
+  if (h >= 0) ok = fs.close(h) && ok;
+  G.benchState_.store(ok ? 2 : 3, std::memory_order_release);
 }
 void Game::toMenu() {
   if (film.playing()) film.update(0, *s, true);
@@ -839,13 +876,14 @@ void Game::play(float dt, const Input& in) {
   if (in.hit(A_PAUSE) && !mis->failed()) go(Screen::Pause), audio.play(Sfx::Back);
   else if (in.hit(A_MAP)) mapX_ = p.x, mapZ_ = p.z, mapPick_ = false, open(Screen::Map), audio.play(Sfx::Ok);
   else if (in.hit(A_PHONE) && !mis->failed()) open(Screen::Phone), audio.play(Sfx::Ok);
-  if (in.hit(A_PERF)) cfg.showFps = (uint8_t)((cfg.showFps + 1) % 3);
+  if (in.hit(A_PERF)) cfg.showFps = (uint8_t)((cfg.showFps + 1) % 5), sonda.clear(), sonda.on = cfg.showFps >= 3, sonda.serie = cfg.showFps == 4;
 }
 void Game::update(float dt, const Input& in) {
   in_ = in;
   time_ += dt, t_ += dt, noteT_ = fmaxf(0, noteT_ - dt);
   if (noteT_ <= 0) note_ = nullptr;
   scene_ = false;
+  sonda.imagen(perf, budget(), *plat);
   saves.poll();
   // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.
   if (loaded_ && screen != Screen::Lost && screen != Screen::Fatal && (!plat->usb()->present() || s->stream.failed())) {
@@ -908,6 +946,17 @@ void Game::update(float dt, const Input& in) {
       S.drawPlay(), scene_ = true;
       break;
     case Screen::Map: break;  // el mapa ocupa toda la imagen
+    case Screen::Bench: {
+      Input use;
+      float step = dt;
+      bool on = false;
+      if (pasada->on && !pasada->step(S, use, step, on)) {
+        applySettings(), toMenu(), go(Screen::Bench);
+        benchState_ = queue->post(doBench, this) ? 1 : 3;
+      } else if (pasada->on) S.step(step, use, true);
+      S.drawPlay(), scene_ = true;
+      break;
+    }
     default:
       if (!loaded_) break;
       if (!playing) {  // fondo vivo del menu
@@ -983,6 +1032,7 @@ void Game::overlay(float dt) {
     case Screen::Confirm: scrConfirm(); break;
     case Screen::Lost: scrLost(); break;
     case Screen::Fatal: scrFatal(); break;
+    case Screen::Bench: scrBench(); break;
     case Screen::Count: break;
   }
   if (note_ && now == screen && screen != Screen::Play && screen != Screen::Photo) {

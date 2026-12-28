@@ -2,6 +2,7 @@
 # Coste estimado de GTA VI The Single Edition con el codigo maquina del P4 en QEMU. No es una medida de la placa.
 #   sim/qemu/qemu.sh SALIDA                      las 12 situaciones con la resolucion automatica
 #   sim/qemu/qemu.sh SALIDA solo "0 7"           solo esas
+#   sim/qemu/qemu.sh SALIDA solo "12 13 14 15 16 17"   el banco de conduccion (game/opt/banco), con el coste de cada subsistema
 #   sim/qemu/qemu.sh SALIDA perfil ESCENA        en que funciones se va el tiempo
 #   sim/qemu/qemu.sh SALIDA cache "0 7"          con el modelo de caches de tools/qemu/cache.c
 #   sim/qemu/qemu.sh SALIDA objetos ESCENA       que objetos cuesta mas pintar
@@ -40,11 +41,12 @@ corre() ( # escena nombre
     $L/interiores.bin.q,addr=0x94000000 $L/interfaz.bin.q,addr=0x94800000 $L/audio.gp4.q,addr=0x95000000 $L/voces.bin.q,addr=0x96000000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
 export -f corre; export O D
 H="situacion;imagen;media ms;peor;lentas;logica;preparar;geometria;relleno;interfaz;triangulos;detalle"
+T="situacion;p95;p99;trafico us;max;coches;max;dinamica;max;suelo;max;paredes;max;contactos;max;vecinos;max;efectos;max;completa;simple;dormidos"
 L=${3:-0 1 2 3 4 5 6 7 8 9 10 11}
 case "$2" in
   perfil) corre "$3" "p$3"; tail -2 "$O/rp$3/salida.txt"; python3 tools/qemu/prof.py "$X-addr2line" "$D/juego" "$O/rp$3/prof.bin" 45;;
   objetos) corre "$3" "o$3"; cat "$O/ro$3/salida.txt";;
   cache) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; python3 tools/qemu/cache.py "$X-addr2line" "$D/juego" "$O" $L;;
   atomicas) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; for k in $L; do echo "escena $k: $(head -1 "$O/r$k/atomicas.txt")"; tail -n +2 "$O/r$k/atomicas.txt" | while read -r pc resto; do echo "  $("$X-addr2line" -Cfse "$D/juego" "0x$pc" | paste -sd' ') $resto"; done; done;;
-  *) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; echo "$H"; for k in $L; do grep -h '^FILA' "$O/r$k/salida.txt" | tr -d '\r' | cut -c6- || tail -2 "$O/r$k/salida.txt"; done; head -2 "$O/r${L%% *}/salida.txt";;
+  *) echo "$L" | tr ' ' '\n' | xargs -P "$(nproc)" -I{} bash -c 'corre {} {}'; echo "$H"; for k in $L; do grep -h '^FILA' "$O/r$k/salida.txt" | tr -d '\r' | cut -c6- || tail -2 "$O/r$k/salida.txt"; done; echo "$T"; for k in $L; do grep -h '^TRAMOS' "$O/r$k/salida.txt" | tr -d '\r' | cut -c8-; done; head -2 "$O/r${L%% *}/salida.txt";;
 esac

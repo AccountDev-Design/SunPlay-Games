@@ -28,7 +28,7 @@ int main(int n, char** v) {
     const DoorCard& D = catalogue.doors(k);
     for (int d = 0; d < kDoors; ++d) c.door[d] = (d < 2 ? D.front() : D.rear()) && !(k == CarKind::Bus && d & 1);
     s.cars.nhinge_ = 0;
-    const M4* B = s.cars.doorBones(c);
+    const M4* B = s.cars.bones(c, c.kind);
     if (!B) { none += k != CarKind::Moto; continue; }
     int bad = 0, used[16] = {};
     float lo[16], hi[16];
@@ -40,8 +40,9 @@ int main(int n, char** v) {
         V3 a[3], b[3];
         for (int j = 0; j < 3; ++j) {
           const PVtx& x = M.v[cl.vofs + M.idx[cl.iofs + (uint32_t)(t * 3 + j)]];
-          bone[j] = x.bones >> 4;
-          a[j] = V3{(float)x.x, (float)x.y, (float)x.z} * M.scale, b[j] = B[bone[j]].point(a[j]);
+          const int own = x.bones >> 4;
+          bone[j] = own >= 5 && own <= 12 ? 0 : own;  // las zonas de la chapa (destrozos.h) son todas carroceria
+          a[j] = V3{(float)x.x, (float)x.y, (float)x.z} * M.scale, b[j] = B[own].point(a[j]);
           ++used[bone[j]];
           if (a[j].y < (float)D.belt * .001f - .04f) lo[bone[j]] = fminf(lo[bone[j]], a[j].z), hi[bone[j]] = fmaxf(hi[bone[j]], a[j].z);  // de la cintura para abajo: el cristal va inclinado
         }
@@ -61,7 +62,7 @@ int main(int n, char** v) {
       const V3 e2 = B[1 + d].point(e);
       if ((e2.x - e.x) * (d & 1 ? -1.f : 1.f) < .3f || e2.z < e.z) ++loose;                // y el borde de atras sale hacia fuera
     }
-    if (used[5] + used[6] + used[7] + used[8]) ++leak;
+    if (used[13] + used[14] + used[15]) ++leak;
     for (int i = 1; i < 5; ++i) if (B[i].pos().x != B[i].pos().x) ++far;
   }
   check(cars == 512, "se revisan todos", "%.0f vehiculos", cars);
