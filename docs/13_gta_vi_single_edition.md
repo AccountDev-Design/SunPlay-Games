@@ -12,7 +12,10 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.2.0:** neumáticos por rueda, choques en tres dimensiones, daños visibles, y medidor con banco de pruebas
+**Novedades de la 1.3.0:** vehículos que vuelan, caen y vuelcan, personas que salen despedidas y se levantan, cámara lenta en los
+accidentes graves, sonidos según lo que choca y más daños a la vista ([17](17_gta_vi_accidentes.md)).
+
+**De la 1.2.0:** neumáticos por rueda, choques en tres dimensiones, daños visibles, y medidor con banco de pruebas
 ([16](16_gta_vi_fisica.md)).
 
 **De la 1.1.0:** animaciones, puertas, atracos, investigación y multas ([15](15_gta_vi_acciones.md)), y 40 armas con su
@@ -22,11 +25,11 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.2.0.spg` (33 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.3.0.spg` (34 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
-No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 52 MB, así que no cabe en
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 54 MB, así que no cabe en
 el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
 diga la configuración de SunPlay OS.
 
@@ -37,7 +40,7 @@ la carga del juego, unos 8 segundos (cálculo, no medida).
 |---|---|---|
 | W A S D · Ratón | Caminar · Cámara | Conducir · Cámara |
 | Mayús · Espacio | Correr · Saltar | — · Freno de mano |
-| E · F | Hablar, entrar, usar · Subir | Grúa si está atascado · Bajar |
+| E · F | Hablar, entrar, usar · Subir, o empujar uno volcado | Grúa si está atascado o volcado · Bajar |
 | Botón izquierdo · derecho | Golpear o usar el equipo · Cubrirse o apuntar | — |
 | Tab · M · T | Teléfono · Mapa · Cambiar de protagonista | Igual |
 | H · L | — | Bocina · Luces |
@@ -92,7 +95,7 @@ Resultados de la última pasada:
 | Prueba | Resultado |
 |---|---|
 | Campaña completa sin nadie a los mandos | Terminada en 5 de 5 partidas, con las dos decisiones. Alguna misión necesita uno o dos reintentos; la última es la más difícil: jugada aparte, al robot se le resiste en 2 de 18 |
-| Estabilidad: tres horas de juego en cuatro partidas | 146 km, sin memoria nueva ni estados imposibles; 84 de 95 viajes llegan a tiempo |
+| Estabilidad: tres horas de juego en cuatro partidas | 148 km, sin memoria nueva ni estados imposibles; 87 de 100 viajes llegan a tiempo |
 | Cuatro tareas reales a la vez | 53.500 imágenes, 1.185 lecturas, 0 errores; 0 carreras |
 | Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
 | Pruebas de SunPlay OS y del concentrador | Siguen pasando |
@@ -126,8 +129,8 @@ En la ciudad residencial, en el financiero y al volante, el ajuste automático b
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 19,4 MB, más 0,9 de programa; no crece jugando |
-| Interna | 41 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
+| PSRAM | 19,6 MB, más 1,0 de programa; no crece jugando |
+| Interna | 42 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
 La PSRAM es ajustada: calculo que SunPlay OS deja unos 22 MB libres, y la placa puede dejar menos. Si no hay sitio, el
@@ -207,7 +210,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.2.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.3.0.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
 ```
 
@@ -228,6 +231,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 | `prueba_animacion` · `prueba_puertas` · `prueba_vehiculos` · `prueba_robos` | Lo de [15](15_gta_vi_acciones.md) |
 | `prueba_armas` | Lo de [14](14_armamento.md) |
 | `prueba_fisica` · `prueba_banco` | Lo de [16](16_gta_vi_fisica.md) |
+| `prueba_accidentes` | Los 16 escenarios de [17](17_gta_vi_accidentes.md), y lo que nunca debe pasar |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |

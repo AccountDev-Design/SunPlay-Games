@@ -2,13 +2,14 @@
 
 Qué cambia en la versión 1.2.0: neumáticos por rueda, choques en tres dimensiones, chapa que se hunde, piezas que saltan, humo
 y fuego, y un medidor para saber qué cuesta cada cosa. **Nada de esto se ha probado en la placa.** Los tiempos salen de QEMU y son estimaciones.
+Lo que vino después, con vuelcos y personas despedidas, está en [17](17_gta_vi_accidentes.md).
 
 ## Qué hay
 
 | Sistema | Archivo | Resumen |
 |---|---|---|
 | Sonda | `game/opt/sonda` | Ciclos del P4 (CSR `cycle`) por subsistema, percentiles y memoria. Apagada cuesta una comparación |
-| Banco | `game/opt/banco` | Seis situaciones que salen siempre igual. En la consola, en QEMU y en el PC |
+| Banco | `game/opt/banco` | Siete situaciones que salen siempre igual; la última, desde la 1.3.0. En la consola, en QEMU y en el PC |
 | Índice espacial | `game/vehicles/rejilla.h` | Casillas de 8 m, sin memoria dinámica, contando el tamaño de cada vehículo |
 | Suelo y paredes | `game/world/collision` | Cota sin normal; cada vehículo recuerda el suelo si no se mueve y los obstáculos de alrededor |
 | Paso fijo y niveles | `game/vehicles/dinamica.cpp` | 1/60 s, con interpolación si sobra tiempo (cámara lenta) |
@@ -52,7 +53,7 @@ cuestan más de 2 ms, `govern()` baja el tope de A de uno en uno y lo recupera d
 | Física | IPS, p95 y p99, MHz reales, tiempo de cada subsistema, vehículos por nivel y memoria usada y libre |
 | Física y puerto serie | Lo mismo, y una línea cada 5 segundos por el puerto serie |
 
-*Banco de pruebas* (desde el menú principal, sin partida abierta) recorre las seis situaciones en minuto y medio,
+*Banco de pruebas* (desde el menú principal, sin partida abierta) recorre las siete situaciones en menos de dos minutos,
 enseña una tabla y deja `banco.txt` con las partidas. No toca el guardado automático. Dos pasadas mueven los coches igual al
 milímetro: si cambian los tiempos, es por el código o por la placa.
 
