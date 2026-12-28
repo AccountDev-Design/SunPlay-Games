@@ -240,7 +240,7 @@ void Game::hud(float dt) {
   Session& S = *s;
   const Player& P = S.player;
   char b[64];
-  const bool cine = mis->talking() || S.cam.mode == CamMode::Cinema;
+  const bool cine = mis->talking() || S.cam.mode == CamMode::Cinema || S.cam.cine.peso > .02f;
   // Golpe recibido: los bordes se enrojecen un instante. Poca salud: tambien se nota
   const float hurt = fmaxf(S.crime.flash, P.health < 30 ? .35f + .15f * sinF(time_ * 5) : 0);
   if (hurt > .05f)
@@ -249,10 +249,7 @@ void Game::hud(float dt) {
       const int q = (int)(hurt * (float)(14 - i * 2));
       art.blend(k, k, 400 - 2 * k, 3, Red, q), art.blend(k, 237 - k, 400 - 2 * k, 3, Red, q), art.blend(k, k + 3, 3, 234 - 2 * k, Red, q), art.blend(397 - k, k + 3, 3, 234 - 2 * k, Red, q);
     }
-  if (mis->talking()) {
-    const int bar = h_.h * 26 / 240;
-    h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
-  }
+  if (const int bar = (int)((float)h_.h * (mis->talking() ? 26.f : 20 * S.cam.cine.peso) / 240); bar > 0) h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
   // Minimapa e indicadores pegados a el
   static const float MW[3] = {62, 80, 104}, MH[3] = {42, 54, 70};
   const float W = MW[cfg.mapSize % 3], H = MH[cfg.mapSize % 3], x = 6, y = 240 - 12 - H;

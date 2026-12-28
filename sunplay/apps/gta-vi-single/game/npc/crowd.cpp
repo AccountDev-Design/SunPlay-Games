@@ -1,5 +1,6 @@
 #include "game/npc/crowd.h"
 #include <algorithm>
+#include "game/hvde/npc_bridge.h"
 #include "game/vehicles/boarding.h"
 namespace gp4 {
 namespace {
@@ -252,7 +253,7 @@ void Crowd::danger(int i, float dt, const Context& c) {
     const CarDims& D = Vehicles::dims(q.kind);
     const V3 d{p.p.x - q.p.x, 0, p.p.z - q.p.z};
     const float r = sqrtf(d.x * d.x + d.z * d.z), sp = sqrtf(q.v.x * q.v.x + q.v.z * q.v.z);
-    if (r > 26 || fabsf(q.p.y - p.p.y) > 3) continue;
+    if (r > 26 || fabsf(q.p.y - p.p.y) > 3 || (q.libre && q.air && q.p.y > p.p.y + 1.8f)) continue;   // le pasa por encima
     const V3 f = q.fwd(), s = q.side();
     const float along = d.x * f.x + d.z * f.z, lat = d.x * s.x + d.z * s.z;
     const float hx = D.width * .5f + .22f, hz = D.length * .5f + .22f;
@@ -260,10 +261,9 @@ void Crowd::danger(int i, float dt, const Context& c) {
       if (sp > 2.6f && q.mode != CarMode::Rail) {  // golpe: cae y luego se levanta
         p.st = PedDo::Down;
         p.t = 0;
-        p.v = V3{q.v.x, 0, q.v.z} * .7f;
-        p.yaw = atan2f(-q.v.x, -q.v.z);
-        p.body.set(Anim::Fall);
         p.hp -= sp * 5.5f;
+        if (!acc || !acc->atropella(i, k)) p.v = V3{q.v.x, 0, q.v.z} * .7f, p.yaw = atan2f(-q.v.x, -q.v.z);   // sin sitio o lejos, la caida sencilla
+        p.body.set(Anim::Fall);
         if (k == c.playerCar && p.folk >= 0) folk.remember(p.folk, Memory::Hurt, c.day);
         p.mute = 0, say(i, Say::Hurt);
         if (k == c.playerCar) {
@@ -597,6 +597,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       break;
     case PedDo::Down: {
       p.t += dt;
+      if (p.caido >= 0) return;                   // lo lleva la fisica de personajes
       p.v = p.v * (1 - fminf(1, dt * 2.4f));
       p.p.x += p.v.x * dt, p.p.z += p.v.z * dt;
       c_->push(p.p, .28f, .8f);
@@ -606,10 +607,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       if (p.t > lie && p.body.anim == Anim::Fall) p.body.set(Anim::Rise);
       p.body.settle();
       if (p.t > lie + gestureTime(Anim::Rise)) {
-        p.v = {}, p.scare = 1, p.hp = fmaxf(p.hp, 40), p.cool = 1;
-        if (p.stay) p.st = PedDo::Scripted, p.t = 0;  // uno de la historia sigue en su papel
-        else if (p.role != Role::Civil || p.foe != kNobody) p.st = PedDo::Agent, p.goal = p.p;
-        else resume(p);
+        alzado(i);
       }
       p.body.update(dt, 0);
       return;
@@ -728,6 +726,13 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   p.body.update(dt, fminf(moved, 6.5f));
 }
 
+void Crowd::alzado(int i) {
+  Ped& p = ped[i];
+  p.v = {}, p.scare = 1, p.hp = fmaxf(p.hp, 40), p.cool = 1, p.caido = -1;
+  if (p.stay) p.st = PedDo::Scripted, p.t = 0;    // uno de la historia sigue en su papel
+  else if (p.role != Role::Civil || p.foe != kNobody) p.st = PedDo::Agent, p.goal = p.p;
+  else resume(p);
+}
 // Huida: se aleja a tramos cortos, sin linea recta perfecta, y si topa con algo tuerce.
 void Crowd::runFrom(Ped& p, float dt, bool near) {
   p.side2 -= dt;
@@ -1121,6 +1126,12 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Aboard || (sceneOnly && p.st == PedDo::Scripted && !p.extra)) continue;
+    if (const Accidentado* a = acc && p.caido >= 0 ? acc->de(p.caido) : nullptr) {
+      Face f = p.face;
+      f.eye = a->enElAire() ? 6 : a->st < CharState::Recovery ? 5 : 0, f.mouth = a->enElAire() ? 3 : 0, f.turn = f.tilt = 0;
+      q.draw(g, w, p.look, a->j, a->m, w.lampBoost(p.p), false, 0, &f), q.shade(g, w, a->p, c_);
+      continue;
+    }
     q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
   }
 }

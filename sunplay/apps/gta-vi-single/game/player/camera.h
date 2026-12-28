@@ -22,7 +22,10 @@ class CameraRig {
   bool autoCenter = true;
   float reach = 1, fovBase = 55, shakeK = .5f;  // ajustes: distancia, angulo y cuanto tiembla
   void jolt(float k) { shake_ = fminf(1, shake_ + k); }
-  bool crash = false;   // accidente a camara lenta: plano lateral
+  struct Cine {         // plano de un accidente (game/hvde/cinematic): se funde con el de siempre segun su peso
+    V3 eye, at;
+    float fov = 50, peso = 0;
+  } cine;
   bool forced = false;  // la intro y los menus colocan la camara a mano
   Camera manual;
 
@@ -31,6 +34,6 @@ class CameraRig {
   V3 focus_, eye_, shot_;
   float dist_ = 3, free_ = 1, idle_ = 9, fov_ = 55, back_ = 0, shotT_ = 0;
   int shotN_ = 0;
-  float shake_ = 0, t_ = 0, side_ = 0;
+  float shake_ = 0, t_ = 0;
 };
 }  // namespace gp4

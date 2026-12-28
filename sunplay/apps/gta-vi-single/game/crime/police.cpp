@@ -282,6 +282,15 @@ void Police::deploy(Unit& u) {
   }
   u.st = Unit::St::Out, u.t = u.away = 0;
 }
+void Police::thrown(int car, int seat, int ped) {
+  for (Unit& u : unit) {
+    if (u.st == Unit::St::Free || u.car != car) continue;
+    s_->crowd.ped[ped].unit = (int16_t)(&u - unit);
+    u.crew[seat & 1] = (int16_t)ped, u.seats = (uint8_t)(u.seats ? u.seats - 1 : 0), ++nOut_;
+    u.st = Unit::St::Out, u.t = u.away = 0;       // el que queda dentro baja como siempre
+    return;
+  }
+}
 bool Police::recall(Unit& u, float dt) {
   Vehicle& c = s_->cars[u.car];
   int out = 0, moving = 0;

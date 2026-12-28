@@ -13,6 +13,7 @@
 #include "game/audio/audio.h"
 #include "game/controls.h"
 #include "game/gameplay/missions.h"
+#include "game/hvde/impact_audio.h"
 #include "game/intro/scene.h"
 #include "game/opt/banco.h"
 #include "game/storage/save.h"
@@ -37,6 +38,7 @@ class Game {
   Missions* mis = nullptr;
   Storage* queue = nullptr;                      // memoria interna: operaciones atomicas
   Audio audio;
+  ImpactAudio golpes;                            // sonido de los accidentes
   Settings cfg;
   SaveSystem saves;
   PerfMonitor perf;
@@ -156,7 +158,7 @@ class Game {
   MenuView menuView_;
   // partida
   Prompt prompt_;
-  float autoT_ = 0, engineT_ = 0, copStep_ = 0, hudT_ = 0, moneyT_ = 0, hurtT_ = 0, saveT_ = 0, slow_ = 0, remindT_ = 0, swapT_ = 0;
+  float autoT_ = 0, engineT_ = 0, copStep_ = 0, hudT_ = 0, moneyT_ = 0, hurtT_ = 0, saveT_ = 0, remindT_ = 0, swapT_ = 0;
   int moneyWas_ = 0, lastZone_ = -1, saveMode_ = 0;  // 0 cargar, 1 guardar
   const char* objWas_ = nullptr;
   float useWait_ = 0;                       // el gesto antes de abrir el armario, la mochila o el tablero

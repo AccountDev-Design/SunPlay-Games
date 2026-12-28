@@ -232,11 +232,7 @@ static void choques(Partida& P) {
     return i;
   };
   auto mass = [&](int i) { return carTune(V[i].kind).mass; };
-  auto vcg = [&](int i) {  // velocidad del centro de gravedad, que no esta en el centro del coche
-    const Vehicle& c = V[i];
-    const CarDims& D = Vehicles::dims(c.kind);
-    return c.v + c.side() * (c.yawRate * (D.rearZ + (D.frontZ - D.rearZ) * chasis(c.kind).delante));
-  };
+  auto vcg = [&](int i) { V3 v = V.solido(V[i]).v; return v.y = 0, v; };   // velocidad del centro de gravedad, que no esta en el centro del coche
   auto run = [&](int n) { for (int f = 0; f < n; ++f) V.step(1 / 30.f, {600, 8, 3640}, 1); };
   // De frente: se conserva la cantidad de movimiento en el golpe y no aparece energia
   float worstP = 0, gain = -1;
@@ -250,7 +246,7 @@ static void choques(Partida& P) {
     V.nhits = 0;
     good &= V.collide(a, b) && V.nhits == 1;
     const V3 p1 = vcg(a) * mass(a) + vcg(b) * mass(b);
-    worstP = fmaxf(worstP, len(p1 - p0) / (mass(b) * 20)), gain = fmaxf(gain, (dot(V[a].v, V[a].v) * mass(a) + dot(V[b].v, V[b].v) * mass(b)) / e0 - 1);
+    worstP = fmaxf(worstP, len(p1 - p0) / (mass(b) * 20)), gain = fmaxf(gain, 2 * (V.solido(V[a]).energia() * mass(a) + V.solido(V[b]).energia() * mass(b)) / e0 - 1);   // con lo que gira y lo que sube
     good &= V[b].impact > 5;
     run(60), good &= sane(V[a]) && sane(V[b]);
   }
@@ -299,12 +295,12 @@ static void choques(Partida& P) {
       if (P.s.col.push(x, 1.4f, 1.5f)) continue;     // ya empieza dentro de algo
       const int c = V.spawn((CarKind)r.i(12), 1, q, r.r(-PI, PI), CarMode::Loose);
       V[c].v = V[c].fwd() * r.r(25, 55);
-      V3 was = V[c].p;
+      V3 was = V[c].centro();                       // el centro: el que vuelca tiene los bajos arriba
       ++tries;
       for (int f = 0; f < 45; ++f) {
         V[c].health = 100, V.step(1 / 30.f, V[c].p, 1);
-        const V3 now = V[c].p;
-        if (const V3 d = now - was; len(d) > .05f && P.s.col.ray(was + V3{0, .9f, 0}, now + V3{0, .9f, 0}) < .98f) { ++through; break; }
+        const V3 now = V[c].centro();
+        if (const V3 d = now - was; len(d) > .05f && P.s.col.ray(was, now) < .98f) { ++through; break; }
         if (!sane(V[c])) { ++through; break; }
         was = now;
       }
@@ -374,7 +370,7 @@ static void niveles(Partida& P) {
   for (int f = 0; f < 400; ++f) V.step(1 / 30.f, far, 1);
   check(slept && rose && V[c].nivel == Nivel::Dormida && V[d].nivel == Nivel::Dormida, "un choque despierta y asciende a los dos; despues se duermen");
   V[c].throttle = 1, V.step(1 / 30.f, far, 1), V.step(1 / 30.f, far, 1);
-  check(V[c].nivel == Nivel::Simple && V[c].speed() > .01f, "si lo conducen, despierta");
+  check(V[c].nivel == Nivel::Simple && V[c].speed() > .01f, "si lo conducen, despierta", "nivel %.0f, %.3f m/s, salud %.0f", (int)V[c].nivel, V[c].speed(), V[c].health);
   // La placa no llega: se recorta poco a poco, y se recupera
   V.full = 8, V.techo = 99;
   for (int i = 0; i < 4; ++i) V.govern(true, 3500);
@@ -417,6 +413,8 @@ static void danos(Partida& P) {
     c.kind = k, c.chapa[0] = 1, c.chapa[1] = .8f, c.chapa[2] = .9f, c.chapa[3] = .6f;
     M4 b[16];
     if (!zonas(c, k, b)) { gap = 9; continue; }
+    espejos(c, k, b);
+    auto puerta = [](const PVtx& p) { const int b = p.bones >> 4; return (b >= 1 && b <= 4) || b >= 14; };
     const Mesh& M = *o->lod[0];
     const CarDims& D = Vehicles::dims(k);
     for (uint32_t i = 0; i < M.nv; ++i) {
@@ -425,7 +423,7 @@ static void danos(Partida& P) {
       out = fmaxf(out, fmaxf(fabsf(y.x) - D.width * .5f - .25f, fabsf(y.z) - D.length * .5f - .15f));
       for (uint32_t j = i + 1; j < M.nv && j < i + 260; ++j) {
         const PVtx& q = M.v[j];
-        if (abs(p.x - q.x) + abs(p.y - q.y) + abs(p.z - q.z) > 2 || (p.bones >> 4 >= 1 && p.bones >> 4 <= 4) != (q.bones >> 4 >= 1 && q.bones >> 4 <= 4)) continue;
+        if (abs(p.x - q.x) + abs(p.y - q.y) + abs(p.z - q.z) > 2 || puerta(p) != puerta(q)) continue;
         ++same, gap = fmaxf(gap, len(y - b[q.bones >> 4].point({q.x * M.scale, q.y * M.scale, q.z * M.scale})));
       }
     }

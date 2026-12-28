@@ -272,6 +272,10 @@ bool People::begin(const Assets* common) {
   if (!forge.begin(common)) return false;
   return (shadow_ = common->find("sh_human")) != nullptr;
 }
+void People::shade(Gfx& g, const WorldView& w, V3 p, const Collision* c) const {
+  GroundHit h;
+  if (len(p - w.eye()) < 40 && c->ground(p.x, p.z, p.y + .5f, h) && p.y - h.y < 6) w.shadow(g, *shadow_, {p.x, h.y, p.z}, h.n, 0);
+}
 void People::held(Gfx& g, const WorldView&, uint8_t gear, int boost) {
   if (drawn_ && gear && gear < G_COUNT) g.draw(*gear_[gear]->lod[0], last_ * pose_[n_ - 1].bone[gear == G_BAG || gear == G_PAD ? B_HAND_L : B_HAND_R], nullptr, false, nullptr, 0, boost);
 }
@@ -279,7 +283,7 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
   drawn_ = false;
   const V3 p = m.pos();
   const float d = len(p - w.eye());
-  if (d > 135 || !g.visible({p.x, p.y + .9f, p.z}, 1.2f)) return;
+  if (d > 135 || !g.visible(m.point({0, .9f, 0}), 1.2f)) return;   // el centro del cuerpo, tambien si va dando vueltas
   if (n_ == kPool) return;
   const PackSet& ps = *set_[l.body]->info;
   Recolor* r = rc_[n_];

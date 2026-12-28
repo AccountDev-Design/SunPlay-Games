@@ -22,6 +22,8 @@ $(O)/comun.gp4: $(O)/recursos $(O)/mundo.bin $(O)/coches.txt
 	$< $(O) $(O)/texturas.ppm
 $(O)/interfaz.bin: interfaz.py
 	python3 $< $@
-$(O)/audio.gp4: $(R)/tools/audio/make_audio.py $(R)/tools/audio/synth.py
+$(B)/audio_base.gp4: $(R)/tools/audio/make_audio.py $(R)/tools/audio/synth.py | $(B)
 	python3 $< $@.tmp && mv $@.tmp $@
+$(O)/audio.gp4: impactos.py $(B)/audio_base.gp4
+	python3 $< $(B)/audio_base.gp4 $@.tmp && mv $@.tmp $@
 -include $(wildcard $(B)/*.d)

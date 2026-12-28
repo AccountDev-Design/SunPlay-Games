@@ -58,7 +58,22 @@ int main(int argc, char** argv) {
           for (int i = 0; i < Vehicles::kMax; ++i) {
             const Vehicle& v = s.cars[i];
             if (v.mode == CarMode::None || i == c || Bot::flat(v.p, p) > 28) continue;
-            printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d\n", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet);
+            const Driver& d = s.traffic.d_[i];
+            printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet);
+            printf(d.on ? "; carril %d sigue %d%s%s espera %.0f trabado %.0f giro %.1f s %.1f\n" : "\n", d.lane, d.next, d.inCurve ? " en el cruce" : "", d.granted ? " con paso" : "", d.wait, d.blocked, d.turn, d.s);
+            if (d.on && v.fleet < 0) {
+              float lv = 0;
+              int who = -1;
+              const float gap = s.traffic.leaderGap(i, lv, who);
+              printf("         va detras de %d a %.1f m; pausa %.1f, llega %d, meta %.1f, ruta %d/%d, ritmo %.2f, reaccion %.1f\n", who, gap, d.pause, d.arrived, d.goalS, d.ipath, d.npath, d.pace, d.react);
+              const Lanes& L = s.traffic.lanes;
+              const int n = L.endNode(d.lane);
+              printf("         cruce %d (tipo %d) a %.1f m, salida libre %d, mision %d;", n, (int)s.world->node[n].type, L.stopAt(d.lane) - d.s, d.next >= 0 ? s.traffic.exitRoom(i) : -1, v.mission);
+              for (const auto& q : s.traffic.pass_) if (q.car >= 0 && q.node == n) printf(" paso de %d (%.1f %.1f, espera %.0f, modo %d)", q.car, s.cars[q.car].p.x, s.cars[q.car].p.z, s.traffic.d_[q.car].wait, (int)s.cars[q.car].mode);
+              puts("");
+              if (who >= 0) printf("           ese: en %.1f %.1f v %.1f, espera %.0f trabado %.0f pausa %.1f modo %d\n", s.cars[who].p.x, s.cars[who].p.z, s.cars[who].speed(), s.traffic.d_[who].wait, s.traffic.d_[who].blocked, s.traffic.d_[who].pause, (int)s.cars[who].mode);
+            }
+            for (int k = 0; d.on && d.blocked > 20 && k < Crowd::kMax; ++k) if (const Ped& q = s.crowd.ped[k]; q.on && Bot::flat(q.p, v.p) < 9) printf("         peaton %d a %.1f m, estado %d (t %.0f), papel %d, v %.1f\n", k, Bot::flat(q.p, v.p), (int)q.st, q.t, (int)q.role, len(q.v));
           }
       }
       if (m.failed()) {

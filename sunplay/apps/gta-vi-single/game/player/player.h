@@ -4,6 +4,7 @@
 #include "game/player/people.h"
 #include "game/vehicles/boarding.h"
 namespace gp4 {
+class Accidentes;
 enum class PState : uint8_t { Foot, Enter, Drive, Exit, Seat, Down, Ride, Held, Pass, Stoop };  // Ride: pasajero (taxi, autobus); Held: detenido; Pass: cruza una puerta; Stoop: se agacha a recoger algo
 class Player {
  public:
@@ -43,7 +44,14 @@ class Player {
   bool took = false;                             // la mano acaba de cogerlo (dura un paso)
   bool pulling() const { return state == PState::Pass && step_ == 1 && t_ > .22f; }
   bool through() const { return state == PState::Pass && step_ == 2 && t_ > .30f; }
-  void knock(V3 v);                              // atropello
+  void knock(V3 v);                              // atropello o golpe que lo tira
+  // Sale despedido o rueda por el suelo: mientras, lo mueve game/hvde/npc_bridge
+  void lanzado(int hueco);
+  void alzado(V3 p, float yaw, const Joints& j); // ya esta de pie: vuelve a obedecer
+  int8_t caido = -1;                             // su hueco en Accidentes
+  bool pideCaer = false;                         // acaban de tirarlo
+  float yawCaida = 0;
+  const Accidentes* acc = nullptr;
   void gesture(Anim a, float time) { gest_ = a, gestT_ = time; }
   void act(Anim a) { gest_ = a, gestT_ = gestureTime(a), body.restart(a), v = {}; }  // un gesto entero, desde el principio
   Anim acting() const { return gestT_ > 0 ? gest_ : Anim::Idle; }

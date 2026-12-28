@@ -18,7 +18,8 @@ float weight(Sfx s) {
     case Sfx::Crash: case Sfx::Win: case Sfx::Fail: case Sfx::Thunder: case Sfx::Ok: case Sfx::Move: case Sfx::Back: case Sfx::Cuffs: case Sfx::StarUp: case Sfx::StarDown: return 3;
     case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Rain: case Sfx::Siren: case Sfx::Yelp: case Sfx::Hit: case Sfx::Pulse: return 2;
     case Sfx::Step: case Sfx::StepSoft: return .5f;
-    default: return 1;
+    case Sfx::Scrape: return 1.6f;
+    default: return s >= Sfx::ImpMetal && s < Sfx::Scrape ? 2.4f : 1;
   }
 }
 }  // namespace
@@ -285,7 +286,8 @@ void Audio::mix(int16_t* out, int n) {
         }
         const float to = c.vol.load(std::memory_order_relaxed) * bus_[(int)busOf((Sfx)c.sfx)].load(std::memory_order_relaxed);
         const float dv = (to - c.cur) / (float)m;
-        const uint32_t st = (uint32_t)(clampf(c.step.load(std::memory_order_relaxed), .1f, 4) * 65536);
+        const bool mundo = busOf((Sfx)c.sfx) != Bus::Ui && busOf((Sfx)c.sfx) != Bus::Voice;
+        const uint32_t st = (uint32_t)(clampf(c.step.load(std::memory_order_relaxed) * (mundo ? ritmo_.load(std::memory_order_relaxed) : 1), .1f, 4) * 65536);
         int32_t g = (int32_t)(c.cur * 4096), dg = (int32_t)(dv * 4096 * 256);
         int32_t gf = g << 8;
         for (int i = 0; i < m; ++i) {
@@ -304,6 +306,15 @@ void Audio::mix(int16_t* out, int n) {
         c.cur = to;
         if (on == 2 && to <= 0) c.on.store(0, std::memory_order_release);
       }
+      // Amortiguado de la camara lenta: dos polos que se cierran hasta unos 700 Hz. Abierto del todo no se calcula
+      const float cierra = 1 - .82f * apaga_.load(std::memory_order_relaxed);
+      if (cierra < .999f || lpA_ < .999f) {
+        const float da = (cierra - lpA_) / (float)m;
+        float a = lpA_, y = lp_[0], z = lp_[1];
+        for (int i = 0; i < m; ++i) a += da, y += ((float)acc[i] - y) * a, z += (y - z) * a, acc[i] = (int32_t)z;
+        lpA_ = cierra, lp_[0] = y, lp_[1] = z;
+      } else
+        lp_[0] = lp_[1] = 0, lpA_ = 1;
       mixVoices(acc, m);
       // Musica
       const uint8_t cur = cur_.load(std::memory_order_acquire), nx = next_.load(std::memory_order_acquire);

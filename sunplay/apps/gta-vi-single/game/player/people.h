@@ -75,6 +75,7 @@ class People {
   void draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, const M4& m, int boost = 0, bool shadow = true, uint8_t gear = 0, const Face* face = nullptr, float grip = 0, uint8_t back = 0);  // grip: Hold::grip; back: arma a la espalda
   const Mesh* weapon(int gear, float d = 0) { return forge.mesh(gear, d > 7); }
   Forge forge;
+  void shade(Gfx& g, const WorldView& w, V3 p, const Collision* c) const;   // sombra en el suelo de quien esta en el aire o tumbado
   void held(Gfx& g, const WorldView& w, uint8_t gear, int boost);  // otro objeto en las manos de la ultima persona dibujada
   float faceRange = 9;       // hasta donde se dibujan ojos y boca (ajustes)
   void beginFrame() { n_ = 0, forge.frame(); }

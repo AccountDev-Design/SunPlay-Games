@@ -19,14 +19,15 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   if (!crowd.begin(w, &col, &cars, &traffic, 9)) return "No hay memoria para el padrón";
   if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
   if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
-  crowd.doors = &doors;
-  player.begin(&col, &cars);
+  crowd.doors = &doors, crowd.acc = &accidentes;
+  accidentes.begin(this);
+  player.begin(&col, &cars), player.acc = &accidentes;
   view.setSignals(traffic.signals());
   crime.begin(this);
   return nullptr;
 }
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
-  cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden();
+  cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden(), accidentes.clear();
   weather.begin(seed, hour);
   r->gfx->setEnvironment(environment());
   stream.relightAll(*r->gfx);
@@ -36,8 +37,8 @@ void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
   drop_ = {};
   poi_ = -1, taxiCar = -1, nroom = nshow = 0, otherPed = -1, nrider = 0;
   player = Player{};
-  player.look = heroLook(hero), slow = 0;
-  player.begin(&col, &cars);
+  player.look = heroLook(hero), cine.corta(), cam.cine = {};
+  player.begin(&col, &cars), player.acc = &accidentes;
   crime.arsenal.clear();
   crime.clear();
   go_ = Go::None;
@@ -171,6 +172,7 @@ bool Session::rescue() {
   if (!curb(c.p, Vehicles::dims(c.kind).length * .5f, true, &at, &yaw)) return false;
   c.p = at, c.yaw = yaw;
   c.v = {}, c.n = {0, 1, 0}, c.vy = c.yawRate = c.steer = c.throttle = c.impact = 0, c.air = c.flooded = false;
+  c.libre = c.conoce = false, c.postura = Postura::Ruedas, c.inercia = c.w = {}, c.tiron = c.roce = 0, c.toca = 0;   // la grua lo deja sobre sus ruedas
   player.stuck = 0;
   black_ = 1;  // un parpadeo a negro
   return true;
@@ -587,7 +589,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
     ev.stepped = player.stepped;
     if (poi_ < 0) {
       int n = crowd.obstacles(obs_, Crowd::kMax);
-      const int pc = player.car();
+      int pc = player.car();
       if (pc < 0 && !intro) obs_[n++] = {player.p, player.v, .32f, -1, true};
       for (int i = 0; i < Vehicles::kMax; ++i) {
         const Vehicle& c = cars[i];
@@ -600,11 +602,13 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       for (int i = 0; i < cars.nhits; ++i)
         if (cars.hits[i].speed > ev.crash) ev.crash = cars.hits[i].speed, ev.crashAt = cars.hits[i].at;
       if (player.carImpact > ev.crash) ev.crash = player.carImpact, ev.crashAt = player.pos();
+      accidentes.ocupantes(dt), pc = player.car();   // quien iba al volante puede haber salido despedido
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
       { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); }
       boarders();
+      accidentes.update(dt);
       if (!intro) curbside(dt);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
@@ -683,10 +687,11 @@ void Session::drivers(Gfx& g) {
     M4 m;
     cars.seat(best[k].i, &m);
     const float floor = cabinFloor(c.kind);
-    people.draw(g, view, driverLook(best[k].i), c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + c.driver, c.steer, true, floor), m, view.lampBoost(c.p), false);
+    const V3 tira = alReves(m, c.inercia);        // se vence con los golpes, las frenadas y las curvas
+    people.draw(g, view, driverLook(best[k].i), sacudido(c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + c.driver, c.steer, true, floor), tira, c.aturdido > 0), m, view.lampBoost(c.p), false);
     if (!c.mate || k > 2) continue;
     cars.seat(best[k].i, &m, 1);
-    people.draw(g, view, c.police ? officerLook(c.mate, c.police > 1) : randomLook(c.mate * 613u), seated(time + c.mate, 0, false, floor), m, view.lampBoost(c.p), false);
+    people.draw(g, view, c.police ? officerLook(c.mate, c.police > 1) : randomLook(c.mate * 613u), sacudido(seated(time + c.mate, 0, false, floor), tira, c.vidaCopiloto == 0), m, view.lampBoost(c.p), false);
   }
 }
 void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
@@ -696,7 +701,7 @@ void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
   for (int j = 0; j < nrider; ++j) {
     M4 m;
     cars.seat(pc, &m, rider[j].seat);
-    people.draw(g, view, rider[j].look, c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + (float)j * 2, 0, false, cabinFloor(c.kind)), m, view.lampBoost(c.p), false, 0, &rider[j].face);
+    people.draw(g, view, rider[j].look, sacudido(c.kind == CarKind::Moto ? jointsMoto(c.lean) : seated(time + (float)j * 2, 0, false, cabinFloor(c.kind)), alReves(m, c.inercia), false), m, view.lampBoost(c.p), false, 0, &rider[j].face);
   }
 }
 void Session::draw(const Camera& c) {

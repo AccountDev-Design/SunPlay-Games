@@ -5,7 +5,7 @@
 namespace gp4 {
 Sonda sonda;
 const char* Sonda::nombre(int t) {
-  static const char* const N[kTramos] = {"trafico", "coches", "dinamica", "suelo", "paredes", "contactos", "vecinos", "efectos"};
+  static const char* const N[kTramos] = {"trafico", "coches", "dinamica", "suelo", "paredes", "contactos", "vecinos", "efectos", "solidos", "cuerpos"};
   return t >= 0 && t < kTramos ? N[t] : "?";
 }
 void Sonda::clear() {

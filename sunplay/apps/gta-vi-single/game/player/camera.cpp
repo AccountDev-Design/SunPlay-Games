@@ -36,15 +36,15 @@ void CameraRig::update(float dt, const Input& in, const Target& t, const Collisi
   focus_.x = f.x, focus_.z = f.z;
   focus_.y += (f.y - focus_.y) * fminf(1, dt * 11);
   const float s = clampf(fabsf(t.speed) / 40, 0, 1);
-  t_ += dt, shake_ = fmaxf(0, shake_ - dt * 1.7f), side_ += ((crash ? 1.f : 0.f) - side_) * fminf(1, dt * 5);
-  fov_ += (fovBase + (t.vehicle ? 11 * s : 0) - 8 * side_ - fov_) * fminf(1, dt * 3);
+  t_ += dt, shake_ = cine.peso > 0 ? 0 : fmaxf(0, shake_ - dt * 1.7f);   // en el plano de un accidente no tiembla
+  fov_ += (fovBase + (t.vehicle ? 11 * s : 0) - fov_) * fminf(1, dt * 3);
   if (mode == CamMode::Cinema) {
     cinema(dt, t, c);
     return;
   }
   const float want = t.dist * zoom * reach * (mode == CamMode::Far ? 1.75f : 1) * (1 + .16f * s);
   dist_ += (want - dist_) * fminf(1, dt * 6);
-  const float y = yaw + PI * back_ + side_ * .95f;
+  const float y = yaw + PI * back_;
   const V3 d{sinF(y) * cosF(pitch), sinF(pitch), cosF(y) * cosF(pitch)};
   // Pared entre el foco y la camara: se acerca de golpe y se aleja despacio.
   const V3 to = focus_ - d * dist_;
@@ -84,12 +84,13 @@ Camera CameraRig::camera() const {
   Camera k;
   k.eye = eye_;
   k.at = focus_;
-  if (shake_ > 0) {
+  if (shake_ > 0 && cine.peso <= 0) {
     const float a = shake_ * shake_ * shakeK * .5f;
     k.at = k.at + V3{sinF(t_ * 47) * a, sinF(t_ * 61 + 1) * a, sinF(t_ * 53 + 2) * a}, k.eye = k.eye + V3{sinF(t_ * 51 + 3) * a * .4f, sinF(t_ * 43) * a * .4f, 0};
   }
   if (len(k.at - k.eye) < .05f) k.at = k.eye + V3{sinF(yaw), 0, cosF(yaw)};
   k.fovY = mode == CamMode::Cinema ? 42 : fov_;
+  if (cine.peso > 0) k.eye = lerp(k.eye, cine.eye, cine.peso), k.at = lerp(k.at, cine.at, cine.peso), k.fovY = mix(k.fovY, cine.fov, cine.peso);
   k.zNear = .22f;
   k.zFar = 1100;
   return k;

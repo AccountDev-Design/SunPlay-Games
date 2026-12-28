@@ -10,6 +10,9 @@ enum class Sfx : uint8_t {  // el orden es el de audio.gp4 (tools/audio/make_aud
   EngineCar, EngineHeavy, EngineMoto, Skid, Wind, Rain, City, Sea, Night, Siren,          // en bucle
   Horn, HornBig, Crash, Bump, Step, StepSoft, Jump, CarDoor, Door, Thunder, Splash, Move, Ok, Back, Cash, Beep, Win, Fail, Photo, Voice0, Voice1, Voice2, Voice3, Gear,
   Punch, Hit, Block, Pulse, PulseHit, Cuffs, Whistle, Radio, Gasp0, Gasp1, Angry, Alarm, Yelp, Pickup, StarUp, StarDown,  // Alarm y Yelp, en bucle
+  // Accidentes (herramientas/impactos.py): tres variantes de cada uno, seguidas; los elige game/hvde/impact_audio. Scrape, en bucle
+  ImpMetal, ImpBody = ImpMetal + 3, ImpGlass = ImpBody + 3, ImpConcrete = ImpGlass + 3, ImpAsphalt = ImpConcrete + 3, ImpVehicle = ImpAsphalt + 3, ImpRollover = ImpVehicle + 3, ImpLanding = ImpRollover + 3,
+  ImpDebris = ImpLanding + 3, Scrape = ImpDebris + 3,
   Count
 };
 enum class Track : uint8_t { None, Intro, Menu, Radio1, Radio2, Radio3, Tension, Chase1, Chase2, Count };
@@ -59,6 +62,10 @@ class Audio {
   void music(Track t, float fade = 1.2f);
   Track track() const { return want_; }
   void duck(float k) { duck_ = k; }                   // baja la musica durante los dialogos
+  // Camara lenta: lo que suena en la partida baja de tono y se oye como desde lejos. 1 y 0: normal. No toca la musica, las voces ni los menus
+  void tempo(float ritmo, float apaga) { ritmo_.store(ritmo, std::memory_order_relaxed), apaga_.store(apaga, std::memory_order_relaxed); }
+  float ritmo() const { return ritmo_.load(std::memory_order_relaxed); }
+  float apagado() const { return apaga_.load(std::memory_order_relaxed); }
   void frame(float dt);                               // hilo del juego, una vez por frame
   void stopAll();
   void test() { test_.store(kAudioRate); }            // un segundo de tono, sin necesitar archivos
@@ -113,6 +120,8 @@ class Audio {
   std::atomic<bool> ready_{false};
   std::atomic<bool> small_{false};
   float hp_[2] = {};  // memoria del filtro
+  std::atomic<float> ritmo_{1}, apaga_{0};
+  float lp_[2] = {}, lpA_ = 1;  // paso bajo de la camara lenta
   std::atomic<float> vMusic_{.7f}, bus_[(int)Bus::Count], duckNow_{1}, fade_{1};  // los pone el juego, los lee la tarea de audio
   float duck_ = 1;
   V3 ear_;

@@ -7,6 +7,7 @@
 #include "game/traffic/traffic.h"
 #include "game/world/doors.h"
 namespace gp4 {
+class Accidentes;
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam, Dodge, Flee, Down, Scripted, Aboard,
                              Startle, Panic, Watch, Cower, Call, Shelter,  // reacciones a un incidente
                              Agent,                                        // lo dirige game/crime: policias y quien pelea
@@ -55,6 +56,7 @@ struct Ped {
   bool mine = false;        // lo ha dejado aturdido el protagonista
   bool stay = false;        // acompanante: al sentarse o al bajar sigue siendo el mismo peaton
   bool haste = false, queued = false;  // con prisa; al bajar ya sabe como va a reaccionar
+  int8_t caido = -1;        // en el suelo o por el aire con la fisica de personajes: su hueco en Accidentes
   bool calm() const { return st < PedDo::Down || st == PedDo::ToSeat || st == PedDo::Perch || st == PedDo::ToCar; }
   bool up() const { return on && st != PedDo::Down && st != PedDo::Aboard && st < PedDo::Board; }
   bool passing() const { return on && (st == PedDo::Through || st == PedDo::Emerge); }
@@ -112,6 +114,8 @@ class Crowd {
   Ped ped[kMax];
   Folk folk;
   Doors* doors = nullptr;    // las de los locales; las mueve la partida
+  Accidentes* acc = nullptr; // quien sale despedido o es atropellado
+  void alzado(int i);        // ya se ha levantado: sigue con lo suyo
   bool sceneOnly = false;    // cinematica: el reparto de la mision no se ve, solo sus figurantes
   int limit = 24;
   // Frases que alguien quiere decir en este paso; las reparte la voz (game/audio/voice)

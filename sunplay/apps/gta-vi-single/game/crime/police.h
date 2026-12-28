@@ -46,6 +46,7 @@ class Police {
   void await(int poi, int cars);                    // ya estaban en la puerta cuando ha salido
   float closest() const;                            // distancia del agente o patrulla que esta mas cerca
   void standDown();                                 // se acabo: vuelven a la patrulla normal
+  void thrown(int car, int seat, int ped);  // uno de la patrulla ha salido despedido en un choque
   bool isUnit(int car) const;
   Unit unit[kUnits];
   struct Stats {

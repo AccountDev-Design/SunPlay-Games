@@ -63,6 +63,10 @@ void Game::applySettings() {
   s->cars.destrozos.motas = cfg.particles ? Motas[cfg.physics % 3] : 0;
   static const float Harm[3] = {.35f, 1, 1.7f};
   s->cars.harm = Harm[cfg.damage % 3];
+  static const int Sueltos[3] = {2, 4, 6}, Cuerpos[3] = {2, 4, 6};
+  s->cars.maxSueltos = Sueltos[cfg.physics % 3], s->accidentes.cerca = Cuerpos[cfg.physics % 3];
+  static const float Escala[4] = {1, .25f, .35f, .5f};
+  s->cine.ajustes.lenta = cfg.slowmo, s->cine.ajustes.escala = Escala[cfg.slowmo & 3], s->cine.ajustes.camara = cfg.crashCam;
   if (!cfg.dynRes) r.setMode(cfg.res);
   else if (r.mode > cfg.res) r.setMode(cfg.res);
   s->r->gfx->setEnvironment(s->environment(), 1);
@@ -507,7 +511,7 @@ void Game::prompts(const Input& in) {
   prompt_ = S.prompt();
   Prompt m;
   if (mis->prompt(m)) prompt_ = m;
-  if (S.player.driving() && S.player.stuck > 5) prompt_.what = Do::Rescue, prompt_.id = -1;
+  if (S.player.driving() && (S.player.stuck > 5 || (S.cars[S.player.car()].volcado() && S.cars[S.player.car()].quieta > .8f))) prompt_.what = Do::Rescue, prompt_.id = -1;
   if (mis->talking() || mis->optA || (mis->line && prompt_.what != Do::Mission)) prompt_ = Prompt{};  // E pasa la frase: no debe abrir puertas
   if (S.player.state == PState::Ride) {
     const int c = S.player.car();
@@ -677,7 +681,8 @@ void Game::sounds(float dt) {
   const V3 ear = S.inside() >= 0 ? S.player.p : S.cam.camera().eye;
   audio.listener(ear);
   const bool in = S.inside() >= 0;
-  const float muffle = in ? .22f : 1, slow = slow_ > 0 ? .55f : 1;
+  const float muffle = in ? .22f : 1;
+  audio.tempo(mix(.52f, 1, clampf((S.cine.escala() - .2f) / .8f, 0, 1)), S.cine.apaga());   // la camara lenta baja el tono y amortigua; al acabar, 1 y 0
   auto engine = [](const Vehicle& c) { return c.kind == CarKind::Moto ? Sfx::EngineMoto : c.kind == CarKind::Bus || c.kind == CarKind::Truck ? Sfx::EngineHeavy : Sfx::EngineCar; };
   // Cada modelo tiene su propio tono de motor
   auto tone = [](const Vehicle& c) { return c.kind.model < kModels ? .88f + .24f * vi::hash01(c.kind.model, 0x33) : 1.f; };
@@ -685,10 +690,10 @@ void Game::sounds(float dt) {
   if (pc >= 0) {
     const Vehicle& c = S.cars[pc];
     engineT_ += (c.rpm() - engineT_) * fminf(1, dt * 9);
-    if (c.fuel > 0 && !c.dead()) audio.loop(engine(c), 1000, .34f + .30f * fabsf(c.throttle), (.55f + engineT_ * 1.55f) * tone(c) * slow);
-    if (c.slip > .35f && !c.air) audio.loop(Sfx::Skid, 1001, clampf(c.slip * .7f, 0, .75f), (.85f + c.slip * .1f) * slow);
+    if (c.fuel > 0 && !c.dead()) audio.loop(engine(c), 1000, .34f + .30f * fabsf(c.throttle), (.55f + engineT_ * 1.55f) * tone(c));
+    if (c.slip > .35f && !c.air) audio.loop(Sfx::Skid, 1001, clampf(c.slip * .7f, 0, .75f), (.85f + c.slip * .1f));
     const float v = fabsf(c.speed());
-    if (v > 8) audio.loop(Sfx::Wind, 1002, clampf((v - 8) * .014f, 0, .5f), (.7f + v * .012f) * slow);
+    if (v > 8) audio.loop(Sfx::Wind, 1002, clampf((v - 8) * .014f, 0, .5f), (.7f + v * .012f));
     if (S.player.driving() && in_.hit(A_HORN)) audio.play(c.kind == CarKind::Bus || c.kind == CarKind::Truck ? Sfx::HornBig : Sfx::Horn, .8f, (c.kind == CarKind::Moto ? 1.35f : 1) * tone(c));
   }
   // Los tres motores ajenos mas cercanos
@@ -712,7 +717,7 @@ void Game::sounds(float dt) {
     if (near[k] < 0) continue;
     const Vehicle& c = S.cars[near[k]];
     const float a = 1 - nd[k] / 45;
-    audio.loop(engine(c), near[k], .42f * a * a, (.55f + c.rpm() * 1.35f) * tone(c) * slow);
+    audio.loop(engine(c), near[k], .42f * a * a, (.55f + c.rpm() * 1.35f) * tone(c));
   }
   // Ambiente segun el barrio, el mar, la lluvia y la hora
   const V3 p = S.where();
@@ -735,7 +740,7 @@ void Game::sounds(float dt) {
   // Sucesos
   const uint8_t gm = S.player.mat;
   if (S.ev.stepped) audio.play(S.player.ground && (gm == GM_GRASS || gm == GM_SAND || gm == GM_DIRT || gm == GM_FOREST || gm == GM_FIELD) ? Sfx::StepSoft : Sfx::Step, .28f + .06f * S.player.speed(), .9f + .2f * fmodf(time_ * 7.3f, 1));
-  if (S.ev.crash > 1.6f) audio.playAt(S.ev.crash > 5 ? Sfx::Crash : Sfx::Bump, S.ev.crashAt, clampf(S.ev.crash * .11f, .2f, 1), (.9f + .2f * fmodf(time_ * 3.1f, 1)) * slow, 80);
+  if (!in) golpes.update(dt, S.cars, audio, ear);
   if (S.ev.thunder) audio.play(Sfx::Thunder, .9f * muffle + .1f, .85f + .3f * fmodf(time_, 1));
   if (S.ev.splash) audio.play(Sfx::Splash);
   // Musica: radio en el coche, tele en casa, y la tension cuando toca
@@ -771,11 +776,10 @@ void Game::bust() {
 }
 void Game::play(float dt, const Input& in) {
   Session& S = *s;
-  // Accidente: el mundo se ralentiza un instante
-  const float scale = slow_ > 0 ? .28f : 1;
-  slow_ = fmaxf(0, slow_ - dt);
-  S.cam.crash = slow_ > 0 && cfg.crashCam;
-  const float step = dt * scale;
+  // Accidente grave: el mundo se ralentiza y la camara sigue a quien ha salido despedido (game/hvde/cinematic)
+  if (S.cine.activa() && (in.hit(A_USE) || in.hit(A_OK))) S.cine.salta();
+  S.cine.update(dt, S);
+  const float step = dt * S.cine.escala();
   played += dt;
   Input use = in;
   if (mis->failed()) {  // elegir: repetir o dejarlo
@@ -816,11 +820,10 @@ void Game::play(float dt, const Input& in) {
   }
   if (S.ev.rescued) S.eco.pay(std::min(S.eco.money, 30));
   if (st0 == PState::Ride && S.player.car() >= 0 && S.cars[S.player.car()].mode == CarMode::None) S.player.place(S.player.p, 0);
-  // Golpes: tiemblan la camara y, si son serios, el tiempo se estira
+  // Golpes: tiembla la camara
   if (car0 >= 0 && S.player.carImpact > 3) {
-    S.cam.jolt(S.player.carImpact * .06f);
-    if (S.player.carImpact > 11 && cfg.slowmo && slow_ <= 0) slow_ = 1.1f;
-    if (hp0 > 0 && S.cars[car0].health <= 0) S.ev.wreck = true, S.crime.fx.puff(S.cars[car0].p + V3{0, 1, 0}, 2.2f), slow_ = cfg.slowmo ? 1.6f : 0;
+    if (!S.cine.activa()) S.cam.jolt(S.player.carImpact * .06f);
+    if (hp0 > 0 && S.cars[car0].health <= 0) S.ev.wreck = true, S.crime.fx.puff(S.cars[car0].p + V3{0, 1, 0}, 2.2f);
   } else if (S.player.state == PState::Foot && S.crime.flash > .4f) S.cam.jolt(.1f);
   if (S.player.health < 8 && !S.moving() && S.player.state == PState::Foot) {  // al hospital mas cercano
     const int h = world_->findPoi("hospital", S.player.p);
@@ -883,6 +886,7 @@ void Game::update(float dt, const Input& in) {
   time_ += dt, t_ += dt, noteT_ = fmaxf(0, noteT_ - dt);
   if (noteT_ <= 0) note_ = nullptr;
   scene_ = false;
+  if (screen != Screen::Play) audio.tempo(1, 0);   // en los menus no hay camara lenta que valga
   sonda.imagen(perf, budget(), *plat);
   saves.poll();
   // La unidad ha desaparecido: se para todo lo que la usa, pero la imagen sigue viva.

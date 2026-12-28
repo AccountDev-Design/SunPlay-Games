@@ -4,6 +4,8 @@
 #include "game/crime/crime.h"
 #include "game/gameplay/economy.h"
 #include "game/gameplay/gps.h"
+#include "game/hvde/cinematic.h"
+#include "game/hvde/npc_bridge.h"
 #include "game/npc/crowd.h"
 #include "game/player/player.h"
 #include "game/render.h"
@@ -61,10 +63,12 @@ class Session {
   Vehicles cars;
   Traffic traffic;
   Crowd crowd;
+  Accidentes accidentes;                   // quien sale despedido o cae: jugador y vecinos, con la misma fisica
   Doors doors;
   People people;
   Player player;
   CameraRig cam;
+  CinematicController cine;                // secuencia de los accidentes: la avanza Game con el tiempo de verdad
   Economy eco;
   Gps gps;
   CrimeSystem crime;
@@ -97,7 +101,6 @@ class Session {
   bool effects = true;                     // particulas y lluvia
   bool reflect = true, haze = true, water = true;  // ajustes graficos
   Environment environment() const;         // la del clima, con los ajustes aplicados
-  float slow = 0;                          // segundos de camara lenta que quedan
   // Quien acompana en la misma casa o escena (el otro protagonista, sus padres...)
   bool fill = false;                       // poblar la calle a la vista (pantalla en negro)
   int taxiCar = -1;

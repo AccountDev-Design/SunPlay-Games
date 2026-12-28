@@ -1,4 +1,5 @@
 #include "game/player/player.h"
+#include "game/hvde/npc_bridge.h"
 namespace gp4 {
 static float wrap(float a) {
   while (a > PI) a -= 2 * PI;
@@ -7,7 +8,7 @@ static float wrap(float a) {
 }
 void Player::place(V3 q, float y) {
   state = PState::Foot;
-  p = q, yaw = y, v = {}, vy_ = 0, car_ = -1, ground = true;
+  p = q, yaw = y, v = {}, vy_ = 0, car_ = -1, ground = true, caido = -1, pideCaer = false;
   GroundHit g;
   if (c_->ground(p.x, p.z, p.y + 2, g)) p.y = g.y;
   body = Body{};
@@ -33,9 +34,15 @@ bool Player::tryEnter() {
   if (i >= 0 && ((*v_)[i].mode == CarMode::Rail || (*v_)[i].driver || (*v_)[i].speed() > 2)) return false;
   if (i < 0) i = v_->takeParked(p, 3.2f);
   if (i < 0) return false;
+  Vehicle& c = (*v_)[i];
+  if (c.libre && c.postura != Postura::Ruedas) {  // volcado: antes hay que ponerlo en pie, empujando
+    if (c.ayuda > 0 || !v_->enderezar(i)) return true;
+    const V3 o = c.centro();
+    strike(Anim::Push, 1.5f, atan2f(o.x - p.x, o.z - p.z), 0);
+    return true;
+  }
   car_ = i;
   jack_ = door_ = guest_ = false;
-  Vehicle& c = (*v_)[i];
   if (c.mode == CarMode::Parked || c.mode == CarMode::Loose) c.mode = CarMode::Loose;
   c.v = {}, c.brake = 1;
   approach(i);
@@ -119,6 +126,23 @@ bool Player::tryExit() {
   const CarDims& d = Vehicles::dims(c.kind);
   V3 at;
   const bool plain = c.kind != CarKind::Moto && c.kind != CarKind::Bus;
+  if (c.libre) {                                  // volcado o a medio volcar: sale a gatas por donde quepa
+    if (c.postura == Postura::Ruedas || !c.toca) return false;
+    const V3 o = c.centro();
+    const float lado = fmaxf(d.width, d.height) * .5f + 1.05f, largo = d.length * .5f + 1.05f;
+    for (int k = 0; k < 4; ++k) {
+      V3 t = V3{o.x, c.p.y, o.z} + (k < 2 ? c.side() * (k ? -lado : lado) : c.fwd() * (k == 3 ? -largo : largo));
+      GroundHit g;
+      if (!c_->ground(t.x, t.z, o.y + 1, g)) continue;
+      t.y = g.y;
+      if (c_->push(t, .28f, 1.7f) || c_->water(t.x, t.z, t.y) || !v_->clearSpot(t, -1.2f, car_)) continue;
+      a_ = v_->seat(car_), ya_ = c.yaw, b_ = t, yb_ = atan2f(t.x - o.x, t.z - o.z), side_ = 10;
+      state = PState::Exit, t_ = 0;
+      c.throttle = c.steer = 0, c.brake = 1, c.horn = false;
+      return true;
+    }
+    return false;
+  }
   side_ = roomAt(car_, 0, &at) ? 0 : plain && roomAt(car_, 1, &at) ? 1 : 9;
   if (side_ == 9) {
     const V3 q[2] = {c.p - c.fwd() * (d.length / 2 + .6f), c.p + c.fwd() * (d.length / 2 + .6f)};
@@ -234,6 +258,13 @@ void Player::leave(float dt, const Input& in, bool control) {
     if (t_ > .55f) finish(b_, yb_);
     return;
   }
+  if (side_ == 10) {  // volcado: se arrastra fuera y se pone de pie
+    const float k = smooth(0, .7f, t_), sube = clampf((t_ - .55f) / 1.7f, 0, 1);
+    p = lerp(a_, b_ - V3{sinF(yb_), 0, cosF(yb_)} * (.35f * (1 - smooth(.5f, 1.2f, t_))), k), yaw = wrap(ya_ + wrap(yb_ - ya_) * k);
+    body.pose(blend(gp4::seated(t_, 0, false, cabinFloor(c.kind)), alzaPose(Alza::DeBruces, sube), smooth(0, .45f, t_)), dt);
+    if (sube >= 1) finish(b_, yb_);
+    return;
+  }
   const Cabin s = cabin(c, side_);
   const float slide = side_ == 1 && !guest_ ? .40f : 0, t = t_ - slide;
   if (t < 0) {
@@ -319,8 +350,21 @@ void Player::knock(V3 q) {
   t_ = 0;
   v = q;
   vy_ = 2.2f;
+  yawCaida = yaw, pideCaer = true, caido = -1;    // si hay sitio, desde aqui lo lleva la fisica; si no, la caida sencilla
   yaw = atan2f(-q.x, -q.z);
   body.set(Anim::Fall);
+}
+void Player::lanzado(int hueco) {
+  Vehicle& c = (*v_)[car_];
+  c.mode = CarMode::Loose, c.throttle = 0, c.brake = .1f, c.handbrake = c.horn = false, c.lights &= (uint8_t)~(CL_BRAKE | CL_REVERSE), c.still = 0;
+  state = PState::Down, t_ = 0, car_ = -1, caido = (int8_t)hueco, pideCaer = false;
+  gestT_ = 0, guard = jack_ = door_ = guest_ = false, ground = false, stuck = 0;
+  body.set(Anim::Fall);
+}
+void Player::alzado(V3 q, float y, const Joints& j) {
+  state = PState::Foot, caido = -1;
+  p = q, yaw = y, v = {}, vy_ = 0, ground = true, air_ = 0;
+  body.cur = j, body.restart(Anim::Idle), body.settle();
 }
 
 void Player::foot(float dt, const Input& in, float camYaw, bool control) {
@@ -436,7 +480,6 @@ void Player::drive(float dt, const Input& in, bool control) {
   if (c.impact > 3) {
     const float k = c.impact - 3;
     c.health = fmaxf(0, c.health - k * 2.6f * v_->harm * v_->ease);
-    if (c.impact > 9) health = fmaxf(5, health - (c.impact - 9) * 1.6f);
     carImpact = c.impact;
   }
   c.impact = 0;
@@ -472,6 +515,7 @@ void Player::update(float dt, const Input& in, float camYaw, bool control) {
       body.update(dt, 0);
       break;
     case PState::Down: {
+      if (caido >= 0) break;                      // lo lleva la fisica de personajes
       v = v * (1 - fminf(1, dt * 2.2f));
       const V3 old = p;
       p.x += v.x * dt, p.z += v.z * dt;
@@ -552,9 +596,9 @@ CameraRig::Target Player::target() const {
   if (c >= 0) {
     const Vehicle& k = (*v_)[c];
     const CarDims& d = Vehicles::dims(k.kind);
-    t.p = k.visto();
+    t.p = k.libre ? k.visto() + (k.centro() - k.p) - V3{0, Vehicles::cdg(k.kind).y, 0} : k.visto();   // dando vueltas, el centro; si no, la camara gira con el
     t.yaw = k.yaw;
-    t.speed = k.speed();
+    t.speed = k.libre ? 0 : k.speed();   // y no intenta ponerse detras
     t.vehicle = true;
     t.height = fminf(d.height, 2.2f) * .86f + .12f;
     t.dist = 2.3f + d.length * .86f;
@@ -582,9 +626,20 @@ CameraRig::Target Player::target() const {
 void Player::draw(Gfx& g, WorldView& w, People& q) const {
   if (state == PState::Ride) return;
   M4 m = translate(p) * rotY(yaw);
-  if (state == PState::Drive) v_->seat(car_, &m);
+  if (const Accidentado* a = acc && caido >= 0 ? acc->de(caido) : nullptr) {   // por el aire, por el suelo o levantandose
+    Face f = face;
+    f.eye = a->enElAire() ? 6 : a->st < CharState::Recovery ? 5 : face.eye, f.mouth = a->enElAire() ? 3 : face.mouth, f.turn = f.tilt = 0;
+    q.draw(g, w, look, a->j, a->m, w.lampBoost(p), false, 0, &f, 0, back);
+    q.shade(g, w, a->p, c_);
+    return;
+  }
+  Joints j = body.cur;
+  if (state == PState::Drive) {
+    v_->seat(car_, &m);
+    j = sacudido(j, alReves(m, (*v_)[car_].inercia), false);
+  }
   const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down || state == PState::Stoop ? inHand(body, gear) : (uint8_t)0;
-  q.draw(g, w, look, body.cur, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down || state == PState::Stoop ? back : (uint8_t)0);
+  q.draw(g, w, look, j, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down || state == PState::Stoop ? back : (uint8_t)0);
   if (bag && hand != G_CUFFS && state != PState::Drive && state != PState::Ride) q.held(g, w, G_BAG, w.lampBoost(p));
 }
 }  // namespace gp4

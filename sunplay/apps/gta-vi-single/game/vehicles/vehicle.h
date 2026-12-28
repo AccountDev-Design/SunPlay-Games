@@ -1,6 +1,8 @@
 #pragma once
 // Vehiculos: fisica, choques y dibujo. Los del trafico normal van "sobre railes"
 // (siguen su carril con exactitud) y pasan a la fisica completa si algo los golpea.
+#include "game/hvde/impact.h"
+#include "game/hvde/rigid_body.h"
 #include "game/vehicles/destrozos.h"
 #include "game/vehicles/fleet.h"
 #include "game/vehicles/rejilla.h"
@@ -17,6 +19,7 @@ enum class Nivel : uint8_t {
   Lejana,     // a mas de 260 m: su sitio y nada mas
   Dormida     // parado: no se calcula hasta que algo lo toque, lo conduzcan o cambie el suelo
 };
+enum class Postura : uint8_t { Ruedas, Costado, Techo, Morro };   // como ha quedado: lo mira game/hvde, no lo decide
 struct Rueda {
   float v = 0;                   // velocidad de la banda de rodadura, m/s
   float giro = 0;                // angulo, para dibujarla
@@ -50,9 +53,31 @@ struct Vehicle {
   V3 antes, atras;               // sitio antes del ultimo paso, y lo que hay que retrasarlo al dibujar
   float yawAntes = 0, yawAtras = 0;
   float chapa[4] = {};           // cuanto se ha hundido cada lado (Zona), 0..1
-  uint8_t roto = 0;              // piezas que ha perdido (Roto)
+  uint16_t roto = 0;             // piezas que ha perdido (Roto)
+  uint8_t luces = 0;             // faros y pilotos rotos: 1 delante izquierda, 2 delante derecha, 4 y 8 detras
+  uint8_t nmarca = 0;
+  Marca marca[4];                // aranazos y golpes en la pintura; el quinto pisa al primero
+  uint8_t cristales = 0;         // parabrisas: 0 entero, 1 rajado, 2 sin el
   float arde = 0;                // segundos que le quedan de fuego tras quedar siniestro
   float saludVista = 100;        // para notar que lo han reparado
+  // Solido suelto (game/hvde): se ha despegado del plano por un golpe, un salto o un bordillo, hasta que vuelve a sus ruedas
+  bool libre = false;
+  Postura postura = Postura::Ruedas;
+  uint8_t toca = 0;              // ruedas que apoyan (bits 0 a 3) y chapa contra el suelo (16)
+  Giro q;                        // orientacion, y velocidad de giro en ejes del mundo
+  V3 w;
+  float adelanto = 0;            // lo que va por delante de la imagen: se dibuja girado hacia atras ese rato
+  float firme = 0, vuelo = 0, quieta = 0, ayuda = 0, roce = 0;   // segundos posado, en el aire, inmovil y empujado para ponerlo en pie; chapa que rasca
+  // Lo que siente quien va dentro (game/hvde/collision_response)
+  V3 inercia, vAsiento, tironD, tironV;   // sacudida ahora; velocidad del asiento; la mayor desde la ultima lectura, y la velocidad que llevaba el cuerpo entonces
+  float tiron = 0;
+  uint16_t suceso = 0;           // accidente en curso
+  float sucesoT = 0;
+  bool conoce = false;
+  uint8_t vida = 100, vidaCopiloto = 100;   // salud de quien va delante, si no es el jugador
+  float aturdido = 0;            // segundos que le quedan al conductor sin reaccionar
+  bool volcado() const { return libre && postura != Postura::Ruedas && toca; }
+  V3 centro() const;             // centro de gravedad
   V3 visto() const { return p + atras; }
   void setDoor(int k, float open) { if (k >= 0) door[k] = open, held |= (uint8_t)(1 << k); }
   bool used = false;             // el jugador ya se ha subido: volver a cogerlo no es otro robo
@@ -68,7 +93,7 @@ struct Vehicle {
   float rpm() const;  // 0..1, con cambio automatico simulado
   Damage damage() const { return health <= 0 ? Damage::Destroyed : health < 14 ? Damage::Disabled : health < 40 ? Damage::Severe : health < 72 ? Damage::Damaged : Damage::Normal; }
   bool dead() const { return health < 14; }  // el motor ya no arranca
-  M4 frame() const { return onSlope(p + atras, n, yaw + yawAtras); }
+  M4 frame() const { return libre ? matriz(adelanto > 0 ? gira(q, w, -adelanto) : q, p + atras) : onSlope(p + atras, n, yaw + yawAtras); }
 };
 // Lo que un vehiculo recuerda del suelo y de lo que tiene alrededor, para no preguntarlo dos veces
 struct Terreno {
@@ -117,7 +142,20 @@ class Vehicles {
   static const CarDims& dims(ModelKind k);
   // Referencia para depurar: `bruta` compara todos con todos, como antes; `comprobar` cuenta los contactos que el indice se deja
   bool bruta = false, comprobar = false, sinCache = false, despierto = false;   // despierto: nadie se duerme
-  struct Cuenta { uint32_t pares = 0, contactos = 0, perdidos = 0, suelo = 0, sueloVisto = 0, paredes = 0, libres = 0, enteras = 0; } cuenta;
+  struct Cuenta { uint32_t pares = 0, contactos = 0, perdidos = 0, suelo = 0, sueloVisto = 0, paredes = 0, libres = 0, enteras = 0;
+                  uint32_t despegues = 0, vuelcos = 0, vueltas = 0, aterrizajes = 0, bordillos = 0; } cuenta;
+  // HVDE: vehiculos que se comportan como solidos (game/hvde/airborne.cpp y collision_response.cpp)
+  int maxSueltos = 4;                         // ajustes: cuantos a la vez, ademas del jugador
+  Impactos impactos;                          // lo que ha chocado en este paso: sonido, salud y camara
+  static V3 cdg(ModelKind k);                 // centro de gravedad, en los ejes del vehiculo
+  static int casco(ModelKind k, V3 out[12]);  // puntos de la carroceria que pueden tocar el suelo
+  bool enderezar(int i);                      // empuja uno volcado hasta ponerlo en pie; false si no lo esta
+  int sueltos() const;
+  int cajas(const Vehicle& c, Caja out[2]) const;   // carroceria y cabina
+  bool dentro(const Vehicle& c, V3 p, float aire) const;    // ese punto esta dentro del vehiculo, con ese margen
+  uint16_t nuevoSuceso(Vehicle& c) { return suceso(c); }   // a que accidente pertenece lo que le pase ahora
+  uint16_t nuevoSuceso() { return ++sucesos_ ? sucesos_ : ++sucesos_; }
+  void rompeCristal(Vehicle& c, V3 at, int estado);         // 1 rajado, 2 sin el
   Hit hits[8];  // choques del ultimo paso
   int nhits = 0;
   struct DoorCue { V3 at; bool shut; } cue[6];  // puertas que se acaban de abrir o cerrar, para el sonido
@@ -129,6 +167,20 @@ class Vehicles {
   bool ownPaint(CarKind k) const { return k != CarKind::Taxi && k != CarKind::Police && k != CarKind::Ambulance; }
 
  private:
+  Solido solido(const Vehicle& c) const;
+  void volver(Vehicle& c, const Solido& s);
+  bool despegar(Vehicle& c);                  // de sus ruedas a solido, tal como va; false si ya hay demasiados
+  void posar(Vehicle& c);                     // y al reves
+  void volar(int i, float dt, float grip);    // un paso de solido: aire, muelles, goma y chapa contra el suelo
+  bool sePierde(const Vehicle& c, const Terreno& g) const;   // el calculo en planta ya no vale
+  void levanta(Vehicle& c, V3 at, V3 dv, float sube);        // lo que un golpe en planta hace fuera del plano
+  float defensa(const Vehicle& c, V3 hacia) const;
+  bool solidos(int a, int b);
+  void murosSuelto(int i, float dt);
+  uint16_t suceso(Vehicle& c);
+  V3 velAsiento(const Vehicle& c) const;
+  void sacudidas(float dt);
+  uint16_t sucesos_ = 0;
   void levels(float dt, V3 focus);
   void tick(float h, float grip);
   void physics(int i, float dt, float grip);  // modelo de bicicleta: nivel Simple
@@ -154,8 +206,9 @@ class Vehicles {
   Rejilla rejilla_;
   void drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player);
   void drawParked(Gfx& g, WorldView& w);
+  void heridas(Gfx& g, const Vehicle& c, const ObjSet& set, const M4& K, const M4* hinge, float d, int boost);   // grietas y aranazos
   const M4* bones(const Vehicle& c, ModelKind mesh);   // puertas abiertas y chapa hundida; nulo si no hace falta
-  void golpear(Vehicle& c, V3 at, float dv);  // hunde la chapa y, si es para tanto, salta una pieza
+  void golpear(Vehicle& c, V3 at, float dv, bool rasca = false);  // hunde la chapa, marca la pintura y, si es para tanto, rompe faros y saltan piezas
   void consecuencias(float dt, V3 eye);       // humo, fuego, reparaciones
   static constexpr int kBones = 10;
   M4 hinge_[kBones][16];                      // coches con alguna puerta abierta o golpeados en esta imagen
@@ -165,7 +218,10 @@ class Vehicles {
   const Collision* c_ = nullptr;
   const ObjSet *set_[(int)CarKind::Count] = {}, *shadow_[(int)CarKind::Count] = {}, *wheel_ = nullptr, *kit_ = nullptr;
   Recolor paintRc_[(int)CarKind::Count][vi::kPaints];  // el motor guarda el puntero hasta acabar el frame
+  Recolor sinCristal_[kBones][3];             // pintura y cristales apagados de los que los han perdido, en esta imagen
+  int nsin_ = 0;
 };
+inline V3 Vehicle::centro() const { return p + (libre ? matriz(q, {}) : onSlope({}, n, yaw)).dir(Vehicles::cdg(kind)); }
 // Caja contra caja en planta. Devuelve la separacion minima: normal de b hacia a.
 bool obbHit(V3 pa, float ya, float la, float wa, V3 pb, float yb, float lb, float wb, V3& n, float& depth, V3& at);
 }  // namespace gp4

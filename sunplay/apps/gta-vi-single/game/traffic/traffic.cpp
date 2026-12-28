@@ -346,8 +346,20 @@ bool Traffic::request(int i, float dist) {
       }
     return false;
   };
+  // Quien lleva un destino (el taxi, a quien hay que seguir en una mision) no puede quedarse atrapado para siempre: pasado un rato, los que se han quedado clavados a medio
+  // cruce solo cuentan donde estan, no en todo lo que les falta por recorrer
+  const bool harto = d.goalS >= 0 && d.wait > 10;
+  auto estorba = [&](int j) {
+    const Vehicle& c = (*v_)[j];
+    if (d_[j].wait < 6) return true;
+    const CarDims& E = Vehicles::dims(c.kind);
+    const V3 f = c.fwd() * (E.length * .34f), at[3] = {c.p, c.p + f, c.p - f};
+    const float R = p.r + E.width * .5f + .3f;
+    for (const V3& a : at) for (int x = 0; x < 7; ++x) if (dist2(a, p.pt[x]) < R * R || (x < 6 && dist2(a, (p.pt[x] + p.pt[x + 1]) * .5f) < R * R)) return true;
+    return false;
+  };
   for (const Pass& q : pass_)
-    if (q.car >= 0 && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r)) return false;
+    if (q.car >= 0 && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r) && !(harto && !estorba(q.car))) return false;
   const bool ring = k.type == WN_RING, fromRing = lanes.E(d.lane).cls == WC_RING;
   for (int j = 0; j < Vehicles::kMax; ++j) {
     const Driver& q = d_[j];
@@ -697,8 +709,9 @@ void Traffic::recover(int i, float dt) {
   release(i);
   d.v = 0;
   c.lights = (uint8_t)((c.lights & CL_HEAD) | CL_LEFT | CL_RIGHT);
-  if (c.dead() || c.flooded) {
+  if (c.dead() || c.flooded || c.aturdido > 0 || c.libre) {   // averiado, sin conocimiento o dando vueltas
     c.throttle = 0, c.brake = 1;
+    if (c.libre) d.recover += dt;
     return;
   }
   d.recover += dt;

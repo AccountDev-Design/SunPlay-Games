@@ -41,7 +41,7 @@ int main(int n, char** v) {
         for (int j = 0; j < 3; ++j) {
           const PVtx& x = M.v[cl.vofs + M.idx[cl.iofs + (uint32_t)(t * 3 + j)]];
           const int own = x.bones >> 4;
-          bone[j] = own >= 5 && own <= 12 ? 0 : own;  // las zonas de la chapa (destrozos.h) son todas carroceria
+          bone[j] = own >= 14 ? own - 13 : own >= 5 ? 0 : own;  // las zonas de la chapa y el capo (destrozos.h) son carroceria; los retrovisores, de su puerta
           a[j] = V3{(float)x.x, (float)x.y, (float)x.z} * M.scale, b[j] = B[own].point(a[j]);
           ++used[bone[j]];
           if (a[j].y < (float)D.belt * .001f - .04f) lo[bone[j]] = fminf(lo[bone[j]], a[j].z), hi[bone[j]] = fmaxf(hi[bone[j]], a[j].z);  // de la cintura para abajo: el cristal va inclinado
@@ -62,7 +62,7 @@ int main(int n, char** v) {
       const V3 e2 = B[1 + d].point(e);
       if ((e2.x - e.x) * (d & 1 ? -1.f : 1.f) < .3f || e2.z < e.z) ++loose;                // y el borde de atras sale hacia fuera
     }
-    if (used[13] + used[14] + used[15]) ++leak;
+    if (len(B[14].pos() - B[1].pos()) + len(B[15].pos() - B[2].pos()) > 1e-4f) ++leak;     // y abren con ella
     for (int i = 1; i < 5; ++i) if (B[i].pos().x != B[i].pos().x) ++far;
   }
   check(cars == 512, "se revisan todos", "%.0f vehiculos", cars);
@@ -71,7 +71,7 @@ int main(int n, char** v) {
   check(none == 0 && odd == 0, "cada puerta tiene su pieza, y solo una", "%.0f sin puertas, %.0f descuadres", none, odd);
   check(wide == 0, "la pieza ocupa justo el hueco", "%.0f fuera", wide);
   check(gap < .001f && loose == 0, "gira sobre su bisagra y abre hacia fuera", "la bisagra se mueve %.4f m, %.0f mal", gap, loose);
-  check(leak == 0 && far == 0, "sin piezas sueltas");
+  check(leak == 0 && far == 0, "los retrovisores van con su puerta, sin piezas sueltas");
   {  // cierre: sin saltos, hasta el final, y a tiempo
     Vehicle& c = s.cars[s.cars.spawn(CarKind::Police, 0, s.player.p + V3{4, 0, 4}, 0, CarMode::Loose)];
     c.brake = 1, c.door[0] = 1;

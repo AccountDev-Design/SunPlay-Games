@@ -255,6 +255,7 @@ void Vehicles::tyres(int id, float dt, float gripK) {
   }
   c.p.x += c.v.x * dt, c.p.z += c.v.z * dt;
   for (int i = 0; i < 4; ++i) if (G.hay >> i & 1) c.mat = G.mat[i];
+  if (sePierde(c, G) && despegar(c)) return;       // un eje en el aire o de lado contra un bordillo: desde aqui, solido
   settle(c, dt, G.h, avg, c.ax, c.ay, softest > 1.3f, true);
 }
 
@@ -289,7 +290,13 @@ void Vehicles::walls(int i, float dt) {
       c.yawRate += (f.z * nn.x - f.x * nn.z) * o * -vn * .09f / fmaxf(D.length * .25f, 1);
       c.yawRate = clampf(c.yawRate, -3, 3);
       if (-vn > 1) shove(c, {q.x, c.p.y + .55f, q.z}, nn * (-vn * 1.18f)), c.calor = fmaxf(c.calor, 1.5f);
-      if (const V3 at{q.x - nn.x * r, c.p.y + .55f, q.z - nn.z * r}; -vn > 2.5f) golpear(c, at, -vn), destrozos.choque(at, nn, -vn);
+      const V3 at{q.x - nn.x * r, c.p.y + defensa(c, nn * -1.f), q.z - nn.z * r};
+      if (-vn > 1.5f) impactos.add({Golpe::Muro, Materia::Hormigon, (uint8_t)c.kind.k, (int16_t)i, -1, at, nn, -vn * 1.18f, suceso(c)});
+      if (-vn > 2.5f) golpear(c, at, -vn), destrozos.choque(at, nn, -vn);
+      if (-vn > 6) {                               // fuerte: ademas cabecea y se levanta como un solido
+        levanta(c, at, nn * (-vn * 1.18f), 0);
+        if (c.libre) return murosSuelto(i, dt);
+      }
     }
   }
 }
@@ -322,6 +329,7 @@ void Vehicles::shove(Vehicle& c, V3 at, V3 dv) {
 // alto, la franja que comparten las dos carrocerias, que decide a que altura se golpean; si no comparten ninguna, no se tocan.
 bool Vehicles::collide(int i, int j) {
   Vehicle &a = v_[i], &b = v_[j];
+  if (a.libre || b.libre) return solidos(i, j);
   const CarDims &da = dims(a.kind), &db = dims(b.kind);
   const float dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, R = (da.length + db.length) * .5f + .5f;
   if (dx * dx + dz * dz > R * R) return false;
@@ -388,6 +396,15 @@ bool Vehicles::collide(int i, int j) {
     destrozos.choque(mid, n, hard);
     a.calor = fmaxf(a.calor, 2.5f), b.calor = fmaxf(b.calor, 2.5f), a.still = b.still = 0;
     if (nhits < 8) hits[nhits++] = {i, j, {mid.x, fminf(a.p.y, b.p.y), mid.z}, hard};
+    impactos.add({Golpe::Coche, Materia::Metal, (uint8_t)(ma > mb ? a.kind.k : b.kind.k), (int16_t)i, (int16_t)j, mid, n, total * fmaxf(ia, ib), suceso(a)});
+    b.suceso = a.suceso, b.sucesoT = a.sucesoT;
+    if (hard > 5) {                                // y fuera del plano: el que lleva la defensa mas alta se sube al otro
+      const V3 fa = a.fwd(), fb = b.fwd();         // de lado manda la altura del que embiste, y el punto es el mismo para los dos
+      const float ha = a.p.y + defensa(a, n * -1.f), hb = b.p.y + defensa(b, n), wa = fabsf(dot(fa, n)) + .05f, wb = fabsf(dot(fb, n)) + .05f;
+      const float sube = clampf((ha - hb) * .9f, -.15f, .15f) * fminf(wa, wb);
+      const V3 p{mid.x, (ha * wa + hb * wb) / (wa + wb), mid.z};
+      levanta(a, p, a.v - va0, fmaxf(0, sube) * total * ia), levanta(b, p, b.v - vb0, fmaxf(0, -sube) * total * ib);
+    }
     if (hard > 2.5f) {                             // y los que esten al lado, por si les llega
       auto warn = [&](int k) { Vehicle& c = v_[k]; if (c.mode == CarMode::Loose && (c.p.x - mid.x) * (c.p.x - mid.x) + (c.p.z - mid.z) * (c.p.z - mid.z) < 64) c.calor = fmaxf(c.calor, .7f); };
       if (bruta) for (int k = 0; k < kMax; ++k) warn(k); else rejilla_.cerca(mid.x, mid.z, 8, warn);
@@ -395,15 +412,19 @@ bool Vehicles::collide(int i, int j) {
   }
   return true;
 }
-void Vehicles::golpear(Vehicle& c, V3 at, float dv) {
+void Vehicles::golpear(Vehicle& c, V3 at, float dv, bool rasca) {
+  marcar(c, at, dv, rasca);
   const float m0 = c.chapa[Z_MORRO], r0 = c.chapa[Z_COLA], i0 = c.chapa[Z_IZQ], d0 = c.chapa[Z_DER];
   hundir(c, at, dv);
   if (c.kind == CarKind::Moto) return;
   const Recolor* paint = ownPaint(c.kind) ? &paintRc_[(int)c.kind][c.paint & 15] : nullptr;
-  auto lose = [&](int bit, int what) { if (!(c.roto & bit)) c.roto |= (uint8_t)bit, destrozos.soltar(c, what, paint); };
+  auto lose = [&](int bit, int what) { if (!(c.roto & bit)) c.roto |= (uint16_t)bit, destrozos.soltar(c, what, paint); };
   if (m0 < .5f && c.chapa[Z_MORRO] >= .5f) lose(R_DELANTE, 4);
   if (r0 < .5f && c.chapa[Z_COLA] >= .5f) lose(R_DETRAS, 5);
-  if (fmaxf(m0, fmaxf(i0, d0)) < .7f && fmaxf(c.chapa[Z_MORRO], fmaxf(c.chapa[Z_IZQ], c.chapa[Z_DER])) >= .7f) lose(R_CRISTAL, 6);
+  const float peor = fmaxf(c.chapa[Z_MORRO], fmaxf(c.chapa[Z_IZQ], c.chapa[Z_DER]));
+  if (peor >= .42f && c.cristales < 1) c.cristales = 1;      // se raja; si va a mas, salta
+  if (fmaxf(m0, fmaxf(i0, d0)) < .7f && peor >= .7f) rompeCristal(c, at, 2);
+  if (dv > 4) for (int q = 0; q < 2; ++q) if (const float was = q ? d0 : i0, now = c.chapa[q ? Z_DER : Z_IZQ]; was < .3f && now >= .3f) lose(R_ESPEJO << q, 7 + q);
   // La puerta que ha recibido el golpe. La del conductor del jugador se queda: por ella tiene que salir
   const DoorCard& D = catalogue.doors(c.kind);
   if (c.kind == CarKind::Bus || !D.front()) return;
@@ -419,7 +440,7 @@ void Vehicles::consecuencias(float dt, V3 eye) {
   for (int i = 0; i < kMax; ++i) {
     Vehicle& c = v_[i];
     if (c.mode == CarMode::None) continue;
-    if (c.health > c.saludVista + 4 && c.health > 95) for (float& q : c.chapa) q = 0, c.roto = 0;   // recien reparado
+    if (c.health > c.saludVista + 4 && c.health > 95) for (float& q : c.chapa) q = 0, c.roto = 0, c.luces = c.cristales = c.nmarca = 0, c.marca[0] = c.marca[1] = c.marca[2] = c.marca[3] = Marca{};   // recien reparado
     if (c.health <= 0 && c.saludVista > 0 && c.kind != CarKind::Moto) c.arde = 14, destrozos.explosion(c.p + V3{0, dims(c.kind).height * .6f, 0});
     c.saludVista = c.health;
     if (c.health < 40 || c.slip > .45f || c.nivel == Nivel::Completa) destrozos.humear(c, eye, dt);
@@ -439,6 +460,14 @@ bool Vehicles::touching(int i, int j) const {
   const Vehicle &a = v_[i], &b = v_[j];
   const CarDims &da = dims(a.kind), &db = dims(b.kind);
   const float dx = a.p.x - b.p.x, dz = a.p.z - b.p.z, R = (da.length + db.length) * .5f + .5f;
+  if (a.libre || b.libre) {
+    Caja A[2], B[2];
+    V3 m, q[8];
+    float e;
+    const int na = cajas(a, A), nb = cajas(b, B);
+    for (int x = 0; x < na; ++x) for (int y = 0; y < nb; ++y) if (cajaCaja(A[x], B[y], {}, m, e, q)) return true;
+    return false;
+  }
   float lo, hi;
   if (dx * dx + dz * dz > R * R || !heights(a, b, lo, hi)) return false;
   V3 n, at;
@@ -461,6 +490,7 @@ void Vehicles::levels(float dt, V3 focus) {
     if (c.mode != CarMode::Loose && c.mode != CarMode::Player) { c.atras = {}, c.yawAtras = 0, c.debe = 0, c.nivel = Nivel::Simple; continue; }   // si se suelta, empieza de nuevo
     const float dx = c.p.x - focus.x, dz = c.p.z - focus.z, d2 = dx * dx + dz * dz, v2 = c.v.x * c.v.x + c.v.z * c.v.z;
     if (c.mode == CarMode::Player) { set(c, Nivel::Completa); continue; }
+    if (c.libre) { set(c, c.quieta > 1.2f && c.calor <= 0 && c.ayuda <= 0 && !despierto ? Nivel::Dormida : Nivel::Completa); continue; }   // suelto: entero hasta que se queda quieto
     if (d2 > kLejos * kLejos) { set(c, Nivel::Lejana); continue; }
     const Terreno& g = terreno_[i];
     const bool same = fabsf(c.p.x - g.at.x) + fabsf(c.p.z - g.at.z) < .02f && g.epoca == vi::mundo->epoca;
@@ -487,21 +517,21 @@ void Vehicles::tick(float h, float grip) {
     Vehicle& c = v_[i];
     if ((c.mode != CarMode::Loose && c.mode != CarMode::Player) || c.nivel >= Nivel::Lejana) continue;
     const bool whole = c.nivel == Nivel::Completa;
-    const float H = whole && fine > 1 ? h : 2 * h;
+    const float H = (whole && fine > 1) || c.libre ? h : 2 * h;
     c.debe += h;
     if (c.debe < h * .02f) continue;               // va adelantado
     c.debe -= H;
     c.antes = c.p, c.yawAntes = c.yaw;
-    { Sonda::Tramo t(Tr::Dinamica); whole ? tyres(i, H, grip) : physics(i, H, grip); }
-    { Sonda::Tramo t(Tr::Paredes); walls(i, H); }
-    c.spin = fmodf(c.spin + c.speed() * H / dims(c.kind).wheelR, 2 * PI);
+    { Sonda::Tramo t(Tr::Dinamica); c.libre ? volar(i, H, grip) : whole ? tyres(i, H, grip) : physics(i, H, grip); }
+    { Sonda::Tramo t(Tr::Paredes); c.libre ? murosSuelto(i, H) : walls(i, H); }
+    if (!c.libre) c.spin = fmodf(c.spin + c.speed() * H / dims(c.kind).wheelR, 2 * PI);
   }
-  Sonda::Tramo tc(Tr::Contactos);
-  contacts();
+  { Sonda::Tramo tc(Tr::Contactos); contacts(); }
+  sacudidas(h);
 }
 void Vehicles::step(float dt, V3 focus, float grip) {
   const uint32_t t0 = Sonda::ciclos();
-  nhits = ncue = 0;
+  nhits = ncue = 0, impactos.n = 0;
   fleet.look(focus);
   for (int i = 0; i < kMax; ++i) {  // una puerta que nadie sujeta se cierra sola, y antes si el coche arranca
     Vehicle& c = v_[i];
@@ -546,14 +576,15 @@ void Vehicles::step(float dt, V3 focus, float grip) {
     if (c.nivel == Nivel::Lejana) continue;
     ++(c.nivel == Nivel::Completa ? sonda.nCompleta : c.nivel == Nivel::Simple ? sonda.nSimple : sonda.nDormidos);
     c.still = c.v.x * c.v.x + c.v.z * c.v.z < .05f ? c.still + dt : 0;
+    c.adelanto = 0;
     if (c.nivel == Nivel::Dormida) { c.atras = {}, c.yawAtras = 0, c.debe = 0; continue; }
     if (c_->water(c.p.x, c.p.z, c.p.y)) c.flooded = true;
     // Si va por delante de la imagen, se dibuja donde estaba hace ese rato
-    const float ahead = -(c.debe + debe_), H = c.nivel == Nivel::Completa && fine > 1 ? h : 2 * h;
+    const float ahead = -(c.debe + debe_), H = (c.nivel == Nivel::Completa && fine > 1) || c.libre ? h : 2 * h;
     const V3 back = c.antes - c.p;
     if (ahead < 1e-4f || dot(back, back) > 9) { c.atras = {}, c.yawAtras = 0; continue; }
     const float k = clampf(ahead / H, 0, 1);
-    c.atras = back * k, c.yawAtras = remainderf(c.yawAntes - c.yaw, 2 * PI) * k;
+    c.atras = back * k, c.yawAtras = c.libre ? 0 : remainderf(c.yawAntes - c.yaw, 2 * PI) * k, c.adelanto = c.libre ? k * H : 0;
   }
   consecuencias(dt, focus);
   ciclos = Sonda::ciclos() - t0;

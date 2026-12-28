@@ -36,6 +36,7 @@ bool Vehicles::begin(const WorldData* w, const Collision* c, const Assets* commo
   wheel_ = common->find("wheel"), kit_ = common->find("motokit");
   for (int i = 0; i < (int)CarKind::Count; ++i) for (int j = 0; j < set_[i]->levels; ++j) repartirZonas(*set_[i]->lod[j], (CarKind)i);
   if (!destrozos.begin(common, set_[0]->info->paint[0])) return false;
+  destrozos.avisos = &impactos;
   clear();
   return wheel_ && kit_;
 }
@@ -65,7 +66,7 @@ void Vehicles::remove(int i) {
       fleet.car[c.fleet].golpes = guardarChapa(c);
       float lat;  // en mitad de la calzada estorbaria: la grua lo devuelve a su plaza
       const int e = w_->nearestEdge(c.p.x, c.p.z, 14, nullptr, &lat, c.p.y);
-      if (e >= 0 && fabsf(lat) < w_->edge[e].hw - 1.9f) fleet.home(c.fleet);
+      if ((c.libre && c.postura != Postura::Ruedas) || (e >= 0 && fabsf(lat) < w_->edge[e].hw - 1.9f)) fleet.home(c.fleet);
     }
   }
   c = Vehicle{}, terreno_[i] = Terreno{};
@@ -215,7 +216,7 @@ void Vehicles::updateParked(V3 focus) {
 const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada puerta sobre su bisagra y chapa hundida; nulo si no hay nada de eso
   if (nhinge_ >= kBones) return nullptr;
   const bool open = c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f;
-  if (!open && c.chapa[0] + c.chapa[1] + c.chapa[2] + c.chapa[3] < .08f && !c.roto) return nullptr;
+  if (!open && c.chapa[0] + c.chapa[1] + c.chapa[2] + c.chapa[3] < .08f && !(c.roto & ~R_CRISTAL)) return nullptr;
   M4* b = hinge_[nhinge_];
   for (int i = 0; i < 16; ++i) b[i] = M4{};
   const DoorCard& d = catalogue.doors(c.kind);
@@ -229,7 +230,8 @@ const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada p
     const V3 h{(k & 1 ? -1.f : 1.f) * (float)d.hx * .001f, 0, (float)(k < 2 ? d.za : d.zc) * .001f};
     b[1 + k] = translate(h) * rotY((k & 1 ? 1.f : -1.f) * 1.10f * c.door[k]) * translate(h * -1.f);
   }
-  if (!zonas(c, mesh, b) && !open) return nullptr;
+  if (!zonas(c, mesh, b) && !open && !(c.roto & (R_ESPEJO | R_ESPEJO << 1))) return nullptr;
+  espejos(c, mesh, b);
   ++nhinge_;
   return b;
 }
@@ -247,9 +249,27 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
   const M4* hinge = d < 34 && set.levels > 2 ? bones(c, own ? c.kind : ModelKind(c.kind.k)) : nullptr;
   // Solo la malla cercana tiene las puertas sueltas; la chapa hundida se ve en todas, y cada una cuesta lo que le toca por distancia
   const bool open = hinge && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
-  g.draw(open ? *set.lod[0] : set.pick(d / w.lod()), K, hinge, false, &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15], burnt || ownPaint(c.kind) ? 1 : 0, burnt ? 0 : boost);
+  const Mesh& malla = open ? *set.lod[0] : set.pick(d / w.lod());
+  const Recolor* rc = &paintRc_[(int)c.kind][burnt ? 4 : c.paint & 15];
+  int nrc = burnt || ownPaint(c.kind) ? 1 : 0;
+  if (c.cristales >= 2 && d < 60 && nsin_ < kBones) {   // sin lunas: el hueco se ve negro
+    Recolor* q = sinCristal_[nsin_++];
+    int k = 0;
+    if (nrc) q[k++] = *rc;
+    for (uint32_t i = 0; i < malla.ncl && k < 3; ++i) if (const uint16_t p = malla.cl[i].pal; destrozos.esCristal(p) && !(k && q[k - 1].from == p)) q[k++] = {p, paintRc_[0][4].to};
+    rc = q, nrc = k;
+  }
+  g.draw(malla, K, hinge, false, rc, nrc, burnt ? 0 : boost);
+  if (d < 26 && !burnt) heridas(g, c, set, K, hinge, d, boost);
   if (c.police && c.kind == CarKind::Moto) g.draw(kit_->pick(d / w.lod()), B, nullptr, false, nullptr, 0, boost);
-  if (d < 60) w.shadow(g, *shadow_[(int)c.kind], c.visto(), c.n, c.yaw + c.yawAtras, D.length / dims(CarKind(c.kind)).length);
+  if (d < 60) {
+    V3 p = c.visto(), n = c.n;
+    if (GroundHit gh; c.libre && c_->ground(p.x, p.z, c.centro().y + .4f, gh)) {   // en el aire o volcado, la sombra se queda en el suelo, bajo el centro
+      const V3 o = c.visto() + (c.centro() - c.p);
+      p = {o.x, gh.y - ((o.x - p.x) * gh.n.x + (o.z - p.z) * gh.n.z) / fmaxf(gh.n.y, .3f), o.z}, n = gh.n;
+    }
+    w.shadow(g, *shadow_[(int)c.kind], p, n, c.yaw + c.yawAtras, D.length / dims(CarKind(c.kind)).length);
+  }
   if (d < 70) {
     const bool moto = c.kind == CarKind::Moto;
     const float steer = c.steer * carTune(c.kind).steer / (1 + c.speed() * c.speed() * .0052f);
@@ -272,15 +292,15 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
     const float base = c.kind == CarKind::Truck || c.kind == CarKind::Bus ? .15f : 0;
     for (int s = 0; s < (hw > 0 ? 2 : 1); ++s) {
       const float x = s ? -hw : hw;
-      if (hurt > .35f && s == (c.driver & 1) && hw > 0) continue;  // foco roto
+      const bool faro = !(c.luces >> s & 1), piloto = !(c.luces >> (2 + s) & 1);   // los rotos no dan luz
       if (c.lights & CL_HEAD && night > .15f) {
-        w.halo(B.point({x, h + base, hl + .06f}), 1.15f, .85f * night, HC_WHITE);
-        w.halo(B.point({x, h + base + .1f, -hl - .06f}), .6f, .5f * night, HC_RED);
+        if (faro) w.halo(B.point({x, h + base, hl + .06f}), 1.15f, .85f * night, HC_WHITE);
+        if (piloto) w.halo(B.point({x, h + base + .1f, -hl - .06f}), .6f, .5f * night, HC_RED);
       }
-      if (c.lights & CL_BRAKE) w.halo(B.point({x, h + base + .1f, -hl - .06f}), 1.f, night > .3f ? 1.f : .7f, HC_RED);
+      if (c.lights & CL_BRAKE && piloto) w.halo(B.point({x, h + base + .1f, -hl - .06f}), 1.f, night > .3f ? 1.f : .7f, HC_RED);
       if (c.lights & (s ? CL_RIGHT : CL_LEFT) && fmodf(time * 1.6f, 1) < .5f) {
-        w.halo(B.point({x * 1.12f, h + base, hl}), .55f, .9f, HC_WARM);
-        w.halo(B.point({x * 1.12f, h + base, -hl}), .55f, .9f, HC_WARM);
+        if (faro) w.halo(B.point({x * 1.12f, h + base, hl}), .55f, .9f, HC_WARM);
+        if (piloto) w.halo(B.point({x * 1.12f, h + base, -hl}), .55f, .9f, HC_WARM);
       }
     }
     if (c.lights & CL_SIREN) {
@@ -289,7 +309,7 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       const float z = c.kind == CarKind::Ambulance ? .95f : moto ? -.84f : -.15f, x = moto ? .05f : .4f;
       w.halo(B.point({f ? -x : x, moto ? 1.24f : D.height + .1f, z}), moto ? 1.6f : 2.4f, 1, f ? HC_RED : HC_BLUE);
     }
-    if (c.lights & CL_HEAD && night > .3f && d < 60) {
+    if (c.lights & CL_HEAD && night > .3f && d < 60 && (c.luces & 3) != 3 && !c.volcado()) {
       const V3 q = F.point({0, 0, hl + 5.2f});
       GroundHit gh;
       if (c_->ground(q.x, q.z, q.y + 1.5f, gh)) w.lightPool(g, {q.x, gh.y, q.z}, gh.n, player ? 5.2f : 4.2f);
@@ -300,6 +320,41 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       const float t = fmodf(time * .9f + i * .33f, 1);
       w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 14 ? .75f : c.health < 28 ? .45f : .22f));
     }
+}
+void Vehicles::heridas(Gfx& g, const Vehicle& c, const ObjSet& set, const M4& K, const M4* hinge, float d, int boost) {
+  if (c.kind == CarKind::Moto) return;
+  if (c.cristales == 1 && d < 20) destrozos.grieta(g, *set.lod[0], K, c.driver & 1 ? .4f : -.35f, boost);
+  if (!c.nmarca) return;
+  const CarDims& D = dims(c.kind);
+  const float W = D.width * .5f, L = D.length * .5f;
+  for (const Marca& m : c.marca) {
+    const int que = m.forma & 3, cara = m.forma >> 2 & 7;
+    if (!que) continue;
+    V3 l{(float)m.x / 127 * W, (float)m.y / 127 * D.height, (float)m.z / 127 * L};
+    const float t = que == 3 ? .5f : .22f + .055f * (float)(m.forma >> 5), giro = (float)(m.x * 3 + m.z) * .01f;
+    M4 a;
+    if (cara < 2) {                               // costado: la carroceria se estrecha hacia las puntas
+      const float s = cara ? -1.f : 1.f;
+      l.z = clampf(l.z, -L + .25f, L - .25f), l.x = s * (W * (.80f + .20f * smooth(0, .62f, L - fabsf(l.z))) + .016f);
+      a = translate(l) * rotY(s * PI / 2) * rotZ(giro * .2f) * scale({t * 1.5f, t * .8f, 1});
+    } else if (cara < 4) {                        // morro y cola: algo abombados
+      const float s = cara == 3 ? -1.f : 1.f;
+      const float ancho = W * (que == 3 ? 1.f : .72f);
+      l.x = clampf(l.x, -ancho, ancho) * .8f, l.z = s * (L + (s > 0 ? .06f : .05f) * (1 - (l.x / W) * (l.x / W)) + .016f);
+      a = translate(l) * rotY(s > 0 ? 0 : PI) * rotZ(que == 3 ? 0 : giro * .2f) * scale(que == 3 ? V3{W * .19f, .085f, 1} : V3{t, t * .7f, 1});
+    } else {
+      V3 k[12];
+      casco(c.kind, k);
+      l.x = clampf(l.x, -fabsf(k[8].x) * .8f, fabsf(k[8].x) * .8f), l.z = clampf(l.z, k[10].z + .2f, k[8].z - .15f), l.y = D.height + .045f;
+      a = translate(l) * rotX(-PI / 2) * rotZ(giro) * scale({t * 1.4f, t, 1});
+    }
+    destrozos.marca(g, hinge ? K * hinge[cara == 4 ? 0 : huesoDe(c.kind, l)] * a : K * a, que, boost);
+  }
+}
+bool Vehicles::dentro(const Vehicle& c, V3 p, float aire) const {
+  const CarDims& D = dims(c.kind);
+  const V3 l = alReves(c.frame(), p - c.visto());
+  return fabsf(l.x) < D.width * .5f + aire && fabsf(l.z) < D.length * .5f + aire && l.y > -aire && l.y < D.height + aire;
 }
 void Vehicles::drawParked(Gfx& g, WorldView& w) {
   const V3 e = w.eye();
@@ -322,13 +377,14 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
 }
 void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
   const V3 e = w.eye();
-  nhinge_ = 0;
+  nhinge_ = nsin_ = 0;
   for (int i = 0; i < kMax; ++i) {
     const Vehicle& c = v_[i];
     if (c.mode == CarMode::None) continue;
     const CarDims& D = dims(c.kind);
     const float d = len(c.p - e);
     if (d > 260 || !g.visible({c.p.x, c.p.y + D.height / 2, c.p.z}, D.length * .62f + (w.night() > .3f ? 5 : 0))) continue;
+    if (d < D.length && dentro(c, e, .22f)) continue;   // pasa por encima de la camara: por dentro no hay nada que ver
     drawOne(g, w, c, d, time, i == player);
   }
   drawParked(g, w);
