@@ -123,8 +123,10 @@ void helper(void*) {
   for (;;) {
     A->sem_take(go, UINT32_MAX);
     const int j = job;
+    const uint64_t t = sonda.on ? A->micros() : 0;
     if (j == JOB_GEOMETRY) game.gfx()->geometry(1);
     if (j == JOB_RASTER) game.gfx()->raster(1);
+    if (t) sonda.ayudante += (uint32_t)(A->micros() - t);
     A->sem_give(done);
     if (j == JOB_END) return;
   }
@@ -133,7 +135,9 @@ void both(Job j) {
   job = j, A->sem_give(go);
   if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
   if (j == JOB_RASTER) game.gfx()->raster(0);
+  const uint64_t t = sonda.on ? A->micros() : 0;
   A->sem_take(done, UINT32_MAX);
+  if (t) sonda.esperando += (uint32_t)(A->micros() - t);
 }
 void storageTask(void*) {
   while (!stop)

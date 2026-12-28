@@ -56,14 +56,21 @@ void repartirZonas(const Mesh& m, ModelKind k) {
   const CarDims& D = Vehicles::dims(k);
   const float u = m.scale, W = D.width * .5f;
   // Capo: los vertices de dentro de la tapa. Los del borde se quedan con el morro, asi que al combarse no se abre
-  if (k != CarKind::Van && k != CarKind::Ambulance && k != CarKind::Bus && k != CarKind::Truck)
+  if (k != CarKind::Van && k != CarKind::Ambulance && k != CarKind::Bus && k != CarKind::Truck) {
+    const int zc = (int)((p.zf + .12f) / u), zm = (int)((D.length * .5f - .16f) / u), y0 = (int)(D.height * .42f / u), y1 = (int)(D.height * .72f / u), xm = (int)(W * .47f / u);
+    uint16_t otro[320];                          // los que estan por ahi y no son tapa
+    int no = 0;
     for (uint32_t i = 0; i < m.nv; ++i) {
-      const float x = fabsf((float)v[i].x * u), z = (float)v[i].z * u, y = (float)v[i].y * u;
-      if (v[i].bones >> 4 >= B_MORRO && v[i].ny > 70 && x < W * .47f && y > D.height * .42f && y < D.height * .72f && z > p.zf + .12f && z < D.length * .5f - .16f) v[i].bones = B_CAPO << 4;
+      if (v[i].z < zc - 2 || v[i].z > zm + 2 || v[i].y < y0 - 2 || v[i].y > y1 + 2 || abs(v[i].x) > xm + 2) continue;
+      if (v[i].bones >> 4 >= B_MORRO && v[i].ny > 70 && abs(v[i].x) < xm && v[i].y > y0 && v[i].y < y1 && v[i].z > zc && v[i].z < zm) v[i].bones = B_CAPO << 4;
+      else if (no < 320) otro[no++] = (uint16_t)i;
     }
-  for (uint32_t i = 0; i < m.nv; ++i)             // donde la tapa toca otra pieza hay dos vertices en el mismo sitio: ese borde tampoco se levanta
-    for (uint32_t j = 0; j < m.nv && v[i].bones >> 4 == B_CAPO; ++j)
-      if (v[j].bones >> 4 != B_CAPO && abs(v[i].x - v[j].x) + abs(v[i].y - v[j].y) + abs(v[i].z - v[j].z) <= 2) v[i].bones = v[j].bones;
+    for (uint32_t i = 0; i < m.nv; ++i)           // donde la tapa toca otra pieza hay dos vertices en el mismo sitio: ese borde tampoco se levanta
+      for (int j = 0; j < no && v[i].bones >> 4 == B_CAPO; ++j) {
+        const PVtx& q = v[otro[j]];
+        if (abs(v[i].x - q.x) + abs(v[i].y - q.y) + abs(v[i].z - q.z) <= 2) v[i].bones = q.bones;
+      }
+  }
   // Retrovisores: lo unico que sobresale de los costados a la altura de la ventanilla
   for (int lado = 0; lado < 2; ++lado) {
     const float g = lado ? -1.f : 1.f;

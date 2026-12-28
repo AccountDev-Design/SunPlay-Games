@@ -629,13 +629,19 @@ void Missions::buddies(float dt) {
           continue;
         }
         if (s.player.state != PState::Exit || !join_[k]) {
-          if (s.nrider < 3) s.rider[s.nrider++] = {p.look, p.face, seat_[k]};
+          if (s.nrider < 3) s.riderCar = pc, s.rider[s.nrider++] = {p.look, p.face, seat_[k]};
           p.p = s.cars[pc].p;
           continue;
         }
-      } else if (!join_[k] || s.player.state != PState::Foot) continue;
+      } else if (!join_[k] || s.player.state != PState::Foot) {   // el jugador ha salido despedido: ellos siguen en el coche hasta que se levante
+        if (s.player.state == PState::Down && carWas_ >= 0 && s.cars[carWas_].mode != CarMode::None) {
+          if (s.nrider < 3) s.riderCar = carWas_, s.rider[s.nrider++] = {p.look, p.face, seat_[k]};
+          p.p = s.cars[carWas_].p;
+        }
+        continue;
+      }
       aboard_[k] = false;  // el jugador se baja: el tambien, por su puerta
-      if (carWas_ >= 0 && s.cars[carWas_].mode != CarMode::None && flat(s.cars[carWas_].p, s.player.p) < 12) {
+      if (carWas_ >= 0 && s.cars[carWas_].mode != CarMode::None && flat(s.cars[carWas_].p, s.player.p) < 60) {
         s.crowd.getOff(cast_[k], carWas_, seat_[k], false);
         continue;
       }

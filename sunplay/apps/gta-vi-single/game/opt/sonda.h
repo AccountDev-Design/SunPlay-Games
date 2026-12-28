@@ -37,6 +37,7 @@ class Sonda {
     uint32_t imagenes = 0, tarde = 0;
     float media = 0, peor = 0, p50 = 0, p95 = 0, p99 = 0, fps = 0;    // trabajo por imagen, sin la espera de la pantalla
     float fase[(int)Phase::Count] = {}, faseMax[(int)Phase::Count] = {};
+    float nucleo1 = 0, nucleo1Max = 0, espera = 0;                    // trabajo del segundo nucleo, y lo que el primero lo espera al acabar su parte
     float tramo[kTramos] = {}, tramoMax[kTramos] = {}, veces[kTramos] = {};
     uint32_t psramLibre = 0, psramUsada = 0, psramPico = 0, internaLibre = 0, internaUsada = 0, internaPico = 0;
     float completa = 0, simple = 0, dormidos = 0;                     // vehiculos de cada nivel, de media
@@ -46,6 +47,9 @@ class Sonda {
   bool serie = false;                            // ademas, una linea por el puerto serie cada `cada` segundos
   float cada = 5;
   float mhz = 0;                                 // ciclos por microsegundo; 0: se calcula contra micros()
+  // Segundo nucleo, en microsegundos de esta imagen. Los apunta puerto.cpp entre un semaforo y el siguiente: nunca los dos a la vez
+  uint32_t ayudante = 0, esperando = 0;
+  float nucleo1 = 0, espera = 0;                 // de media en el ultimo segundo
   int nCompleta = 0, nSimple = 0, nDormidos = 0; // los apunta Vehicles en cada imagen
   void memoria(const MemoryInfo& m) { if (!base_) base_ = true, big0_ = m.bigFree, fast0_ = m.fastFree; }   // antes de pedir nada
   void clear();
@@ -67,6 +71,8 @@ class Sonda {
   uint32_t cubo_[kCubos] = {};
   uint64_t seg_[kTramos] = {}, us0_ = 0;          // ventana de un segundo
   uint32_t segMax_[kTramos] = {}, segN_ = 0, segUs_ = 0, cy0_ = 0, big0_ = 0, fast0_ = 0;
+  uint64_t ayud_ = 0, esp_ = 0, segAyud_ = 0, segEsp_ = 0;
+  uint32_t ayudMax_ = 0;
   uint64_t completa_ = 0, simple_ = 0, dormidos_ = 0;
   int completaMax_ = 0;
   float tSerie_ = 0;

@@ -42,7 +42,7 @@ bool Vehicles::begin(const WorldData* w, const Collision* c, const Assets* commo
 }
 void Vehicles::clear() {
   for (int i = 0; i < kMax; ++i) remove(i);
-  debe_ = 0, techo = 99, calma_ = 0;
+  debe_ = 0, techo = 99, calma_ = 0, sucesos_ = 0, impactos.n = 0;
   destrozos.clear();
 }
 int Vehicles::spawn(ModelKind k, int paint, V3 p, float yaw, CarMode m) {

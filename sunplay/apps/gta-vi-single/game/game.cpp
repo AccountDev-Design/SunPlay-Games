@@ -169,13 +169,20 @@ void Game::newGame() {
   const WPoi& a = world_->poi[std::max(0, world_->poiNamed("Varadero Sur"))];
   const WPoi& b = world_->poi[std::max(0, world_->poiNamed("Depto de Lucía"))];
   s->other.p = V3{b.x, b.y, b.z} - V3{sinF(b.yaw), 0, cosF(b.yaw)} * 3.2f, s->other.yaw = b.yaw + PI, s->other.placed = true;
-  s->start(V3{a.x, a.y + .5f, a.z} - V3{sinF(a.yaw), 0, cosF(a.yaw)} * 4.f, a.yaw + PI, 7, 1);
+  const V3 at = V3{a.x, a.y + .5f, a.z} - V3{sinF(a.yaw), 0, cosF(a.yaw)} * 4.f;
+  s->start(at, a.yaw + PI, 7, 1);
   for (auto& q : pin_) q = {};
   pinNow_ = -1, scenesSeen = 1;
   played = 0, playing = true;
   autoT_ = 0, lastZone_ = -1, moneyWas_ = s->eco.money, objWas_ = nullptr, tvOn_ = false;
   go(Screen::Play);
-  if (cfg.autosave && !saves.busy()) capture(*saves.draft()), saves.write(0);  // salir a mitad de la primera mision no obliga a empezar de cero
+  if (cfg.autosave && !saves.busy()) {            // salir a mitad de la primera mision no obliga a empezar de cero
+    SaveData& d = *saves.draft();
+    capture(d);
+    SaveData::Hero& h = d.hero[s->hero];          // el fundido aun no lo ha colocado: sin esto, al continuar saldria en la esquina del mapa
+    h.x = at.x, h.y = at.y, h.z = at.z, h.yaw = a.yaw + PI;
+    saves.write(0);
+  }
   mis->startStory(0);  // la historia empieza sola
 }
 void Game::bench() {
@@ -313,7 +320,8 @@ void Game::restore(const SaveData& d) {
   S.crime.arsenal.found = d.stashes & ((1u << Arsenal::kStashes) - 1);
   S.crime.armory.memo = {good(d.shopClosed, 0, hours, 0), {good(d.shopGrudge[0], 0, hours, 0), good(d.shopGrudge[1], 0, hours, 0)}, d.shopIncidents < 0 ? 0 : d.shopIncidents > 99 ? 99 : d.shopIncidents};
   S.homeStage = d.home < 0 ? 0 : d.home > 2 ? 2 : d.home;
-  S.start({good(h.x, 0, kWorldW, 3166), good(h.y, -10, 400, 5) + .5f, good(h.z, 0, kWorldD, 3575)}, good(h.yaw, -10, 10, 0), good(d.hour, 0, 24, 9), (uint32_t)d.day * 31 + 7);
+  const bool nada = h.x < 1 && h.z < 1;           // las recien empezadas hasta la 1.2.0 no apuntaban el sitio
+  S.start({nada ? 3166 : good(h.x, 0, kWorldW, 3166), nada ? 5.5f : good(h.y, -10, 400, 5) + .5f, nada ? 3575 : good(h.z, 0, kWorldD, 3575)}, good(h.yaw, -10, 10, 0), good(d.hour, 0, 24, 9), (uint32_t)d.day * 31 + 7);
   heroIn(h, S.eco);
   S.weather.setDay(d.day);
   if (d.sky >= 0 && d.sky < (int)Sky::Count) S.weather.setSky((Sky)d.sky, 3), S.weather.snap();

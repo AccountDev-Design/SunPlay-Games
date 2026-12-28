@@ -6,6 +6,7 @@
 namespace gp4 {
 using namespace theme;
 namespace {
+const char* const kLenta[4] = {"No", "x 0,25", "x 0,35", "x 0,5"};   // el mismo orden que Escala en Game::applySettings
 template <size_t N>
 const char* cash(int n, char (&b)[N]) {
   if (n >= 1000 || n <= -1000) snprintf(b, N, "%d.%03d $", n / 1000, abs(n) % 1000); else snprintf(b, N, "%d $", n);
@@ -212,7 +213,7 @@ void Game::scrSettings() {
       static const char* const A[4] = {"No", "Cada 2 min", "Cada 5 min", "Cada 10 min"}, *const T[3] = {"48 minutos", "24 minutos", "12 minutos"}, *const F[3] = {"Básica", "Normal", "Completa"};
       ch |= ui.level("Densidad de tráfico", c.traffic, 0, 10), ch |= ui.level("Densidad de vecinos", c.people, 0, 10), ch |= ui.pick("Simulación lejana", c.farSim, F, 3);
       ch |= ui.pick("Guardado automático", c.autosave, A, 4), ch |= ui.pick("Duración del día", c.timeSpeed, T, 3), ch |= ui.toggle("Recordar el objetivo", c.reminder);
-      ch |= ui.toggle("Cámara lenta en accidentes", c.slowmo);
+      ch |= ui.pick("Cámara lenta en accidentes", c.slowmo, kLenta, 4);
       restore(Settings::G_PLAY);
       break;
     }
@@ -235,7 +236,7 @@ void Game::scrSettings() {
     case 6: {
       static const char* const D[3] = {"Cerca", "Normal", "Lejos"}, *const F[5] = {"Muy cerrado", "Cerrado", "Normal", "Abierto", "Muy abierto"};
       ch |= ui.pick("Distancia", c.camDist, D, 3), ch |= ui.pick("Campo de visión", c.fov, F, 5), ch |= ui.toggle("Volver sola detrás del coche", c.autoCenter);
-      ch |= ui.level("Temblor", c.shake, 0, 10), ch |= ui.toggle("Plano lateral en accidentes", c.crashCam), ch |= ui.toggle("Cámara lenta en accidentes", c.slowmo);
+      ch |= ui.level("Temblor", c.shake, 0, 10), ch |= ui.toggle("Plano de cine en accidentes", c.crashCam), ch |= ui.pick("Cámara lenta en accidentes", c.slowmo, kLenta, 4);
       restore(Settings::G_CAMERA);
       break;
     }
@@ -756,7 +757,7 @@ void Game::scrHelp() {
   ui.endList();
   switch (t) {
     case 0: snprintf(body, sizeof body, "%s %s %s %s: caminar.\n%s: correr. %s: saltar.\nEl ratón mueve la cámara; la rueda la acerca.\n%s: cambiar de cámara. %s: mirar atrás.\n%s: cámara de cine.\n\nBotón izquierdo: golpear o usar el equipo. Botón derecho: cubrirse o apuntar.\nQuien cae se queda aturdido un rato y luego se levanta.\n\nA pie, flechas a los lados: cambiar de arma. Abajo: guardarla. 1 a 8: sacar la de ese puesto.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_RUN), key(5, A_JUMP), key(6, A_CAMERA), key(7, A_LOOKBACK), key(8, A_CINEMA)); break;
-    case 1: snprintf(body, sizeof body, "%s: subir o bajar.\n%s y %s: acelerar y frenar.\n%s: freno de mano. %s: bocina. %s: luces.\nFlechas izquierda y derecha: cambiar de emisora.\n\nCada modelo tiene su peso, su motor y su agarre. Los golpes se acumulan: primero pierde fuerza, luego echa humo y al final no arranca. En un taller queda como nuevo, y si te atascas aparece el icono de la grúa.\nEl depósito se llena en las gasolineras.", key(0, A_VEHICLE), key(1, A_FORWARD), key(2, A_BACK), key(3, A_BRAKE), key(4, A_HORN), key(5, A_LIGHTS)); break;
+    case 1: snprintf(body, sizeof body, "%s: subir o bajar.\n%s y %s: acelerar y frenar.\n%s: freno de mano. %s: bocina. %s: luces.\nFlechas izquierda y derecha: cambiar de emisora.\n\nCada modelo tiene su peso, su motor y su agarre. Los golpes se acumulan: primero pierde fuerza, luego echa humo y al final no arranca. En un taller queda como nuevo, y si te atascas o vuelcas aparece el icono de la grúa. También puedes salir y empujarlo hasta ponerlo en pie.\nEl depósito se llena en las gasolineras.", key(0, A_VEHICLE), key(1, A_FORWARD), key(2, A_BACK), key(3, A_BRAKE), key(4, A_HORN), key(5, A_LIGHTS)); break;
     case 2: snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s + %s oculta o muestra los iconos. La combinación se cambia en Configuración, Esquema de control, y se recuerda.", key(0, A_USE), key(1, A_VEHICLE), key(0, A_USE), key(2, A_PHONE), key(3, A_MAP), cfg.hudMod ? keyName(cfg.hudMod) : "", key(4, A_USE)), snprintf(k[5], sizeof k[5], "%s", keyName(cfg.hudKey)); break;
     case 3: snprintf(body, sizeof body, "%s abre el mapa de los 14 km2: calles, barrios, viviendas, locales, tu posición y lo pendiente.\n\nArrastra con el ratón o las flechas. La rueda acerca. Intro pone un marcador y traza la ruta; otra vez Intro sobre él lo quita. Caben ocho.\n%s: pantalla completa.\n\nEl minimapa gira contigo y se puede cambiar de tamaño o quitar en Configuración, Interfaz.", key(0, A_MAP), key(1, A_VEHICLE)); break;
     case 4: snprintf(body, sizeof body, "%s abre el teléfono: pedir un taxi o tu coche, trabajos de reparto y de taxista, circuitos, la mochila, la tienda, la cámara y el cambio de protagonista.\n\nEn el taxi eliges el destino en el mapa. Si no quieres esperar, el icono de salir salta el viaje.", key(0, A_PHONE)); break;

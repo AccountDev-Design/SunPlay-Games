@@ -89,6 +89,10 @@ int main(int, char** argv) {
   CHECK(g.loadSlot(0), "no carga la partida recien empezada");
   A.settle();
   CHECK(g.playing && !g.mis->active() && g.mis->offered() == 0, "al volver no se ofrece la primera mision");
+  {
+    const V3 q = g.mis->anchor(kMission[0].start);
+    CHECK(sqrtf((g.s->player.p.x - q.x) * (g.s->player.p.x - q.x) + (g.s->player.p.z - q.z) * (g.s->player.p.z - q.z)) < 40, "al volver no esta donde empieza la historia: %.0f %.0f", g.s->player.p.x, g.s->player.p.z);
+  }
   // Una partida con de todo
   Session& s = *g.s;
   g.mis->done = 0x3FF, g.mis->choice[0] = 2, g.mis->spots = 0x55, g.mis->races = 1, g.mis->fares = 3;

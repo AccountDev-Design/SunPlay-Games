@@ -97,9 +97,10 @@ static const Place L[] = {
     {"ciudad residencial, giro", {2280, 30, 2030}, 0, 18, 25, 0, Sky::Clear, {}}, {"industrial, giro", {2700, 20, 3200}, 0, 13, 25, 0, Sky::Clear, {}}, {"sierra, mirador", {1010, 300, 720}, 0, 15, 25, 0, Sky::Clear, {}},
     {"financiero de noche, giro", {2700, 30, 2960}, 1, 20, 25, 0, Sky::Clear, {}}, {"al volante por el centro", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}}, {"al volante, autopista", {2145, 30, 2100}, 0, 12, 0, 1, Sky::Clear, {2145, 5, 1000}},
     {"menu principal", {}, 0, 0, 0, 2, Sky::Clear, {}}, {"presentacion", {}, 0, 0, 0, 3, Sky::Clear, {}}, {"suburbio, giro", {1700, 30, 2350}, 0, 10, 25, 0, Sky::Clear, {}},
-    // El banco de conduccion (game/opt/banco): sitios 12 a 17
+    // El banco de conduccion (game/opt/banco): sitios 12 a 18
     {"banco: centro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: residencial", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: trafico elevado", {}, 0, 0, 0, 6, Sky::Clear, {}},
-    {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}}};
+    {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}},
+    {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}}};
 int main() {
   g.instant = L[arg.scene].kind != 3;
   const uint64_t t0 = instret();

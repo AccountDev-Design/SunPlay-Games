@@ -5,7 +5,8 @@ namespace gp4 {
 static const Escenario::Sitio kSitio[Escenario::kN] = {
     {"centro", {2324, 30, 1560}, 0, 17, {2700, 5, 2960}},        {"residencial", {2280, 30, 2030}, 0, 18, {1700, 5, 2350}},
     {"trafico elevado", {2324, 30, 1560}, 0, 9, {2700, 5, 2960}}, {"choques en cadena", {830, 8, 3640}, PI / 2, 12, {}},
-    {"muchos vehiculos", {830, 8, 3640}, PI / 2, 12, {}},         {"efectos de dano", {830, 8, 3640}, PI / 2, 12, {}}};
+    {"muchos vehiculos", {830, 8, 3640}, PI / 2, 12, {}},         {"efectos de dano", {830, 8, 3640}, PI / 2, 12, {}},
+    {"expulsiones", {830, 8, 3640}, PI / 2, 12, {}}};
 const Escenario::Sitio& Escenario::sitio(int k) { return kSitio[k]; }
 void Escenario::anillo(Session& s, int n, float r, bool hurt) {
   static const CarKind K[8] = {CarKind::Sedan, CarKind::Hatch, CarKind::Suv, CarKind::Pickup, CarKind::Van, CarKind::Sport, CarKind::Truck, CarKind::Bus};
@@ -73,11 +74,31 @@ void Escenario::drive(Session& s, Input& in, float dt) {
     key(A_FORWARD, v < want), key(A_BACK, v > want + 2.5f), key(A_LEFT, e > .05f), key(A_RIGHT, e < -.05f);
     return;
   }
+  // Quien mira no se mueve: si un coche lo tira, vuelve a su sitio. Asi la camara ve siempre lo mismo
+  if (f == 0) sitio_ = s.player.p;
+  else if (s.player.state != PState::Foot || len(s.player.p - sitio_) > 1) s.player.place(sitio_, PI / 2), s.cam.reset(s.player.target());
+  if (k_ == 6) {                                  // cada segundo y medio, un choque de frente con gente dentro: vuelos, caidas y ragdoll sin parar
+    s.cam.yaw = PI / 2;
+    if (f == 0) anillo(s, 8, 24, false);
+    if (f % 45 == 0) for (int k = 0; k < 2; ++k) {
+      Vehicle& c = s.cars[ring_[(f / 45 * 2 + k) % nring_]];
+      if (c.mode == CarMode::None) continue;
+      const CarKind clase = c.kind;
+      const uint8_t pintura = c.paint;
+      const V3 p{s.player.p.x + 24, s.player.p.y, s.player.p.z + (k ? 9.f : -9.f)};
+      s.cars.remove(ring_[(f / 45 * 2 + k) % nring_]);
+      const int v = s.cars.spawn(clase, pintura, p, k ? PI : 0, CarMode::Loose);
+      if (v < 0) continue;
+      ring_[(f / 45 * 2 + k) % nring_] = v;
+      s.cars[v].driver = (uint8_t)(20 + f / 45 * 2 + k), s.cars[v].v = s.cars[v].fwd() * rng_.r(17, 23);
+    }
+    return;
+  }
   if (f == 0) anillo(s, k_ == 3 ? 10 : k_ == 4 ? 20 : 12, k_ == 4 ? 34.f : 20.f, k_ == 5);
   s.cam.yaw = PI / 2;
   for (int i = 0; i < nring_; ++i) {
     Vehicle& c = s.cars[ring_[i]];
-    if (c.mode == CarMode::None) continue;
+    if (c.mode == CarMode::None || c.libre) continue;
     c.fuel = 1;
     if (k_ == 4) { c.health = 100, c.brake = 0, c.throttle = .7f, c.steer = i & 1 ? .55f : -.55f; continue; }     // todos rodando en circulos
     if (k_ == 5 && f % 60 == 0 && f) c.health = 8 + (float)(i * 11 % 40);
@@ -110,14 +131,14 @@ int Pasada::texto(char* out, int n, const char* version, int k) const {
   if (k < 0) {
     int o = snprintf(out, (size_t)n, "GTA VI The Single Edition %s: banco de conduccion\nescena;IPS;media ms;p50;p95;p99;peor;tarde;logica;escena;geometria;relleno;interfaz", version);
     for (int i = 0; i < Sonda::kTramos && o < n; ++i) o += snprintf(out + o, (size_t)(n - o), ";%s us", Sonda::nombre(i));
-    if (o < n) o += snprintf(out + o, (size_t)(n - o), ";fisica completa;simple;dormidos;PSRAM usada KB;pico;libre;interna usada KB;pico;libre\n");
+    if (o < n) o += snprintf(out + o, (size_t)(n - o), ";nucleo 1 ms;maximo;espera ms;fisica completa;simple;dormidos;PSRAM usada KB;pico;libre;interna usada KB;pico;libre\n");
     return o < n ? o : n - 1;
   }
   const Sonda::Informe& q = r[k];
   int o = snprintf(out, (size_t)n, "%s;%.1f;%.2f;%.1f;%.1f;%.1f;%.2f;%u", kSitio[k].name, (double)q.fps, (double)q.media / 1000, (double)q.p50 / 1000, (double)q.p95 / 1000, (double)q.p99 / 1000, (double)q.peor / 1000, (unsigned)q.tarde);
   for (int i = 0; i < 5 && o < n; ++i) o += snprintf(out + o, (size_t)(n - o), ";%.2f", (double)q.fase[i] / 1000);
   for (int i = 0; i < Sonda::kTramos && o < n; ++i) o += snprintf(out + o, (size_t)(n - o), ";%.0f", (double)q.tramo[i]);
-  if (o < n) o += snprintf(out + o, (size_t)(n - o), ";%.1f;%.1f;%.1f;%u;%u;%u;%u;%u;%u\n", (double)q.completa, (double)q.simple, (double)q.dormidos, (unsigned)(q.psramUsada >> 10), (unsigned)(q.psramPico >> 10), (unsigned)(q.psramLibre >> 10), (unsigned)(q.internaUsada >> 10), (unsigned)(q.internaPico >> 10), (unsigned)(q.internaLibre >> 10));
+  if (o < n) o += snprintf(out + o, (size_t)(n - o), ";%.2f;%.2f;%.2f;%.1f;%.1f;%.1f;%u;%u;%u;%u;%u;%u\n", (double)q.nucleo1 / 1000, (double)q.nucleo1Max / 1000, (double)q.espera / 1000, (double)q.completa, (double)q.simple, (double)q.dormidos, (unsigned)(q.psramUsada >> 10), (unsigned)(q.psramPico >> 10), (unsigned)(q.psramLibre >> 10), (unsigned)(q.internaUsada >> 10), (unsigned)(q.internaPico >> 10), (unsigned)(q.internaLibre >> 10));
   return o < n ? o : n - 1;
 }
 }  // namespace gp4

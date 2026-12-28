@@ -2,7 +2,7 @@
 # Coste estimado de GTA VI The Single Edition con el codigo maquina del P4 en QEMU. No es una medida de la placa.
 #   sim/qemu/qemu.sh SALIDA                      las 12 situaciones con la resolucion automatica
 #   sim/qemu/qemu.sh SALIDA solo "0 7"           solo esas
-#   sim/qemu/qemu.sh SALIDA solo "12 13 14 15 16 17"   el banco de conduccion (game/opt/banco), con el coste de cada subsistema
+#   sim/qemu/qemu.sh SALIDA solo "12 13 14 15 16 17 18"   el banco de conduccion (game/opt/banco), con el coste de cada subsistema
 #   sim/qemu/qemu.sh SALIDA perfil ESCENA        en que funciones se va el tiempo
 #   sim/qemu/qemu.sh SALIDA cache "0 7"          con el modelo de caches de tools/qemu/cache.c
 #   sim/qemu/qemu.sh SALIDA objetos ESCENA       que objetos cuesta mas pintar

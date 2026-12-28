@@ -695,8 +695,8 @@ void Session::drivers(Gfx& g) {
   }
 }
 void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
-  const int pc = player.car();
-  if (pc < 0) return;
+  const int pc = riderCar;
+  if (!nrider || pc < 0 || cars[pc].mode == CarMode::None) return;
   const Vehicle& c = cars[pc];
   for (int j = 0; j < nrider; ++j) {
     M4 m;

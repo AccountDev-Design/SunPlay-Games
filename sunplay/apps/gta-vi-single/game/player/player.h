@@ -95,6 +95,6 @@ class Player {
   bool jack_ = false, door_ = false;
   Anim gest_ = Anim::Idle;
   V3 a_, b_, stuckAt_;
-  float ya_ = 0, yb_ = 0;
+  float ya_ = 0, yb_ = 0, vista_ = 0;
 };
 }  // namespace gp4

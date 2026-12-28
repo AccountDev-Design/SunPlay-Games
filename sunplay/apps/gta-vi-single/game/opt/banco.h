@@ -1,12 +1,12 @@
 #pragma once
-// Banco de pruebas de conduccion: seis situaciones que salen siempre igual (mismo sitio, hora, semilla y mandos, y pasos de
+// Banco de pruebas de conduccion: siete situaciones que salen siempre igual (mismo sitio, hora, semilla y mandos, y pasos de
 // 1/30 s sin mirar el reloj), para comparar antes y despues. Lo usan la consola (Configuracion > Rendimiento), QEMU y el PC.
 #include "game/opt/sonda.h"
 #include "game/session.h"
 namespace gp4 {
 class Escenario {
  public:
-  static constexpr int kN = 6, kCalienta = 90, kMide = 300;      // imagenes de calentamiento y de medida
+  static constexpr int kN = 7, kCalienta = 90, kMide = 300;      // imagenes de calentamiento y de medida
   struct Sitio { const char* name; V3 p; float yaw, hour; V3 to; };
   static const Sitio& sitio(int k);
   // Monta la situacion. Despues hay que esperar a que la partida este lista: session.ready() y sin fundido
@@ -19,9 +19,10 @@ class Escenario {
   void anillo(Session& s, int n, float r, bool hurt);            // coches sueltos en corro
   int k_ = 0, f_ = 0, car_ = -1, ring_[24] = {}, nring_ = 0;
   float jam_ = 0, back_ = 0;
+  V3 sitio_;
   Rng rng_{9};
 };
-// Una pasada completa dentro del juego: monta, calienta, mide y apunta las seis situaciones.
+// Una pasada completa dentro del juego: monta, calienta, mide y apunta las siete situaciones.
 class Pasada {
  public:
   bool on = false;

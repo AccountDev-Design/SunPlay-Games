@@ -178,7 +178,7 @@ void Vehicles::sacudidas(float dt) {
     if (c.mode == CarMode::None) continue;
     c.sucesoT = fmaxf(0, c.sucesoT - dt);
     if (c.mode == CarMode::Parked || (c.nivel == Nivel::Dormida && c.mode != CarMode::Rail)) { c.inercia = c.vAsiento = {}, c.conoce = true; continue; }
-    const V3 v = velAsiento(c);
+    const V3 v = c.mode == CarMode::Rail ? V3{c.v.x, 0, c.v.z} : velAsiento(c);   // por su carril solo se nota que frena o tuerce
     if (c.conoce) c.inercia = (c.inercia + (c.vAsiento - v)) * k;
     if (const float e = len(c.inercia); e > c.tiron) c.tiron = e, c.tironD = c.inercia, c.tironV = c.inercia + v;
     c.vAsiento = v, c.conoce = true;

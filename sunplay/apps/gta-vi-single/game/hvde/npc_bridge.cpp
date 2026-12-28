@@ -9,6 +9,7 @@ const Accidentado* Accidentes::jugador() const { for (int i = 0; i < kMax; ++i) 
 void Accidentes::clear() {
   for (int i = 0; i < kMax; ++i) cuerpo[i].on = false, dueno[i] = -1, contacto_[i] = 0;
   salud.clear(), aviso = Aviso{}, ultimoGolpe = 0, stats.activos = 0;
+  Accidentado::ultimo = Vuelo::Count;             // el banco de pruebas tiene que salir siempre igual
 }
 int Accidentes::libre(bool jugador) {
   int n = 0;

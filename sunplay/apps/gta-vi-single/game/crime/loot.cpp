@@ -30,6 +30,7 @@ V3 CrimeSystem::spilled(int i) const {  // junto a la mano de quien esta en el s
 }
 bool CrimeSystem::helpless(int i) const {
   const Ped& p = s_->crowd.ped[i];
+  if (const Accidentado* a = s_->accidentes.de(p.caido); a && a->st != CharState::Downed) return false;   // aun va rodando
   return p.on && p.st == PedDo::Down && p.hp <= 0 && p.t > .7f && p.body.anim == Anim::Fall && !p.empty;
 }
 int CrimeSystem::lootable(V3 p) const {

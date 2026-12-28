@@ -130,8 +130,9 @@ bool Player::tryExit() {
     if (c.postura == Postura::Ruedas || !c.toca) return false;
     const V3 o = c.centro();
     const float lado = fmaxf(d.width, d.height) * .5f + 1.05f, largo = d.length * .5f + 1.05f;
+    const bool hacia = c.side().x * sinF(vista_) + c.side().z * cosF(vista_) < 0;   // antes por el lado que se ve
     for (int k = 0; k < 4; ++k) {
-      V3 t = V3{o.x, c.p.y, o.z} + (k < 2 ? c.side() * (k ? -lado : lado) : c.fwd() * (k == 3 ? -largo : largo));
+      V3 t = V3{o.x, c.p.y, o.z} + (k < 2 ? c.side() * ((k == 0) == hacia ? lado : -lado) : c.fwd() * (k == 3 ? -largo : largo));
       GroundHit g;
       if (!c_->ground(t.x, t.z, o.y + 1, g)) continue;
       t.y = g.y;
@@ -493,6 +494,7 @@ void Player::drive(float dt, const Input& in, bool control) {
 }
 
 void Player::update(float dt, const Input& in, float camYaw, bool control) {
+  vista_ = camYaw;
   stepped = took = false;
   carImpact = 0;
   t_ += dt;
