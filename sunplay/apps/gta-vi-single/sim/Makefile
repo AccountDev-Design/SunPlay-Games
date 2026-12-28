@@ -31,6 +31,7 @@ $(foreach p,$(PROG),$(eval $(call prog,$(p))))
 # La consola entera: SunPlay OS con este juego dentro. Antes: make -C sunplay -j4
 #   build/sim_vi/consola CARPETA ordenes...      ordenes en sunplay/sim/main.cpp
 SP := $(R)/sunplay
+VER := $(shell python3 -c "import json;print(json.load(open('$(A)/manifest.json'))['version'])")
 SO := $(R)/build/sunplay$(if $(SAN),_san)$(if $(TSAN),_tsan)
 .PHONY: all consola
 consola: $(B)/consola
@@ -39,7 +40,7 @@ $(B)/sp/consola.o: $(A)/sim/consola/consola.cpp
 	g++ -std=c++20 -O2 -g $(SF) -DSUNPLAY=1 -I$(SP) -I$(SP)/sdk/include -MMD -c $< -o $@
 $(B)/sp/puerto.o: $(A)/puerto.cpp
 	@mkdir -p $(B)/sp
-	g++ $(F) -DSUNPLAY=1 -DGP4_VERSION='"1.1.0"' -I$(SP)/sdk/include -MMD -c $< -o $@
+	g++ $(F) -DSUNPLAY=1 -DGP4_VERSION='"$(VER)"' -I$(SP)/sdk/include -MMD -c $< -o $@
 $(B)/consola: $(B)/sp/consola.o $(B)/sp/puerto.o $(foreach f,$(filter-out %/posix_fs.cpp,$(TODO)),$(call name,$(f)))
 	g++ $(SF) $^ $(SO)/sim/main.o $(SO)/tests/juego_prueba.o $$(find $(SO)/os -name '*.o') $(SO)/liblvgl.a -o $@ -lz -lcrypto -lpthread
 -include $(wildcard $(B)/sp/*.d) $(wildcard $(B)/*.d)

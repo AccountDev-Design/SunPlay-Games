@@ -17,7 +17,7 @@ fotogramas por segundo son una estimación, no una medida.
 > `sunplay/bin/neon-requiem-1.1.1.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
 >
 > **Tercer juego:** [GTA VI The Single Edition](docs/13_gta_vi_single_edition.md), mundo abierto de 14 km² con campaña y
-> voces. Copia `sunplay/bin/gta-vi-single-edition-1.1.0.spg` a una memoria USB. Probado solo en simulación.
+> voces. Copia `sunplay/bin/gta-vi-single-edition-1.2.0.spg` a una memoria USB. Probado solo en simulación.
 
 ## Llevarlo a la placa
 

@@ -3,7 +3,7 @@
 # Lo detecta, lo instala en la propia memoria, lo abre, juega, pierde y recupera la memoria, guarda desde el sistema y sale.
 #   sim/consola/probar.sh [PAQUETE.spg] [CARPETA_DE_CAPTURAS]      antes: construir.sh y make -C sim consola
 set -e; D=$(cd "$(dirname "$0")/../.." && pwd); R=$(cd "$D/../../.." && pwd)
-P=$(realpath "${1:-$R/build/gta-vi-single-edition-1.1.0.spg}"); T=$(mktemp -d); F=${2:-$T/fotos}; mkdir -p "$T/int" "$T/usb0" "$F"; F=$(realpath "$F")
+V=$(python3 -c "import json;print(json.load(open('$D/manifest.json'))['version'])"); P=$(realpath "${1:-$R/build/gta-vi-single-edition-$V.spg}"); T=$(mktemp -d); F=${2:-$T/fotos}; mkdir -p "$T/int" "$T/usb0" "$F"; F=$(realpath "$F")
 cp "$P" "$T/usb0/"
 "${CONSOLA:-$R/build/sim_vi/consola}" "$T" \
   espera 3500 elige "Instalar o agregar juego" espera 700 foto "$F/1_detectado.png" tecla intro espera 400 tecla intro espera 6000 foto "$F/2_instalado.png" tecla intro espera 900 estado \

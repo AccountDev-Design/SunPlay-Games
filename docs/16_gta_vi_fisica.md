@@ -1,7 +1,7 @@
 # GTA VI The Single Edition: física de los vehículos
 
-Neumáticos por rueda, choques en tres dimensiones, chapa que se hunde, piezas que saltan, humo y fuego, y un medidor para saber
-qué cuesta cada cosa. **Nada de esto se ha probado en la placa.** Los tiempos salen de QEMU y son estimaciones.
+Qué cambia en la versión 1.2.0: neumáticos por rueda, choques en tres dimensiones, chapa que se hunde, piezas que saltan, humo
+y fuego, y un medidor para saber qué cuesta cada cosa. **Nada de esto se ha probado en la placa.** Los tiempos salen de QEMU y son estimaciones.
 
 ## Qué hay
 
@@ -119,7 +119,7 @@ la grúa 11 veces, las mismas que antes.
 | Clase de resultado | Qué |
 |---|---|
 | Compilación | Simulador y módulo del P4, sin avisos. El motor de los otros dos juegos no cambia ni un byte |
-| Simulación en el PC | Las 15 pruebas de `sim/`, con la campaña entre ellas, los detectores de memoria y de carreras, y el paquete dentro de SunPlay OS simulado |
+| Simulación en el PC | Las 15 pruebas de `sim/`, con la campaña entre ellas, los detectores de memoria y de carreras, y el paquete dentro de SunPlay OS simulado: instalación limpia y actualización desde la 1.1.0 sin perder la partida |
 | QEMU | El módulo real con el cargador del sistema, los tiempos de arriba y ninguna operación atómica en PSRAM |
 | Placa | **Nada** |
 

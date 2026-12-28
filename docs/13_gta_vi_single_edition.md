@@ -12,14 +12,17 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.1.0:** animaciones, puertas, atracos, investigación y multas ([15](15_gta_vi_acciones.md)), y 40 armas con su
+**Novedades de la 1.2.0:** neumáticos por rueda, choques en tres dimensiones, daños visibles, y medidor con banco de pruebas
+([16](16_gta_vi_fisica.md)).
+
+**De la 1.1.0:** animaciones, puertas, atracos, investigación y multas ([15](15_gta_vi_acciones.md)), y 40 armas con su
 armería ([14](14_armamento.md)).
 
 ![Capturas del simulador](img/gta_vi.png)
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.1.0.spg` (33 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.2.0.spg` (33 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
@@ -204,7 +207,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.1.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.2.0.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
 ```
 
