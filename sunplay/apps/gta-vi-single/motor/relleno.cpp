@@ -122,31 +122,41 @@ GP4_INLINE void quads(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
   } while ((c += 2) != e);
 }
 // Lo mismo donde aun no hay nada pintado, que a 800x480 es casi toda la pantalla: ni se lee ni se compara lo que habia. Un solo nivel de luz.
-// LEVEL: la profundidad no cambia a lo largo del tramo (el suelo, con la camara derecha)
-template <bool TEX, int OP, bool LEVEL>
+// STEP: cada cuantos bloques se vuelve a calcular la profundidad. 0, nunca: no cambia en todo el tramo; 4, si en ese trozo no llega a un escalon
+template <bool TEX, int OP, int STEP>
 GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr, uint32_t l, uint32_t uv, uint32_t duv, const TexView tv, const uint8_t* lut) {
   const uint8_t* row = lut + ((l >> 12) & 0xF80);
   const uint32_t flat = TEX ? 0 : *(const uint16_t*)row * 0x10001u;
   KEEP(row);
   uint16_t *d = c + ROW, *const e = c + n * 2;
-  const uint32_t za = (z >> 16) * 0x10001u, zb = ((z + dzr) >> 16) * 0x10001u;
+  uint32_t za = 0, zb = 0;
+  auto depth = [&]() DENTRO { za = z >> 16, zb = (z + dzr) >> 16, za |= za << 16, zb |= zb << 16; };
   auto one = [&](int i) DENTRO {
     uint32_t k = flat;
     const uint32_t x = TEX ? texel(tv, uv) : 0;
     if (TEX) uv += duv;
     if (OP == OP_SOLID || !TEX || x != kHole) {
       if (TEX) k = *(const uint16_t*)(row + x), k |= k << 16;
-      *(uint32_t*)(c + i) = k, *(uint32_t*)(d + i) = k;
-      if (LEVEL) *(uint32_t*)(c + i + P) = za, *(uint32_t*)(d + i + P) = zb;
-      else {
-        const uint16_t p = (uint16_t)(z >> 16), q = (uint16_t)((z + dzr) >> 16);
-        c[i + P] = p, c[i + P + 1] = p, d[i + P] = q, d[i + P + 1] = q;
-      }
+      *(uint32_t*)(c + i) = k, *(uint32_t*)(d + i) = k, *(uint32_t*)(c + i + P) = za, *(uint32_t*)(d + i + P) = zb;
     }
-    if (!LEVEL) z += dz;
   };
-  if (n & 1) one(0), c += 2, d += 2;
-  while (c != e) one(0), one(2), c += 4, d += 4;
+  if (STEP == 4) {
+    z += dz + (dz >> 1);                         // en el centro de cada cuatro
+    for (uint16_t* const e4 = c + (n & ~3) * 2; c != e4; c += 8, d += 8, z += dz * 4) depth(), one(0), one(2), one(4), one(6);
+    if (c == e) return;
+    depth();
+  }
+  if (STEP == 1) {
+    if (n & 1) depth(), z += dz, one(0), c += 2, d += 2;
+    for (; c != e; c += 4, d += 4) {
+      depth(), z += dz, one(0);
+      depth(), z += dz, one(2);
+    }
+    return;
+  }
+  if (STEP == 0) depth();
+  if ((e - c) & 2) one(0), c += 2, d += 2;
+  for (; c != e; c += 4, d += 4) one(0), one(2);
 }
 // Tramo de lo que se mezcla con lo de debajo
 template <bool TEX, int OP>
@@ -727,7 +737,7 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
           while (x < hasta) {
             const int n = (hasta < se ? hasta : se) - x, m = n >> 1;
             if (!(((ll + dl2 * (uint32_t)(m - 1)) ^ ll) >> 19)) {
-              if (nada) (dzx * (uint32_t)n) + 0x8000u < 0x10000u ? fresh<TX != TX_FLAT, OP, true>(q, m, zz, 0, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, false>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
+              if (nada) dz2 + 0x4000u < 0x8000u ? fresh<TX != TX_FLAT, OP, 4>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, 1>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
               else if (dePie) quads<TX != TX_FLAT, OP, true, true>(q, m, zz, dz2, 0, ll, 0, t0, dt, tv, lut);
               else quads<TX != TX_FLAT, OP, true, false>(q, m, zz, dz2, dzy, ll, 0, t0, dt, tv, lut);
             } else quads<TX != TX_FLAT, OP, false, false>(q, m, zz, dz2, dzy, ll, dl2, t0, dt, tv, lut);
