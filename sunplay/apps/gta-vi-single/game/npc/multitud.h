@@ -49,6 +49,7 @@ class Multitud {
   void alarm(V3 at, float radius);               // algo grave: unos corren y otros miran
   int summon(Crowd& C, V3 at, float r, int max); // da cuerpo a los mas cercanos a un punto: testigos, a quien se apunta
   int summon(Crowd& C, V3 from, float yaw, float reach, float cone);   // al que este en esa direccion
+  void leave(int i, Crowd& C) { drop(i, C); }    // deja la calle: su sitio lo ocupa otro (un agente de ronda)
   bool demote(int i, Crowd& C, float out = 0);   // ese peaton y los suyos vuelven aqui, si todos estan mas lejos que eso
   int crossing(Obstacle* o, int max, V3 focus) const;   // los que van por la calzada
   int limit = 400;                               // ajustes

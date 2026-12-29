@@ -449,6 +449,15 @@ void Game::voices(float dt) {
 void Game::chat(int i) {
   Session& S = *s;
   Ped& p = S.crowd.ped[i];
+  Dialogo& D = S.dialogo;
+  if (p.role == Role::Police || p.role == Role::Special) {   // un agente de ronda: contesta como agente, y no cuenta nada de lo que se dicen entre ellos
+    const Seen yo = S.crime.appearance();
+    const float n = S.weather.hour();
+    const uint32_t c = S.crime.cases.match(yo) > .12f || S.eco.debt > 1500 ? caso("poli.papeles") : n > 21 || n < 5 ? caso("poli.noche") : caso("poli.calma");
+    const Emisor e = D.peaton(i);
+    if (D.dice(c, e, Canal::Jugador, Prio::Heroe, 0, "Policía")) D.conversa(e), S.crowd.talkTo(i, S.player.p, D.ultima + 1.2f);
+    return;
+  }
   if (p.folk < 0) return;
   Folk& F = S.crowd.folk;
   const Folk::Memo& m = F.memo[p.folk];
@@ -462,7 +471,8 @@ void Game::chat(int i) {
   else if (z == WZ_BEACH && d % 3 == 1) k = Say::Beach;
   else if ((z == WZ_FOREST || z == WZ_MOUNTAIN || z == WZ_PARK) && d % 2) k = Say::Woods;
   else if (F.doing(p.folk, S.weather.hour(), S.weather.day()) == Doing::Commute) k = Say::Job;
-  S.dialogo.dice(sayCase(k), S.dialogo.peaton(i), Prio::Heroe, 0, F.name(p.folk, neighbour_));   // con nombre y apellidos
+  const Emisor e = D.peaton(i);
+  D.dice(sayCase(k), e, Canal::Jugador, Prio::Heroe, 0, F.name(p.folk, neighbour_)), D.conversa(e);   // con nombre y apellidos
   S.crowd.talkTo(i, S.player.p, S.dialogo.ultima + 1.2f);
   p.mute = 6;
   F.remember(p.folk, k == Say::Grudge ? Memory::Met : Memory::Talked, S.weather.day());

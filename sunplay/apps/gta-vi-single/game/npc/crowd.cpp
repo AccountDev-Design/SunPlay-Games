@@ -74,7 +74,8 @@ void Crowd::verify() {
 void Crowd::say(int i, Say s, float delay) {
   Ped& p = ped[i];
   if (!boca || p.mute > 0 || flat(p.p, eye_) > 30) return;
-  if (boca->dice(sayCase(s), boca->peaton(i), s == Say::Hello || s == Say::Answer || s == Say::Goodbye ? Prio::Calle : s == Say::Scared || s == Say::Hurt || s == Say::Help ? Prio::Suceso : Prio::Trato, delay)) p.mute = 2.5f;
+  // Sale de el, no de una pregunta del jugador: se oye, pero no se escribe
+  if (boca->dice(sayCase(s), boca->peaton(i), Canal::Calle, s == Say::Hello || s == Say::Answer || s == Say::Goodbye ? Prio::Calle : s == Say::Scared || s == Say::Hurt || s == Say::Help ? Prio::Suceso : Prio::Trato, delay)) p.mute = 2.5f;
 }
 int Crowd::alloc(int who) {
   for (int i = 0; i < kMax; ++i)

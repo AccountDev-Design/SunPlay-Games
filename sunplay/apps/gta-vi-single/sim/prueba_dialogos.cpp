@@ -234,6 +234,162 @@ static void historia(Consola& C) {
   check(on == n, "su subtitulo no se quita", "%.0f de %.0f imagenes", on, n);
   check(!otros, "la calle no empieza a hablar encima", "%.0f", otros);
 }
+// ---- Lo que es de cada uno: privado, de la calle o para el jugador ----
+static bool escrito(const Dialogo& D) { return D.rotulo[0].on || D.rotulo[1].on; }
+static bool ajeno(const Dialogo& D) {            // hay algo en pantalla que no se le ha dicho al jugador
+  for (const auto& r : D.rotulo) if (r.on && r.habla >= 0 && !seEscribe(D.h_[r.habla].canal)) return true;
+  return false;
+}
+// Se le acerca, espera a que salga el icono de hablar y pulsa la tecla
+static bool habla(Consola& C, Oido& O, int i, const char* foto_) {
+  Session& s = *C.g.s;
+  const Ped& p = s.crowd.ped[i];
+  const uint32_t id = p.id;
+  const V3 f{sinF(p.yaw), 0, cosF(p.yaw)};
+  s.player.p = p.p + f * 1.25f, s.player.yaw = p.yaw + PI, s.cam.reset(s.player.target());
+  s.cam.yaw = p.yaw + PI + .7f;
+  int antes = 0;
+  for (int k = 0; k < 20; ++k) O.frame({}, true), antes += escrito(s.dialogo);
+  if (!p.on || p.id != id || s.prompt().what != Do::Talk) return false;
+  const int quien = s.prompt().id;
+  Input in;
+  in.held = in.pressed = 1u << A_USE;
+  O.frame(in, true);
+  bool sale = false, voz = false, boca = false, va = false;
+  int dura = 0;
+  std::string text, who;
+  for (int k = 0; k < 30 * 14; ++k) {
+    O.frame({}, true);
+    const auto& r = s.dialogo.rotulo[0];
+    if (r.on) {
+      if (!sale) text = r.text, who = r.who ? r.who : "";
+      sale = true, ++dura;
+      if (r.habla >= 0) voz |= s.dialogo.h_[r.habla].voz >= 0, boca |= s.crowd.ped[quien].face.mouth > 0;
+      if (dura == 25 && foto_) foto(C, foto_);
+    } else if (sale) { va = true; break; }
+  }
+  printf("     %s: %s (%.1f s)\n", who.c_str(), text.c_str(), dura / 30.f);
+  check(!antes, "antes de hablarle no hay nada escrito");
+  check(sale && voz && boca, "al pulsar la tecla contesta: voz, boca y subtitulo");
+  check(va, "y al acabar desaparece");
+  return sale;
+}
+static void privado(Consola& C) {
+  Session& s = *C.g.s;
+  Dialogo& D = s.dialogo;
+  puts("Vecinos: hablan entre ellos sin que se escriba, y contestan si se les habla");
+  lugar(C, {3612, 5, 1900}, 0, 12);
+  Oido O(C);
+  const auto a = D.stats;
+  int fuera = 0, en = 0;
+  for (int f = 0; f < 30 * 90; ++f) { Input in; if (f % 400 == 399) s.cam.yaw += 1; O.frame(in, f % 6 == 0), en += escrito(D), fuera += ajeno(D); }
+  const int c0 = (int)Canal::Vecinos, cC = (int)Canal::Calle;
+  check(D.stats.charlas - a.charlas >= 3 && D.stats.canal[c0] - a.canal[c0] >= 12, "conversan", "%.0f conversaciones, %.0f frases entre ellos, %.0f en voz alta", D.stats.charlas - a.charlas, D.stats.canal[c0] - a.canal[c0], D.stats.canal[cC] - a.canal[cC]);
+  check(!en && !fuera, "y no se escribe ni una", "%.0f imagenes con texto en minuto y medio", en);
+  int done = 0;
+  for (int vez = 0; vez < 40 && done < 2; ++vez) {
+    int b = -1;
+    float bd = 40;
+    for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = s.crowd.ped[i]; p.on && p.role == Role::Civil && p.folk >= 0 && p.talkable && p.calm() && (p.st == PedDo::Walk || p.st == PedDo::Idle || p.st == PedDo::Talk) && flat(p.p, s.player.p) < bd) bd = flat(p.p, s.player.p), b = i;
+    if (b >= 0 && habla(C, O, b, done ? nullptr : "habla_vecino")) ++done; else O.espera(.7f);
+  }
+  check(done == 2, "dos vecinos han contestado");
+  // Alejarse a media frase
+  bool corta = false;
+  for (int vez = 0; vez < 40 && !corta; ++vez) {
+    const int n = s.crowd.nearest(s.player.p, 12);
+    if (n < 0 || s.crowd.ped[n].role != Role::Civil) { O.espera(.5f); continue; }
+    s.player.p = s.crowd.ped[n].p + V3{sinF(s.crowd.ped[n].yaw), 0, cosF(s.crowd.ped[n].yaw)} * 1.2f;
+    O.espera(.3f, true);
+    if (s.prompt().what != Do::Talk) continue;
+    Input in;
+    in.held = in.pressed = 1u << A_USE;
+    O.frame(in, true);
+    for (int k = 0; k < 60 && !(escrito(D) && D.rotulo[0].t > .4f); ++k) O.frame({}, true);
+    if (!escrito(D) || !D.conversando()) continue;
+    s.player.p = s.player.p + V3{sinF(s.cam.yaw), 0, cosF(s.cam.yaw)} * 9.f;
+    for (int k = 0; k < 24; ++k) O.frame({}, true);
+    corta = !escrito(D) && !D.conversando();
+    break;
+  }
+  check(corta, "si el jugador se va, la conversacion y su texto terminan");
+  O.resumen("conversar");
+
+  puts("Un agente de ronda");
+  bool agente = false;
+  lugar(C, {2324, 30, 1560}, 0, 11, 5);
+  Oido A(C);
+  for (int vez = 0; vez < 90 && !agente; ++vez) {
+    const int cop = s.crime.police.nearest(s.player.pos(), 70);
+    if (cop >= 0 && s.crowd.ped[cop].st == PedDo::Walk && habla(C, A, cop, "habla_policia")) agente = true; else A.espera(1);
+  }
+  check(agente, "contesta cuando se le habla");
+
+  puts("La emisora de la policia");
+  lugar(C, {3612, 5, 1900}, 0, 15, 9);
+  Oido E(C);
+  const auto p0 = D.stats;
+  int texto = 0, seVen = 0, noSeVen = 0, falsos = 0, distinto = 0, turnos = 0;
+  std::vector<float> visto(Crowd::kMax, 99.f), oido(Police::kUnits, 99.f);
+  s.crime.wanted.set(3, s.player.pos());
+  for (int f = 0; f < 30 * 150; ++f) {
+    Input in;
+    s.player.health = 100, s.crime.grab = 0, s.grace = 1;
+    if (f % 300 < 220) in.held = 1u << A_FORWARD | 1u << A_RUN;
+    if (f % 170 == 169) s.cam.yaw += 1.3f;
+    if (!s.crime.wanted.stars()) s.crime.wanted.set(3, s.player.pos());
+    E.frame(in, f % 6 == 0);
+    texto += escrito(D);
+    if (!s.crime.wanted.stars() || s.inside() >= 0) continue;
+    // El minimapa solo puede ensenar lo que se ve o se oye: se comprueba por otro camino
+    const V3 e = s.cam.camera().eye;
+    auto ve = [&](V3 q, float r) { return flat(e, q) < 112 && C.g.gfx()->visible(q, r + .5f) && s.col.ray(e, q) > .96f; };
+    const Police& P = s.crime.police;
+    for (int i = 0; i < Crowd::kMax; ++i) {
+      if (!P.officer(i)) { visto[(size_t)i] = 99; continue; }
+      visto[(size_t)i] = ve(s.crowd.ped[i].p + V3{0, 1.5f, 0}, 1) ? 0 : visto[(size_t)i] + 1 / 30.f;
+      (P.percibido(i) ? seVen : noSeVen) += 1, falsos += P.percibido(i) && visto[(size_t)i] > 1.9f;
+      // Quien no lo ve no sabe donde esta: cree lo que le han dicho
+      if (!P.red.loVe(i) && P.seen()) ++turnos, distinto += flat(P.red.cree(i, s.crime.wanted.known), s.player.pos()) > .4f;
+    }
+    for (int u = 0; u < Police::kUnits; ++u) {
+      const Unit& q = P.unit[u];
+      if (q.st == Unit::St::Free || q.car < 0) { oido[(size_t)u] = 99; continue; }
+      const Vehicle& c = s.cars[q.car];
+      oido[(size_t)u] = ((c.lights & CL_SIREN) && flat(e, c.p) < 97) || ve(c.p + V3{0, 1.4f, 0}, 2.5f) ? 0 : oido[(size_t)u] + 1 / 30.f;
+      (P.percibida(u) ? seVen : noSeVen) += 1, falsos += P.percibida(u) && oido[(size_t)u] > 1.9f;
+    }
+  }
+  const auto r1 = s.crime.police.red.stats;
+  const int cP = (int)Canal::Policial;
+  check(r1.partes > 60 && r1.recibidos > 100, "se pasan informacion por dentro", "%.0f mensajes, %.0f veces recibidos; %.0f veces lo han visto, %.0f lo han perdido", r1.partes, r1.recibidos, r1.porTipo[Parte::Visto], r1.porTipo[Parte::Perdido]);
+  check(turnos > 50 && distinto > turnos / 2, "quien no lo ve solo sabe lo que le cuentan", "%.0f de %.0f veces creia que estaba en otro sitio", distinto, turnos);
+  check(D.stats.canal[cP] - p0.canal[cP] >= 5, "a quien este al lado le llegan sus voces", "%.0f frases suyas oidas, %.0f ordenes y gritos en la calle", D.stats.canal[cP] - p0.canal[cP], D.stats.canal[cC] - p0.canal[cC]);
+  check(!texto, "y nada de eso se escribe", "%.0f imagenes con texto en dos minutos y medio", texto);
+  check(!falsos && noSeVen > 100, "el minimapa solo ensena a los agentes que se ven o se oyen", "%.0f si, %.0f no, %.0f de mas", seVen, noSeVen, falsos);
+  // Aunque alguien se equivoque y lo pida escrito
+  s.crime.police.clear(), s.crime.wanted.clear(), D.calla(Prio::Cine);
+  int cop = -1;
+  for (int k = 0; k < 40 && cop < 0; ++k) { cop = s.crowd.agent(Role::Police, officerLook(12, false), s.player.p + V3{sinF(s.cam.yaw), 0, cosF(s.cam.yaw)} * 3.f, 0); if (cop < 0) E.frame({}); }
+  const Emisor quien = D.peaton(cop);
+  int mal = 0, son = 0;
+  for (const char* k : {"radio.pie", "radio.pide", "poli.companero", "poli.sospecha", "poli.persigue", "poli.pierde", "poli.charla", "radio.robo"}) {
+    D.calla(Prio::Cine);
+    son += D.dice(caso(k), quien, Canal::Jugador, Prio::Policia, 0, "Policía");
+    s.crime.wanted.clear(), s.crime.arrest = CrimeSystem::Arrest::None;
+    for (int f = 0; f < 20; ++f) E.frame({}), mal += escrito(D) || ajeno(D);
+  }
+  check(son >= 6 && !mal, "ni aunque se pida: lo interno no tiene por donde salir", "%.0f frases, %.0f imagenes con texto", son, mal);
+  D.calla(Prio::Cine);
+  check(D.central().k == Emisor::Emisora, "la central se oye por el aparato del agente que hay al lado");
+  s.crowd.drop(s.crowd.ped[cop]);
+  for (int i = 0; i < Crowd::kMax; ++i) if (s.crime.police.officer(i)) s.crowd.drop(s.crowd.ped[i]);
+  for (int i = 0; i < Vehicles::kMax; ++i) if (s.cars[i].police) s.cars[i].police = 0;
+  check(D.central().k == Emisor::Nadie && !D.dice(caso("central.busca"), D.central(), Canal::Policial, Prio::Policia), "y sin nadie de la policia cerca, no se oye");
+  int priv = 0;
+  for (int k = 0; k < (int)Canal::Jugador; ++k) priv += D.stats.escritas[k];
+  check(!priv, "en toda la prueba, ninguna frase privada o de la calle escrita", "%.0f; al jugador, %.0f", priv, D.stats.escritas[(int)Canal::Jugador]);
+}
 static void largos() {
   puts("Frases largas: por partes de dos renglones");
   Dialogo::Rotulo r;
@@ -270,6 +426,7 @@ int main(int n, char** v) {
   if (part < 0 || part == 2) policia(C);
   if (part < 0 || part == 3) historia(C);
   if (part < 0 || part == 4) largos();
+  if (part < 0 || part == 5) privado(C);
   puts(gFail ? "MAL" : "Dialogos: bien");
   return gFail != 0;
 }

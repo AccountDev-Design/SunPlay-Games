@@ -187,29 +187,19 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
     if (s->cars[i].mode != CarMode::None && s->cars[i].garage >= 0 && s->player.car() != i) icon(s->cars[i].p.x, s->cars[i].p.z, I_CAR, White, false);
   if (mis->camCar >= 0) icon(s->cars[mis->camCar].p.x, s->cars[mis->camCar].p.z, I_EYE, Coral, true);
   else if (g.on) icon(g.to.x, g.to.z, I_FLAG, mis->active() ? Gold : kRoute, true);
-  // Policia: zona que registran, patrullas y agentes
+  // Policia: solo lo que el protagonista puede ver u oir (Police::perceive). Ni donde lo buscan, ni donde investigan, ni las patrullas que aun
+  // no ha visto: eso lo sabe la policia, no el
   const CrimeSystem& C = s->crime;
-  for (const Case& k : C.cases.list) {  // donde siguen investigando
-    if (k.state != 1 || k.hero != s->hero) continue;
-    for (int i = 0; i < 40; ++i) {
-      float sx, sy;
-      if (put(k.x + cosF((float)i * PI / 20) * 34, k.z + sinF((float)i * PI / 20) * 34, sx, sy)) h_.fill(x0 + (int)sx, y0 + (int)sy, 1, 1, i & 1 ? c565(96, 140, 255) : c565(210, 220, 255));
-    }
-  }
   if (C.wanted.stars()) {
-    const float R = C.wanted.radius();
-    for (int i = 0; C.wanted.phase != Wanted::Phase::Pursuit && i < 60; ++i) {
-      float sx, sy;
-      if (put(C.wanted.known.x + cosF((float)i * PI / 30) * R, C.wanted.known.z + sinF((float)i * PI / 30) * R, sx, sy)) h_.fill(x0 + (int)sx, y0 + (int)sy, 2, 2, Coral);
-    }
     const bool f = fmodf(time_, .5f) < .25f;
-    for (const Unit& u : C.police.unit) {
+    for (int k = 0; k < Police::kUnits; ++k) {
+      const Unit& u = C.police.unit[k];
       float sx, sy;
-      if (u.st != Unit::St::Free && u.car >= 0 && put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) h_.fill(x0 + (int)sx - 2, y0 + (int)sy - 2, 4, 4, f ? c565(232, 40, 52) : c565(60, 110, 255));
+      if (u.st != Unit::St::Free && u.car >= 0 && C.police.percibida(k) && put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) h_.fill(x0 + (int)sx - 2, y0 + (int)sy - 2, 4, 4, f ? c565(232, 40, 52) : c565(60, 110, 255));
     }
     for (int i = 0; i < Crowd::kMax; ++i) {
       float sx, sy;
-      if (C.police.officer(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 2, 2, f ? c565(60, 110, 255) : White);
+      if (C.police.officer(i) && C.police.percibido(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 2, 2, f ? c565(60, 110, 255) : White);
     }
   }
   for (int f : {0, 1, 2, 3, 4, 5, 6, 7}) {  // rivales en pie
@@ -228,8 +218,8 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
         h_.fill(px + (int)floorf(dx * k - dy * q + .5f), py + (int)floorf(dy * k + dx * q + .5f), 1, 1, pass ? White : Night);
       }
     }
-  // Marco: con la policia encima late en rojo y azul
-  const uint16_t edge = C.wanted.stars() ? (fmodf(time_ * (C.wanted.phase == Wanted::Phase::Pursuit ? 2.2f : 1.1f), 1) < .5f ? c565(226, 50, 62) : c565(60, 104, 240)) : c565(30, 26, 48);
+  // Marco: con la policia a la vista late en rojo y azul
+  const uint16_t edge = C.wanted.stars() && C.police.cerca() ? (fmodf(time_ * 2.2f, 1) < .5f ? c565(226, 50, 62) : c565(60, 104, 240)) : c565(30, 26, 48);
   h_.fill(x0 + 2, y0, w - 4, 1, edge), h_.fill(x0 + 2, y0 + h - 1, w - 4, 1, edge), h_.fill(x0, y0 + 2, 1, h - 4, edge), h_.fill(x0 + w - 1, y0 + 2, 1, h - 4, edge);
   h_.fill(x0 + 1, y0 + 1, 1, 1, edge), h_.fill(x0 + w - 2, y0 + 1, 1, 1, edge), h_.fill(x0 + 1, y0 + h - 2, 1, 1, edge), h_.fill(x0 + w - 2, y0 + h - 2, 1, 1, edge);
 }
@@ -266,9 +256,8 @@ void Game::hud(float dt) {
       ui.bar(x + W * .81f + 2, by, W * .19f - 2, 2.4f, c.health / 100, c.health < 40 ? Red : Teal);
     }
     float iy = y - 7;
-    if (const int k = S.crime.wanted.stars())  // busqueda: un escudo pequeno por nivel; se apagan al esconderse
-      for (int i = 0; i < k; ++i) art.iconHalf(x + 5 + (float)i * 9, iy, I_POLICE, i == k - 1 && S.crime.wanted.phase == Wanted::Phase::Search && fmodf(time_, .8f) < .4f ? Off : White);
-    if (S.crime.suspicion() > .3f && !S.crime.wanted.stars()) art.iconHalf(x + 5, iy, I_EYE, S.crime.suspicion() > .65f ? Coral : White, 10 + (int)(S.crime.suspicion() * 22));  // alguien se ha fijado en el
+    if (const int k = S.crime.wanted.stars())  // busqueda: un escudo pequeno por nivel. Si lo han perdido de vista o sospechan de el, se nota en los agentes, no aqui
+      for (int i = 0; i < k; ++i) art.iconHalf(x + 5 + (float)i * 9, iy, I_POLICE, White);
     if (!P.driving()) S.crime.arsenal.overlay(art, x + W, iy, P.guard && isGun(P.gear));  // solo un instante
     if (mis->timer >= 0) {
       const int t = (int)ceilf(mis->timer);
@@ -420,11 +409,6 @@ void Game::scrMap() {
     if (put(p.x, p.z, sx, sy)) mapIcon(sx, sy, k, c);
     near({p.x, p.y, p.z}, S.poiName(i));
   }
-  for (const Case& k : S.crime.cases.list) {
-    if (k.state != 1 || k.hero != S.hero) continue;
-    for (int i = 0; i < 48; ++i)
-      if (put(k.x + cosF((float)i * PI / 24) * fmaxf(34, 9 * mpu), k.z + sinF((float)i * PI / 24) * fmaxf(34, 9 * mpu), sx, sy)) art.fill(sx, sy, 1, 1, i & 1 ? c565(96, 140, 255) : c565(210, 220, 255));
-  }
   for (int i = 0; i < kSpots; ++i)
     if (mis->spots >> i & 1) {
       const V3 p = mis->anchor(kSpot[i].place);
@@ -447,9 +431,6 @@ void Game::scrMap() {
       if (near({pin_[i].x, 0, pin_[i].z}, "Tu marcador")) pin = i;
     }
   if (S.gps.on && put(S.gps.to.x, S.gps.to.z, sx, sy)) mapIcon(sx, sy, I_FLAG, mis->active() ? Gold : kRoute);
-  if (S.crime.wanted.stars())
-    for (int i = 0; i < 80; ++i)
-      if (put(S.crime.wanted.known.x + cosF((float)i * PI / 40) * S.crime.wanted.radius(), S.crime.wanted.known.z + sinF((float)i * PI / 40) * S.crime.wanted.radius(), sx, sy)) art.fill(sx, sy, 1.4f, 1.4f, Coral);
   // Jugador
   const V3 p = S.where();
   if (put(p.x, p.z, sx, sy)) {

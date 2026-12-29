@@ -116,7 +116,8 @@ class CrimeSystem {
   } stats;
   int spree = 0;                                  // infracciones desde la ultima vez en calma
   void say(const char* w, const char* l) { who = w, line = l; }   // solo los protagonistas: lo demas sale del guion de la calle
-  void voz(uint32_t caso, const Emisor& e, const char* who = nullptr, float delay = 0, Prio p = Prio::Suceso);
+  void voz(uint32_t caso, const Emisor& e, const char* who = nullptr, float delay = 0, Prio p = Prio::Suceso, Canal k = Canal::Calle);   // en voz alta, para quien este cerca
+  void trato(uint32_t caso, const Emisor& e, const char* who, float delay = 0, Prio p = Prio::Suceso) { voz(caso, e, who, delay, p, Canal::Jugador); }   // cara a cara con el jugador: tambien se lee
   Emisor clerk() const;                           // quien atiende el local
   bool robado() const { return robo_.car >= 0 && robo_.stage >= 1; }   // conduce un coche que acaba de quitarle a alguien
   void tell(const char* n, bool bad = false) { note = n, alertNote = bad; }

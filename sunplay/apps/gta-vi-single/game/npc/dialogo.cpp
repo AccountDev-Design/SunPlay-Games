@@ -10,6 +10,14 @@ float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * 
 int letras(const char* s) { int n = 0; for (; *s; ++s) n += (*s & 0xC0) != 0x80; return n; }
 constexpr float kRango[(int)Tono::Count] = {24, 28, 30, 24, 24, 26, 40, 40, 60, 44, 46, 17};   // hasta donde se oye
 constexpr float kMin = 1.35f;                    // lo menos que dura un subtitulo
+constexpr float kCorro = 5.5f;                   // hasta donde sigue una conversacion con el jugador
+// Lo que la policia se dice a si misma. Da igual quien lo pida y con que canal: por aqui no sale nada escrito
+constexpr bool interno(uint32_t c) {
+  for (uint32_t k : {caso("radio.pide"), caso("radio.pie"), caso("radio.coche"), caso("radio.sospecha"), caso("radio.robo"), caso("radio.detenido"), caso("radio.perdido"), caso("radio.herido"), caso("central.responde"), caso("central.robo"),
+                     caso("central.busca"), caso("central.calma"), caso("poli.sospecha"), caso("poli.companero"), caso("poli.companero.responde"), caso("poli.charla"), caso("poli.charla.responde"), caso("poli.persigue"), caso("poli.pierde")})
+    if (k == c) return true;
+  return false;
+}
 }  // namespace
 float Dialogo::leer(const char* t) { return fmaxf(kMin, .75f + .052f * (float)letras(t)); }
 
@@ -57,6 +65,17 @@ Emisor Dialogo::sala(int i) const {
   else e.perfil = femaleBody(s_->room[i].look.body) ? 1 : 7;
   return e;
 }
+Emisor Dialogo::central() const {
+  Emisor e;
+  const V3 P = s_->player.pos();
+  float bd = 24;
+  for (int i = 0; i < Crowd::kMax; ++i)
+    if (const Ped& p = s_->crowd.ped[i]; s_->crime.police.officer(i) && p.up()) if (const float d = flat(p.p, P); d < bd) bd = d, e.k = Emisor::Emisora, e.id = (int16_t)i, e.uid = p.id;
+  for (int i = 0; i < Vehicles::kMax; ++i)
+    if (const Vehicle& c = s_->cars[i]; c.mode != CarMode::None && c.police && c.driver) if (const float d = flat(c.p, P); d < bd) bd = d, e.k = Emisor::EmisoraCoche, e.id = (int16_t)i, e.uid = 0;
+  e.perfil = 15;
+  return e;
+}
 Emisor Dialogo::actor(int i) const { return i >= 0 && s_->crowd.ped[i].on ? peaton(i) : radio(0); }
 bool Dialogo::resuelve(Emisor& e, V3& at) {
   Crowd& C = s_->crowd;
@@ -86,6 +105,8 @@ bool Dialogo::resuelve(Emisor& e, V3& at) {
       case Emisor::Sala: return at = s_->room[e.id < s_->nroom ? e.id : 0].p + V3{0, 1.5f, 0}, e.id < s_->nroom && !s_->room[e.id].gone;
       case Emisor::Heroe: return at = s_->player.p + V3{0, 1.5f, 0}, true;
       case Emisor::Lejos: return at = s_->cam.camera().eye, true;
+      case Emisor::Emisora: { const Ped& p = C.ped[e.id]; return at = p.p + V3{0, 1.2f, 0}, p.on && p.id == e.uid; }   // si quien lleva el aparato se va, con el
+      case Emisor::EmisoraCoche: { const Vehicle& c = s_->cars[e.id]; return at = c.p + V3{0, 1.1f, 0}, c.mode != CarMode::None && c.police; }
     }
   return false;
 }
@@ -126,13 +147,13 @@ int Dialogo::nueva(const Emisor& e, Prio p) {
   }
   return k;
 }
-int Dialogo::empieza(const Bancos::Toma& t, const Emisor& e, Prio p, const char* who) {
+int Dialogo::empieza(const Bancos::Toma& t, const Emisor& e, Canal c, Prio p, const char* who) {
   if (!t) return -1;
   const int k = nueva(e, p);
   if (k < 0) return -1;
   Habla& h = h_[k];
   h = Habla{};
-  h.on = h.espera = true, h.e = e, h.who = who, h.p = t.pista(), h.prio = p;
+  h.on = h.espera = true, h.e = e, h.who = who, h.p = t.pista(), h.canal = c, h.prio = p;
   snprintf(h.text, sizeof h.text, "%s", bancos.text(t));
   const int tono = t.f->tono % (int)Tono::Count;
   h.radio = tono == (int)Tono::Radio, h.close = e.k == Emisor::Lejos || e.k == Emisor::Heroe, h.tono = e.tono, h.range = kRango[tono];
@@ -141,26 +162,27 @@ int Dialogo::empieza(const Bancos::Toma& t, const Emisor& e, Prio p, const char*
   ++stats.dichas;
   return k;
 }
-bool Dialogo::dice(uint32_t c, const Emisor& e, Prio p, float delay, const char* who) {
-  if (e.k == Emisor::Nadie) return false;
+bool Dialogo::dice(uint32_t c, const Emisor& e, Canal k, Prio p, float delay, const char* who) {
+  if (e.k == Emisor::Nadie) return false;        // la central sin nadie de la policia cerca: el mensaje corre por su red, pero aqui no suena
+  if (interno(c)) k = Canal::Policial;
   if (delay > 0) {
     Pendiente* w = nullptr;
     for (Pendiente& q : cola_) if (!q.caso) w = &q;
-    if (w) *w = {c, e, p, delay, who};
+    if (w) *w = {c, e, k, p, delay, who};
     return w;
   }
   Emisor q = e;
   V3 at;
   if (!resuelve(q, at)) return false;
   if (q.k != Emisor::Lejos && q.k != Emisor::Sala && flat(at, s_->cam.camera().eye) > 60) return false;
-  return empieza(bancos.pick(c, q.perfil, rng_.u(), p <= Prio::Calle ? 150.f : 0.f), q, p, who) >= 0;
+  return empieza(bancos.pick(c, q.perfil, rng_.u(), p <= Prio::Calle ? 150.f : 0.f), q, k, p, who) >= 0;
 }
 bool Dialogo::fija(const char* text, const char* who, int voice, const Emisor& e, Prio p, bool close, bool radio) {
   const int k = nueva(e, p);
   if (k < 0) return false;
   Habla& h = h_[k];
   h = Habla{};
-  h.on = h.espera = true, h.e = e, h.who = who, h.prio = p, h.close = close, h.radio = radio, h.range = 34;
+  h.on = h.espera = true, h.e = e, h.who = who, h.canal = p >= Prio::Historia ? Canal::Historia : Canal::Jugador, h.prio = p, h.close = close, h.radio = radio, h.range = 34;
   snprintf(h.text, sizeof h.text, "%s", text);
   if (a_) h.p = a_->track(text, voice);
   if (!h.p.ms) ++sinVoz, sinVozTexto = text;
@@ -216,8 +238,9 @@ int Dialogo::Rotulo::parte() const {             // cada parte dura lo que ocupa
   while (p < n - 1 && k > (float)cut[p]) ++p;
   return p;
 }
-void Dialogo::rotula(int k) {
+void Dialogo::rotula(int k) {                    // el unico sitio por el que algo llega a la pantalla
   const Habla& h = h_[k];
+  if (!seEscribe(h.canal)) return;
   int at = -1;
   if (h.prio >= Prio::Historia) at = 0, rotulo[1] = Rotulo{};
   else {
@@ -235,6 +258,7 @@ void Dialogo::rotula(int k) {
   r.who = h.who, r.prio = h.prio, r.radio = h.radio, r.on = r.oye = true, r.habla = (int8_t)k, r.tinta = (uint8_t)(h.e.folk >= 0 ? h.e.folk & 1 : 0);
   r.n = (uint8_t)partir(r.text, grande ? 68 : 88, r.cut);
   r.dura = fmaxf(leer(r.text), h.total + .35f), r.t = h.t;
+  if (!h_[k].sub) ++stats.escritas[(int)h.canal];
   h_[k].sub = true, ++stats.rotulos;
 }
 void Dialogo::draw(Art& art, bool big, bool back, bool film) const {
@@ -285,7 +309,7 @@ void Dialogo::update(float dt, bool calle) {
     if (wait) continue;
     const Pendiente w = q;
     q.caso = 0;
-    if (calle || w.p >= Prio::Suceso) dice(w.caso, w.e, w.p, 0, w.who);
+    if (calle || w.p >= Prio::Suceso) dice(w.caso, w.e, w.k, w.p, 0, w.who);
   }
   const V3 ear = s_->cam.camera().eye;
   const bool car = s_->player.car() >= 0;
@@ -306,9 +330,8 @@ void Dialogo::update(float dt, bool calle) {
       if (h.espera) continue;
     }
     if (!h.suena && (h.voz < 0 || a_->sounds(h.voz) || h.t > .5f || !a_->saying(h.voz))) {   // empieza a oirse: ahora sale el subtitulo
-      h.suena = true, h.t = 0;
-      // De la gente se subtitula lo que se oye claro; de lo que importa, todo
-      if (h.prio >= Prio::Suceso || d < (car ? 7 : h.range * .62f)) rotula(i);
+      h.suena = true, h.t = 0, ++stats.canal[(int)h.canal];
+      rotula(i);
     }
     if (h.sub && h.total - h.t > .9f) {          // otra voz le quito el renglon y ya ha terminado: lo recupera
       bool on = false;
@@ -329,10 +352,21 @@ void Dialogo::update(float dt, bool calle) {
     }
   }
   stats.simultaneas = now > stats.simultaneas ? now : stats.simultaneas;
+  conversacion(dt);
   if (!calle) { for (Charla& c : charla_) c.on = false; return; }
   charlas(dt), murmullos(dt), bocinas(dt), agentes(dt);
 }
 
+// Si el jugador se aleja o se va en coche, la conversacion ha terminado: la frase a medias se corta, y su texto con ella
+void Dialogo::conversacion(float dt) {
+  if (con_.k == Emisor::Nadie) return;
+  V3 at;
+  conT_ = habla(con_) ? 0 : conT_ + dt;
+  const bool aqui = resuelve(con_, at) && s_->player.car() < 0 && s_->inside() < 0;
+  if (aqui && flat(at, s_->player.p) < kCorro && conT_ < 6) return;
+  for (int i = 0; i < kHablas; ++i) if (h_[i].on && h_[i].canal == Canal::Jugador && h_[i].prio == Prio::Heroe && mismo(h_[i].e, con_)) corta(i);
+  con_ = Emisor{};
+}
 // ---- La calle -------------------------------------------------------------------------------------------------------------------
 bool Dialogo::reciente(int f) const {
   for (const Hecho& q : hecho_) if (q.folk == f && q.t > 0) return true;
@@ -375,7 +409,7 @@ void Dialogo::charlas(float dt) {
     const Bancos::Toma t = bancos.turno(c.banco, c.dlg, c.turno, c.a.perfil, c.b.perfil);
     V3 at;
     Emisor& e = t && t.f->lado ? c.b : c.a;
-    const int k = t && resuelve(e, at) && flat(at, ear) < 30 ? empieza(t, e, Prio::Charla, nullptr) : -1;
+    const int k = t && resuelve(e, at) && flat(at, ear) < 30 ? empieza(t, e, Canal::Vecinos, Prio::Charla, nullptr) : -1;
     if (k < 0) {                                 // se ha terminado, o se han alejado
       c.on = false, buscaT_ = fmaxf(buscaT_, rng_.r(3.5f, 8));   // un respiro antes de la siguiente
       const float rest = rng_.r(20, 50);
@@ -466,9 +500,9 @@ void Dialogo::murmullos(float dt) {
     }
   if (int a, b; s_->multitud.hola(a, b)) {        // dos conocidos que se cruzan
     const Emisor x = multitud(a), y = multitud(b);
-    if (x.k != Emisor::Nadie && y.k != Emisor::Nadie && flat(s_->multitud.g[a].p, ear) < 24 && dice(caso("saludo.amigo"), x, Prio::Calle)) dice(caso("saludo.respuesta"), y, Prio::Calle, 1.3f);
+    if (x.k != Emisor::Nadie && y.k != Emisor::Nadie && flat(s_->multitud.g[a].p, ear) < 24 && dice(caso("saludo.amigo"), x, Canal::Vecinos, Prio::Calle)) dice(caso("saludo.respuesta"), y, Canal::Vecinos, Prio::Calle, 1.3f);
   }
-  if (que && dice(que, E, Prio::Calle)) anota(E.folk, que == caso("telefono") ? rng_.r(4, 9) : rng_.r(14, 40));
+  if (que && dice(que, E, Canal::Vecinos, Prio::Calle)) anota(E.folk, que == caso("telefono") ? rng_.r(4, 9) : rng_.r(14, 40));
 }
 // Algo grave acaba de pasar: gritan los mas cercanos, y un momento despues alguien lo comenta
 void Dialogo::suceso(V3 at, float radius) {
@@ -485,9 +519,9 @@ void Dialogo::suceso(V3 at, float radius) {
   };
   for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = C.ped[i]; p.up() && p.role == Role::Civil && p.st != PedDo::Scripted && p.foe == kNobody) cand(peaton(i), p.p);
   if (C.supplied()) for (int i = 0; i < Multitud::kMax; ++i) if (const auto& q = s_->multitud.g[i]; q.folk >= 0) cand(multitud(i), q.p);
-  dice(caso("susto"), e[0], Prio::Trato, rng_.r(.15f, .4f)), dice(rng_.f() < .5f ? caso("susto") : caso("huida"), e[1], Prio::Trato, rng_.r(.8f, 1.5f));
-  dice(golpe ? caso("testigo.choque") : caso("testigo"), e[2], Prio::Calle, rng_.r(3.2f, 4.6f)), dice(caso("llama"), e[3], Prio::Calle, rng_.r(5.5f, 7));
-  if (golpe) if (const int cop = s_->crime.police.nearest(at, 30); cop >= 0) dice(caso("poli.accidente"), peaton(cop), Prio::Policia, 2.6f, "Policía"), dice(caso("radio.herido"), peaton(cop), Prio::Policia, 6, "Policía");
+  dice(caso("susto"), e[0], Canal::Calle, Prio::Trato, rng_.r(.15f, .4f)), dice(rng_.f() < .5f ? caso("susto") : caso("huida"), e[1], Canal::Calle, Prio::Trato, rng_.r(.8f, 1.5f));
+  dice(golpe ? caso("testigo.choque") : caso("testigo"), e[2], Canal::Calle, Prio::Calle, rng_.r(3.2f, 4.6f)), dice(caso("llama"), e[3], Canal::Calle, Prio::Calle, rng_.r(5.5f, 7));
+  if (golpe) if (const int cop = s_->crime.police.nearest(at, 30); cop >= 0) dice(caso("poli.accidente"), peaton(cop), Canal::Calle, Prio::Policia, 2.6f, "Policía"), dice(caso("radio.herido"), peaton(cop), Canal::Policial, Prio::Policia, 6, "Policía");
   golpe = false;
 }
 Emisor Dialogo::cercano(V3 at, float r, int menos) const {
@@ -508,7 +542,7 @@ void Dialogo::bocinas(float dt) {
     const V3 r = P - c.p;
     const float al = r.x * sinF(c.yaw) + r.z * cosF(c.yaw);
     if (al < 0 || al > 11 || fabsf(r.x * cosF(c.yaw) - r.z * sinF(c.yaw)) > 2.2f) continue;   // lo tiene justo delante
-    if (dice(s_->player.car() >= 0 ? caso("bocina") : caso("atraviesa"), conductor(i), Prio::Trato)) { bocinaT_ = rng_.r(5, 10); return; }
+    if (dice(s_->player.car() >= 0 ? caso("bocina") : caso("atraviesa"), conductor(i), Canal::Calle, Prio::Trato)) { bocinaT_ = rng_.r(5, 10); return; }
   }
 }
 void Dialogo::agentes(float dt) {
@@ -529,42 +563,46 @@ void Dialogo::agentes(float dt) {
   if (stars && radioT_ <= 0) {                   // la radio: piden apoyo, y la central contesta
     radioT_ = rng_.r(11, 19);
     const Emisor e = a >= 0 ? peaton(a) : patrulla >= 0 ? conductor(patrulla) : Emisor{};
-    if (e.k != Emisor::Nadie && dice(!caza ? caso("radio.perdido") : rng_.f() < .4f ? caso("radio.pide") : s_->player.car() >= 0 ? caso("radio.coche") : caso("radio.pie"), e, Prio::Policia, 0, "Policía")) dice(caza ? caso("central.responde") : caso("central.busca"), radio(15), Prio::Policia, 3.4f, "Central");
+    // Se oye lo que de verdad acaban de decirse por su red (game/crime/radio), si hay alguien cerca para oirlo
+    Parte q;
+    const bool hay = K.police.red.porDecir(q);
+    const uint32_t c = !caza || (hay && q.que == Parte::Perdido) ? caso("radio.perdido") : (hay && q.que == Parte::Apoyo) || rng_.f() < .3f ? caso("radio.pide") : (hay ? q.coche : s_->player.car() >= 0) ? caso("radio.coche") : caso("radio.pie");
+    if (e.k != Emisor::Nadie && dice(c, e, Canal::Policial, Prio::Policia, 0, "Policía")) dice(caza ? caso("central.responde") : caso("central.busca"), central(), Canal::Policial, Prio::Policia, 3.4f, "Central");
     return;
   }
   if (agenteT_ > 0) return;
   agenteT_ = stars ? rng_.r(3.2f, 5.6f) : rng_.r(8, 18);
   if (hablando(Prio::Policia)) { agenteT_ = 1; return; }
   if (a < 0) {
-    if (stars && patrulla >= 0 && caza && s_->player.car() >= 0) dice(K.robado() ? caso("poli.robo") : caso("poli.alto.firme"), conductor(patrulla), Prio::Policia, 0, "Policía");
+    if (stars && patrulla >= 0 && caza && s_->player.car() >= 0) dice(K.robado() ? caso("poli.robo") : caso("poli.alto.firme"), conductor(patrulla), Canal::Calle, Prio::Policia, 0, "Policía");
     return;
   }
   const Emisor A = peaton(a);
   if (!stars) {
-    if (b >= 0 && rng_.f() < .55f) { if (dice(rng_.f() < .6f ? caso("poli.charla") : caso("poli.sospecha"), A, Prio::Policia, 0, "Policía")) dice(caso("poli.charla.responde"), peaton(b), Prio::Policia, 2.6f, "Policía"); return; }
+    if (b >= 0 && rng_.f() < .55f) { if (dice(rng_.f() < .6f ? caso("poli.charla") : caso("poli.sospecha"), A, Canal::Policial, Prio::Policia, 0, "Policía")) dice(caso("poli.charla.responde"), peaton(b), Canal::Policial, Prio::Policia, 2.6f, "Policía"); return; }
     // A la gente que pasa, que tambien le contesta
     int who = -1;
     float d = 6;
     for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = s_->crowd.ped[i]; p.on && p.role == Role::Civil && p.folk >= 0 && p.calm() && flat(p.p, s_->crowd.ped[a].p) < d) d = flat(p.p, s_->crowd.ped[a].p), who = i;
     const float hora = s_->weather.hour();
-    if (dice(hora > 21 || hora < 5 ? caso("poli.noche") : caso("poli.calma"), A, Prio::Policia, 0, "Policía") && who >= 0) dice(caso("ciudadano.policia"), peaton(who), Prio::Trato, 2.3f), s_->crowd.ped[a].gaze = 0;
+    if (dice(hora > 21 || hora < 5 ? caso("poli.noche") : caso("poli.calma"), A, Canal::Calle, Prio::Policia, 0, "Policía") && who >= 0) dice(caso("ciudadano.policia"), peaton(who), Canal::Calle, Prio::Trato, 2.3f), s_->crowd.ped[a].gaze = 0;
     return;
   }
   const bool foot = s_->player.car() < 0;
   if (!caza || !foot || da > 30) fase_ = 0;
   if (!caza) {                                   // no saben donde esta
-    if (dice(rng_.f() < .6f ? caso("poli.pierde") : caso("poli.companero"), A, Prio::Policia, 0, "Policía") && b >= 0) dice(caso("poli.companero.responde"), peaton(b), Prio::Policia, 2.4f, "Policía");
+    if (dice(rng_.f() < .6f ? caso("poli.pierde") : caso("poli.companero"), A, Canal::Policial, Prio::Policia, 0, "Policía") && b >= 0) dice(caso("poli.companero.responde"), peaton(b), Canal::Policial, Prio::Policia, 2.4f, "Policía");
   } else if (foot && da < 15) {                  // cara a cara: ordenes, y entre medias al companero y a los curiosos
     static constexpr uint32_t K[3][6] = {{caso("poli.alto"), caso("poli.alto"), caso("poli.companero"), caso("poli.alto.firme"), caso("poli.gente"), caso("poli.manos")},
                                          {caso("poli.alto.firme"), caso("poli.manos"), caso("poli.companero"), caso("poli.alto.firme"), caso("poli.gente"), caso("poli.ultimo")},
                                          {caso("poli.ultimo"), caso("poli.manos"), caso("poli.alto.firme"), caso("poli.companero"), caso("poli.ultimo"), caso("poli.gente")}};
     const uint32_t q = K[stars == 1 ? 0 : stars < 4 ? 1 : 2][fase_++ % 6];
-    if (dice(q, A, Prio::Policia, 0, s_->crowd.ped[a].role == Role::Special ? "Unidad especial" : "Policía") && q == caso("poli.companero") && b >= 0) dice(caso("poli.companero.responde"), peaton(b), Prio::Policia, 1.9f, "Policía");
+    if (dice(q, A, Canal::Calle, Prio::Policia, 0, s_->crowd.ped[a].role == Role::Special ? "Unidad especial" : "Policía") && q == caso("poli.companero") && b >= 0) dice(caso("poli.companero.responde"), peaton(b), Canal::Policial, Prio::Policia, 1.9f, "Policía");
     agenteT_ += .5f * (float)(fase_ < 8 ? fase_ : 8);   // cuanto mas dura, menos insisten
   }
   else if (foot) {
-    if (dice(rng_.f() < .6f ? caso("poli.persigue") : caso("poli.companero"), A, Prio::Policia, 0, "Policía") && b >= 0 && rng_.f() < .6f) dice(caso("poli.companero.responde"), peaton(b), Prio::Policia, 1.9f, "Policía");
+    if (dice(rng_.f() < .6f ? caso("poli.persigue") : caso("poli.companero"), A, Canal::Policial, Prio::Policia, 0, "Policía") && b >= 0 && rng_.f() < .6f) dice(caso("poli.companero.responde"), peaton(b), Canal::Policial, Prio::Policia, 1.9f, "Policía");
   } else
-    dice(K.robado() ? caso("poli.robo") : rng_.f() < .4f ? caso("poli.gente") : caso("poli.alto.firme"), A, Prio::Policia, 0, "Policía");
+    dice(K.robado() ? caso("poli.robo") : rng_.f() < .4f ? caso("poli.gente") : caso("poli.alto.firme"), A, Canal::Calle, Prio::Policia, 0, "Policía");
 }
 }  // namespace gp4

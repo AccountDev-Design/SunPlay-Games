@@ -152,8 +152,8 @@ void CrimeSystem::calls() {  // avisos que terminan o se cortan
       wanted.commit(q.c, q.at, false, q.scale);
       tab_ += (int)((float)kCrime[(int)q.c].fine * q.scale), worst_ = std::max(worst_, (int)kCrime[(int)q.c].heat);
       if (q.c >= Crime::Theft) cases.report(q.c, q.at.x, q.at.z, -1, q.look, q.clues, clock(), q.scale);
-      cue.add(Sfx::Radio, s_->player.pos(), .5f, 1, 200);
-      if (q.c == Crime::Carjack || q.c == Crime::Theft) voz(caso("central.robo"), s_->dialogo.radio(15), "Central", .6f, Prio::Policia);
+      police.red.emite(Parte::Aviso, -1, q.at), police.walkie(.5f, 1);
+      if (q.c == Crime::Carjack || q.c == Crime::Theft) voz(caso("central.robo"), s_->dialogo.central(), "Central", .6f, Prio::Policia, Canal::Policial);
     }
     if (done || lost) q.caller = kNobody;
   }
@@ -273,7 +273,7 @@ void CrimeSystem::hitCar(int i, float dmg, V3 at, int16_t from) {
   if (fabsf(c.speed()) < 1 && (how == Driver::Anger || how == Driver::Resist)) {  // sale a pedir cuentas
     const Emisor quien = s_->dialogo.conductor(i);
     const int k = s_->eject(i, true);
-    if (k >= 0) fight(k, kPlayer), voz(caso("choque"), quien, "Conductor"), voz(caso("robo.resiste"), quien, "Conductor", 1.8f), cue.add(Sfx::Angry, c.p, .8f, 1, 45);
+    if (k >= 0) fight(k, kPlayer), voz(caso("choque"), quien, "Conductor"), trato(caso("robo.resiste"), quien, "Conductor", 1.8f), cue.add(Sfx::Angry, c.p, .8f, 1, 45);
   } else
     s_->traffic.driver(i).scare = 8, s_->traffic.driver(i).pause = 0, s_->traffic.driver(i).honk = .7f;
 }
@@ -542,7 +542,7 @@ void CrimeSystem::jack(float dt, const Input& in) {
     gp4::Driver& d = s_->traffic.driver(jackCar_);
     d.pause = 0, d.scare = 9, d.honk = 1, d.react = 0;
     P.cancelEnter();
-    voz(caso("robo.resiste"), s_->dialogo.conductor(jackCar_), "Conductor"), tell("El conductor ha acelerado", true);
+    trato(caso("robo.resiste"), s_->dialogo.conductor(jackCar_), "Conductor"), tell("El conductor ha acelerado", true);
     commit(Crime::VehicleHit, c.p, jackCar_);
     return;
   }
@@ -554,8 +554,8 @@ void CrimeSystem::jack(float dt, const Input& in) {
     c.mode = CarMode::Loose, c.brake = 1, c.throttle = c.steer = 0, c.horn = false;
     jackNeed_ = Need[(int)jackHow_], jackT_ = 0;
     const Emisor quien = s_->dialogo.conductor(jackCar_), otro = s_->dialogo.copiloto(jackCar_);
-    voz(caso("robo.abre"), quien, "Conductor"), voz(L[(int)jackHow_], quien, "Conductor", 1.1f);
-    if (otro.k != Emisor::Nadie) voz(jackHow_ == Driver::Fear || jackHow_ == Driver::Abandon ? caso("pasajero.miedo") : caso("pasajero.abre"), otro, "Pasajero", .9f, Prio::Trato);
+    trato(caso("robo.abre"), quien, "Conductor"), trato(L[(int)jackHow_], quien, "Conductor", 1.1f);
+    if (otro.k != Emisor::Nadie) trato(jackHow_ == Driver::Fear || jackHow_ == Driver::Abandon ? caso("pasajero.miedo") : caso("pasajero.abre"), otro, "Pasajero", .9f, Prio::Trato);
     cue.add(jackHow_ == Driver::Anger || jackHow_ == Driver::Resist ? Sfx::Angry : c.driver & 1 ? Sfx::Gasp0 : Sfx::Gasp1, c.p, .9f, 1, 40);
     cue.add(Sfx::CarDoor, c.p, .8f);
   }
@@ -574,9 +574,9 @@ void CrimeSystem::jack(float dt, const Input& in) {
   const Emisor quien = s_->dialogo.conductor(jackCar_), otro = s_->dialogo.copiloto(jackCar_);
   robo_ = {(int16_t)jackCar_, quien, 0, 1, at};
   const int k = s_->eject(jackCar_, true);
-  if (otro.k != Emisor::Nadie) voz(caso("pasajero.fuera"), otro, "Pasajero", 1.3f, Prio::Trato);
+  if (otro.k != Emisor::Nadie) trato(caso("pasajero.fuera"), otro, "Pasajero", 1.3f, Prio::Trato);
   voz(caso("testigo.robo"), s_->dialogo.cercano(at, 22, quien.folk), nullptr, 2.4f, Prio::Trato);
-  if (const int cop = police.nearest(P.p, 32); cop >= 0) voz(caso("poli.robo"), s_->dialogo.peaton(cop), "Policía", .7f, Prio::Policia), voz(caso("radio.robo"), s_->dialogo.peaton(cop), "Policía", 3.6f, Prio::Policia), voz(caso("central.robo"), s_->dialogo.radio(15), "Central", 7.5f, Prio::Policia);
+  if (const int cop = police.nearest(P.p, 32); cop >= 0) voz(caso("poli.robo"), s_->dialogo.peaton(cop), "Policía", .7f, Prio::Policia), voz(caso("radio.robo"), s_->dialogo.peaton(cop), "Policía", 3.6f, Prio::Policia, Canal::Policial), voz(caso("central.robo"), s_->dialogo.central(), "Central", 7.5f, Prio::Policia, Canal::Policial);
   ++stats.jacks;
   c.used = true, c.owned = false;
   pulled_ = k;
@@ -611,14 +611,14 @@ void CrimeSystem::stolen(float dt) {
   const Player& P = s_->player;
   const bool in = P.car() == r.car || P.entering() == r.car;
   if (r.stage == 1) {
-    if (in && !P.jacking()) voz(caso("robo.sube"), r.dueno, "Conductor", .5f), r.stage = 2;
+    if (in && !P.jacking()) trato(caso("robo.sube"), r.dueno, "Conductor", .5f), r.stage = 2;
     else if (r.t > 20) r.car = -1;
   } else if (r.stage == 2 && P.car() == r.car && fabsf(P.speed()) > 2.2f) {
     r.stage = 3, r.t = 0;
-    voz(caso("robo.arranca"), r.dueno, "Conductor", .3f);
+    trato(caso("robo.arranca"), r.dueno, "Conductor", .3f);
   } else if (r.stage == 3 && r.t > 5.5f) {
     r.stage = 4;
-    voz(caso("robo.despues"), r.dueno, "Conductor", 0, Prio::Trato);
+    trato(caso("robo.despues"), r.dueno, "Conductor", 0, Prio::Trato);
   }
   if (r.stage >= 2 && !in) r.car = -1;           // lo ha dejado
 }
@@ -626,7 +626,7 @@ Emisor CrimeSystem::clerk() const {
   for (int i = 0; i < s_->nroom; ++i) if (s_->room[i].clerk && !s_->room[i].gone) return s_->dialogo.sala(i);
   return {};
 }
-void CrimeSystem::voz(uint32_t c, const Emisor& e, const char* w, float delay, Prio p) { s_->dialogo.dice(c, e, p, delay, w); }
+void CrimeSystem::voz(uint32_t c, const Emisor& e, const char* w, float delay, Prio p, Canal k) { s_->dialogo.dice(c, e, k, p, delay, w); }
 
 // ---- Vehiculos: danos, alarmas y choques -----------------------------------------------------------
 void CrimeSystem::cars(float dt) {
@@ -846,7 +846,7 @@ void CrimeSystem::ticket(int officer) {
   Player& P = s_->player;
   const V3 q = s_->crowd.ped[officer].p;
   if (P.car() < 0) P.hold(Anim::Idle, atan2f(q.x - P.p.x, q.z - P.p.z));
-  voz(caso("poli.papeles"), s_->dialogo.peaton(officer), "Policía");
+  trato(caso("poli.papeles"), s_->dialogo.peaton(officer), "Policía");
 }
 void CrimeSystem::ticketing(float dt) {  // el agente se acerca, escribe, entrega la multa y se va
   Player& P = s_->player;
@@ -872,7 +872,7 @@ void CrimeSystem::ticketing(float dt) {  // el agente se acerca, escribe, entreg
       step_ = 3;
       s_->eco.fine(std::clamp(tab_, 40, 400));
       ++stats.tickets;
-      voz(caso("poli.multa"), s_->dialogo.peaton(cop_), "Policía");
+      trato(caso("poli.multa"), s_->dialogo.peaton(cop_), "Policía");
       break;
     default:
       p.pace = 0;
@@ -895,7 +895,7 @@ void CrimeSystem::beginArrest(int officer) {
   arrest = Arrest::Approach, arrestT_ = 0, cop_ = officer, grab = 1, step_ = 0;
   s_->player.hold(Anim::HandsUp, s_->player.yaw);
   for (Bolt& s : fx.shot) s.t = 0;
-  voz(caso("poli.detiene"), s_->dialogo.peaton(officer), "Policía");
+  trato(caso("poli.detiene"), s_->dialogo.peaton(officer), "Policía");
   cue.add(Sfx::Radio, s_->player.p, .6f);
 }
 void CrimeSystem::arresting(float dt) {
@@ -938,8 +938,8 @@ void CrimeSystem::arresting(float dt) {
       if (step_ == 0 && arrestT_ > .55f) ++step_, P.hold(Anim::Cuffed, P.yaw), cue.add(Sfx::Cuffs, P.p, 1);
       if (arrestT_ > 2.4f) {
         arrest = Arrest::Taken, arrestT_ = 0;
-        ++stats.arrests;
-        voz(caso("radio.detenido"), s_->dialogo.peaton(cop_), "Policía"), voz(caso("central.calma"), s_->dialogo.radio(15), "Central", 2.6f);
+        ++stats.arrests, police.red.emite(Parte::Detenido, cop_, P.p);
+        voz(caso("radio.detenido"), s_->dialogo.peaton(cop_), "Policía", 0, Prio::Policia, Canal::Policial), voz(caso("central.calma"), s_->dialogo.central(), "Central", 2.6f, Prio::Policia, Canal::Policial);
         cue.add(Sfx::Radio, P.p, .7f, .95f);
       }
       break;
@@ -991,7 +991,7 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
     if (late_.scale > 1.5f) wanted.commit(Crime::Robbery, late_.at, false, late_.scale);
     tab_ += (int)((float)kCrime[(int)Crime::Robbery].fine * late_.scale), worst_ = 58;
     ++stats.reported, police.hurry();
-    cue.add(Sfx::Radio, P.pos(), .5f, 1, 200);
+    police.red.emite(Parte::Aviso, -1, late_.at), police.walkie(.5f, 1);
   }
   minutes(dt);
   if (P.bag && (P.car() >= 0 || s_->eco.haulT <= 0)) P.bag = false;  // la deja en el coche

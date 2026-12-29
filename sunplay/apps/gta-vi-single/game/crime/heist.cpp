@@ -43,7 +43,7 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
   const int poi = S.inside();
   Heist& h = heist_;
   if (h.poi != poi) h = Heist{}, h.poi = poi;
-  if (refusal_) voz(caso("dependiente.no"), clerk(), "Dependiente"), refusal_ = false;
+  if (refusal_) trato(caso("dependiente.no"), clerk(), "Dependiente"), refusal_ = false;
   int c = -1;
   for (int i = 0; i < S.nroom; ++i) if (S.room[i].clerk && !S.room[i].gone) c = i;
   const bool shop = robbable(poi) && c >= 0;
@@ -100,7 +100,7 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
       break;
     case Heist::Freeze:
       look(6);
-      if (h.t > 1.1f && h.line) voz(h.line, S.dialogo.sala(c), "Dependiente"), h.line = 0;
+      if (h.t > 1.1f && h.line) trato(h.line, S.dialogo.sala(c), "Dependiente"), h.line = 0;
       if (h.t < 1.7f) break;
       if (h.stubborn) {
         k.anim = (int8_t)(fmodf(h.t, 3) < 1.6f ? Anim::Point : Anim::HandsUp);
@@ -205,7 +205,7 @@ void CrimeSystem::enter(float dt) {
       if (h.hold > .7f) {
         arrest = Arrest::Approach, arrestT_ = 0, step_ = 0, h.cuffer = near;
         P.hold(Anim::HandsUp, P.yaw);
-        voz(caso("poli.detiene"), S.dialogo.sala(near), "Policía");
+        trato(caso("poli.detiene"), S.dialogo.sala(near), "Policía");
       }
     } else
       h.hold = fmaxf(0, h.hold - dt);
@@ -215,7 +215,13 @@ void CrimeSystem::enter(float dt) {
   if (arrest == Arrest::Approach && arrestT_ > 1.2f) arrest = Arrest::Cuff, arrestT_ = 0;
   else if (arrest == Arrest::Cuff) {
     if (!step_ && arrestT_ > .55f) step_ = 1, P.hold(Anim::Cuffed, P.yaw), cue.add(Sfx::Cuffs, P.p, 1);
-    if (arrestT_ > 2.4f) arrest = Arrest::Taken, arrestT_ = 0, ++stats.arrests, voz(caso("radio.detenido"), S.dialogo.sala(h.cuffer), "Policía"), voz(caso("central.calma"), S.dialogo.radio(15), "Central", 3);
+    if (arrestT_ > 2.4f) {
+      arrest = Arrest::Taken, arrestT_ = 0, ++stats.arrests;
+      Emisor e = S.dialogo.sala(h.cuffer);
+      voz(caso("radio.detenido"), e, "Policía", 0, Prio::Policia, Canal::Policial);
+      e.perfil = 15, e.tono = 1, voz(caso("central.calma"), e, "Central", 3, Prio::Policia, Canal::Policial);   // la central, por su aparato
+      police.red.emite(Parte::Detenido, -1, S.where());
+    }
   } else if (arrest == Arrest::Taken && arrestT_ > 2.2f)
     busted = true;
 }
