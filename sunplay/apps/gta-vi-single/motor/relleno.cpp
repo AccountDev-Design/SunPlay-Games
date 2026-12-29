@@ -34,7 +34,7 @@ struct Target {
   const uint16_t* skyFlat;
   int skyStride;  // color del cielo por fila (cristal contra el cielo)
   uint16_t* hz;   // bloques de la franja
-  uint8_t* used;  // y cuales no estan vacios
+  uint32_t* used;  // y, por cada dos filas, donde ya hay algo
   int top, end;   // primera fila de la franja y la que sigue a la ultima
 };
 
@@ -204,6 +204,8 @@ GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, ui
   else mixIn<TEX, OP>(c, n, z, dz, l, dl, uv, duv, tv, lut, alpha, sky);
 }
 
+// Los trozos de 32 puntos que toca un tramo; x1, el que sigue al ultimo
+inline uint32_t trozos(int x0, int x1) { return ~0u << (x0 >> 5) & ~0u >> (31 - ((x1 - 1) >> 5)); }
 inline int32_t fix16(float v) { return roundI(v * 65536.f); }
 
 template <int TX, int OP>
@@ -619,7 +621,6 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   const uint32_t zh = (uint32_t)((int32_t)dzx >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1), dz2 = dzx * 2, dl2 = dlx * 2, duv2 = duvx * 2;
   const float zxs = zx * .5f, uxs = ux * .5f, vxs = vx * .5f, lejos[3] = {azx * 1024, azx * 4096, azx * 16384};
   const bool dePie = dzy + 0x4000u < 0x8000u;   // menos de un cuarto de escalon de profundidad por fila
-  const bool plano = absF(zx) * (float)W1 < .4f;
   // Bordes de una fila, y paso a la siguiente
   uint32_t xa = longLeft ? xl : xs, xb = longLeft ? xs : xl, sa = longLeft ? sxl : sxs, sb = longLeft ? sxs : sxl;
   auto spanAt = [&](int& a, int& b) DENTRO {
@@ -635,16 +636,15 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
       if (longLeft) xb = xs, sb = sxs; else xa = xs, sa = sxs;
     }
   };
-  // Donde no hay nada todavia: el trozo mas largo de bloques vacios en esta fila de bloques, dentro de lo que abarca el triangulo.
-  // Y al dejarla, los que de verdad ha tocado: en uno grande y en diagonal, el recuadro entero es el doble
-  int tb0 = X0, tb1 = X0, va = 0, vb = 0, ma = W1, mb = 0;
+  int tb0 = X0, tb1 = X0;
   for (int i = 1; i < 3; ++i) { if (t.x[i] < tb0) tb0 = t.x[i]; if (t.x[i] > tb1) tb1 = t.x[i]; }
   tb0 = tb0 < 0 ? 0 : tb0 >> 8, tb1 = (tb1 >> 4 >= W1 ? W1 - 1 : tb1 >> 4) >> 4;
-  uint8_t* us = T.used + ((py - T.top) >> 3) * BW;
+  uint32_t* us = T.used + ((py - T.top) >> 1);     // donde ya hay algo pintado, en estas dos filas
   int ta = 0, tb = W1;                             // lo que queda entre las puntas tapadas, para toda la fila de bloques
+  uint32_t tras = 0;                               // y, por dentro, los trozos de 32 puntos que quedan detras de algo
   const float zbx = zx * 16.f, zhi = maxF(zx * 15.f, 0.f) + 1.f, zbase = zc + zx * (float)(tb0 * 16 - xr);
-  auto vacio = [&]() DENTRO {
-    if (ancho) {
+  auto tapado = [&]() DENTRO {
+    {
       const uint16_t* const hb = T.hz + ((py - T.top) >> 3) * BW;
       const int f0 = py < y ? y : py, f1 = py + 7 < yEnd ? py + 7 : yEnd - 1;
       float q = zbase + zy * (float)((zy > 0 ? f1 : f0) - yFirst) + zhi;   // lo mas cerca que llega en cada bloque
@@ -653,16 +653,12 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
       q += zbx * (float)(e - b);
       while (e > b && hb[e] && (float)hb[e] >= q) --e, q -= zbx;
       ta = b * 16, tb = e < b ? 0 : e * 16 + 16;
-    }
-    va = vb = 0;
-    for (int b = tb0; b <= tb1; ++b) {
-      if (us[b]) continue;
-      const int f = b;
-      while (b <= tb1 && !us[b]) ++b;
-      if ((b - f) * 16 > vb - va) va = f * 16, vb = b * 16;
+      tras = 0;
+      q = zbase + zy * (float)((zy > 0 ? f1 : f0) - yFirst) + zhi + zbx * (float)(((b + 1) & ~1) - tb0) + maxF(zbx, 0.f);
+      for (int c = (b + 1) >> 1; c * 2 < e; ++c, q += zbx * 2) if (hb[c * 2] && hb[c * 2 + 1] && (float)hb[c * 2] >= q && (float)hb[c * 2 + 1] >= q) tras |= 1u << c;
     }
   };
-  vacio();
+  if (ancho) tapado();
   for (;;) {
     int a0 = 0, a1 = 0, b0 = 0, b1 = 0;
     if (py >= y) spanAt(a0, a1), step(py + 1);
@@ -680,8 +676,8 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
         if (b1 > x1) b1 = x1;
       }
       if (x0 < x1) {
-        if (x0 < ma) ma = x0;
-        if (x1 > mb) mb = x1;
+        const uint32_t mio = trozos(x0, x1), hay = *us & mio;
+        *us |= mio;
         x0 &= ~1, x1 = (x1 + 1) & ~1;
         int i0 = ((a0 > b0 ? a0 : b0) + 1) & ~1, i1 = (a1 < b1 ? a1 : b1) & ~1;   // por dentro, los bloques enteros
         const uint32_t dx = (uint32_t)(x0 - xr);
@@ -731,7 +727,7 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
           while (x < hasta) {
             const int n = (hasta < se ? hasta : se) - x, m = n >> 1;
             if (!(((ll + dl2 * (uint32_t)(m - 1)) ^ ll) >> 19)) {
-              if (nada) plano ? fresh<TX != TX_FLAT, OP, true>(q, m, zz, 0, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, false>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
+              if (nada) (dzx * (uint32_t)n) + 0x8000u < 0x10000u ? fresh<TX != TX_FLAT, OP, true>(q, m, zz, 0, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, false>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
               else if (dePie) quads<TX != TX_FLAT, OP, true, true>(q, m, zz, dz2, 0, ll, 0, t0, dt, tv, lut);
               else quads<TX != TX_FLAT, OP, true, false>(q, m, zz, dz2, dzy, ll, 0, t0, dt, tv, lut);
             } else quads<TX != TX_FLAT, OP, false, false>(q, m, zz, dz2, dzy, ll, dl2, t0, dt, tv, lut);
@@ -741,34 +737,39 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
         if (i0 >= i1) borde(x1, true, true);
         else {
           borde(i0, true, false);
-          const int v0 = i0 > va ? i0 : va, v1 = i1 < vb ? i1 : vb;
-          if (v1 - v0 >= 8) dentro(v0, false), dentro(v1, true);
-          dentro(i1, false);
+          if (!hay) dentro(i1, true);              // lo mas corriente: aqui no habia nada
+          else if (hay != mio || tras & mio) {
+            for (uint32_t b = 1u << (x >> 5); x < i1;) {   // a ratos si, a ratos no, y a ratos detras de algo
+              const uint32_t nada = hay & b, no = tras & b;
+              int e = x;
+              do e = (e | 31) + 1, b <<= 1; while (e < i1 && !(hay & b) == !nada && !(tras & b) == !no);
+              if (e > i1) e = i1;
+              if (!no) dentro(e, !nada);
+              else while (x < e) avanza((e < se ? e : se) - x);
+            }
+          } else dentro(i1, false);
           borde(x1, false, true);
         }
       }
     }
     py += 2;
     const int yn = py < yEnd ? py : yEnd;
-    if (((yn - T.top) & 7) == 0 || yn == yEnd || yn == T.end) {  // acaba una fila de bloques
-      if (ancho && (((yn - T.top) & 7) == 0 || yn == T.end)) {
-        if (firme < yn && hr - hl >= 16) {
-          const int b0 = (hl + 15) >> 4, b1 = hr == W1 ? (W1 + 15) >> 4 : hr >> 4;
-          const float base = zc + zy * (float)(yn - 1 - yFirst) - maxF(zy * 7.f, 0.f) + minF(zx * 15.f, 0.f) - 3.f - .5f * (absF(zx) + absF(zy)), dq = zx * 16.f;
-          float q = base + zx * (float)(b0 * 16 - xr);
-          uint16_t* h = T.hz + ((yn - 1 - T.top) >> 3) * BW + b0;
-          for (int b = b0; b < b1; ++b, ++h, q += dq) {
-            const int zq = roundI(q);
-            if (zq > *h) *h = (uint16_t)(zq > 65535 ? 65535 : zq);
-          }
+    if (ancho && (((yn - T.top) & 7) == 0 || yn == T.end)) {   // acaba una fila de bloques
+      if (firme < yn && hr - hl >= 16) {
+        const int b0 = (hl + 15) >> 4, b1 = hr == W1 ? (W1 + 15) >> 4 : hr >> 4;
+        const float base = zc + zy * (float)(yn - 1 - yFirst) - maxF(zy * 7.f, 0.f) + minF(zx * 15.f, 0.f) - 3.f - .5f * (absF(zx) + absF(zy)), dq = zx * 16.f;
+        float q = base + zx * (float)(b0 * 16 - xr);
+        uint16_t* h = T.hz + ((yn - 1 - T.top) >> 3) * BW + b0;
+        for (int b = b0; b < b1; ++b, ++h, q += dq) {
+          const int zq = roundI(q);
+          if (zq > *h) *h = (uint16_t)(zq > 65535 ? 65535 : zq);
         }
-        hl = 0, hr = W1, firme = yn;
       }
-      if (ma < mb) for (uint8_t *c = us + (ma >> 4), *const e = us + ((mb - 1) >> 4); c <= e; ++c) *c = 1;
       if (yn == yEnd) break;
-      ma = W1, mb = 0, us += BW;
-      vacio();
-    }
+      hl = 0, hr = W1, firme = yn;
+      tapado();
+    } else if (yn == yEnd) break;
+    ++us;
     row += ROW * 2, z += dzy * 2, l += dly * 2;
     if (TX == TX_AFFINE) uv += duvy * 2;
     if (TX == TX_PERSP) fr += 2.f;
@@ -872,8 +873,13 @@ GP4_HOT void Gfx::stamp(const Stamp& s, int y0, int y1, uint16_t* work) {
   }
 }
 
+// Tan pequeno y tan de frente que la perspectiva no llega a mover la textura un punto
+GP4_INLINE bool casiPlano(const STri& t) {
+  const float a = t.iw[0], b = t.iw[1], c = t.iw[2], lo = minF(a, minF(b, c)), hi = maxF(a, maxF(b, c));
+  return hi - lo < lo * .12f;
+}
 GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
-  uint8_t* const used = used_[work_(work, y0)];
+  uint32_t* const used = used_[work_(work, y0)];
   const int W1 = W_ - 1;
   auto mark = [&](int xa, int xb, int ya, int yb) {   // puntos, los dos extremos incluidos
     if (xa < 0) xa = 0;
@@ -881,7 +887,8 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
     if (ya < y0) ya = y0;
     if (yb >= y1) yb = y1 - 1;
     if (xa > xb) return;
-    for (int r = (ya - y0) >> 3; r <= (yb - y0) >> 3; ++r) for (uint8_t *u = used + r * BW + (xa >> 4), *const e = used + r * BW + (xb >> 4); u <= e; ++u) *u = 1;
+    const uint32_t m = trozos(xa, xb + 1);
+    for (int r = (ya - y0) >> 1; r <= (yb - y0) >> 1; ++r) used[r] |= m;
   };
   if (r.alpha & 0x40) {  // gente y coches lejanos
     for (const Stamp *s = (const Stamp*)r.tri, *e = s + r.n; s != e; ++s) if (s->y1 > y0 && s->y0 < y1) stamp(*s, y0, y1, work), mark(s->x0, s->x1, s->y0, s->y1 - 1);
@@ -938,9 +945,12 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
       while (!open()) --r1, h -= BW;
       const int a = y0 + r0 * 8, z = y0 + r1 * 8 + 8;   // solo las filas donde podria asomarse
       const int b = z < y1 ? z : y1;
-      auto pintado = [&] { for (uint8_t *u = used + r0 * BW, *const e = used + r1 * BW; u <= e; u += BW) for (int b = b0; b <= b1; ++b) u[b] = 1; };
+      auto pintado = [&]() DENTRO {
+        const uint32_t m = trozos(x0 < 0 ? 0 : x0, x1 >= W1 ? W1 + 1 : x1 + 1);
+        for (int r = ((ya > a ? ya : a) - y0) >> 1; r <= ((yb < b ? yb : b - 1) - y0) >> 1; ++r) used[r] |= m;
+      };
       if (op == OP_SOLID && x1 - x0 < 4 && r1 - r0 < 2 && tiny(*t, T, a, b)) { pintado(); continue; }
-      if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) { pintado(); continue; }
+      if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 && !(doble && casiPlano(*t)) ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) { pintado(); continue; }
       (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, a, b);
       if (!doble) pintado();         // a 800x480 se apunta el solo, y al acabar cada fila de bloques: mientras se pinta, lo suyo no cuenta
       continue;
@@ -996,7 +1006,7 @@ GP4_HOT void Gfx::strip(int core, int s, const uint16_t* other, int nother) {
     for (int i = 0; i < ndot_; ++i) {              // sol, luna y estrellas caen en el cielo, donde no hay nada marcado
       const Dot& d = dot_[i];
       const int ya = d.y - d.r < y0 ? y0 : d.y - d.r, yb = d.y + d.r >= y1 ? y1 - 1 : d.y + d.r, xa = d.x - d.r < 0 ? 0 : d.x - d.r, xb = d.x + d.r >= W_ ? W_ - 1 : d.x + d.r;
-      for (int r = (ya - y0) >> 3; ya <= yb && r <= (yb - y0) >> 3; ++r) for (int b = xa >> 4; b <= xb >> 4; ++b) used_[core][r * BW + b] = 1;
+      for (int r = (ya - y0) >> 1; ya <= yb && xa <= xb && r <= (yb - y0) >> 1; ++r) used_[core][r] |= trozos(xa, xb + 1);
     }
   }
   resolve(y0, y1, work);
@@ -1056,13 +1066,14 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
   const int core = work_(work, y0);
   struct { uint8_t to, kind; } part[BW + 1];
   int parts = 0;
+  uint32_t antes = 0;
+  const bool dos = OUT == 1 && !VEIL && pairs_;    // a 800x480 los bloques son de 2x2: la niebla tambien se mira una vez para los cuatro
   for (int y = y0; y < y1; ++y) {
-    if (!((y - y0) & 7)) {                         // nueva fila de bloques: que hay en cada uno, juntando los seguidos
-      const uint8_t* const used = used_[core] + ((y - y0) >> 3) * BW;
+    if (const uint32_t u = used_[core][(y - y0) >> 1]; !((y - y0) & 7) || (!(y & 1) && u != antes)) {   // que hay en cada bloque, juntando los seguidos
       const uint16_t* const hz = hz_[core] + ((y - y0) >> 3) * BW;
-      parts = 0;
+      antes = u, parts = 0;
       for (int b = 0; b < nb; ++b) {
-        const uint8_t k = VEIL ? B_MIX : !used[b] ? B_SKY : hz[b] >= fogMax ? B_COPY : B_MIX;
+        const uint8_t k = VEIL ? B_MIX : !(u >> (b >> 1) & 1) ? B_SKY : hz[b] >= fogMax ? B_COPY : B_MIX;
         if (!parts || part[parts - 1].kind != k) part[parts++].kind = k;
         part[parts - 1].to = (uint8_t)(b + 1);
       }
@@ -1081,6 +1092,35 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
     };
     for (int i = 0; i < parts; ++i) {
       const int to = part[i].to * 8;
+      if (dos && part[i].kind == B_MIX) {
+        uint32_t* const e = c0 + (to < w2 ? to : w2);
+        if (y & 1) { o += e - c, c = e; continue; }        // salio con la de arriba
+        const SkyRow& s2 = skyRow_[y + 1];
+        for (; c != e; ++c, ++o) {
+          uint32_t* const d = c + ROW / 2;
+          const uint32_t za = c[P / 2], zb = d[P / 2], a = za & 0xFFFF, b = zb & 0xFFFF;
+          uint32_t p = *c, q = *d;
+          c[P / 2] = 0, d[P / 2] = 0;
+          if (za >= clear && zb >= clear && a >= fogMax && b >= fogMax) { o[0] = p, o[next >> 1] = q; continue; }
+          HERE;
+          if (p == q && a && b && a == za >> 16 && b == zb >> 16 && (p & 0xFFFF) == p >> 16 && ft[a >> fs] == ft[b >> fs]) {
+            p = fog(p & 0xFFFF, a), p |= p << 16;
+            o[0] = p, o[next >> 1] = p;
+            continue;
+          }
+          auto fila = [&](uint32_t p, uint32_t zz, const SkyRow& s) DENTRO -> uint32_t {
+            const uint32_t a = zz & 0xFFFF, b = zz >> 16, k = col[c - c0] & 0xFFFF;
+            uint32_t lo = p & 0xFFFF, hi = p >> 16;
+            if (!a) lo = *(const uint16_t*)((const uint8_t*)s.lut[0] + s.tex[k]);
+            else if (a < fogMax) lo = fog(lo, a);
+            if (!b) hi = *(const uint16_t*)((const uint8_t*)s.lut[1] + s.tex[k]);
+            else if (b < fogMax) hi = fog(hi, b);
+            return lo | hi << 16;
+          };
+          o[0] = fila(p, za, sr), o[next >> 1] = fila(q, zb, s2);
+        }
+        continue;
+      }
       uint32_t* const e = c0 + (to < w2 ? to : w2);
       if (!VEIL && part[i].kind == B_COPY) {
         do {

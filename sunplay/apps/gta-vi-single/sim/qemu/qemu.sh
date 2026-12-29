@@ -18,7 +18,7 @@ F="-fno-access-control -DQEMU $(lista OPC) -march=rv32imafc_zicsr_zifencei -mabi
 { echo "all: $D/juego"; L=""
   for f in $(lista GAME) $(lista CORE) $(lista MUNDO) core/src/{vehicles,props,model}.cpp "$S/sim/qemu/coste.cpp" tools/qemu/rt.cpp tools/qemu/start.S; do b=$D/$(echo "$f" | tr '/' _).o; L="$L $b"; printf '%s: %s\n\t%s-g++ %s -MMD -c $< -o $@\n' "$b" "$f" "$X" "$F"; done
   printf '%s/juego: %s\n\t%s-g++ %s -nostartfiles -T tools/qemu/virt.ld -Wl,--gc-sections -Wl,--no-warn-rwx-segments %s -o $@ 2>&1 | { grep -v "is not implemented\|gthr\|does not take\|in function" || true; }\n' "$D" "$L" "$X" "$F" "$L"
-  echo "-include \$(wildcard $D/*.d)"; } > "$D/Makefile"
+  echo "-include \$(wildcard $D/*.d $D/.*.d)"; } > "$D/Makefile"
 make -s -j"$(nproc)" -f "$D/Makefile"
 python3 - "$U" "$O" <<'Y'
 import pathlib, struct, sys
