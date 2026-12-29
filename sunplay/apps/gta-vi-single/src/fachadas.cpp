@@ -40,8 +40,8 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   for (int i = 0; i < n_; ++i) ++per[q_[i].mt], order_[i] = (uint16_t)i;
   // Rotulos y luces, delante: a igual profundidad gana lo primero que se dibuja. Los materiales con muchas caras se
   // separan por orientacion: lo que da la espalda se descarta de golpe
-  // Los tableros de la autopista, antes que el terreno que tapan: asi no se pinta dos veces
-  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt == MT_HIGHWAY || q.mt == MT_RAMP ? 0 : q.mt + 1) << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
+  // Los tableros de la autopista, antes que las rampas y que el terreno que tapan: asi no se pinta dos veces
+  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt == MT_HIGHWAY ? 0 : q.mt == MT_RAMP ? 1 : q.mt + 2) << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
   std::sort(order_, order_ + n_, [&](uint16_t a, uint16_t b) { return key(a) < key(b); });
   V3 lo = q_[0].p[0], hi = lo;
   for (int i = 0; i < n_; ++i)
@@ -497,18 +497,38 @@ static void tunnelOf(Mesher& m, int sub) {
     }
   }
 }
+// El agua, solo donde la hay y una casilla alrededor. Antes, con una casilla mojada bastaba para poner el mar debajo de todo el trozo: no se
+// veia, pero en una calle junto al canal eran doscientos mil puntos por imagen que habia que mirar. fila[j]: un bit por casilla; rep: vueltas de textura
+static void sea(Mesher& m, const uint16_t* fila, int n, float rep) {
+  uint16_t w[15] = {};
+  for (int j = 0; j < n; ++j) for (int k = j - 1; k <= j + 1; ++k) if (k >= 0 && k < n) w[j] |= (uint16_t)(fila[k] | fila[k] << 1 | fila[k] >> 1);
+  const float c = kSectorSize / (float)n, k = rep / kSectorSize, e = .05f;
+  const uint8_t A[4] = {235, 235, 235, 235};
+  for (int j = 0; j < n; ++j)
+    for (int i = 0; i < n; ++i) {
+      if (!(w[j] >> i & 1)) continue;
+      int a = i, b = j;
+      while (a + 1 < n && w[j] >> (a + 1) & 1) ++a;
+      const uint16_t run = (uint16_t)(((1u << (a - i + 1)) - 1) << i);
+      while (b + 1 < n && (w[b + 1] & run) == run) ++b;
+      for (int r = j; r <= b; ++r) w[r] &= (uint16_t)~run;
+      const float x0 = maxF2(0, (float)i * c - e), x1 = minF2(kSectorSize, (float)(a + 1) * c + e), z0 = maxF2(0, (float)j * c - e), z1 = minF2(kSectorSize, (float)(b + 1) * c + e);
+      const V2 t[4] = {{x0 * k, z1 * k}, {x1 * k, z1 * k}, {x1 * k, z0 * k}, {x0 * k, z0 * k}};
+      m.quad(MT_WATER, {x0, kSea, z1}, {x1, kSea, z1}, {x1, kSea, z0}, {x0, kSea, z0}, t, A);
+    }
+}
 void buildFar(Mesher& m, int sub) {
   const int I = sub % kSectorsX, J = sub / kSectorsX;
   const float X = (float)I * kSectorSize, Z = (float)J * kSectorSize, F = Mundo::kFar;
   m.street = -1e6f;
-  bool wet = false;
+  uint16_t wet[3] = {};
   auto P = [&](int i, int j) { return V3{(float)i * F - X, (float)mundo->farh_[j * (Mundo::kFarN + 1) + i] * kHeightUnit - .3f, (float)j * F - Z}; };
   for (int j = J * 3; j < J * 3 + 3; ++j)
     for (int i = I * 3; i < I * 3 + 3; ++i) {
       const uint8_t g = mundo->farm_[j * Mundo::kFarN + i];
       const V3 a = P(i, j + 1), b = P(i + 1, j + 1), c = P(i + 1, j), d = P(i, j);
       const float lo = minF2(minF2(a.y, b.y), minF2(c.y, d.y)), hi = maxF2(maxF2(a.y, b.y), maxF2(c.y, d.y));
-      if (g == G_WATER || lo < kSea + .2f) wet = true;
+      if (g == G_WATER || lo < kSea + .2f) wet[j - J * 3] |= (uint16_t)(1 << (i - I * 3));
       if (g == G_WATER && hi < .4f) continue;
       const V3 n = norm(cross(b - a, d - a));
       const Mt t = farMat(g == G_WATER ? (uint8_t)G_SAND : g, hi, (hi - lo) / F);
@@ -519,7 +539,7 @@ void buildFar(Mesher& m, int sub) {
       if (fabsf(a.y + c.y - b.y - d.y) < .4f) m.quad(t, a, b, c, d, q, A);
       else m.quad(t, a, b, c, c, t1, A), m.quad(t, a, c, d, d, t2, A);
     }
-  if (wet) { const uint8_t A[4] = {235, 235, 235, 235}; const V2 t[4] = {{0, 6}, {6, 6}, {6, 0}, {0, 0}}; m.quad(MT_WATER, {0, kSea, kSectorSize}, {kSectorSize, kSea, kSectorSize}, {kSectorSize, kSea, 0}, {0, kSea, 0}, t, A); }
+  sea(m, wet, 3, 6);
   decksOf(m, sub, false);
   for (uint32_t k = mundo->bldOf[sub]; k < mundo->bldOf[sub + 1]; ++k)
     if (buildingHeight(mundo->bld[k]) < kLow) buildSilhouette(m, (int)k, {X, 0, Z}, false);
@@ -529,7 +549,7 @@ void buildLand(Mesher& m, int sub, int step) {
   const float X = (float)(sub % kSectorsX) * kSectorSize, Z = (float)(sub / kSectorsX) * kSectorSize;
   m.street = -1e6f;
   auto H = [&](int i, int j) { return mundo->raw(i, j) - (mundo->sunk(i, j) ? .34f : 0); };
-  bool wet = false;
+  uint16_t wet[13] = {};
   const Deck& tun = mundo->deck[mundo->ndeck - 1];               // las bocas del tunel, abiertas
   const bool bore = tun.kind == 1 && tun.x1 > X && tun.x0 < X + kSectorSize && tun.z0 > Z - 20 && tun.z0 < Z + kSectorSize + 20;
   if (bore) step = 1;
@@ -546,7 +566,7 @@ void buildLand(Mesher& m, int sub, int step) {
         const uint8_t g = mundo->cell(X + ((float)i + ((float)a + .5f) * (float)si * .25f) * kHc, Z + ((float)j + ((float)b + .5f) * (float)sj * .25f) * kHc);
         ++kinds[g];
         any += wild(g) || g == G_RURAL || (g == G_CONCRETE && mundo->raw(I + i, J + j) > 60) || (g == G_BUILDING && mundo->raw(I + i, J + j) > 60);
-        wet |= g == G_WATER;
+        if (g == G_WATER || mundo->raw(I + i, J + j) < kSea + .4f) for (int r = 0; r < sj; ++r) wet[j + r] |= (uint16_t)(((1 << si) - 1) << i);
       }
       if (!any && !(kinds[G_PARK] && kinds[G_WATER])) { if (!kinds[G_WATER]) continue; if (kinds[G_WATER] < 16 && !kinds[G_SAND]) continue; }
       if (!any && kinds[G_WATER] == 16 && H(I + i, J + j) < -2.4f) continue;
@@ -565,16 +585,7 @@ void buildLand(Mesher& m, int sub, int step) {
       if (fabsf(a.y + c.y - b.y - d.y) < .25f) m.quad(t, a, b, c, d, q, A);
       else m.quad(t, a, b, c, c, t1, A1), m.quad(t, a, c, d, d, t2, A2);
     }
-  if (wet) {
-    const float s = kSectorSize / 2;
-    for (int j = 0; j < 2; ++j)
-      for (int i = 0; i < 2; ++i) {
-        const float x = (float)i * s, z = (float)j * s;
-        const uint8_t A[4] = {235, 235, 235, 235};
-        const V2 t[4] = {{0, 5}, {5, 5}, {5, 0}, {0, 0}};
-        m.quad(MT_WATER, {x, kSea, z + s}, {x + s, kSea, z + s}, {x + s, kSea, z}, {x, kSea, z}, t, A);
-      }
-  }
+  sea(m, wet, 13, 10);
   decksOf(m, sub, true), tunnelOf(m, sub);
 }
 uint32_t pavingBytes(int sub) {
