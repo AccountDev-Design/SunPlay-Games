@@ -279,6 +279,7 @@ class Gfx {
   void stamp(const Stamp& s, int y0, int y1, uint16_t* work);
   int work_(const uint16_t* w, int y0) const { return w + y0 * 2 * kPitch - buf_.work >= (ptrdiff_t)GP4_TILES * 2 * kPitch; }   // de que nucleo es esa ventana
   uint16_t hz_[kCores][kBlocksX * kBlocksY];   // profundidad ya garantizada en cada bloque de 16x8 de la franja en curso
+  uint8_t used_[kCores][kBlocksX * kBlocksY];  // 1 en los que ya se ha pintado algo: los demas estan vacios y ahi no hay nada que comparar
   uint32_t* lutAt_ = nullptr;                  // donde esta la tabla de luz de cada paleta; las de un solo color van juntas
   int farRun_[2] = {};                         // donde empieza, en list_, lo que esta a mas de 40 y de 130 m
   uint16_t* list_ = nullptr;                   // tandas con algo que pintar, de cerca a lejos
