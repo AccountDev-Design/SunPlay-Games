@@ -280,10 +280,13 @@ class Gfx {
   void collect();
   std::atomic<int> ready_{0}, triNext_{0}, listed_{0};   // objetos ya terminados de anadir; triangulos repartidos; lista: 0 sin hacer, 1 haciendose, 2 lista
   std::atomic<bool> closed_{true};
-  static constexpr int kChunk = 256;           // los triangulos se piden por bloques: cada nucleo gasta los que necesite
+  // Los triangulos se piden por bloques: cada nucleo gasta los que necesite. Una pieza pide sitio para el peor caso y luego ocupa la mitad;
+  // con bloques pequenos se perdia tanto que con 6.000 triangulos ya no cabian mas de los 11.000 reservados y desaparecia media multitud
+  static constexpr int kChunk = 1024;
   void room(Core& c, int n) {
     if (c.cap - c.used >= n) return;
-    const int k = n > kChunk ? n : kChunk, at = triNext_.fetch_add(k, std::memory_order_relaxed), left = buf_.maxTris - at;
+    const int want = triNext_.load(std::memory_order_relaxed) < buf_.maxTris / 2 ? kChunk * 2 : kChunk, k = n > want ? n : want;   // grandes al principio; al final, que no quede medio bloque sin usar
+    const int at = triNext_.fetch_add(k, std::memory_order_relaxed), left = buf_.maxTris - at;
     c.tris = buf_.tris + (left > 0 ? at : 0), c.used = 0, c.cap = left <= 0 ? 0 : left < k ? left : k;
   }
   void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);

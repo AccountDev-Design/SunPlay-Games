@@ -76,6 +76,14 @@ int main(int n, char** v) {
   Multitud& M = s.multitud;
   const Folk& F = s.crowd.folk;
   int familias = 0, generaciones = 0, tres = 0, parejas = 0, amigos = 0, trabajo = 0, extranos = 0, filas = 0, artistas = 0, publico = 0, suelo = 0, dentro = 0, gemelos = 0;
+  int perdidos = 0, triangulos = 0;
+  float junta = 1;                               // el mismo recorte que hace Game::setQuality cuando se junta demasiado
+  auto cuentaTri = [&] {
+    const GfxStats g = P.r.gfx->stats();
+    perdidos += g.trisDropped, triangulos = std::max(triangulos, (int)g.trisOut);
+    if (const float n = (float)(g.trisOut + g.trisDropped); n > 5600) junta = fmaxf(.5f, junta * 5600 / n); else if (n < 5040) junta = fminf(1, junta + .01f);
+    s.lod = junta;
+  };
   puts("Gente a la vista: dentro del encuadre, a menos de 130 m y sin nada delante");
   for (const Sitio& q : kSitio) {
     float at = 0, lat = 0;
@@ -91,7 +99,7 @@ int main(int n, char** v) {
       Input in;
       if (f % 360 > 200) in.held = 1u << A_FORWARD;
       if (f % 360 == 0) s.cam.yaw += PI / 2;
-      P.frame(in, 1 / 30.f, true);
+      P.frame(in, 1 / 30.f, true), cuentaTri();
       for (const Ped& o : s.crowd.ped) dentro += o.on && o.role == Role::Civil && o.st == PedDo::Through;
       maxF = std::max(maxF, M.stats.filas), maxA = std::max(maxA, M.stats.artistas), maxP = std::max(maxP, M.stats.publico), maxS = std::max(maxS, M.stats.suelo);
       if (f % 30 == 29) m.suma(cuenta(P)), ++k, todos += M.stats.all;
@@ -144,13 +152,13 @@ int main(int n, char** v) {
           puts("");
         };
         cerca("antes");
-        for (int f = 0; f < 45; ++f) P.frame({}, 1 / 30.f, true);
+        for (int f = 0; f < 45; ++f) P.frame({}, 1 / 30.f, true), cuentaTri();
         cerca("despues");
         {                                        // la foto, sin el protagonista delante
           const float yb = ya + .45f;
           s.cam.forced = true, s.cam.manual = Camera{at2 + V3{sinF(yb) * 6.2f, 2.1f, cosF(yb) * 6.2f}, at2 + V3{0, .8f, 0}, 52, .2f, 700};
           s.player.p = at2 + V3{sinF(yb), .02f, cosF(yb)} * 12.f;
-          P.frame({}, 1 / 30.f, true), P.frame({}, 1 / 30.f, true);
+          P.frame({}, 1 / 30.f, true), P.frame({}, 1 / 30.f, true), cuentaTri();
         }
         char path[200];
         snprintf(path, sizeof path, "%s/%s_%d.ppm", dir, w == Multitud::Artista ? "artista" : w == Multitud::Fila ? "fila" : "suelo", (int)(&q - kSitio)), P.shot(path), s.cam.forced = false;
@@ -167,6 +175,7 @@ int main(int n, char** v) {
   const int mal = invaden(P.w, s.traffic.lanes, esquinas);
   check(esquinas > 4000 && mal <= 2, "nadie dobla la esquina por la calzada", "%.0f de %.0f esquinas", mal, esquinas);
   check(!M.stats.seen, "nadie aparece a la vista", "%.0f", M.stats.seen);
+  check(perdidos < 60, "no se queda nada sin dibujar por falta de sitio", "%.0f triangulos perdidos; la imagen con mas, %.0f de %.0f", perdidos, triangulos, GP4_MAX_TRIS);
   int coches = 0;
   const int sin = sinSitio(P, coches);
   check(coches > 12 && !sin, "las misiones encuentran sitio para sus coches en calles llenas", "%.0f de %.0f sin sitio", sin, coches);
