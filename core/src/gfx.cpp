@@ -868,14 +868,18 @@ void Gfx::collect() {                            // el primero que llega la hace
     while (listed_.load(std::memory_order_acquire) != 2) {}
     return;
   }
-  int n = 0;
+  int n = 0, last = 0;
   farRun_[0] = farRun_[1] = -1;
   for (int i = 0; i < nobj_; ++i) {
     const Object& o = obj_[order_[i]];
     if (farRun_[0] < 0 && o.dist > 40) farRun_[0] = n;
     if (farRun_[1] < 0 && o.dist > 130 && o.dist < 1e8f) farRun_[1] = n;
-    for (int r = o.firstRun, e = r + (o.spr ? 1 : (int)o.m->ncl); r < e; ++r) if (run_[r].n) list_[n++] = (uint16_t)r;
+    for (int r = o.firstRun, a = r, e = r + (o.spr ? 1 : (int)o.m->ncl); r < e; ++r)
+      if (!run_[r].n) continue;
+      else if (!o.spr && o.m->cl[r - a].flags2 & CF2_LAST) list_[kMaxRuns - ++last] = (uint16_t)r;
+      else list_[n++] = (uint16_t)r;
   }
+  for (int i = 1; i <= last; ++i) list_[n++] = list_[kMaxRuns - i];   // y lo que suele quedar debajo del suelo, despues del suelo
   nlist_ = n;
   listed_.store(2, std::memory_order_release);
 }

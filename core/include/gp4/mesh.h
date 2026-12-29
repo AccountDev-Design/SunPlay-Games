@@ -61,7 +61,8 @@ enum ClusterFlag : uint8_t {
   CF_UNLIT = 128,
   CF_LIGHT = CF_BLEND | CF_SHADOW,  // suma luz a la superficie de debajo
 };
-enum ClusterFlag2 : uint16_t { CF2_SCROLL = 1 };  // agua: la textura se desliza
+enum ClusterFlag2 : uint16_t { CF2_SCROLL = 1,  // agua: la textura se desliza
+                               CF2_LAST = 2 };  // casi siempre queda detras de algo: se pinta despues que lo demas (solo en GTA VI)
 
 // Indices de textura y paleta propios de un sector (no del paquete comun).
 constexpr int kLocalTex = 0x4000;

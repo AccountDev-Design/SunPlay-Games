@@ -70,6 +70,8 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
     const MatRef& m = mat_[q_[order_[i]].mt];
     c = Cluster{};
     c.tex = m.tex, c.pal = m.pal, c.flags = m.flags, c.alpha = m.alpha, c.flags2 = m.flags2, c.vofs = nv, c.iofs = ni;
+    // Los cimientos bajan cinco metros bajo la acera, por si hay cuesta. De cerca tapaban media pantalla y luego el suelo se pintaba encima
+    if (q_[order_[i]].mt == MT_BASE) c.flags2 |= CF2_LAST;
     V3 a = q_[order_[i]].p[0], b = a, axis{0, 0, 0};
     const uint32_t base = nv;
     for (int j = i; j < e; ++j) {
