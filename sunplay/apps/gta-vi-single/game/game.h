@@ -112,6 +112,7 @@ class Game {
   void quiet(int prio);                          // calla lo que tenga esa preferencia o menos
   // Pantallas
   void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal(), scrBench();
+  bool pickImage(Settings& c);
   void pageGame(float x, float y, float w);
   void hud(float dt);
   void actions(float dt);
@@ -181,7 +182,6 @@ class Game {
   int lostStep_ = 0;
   Screen lostBack_ = Screen::Main;
   uint32_t near_ = 0;
-  int modeCalm_ = 0, modeBad_ = 0;               // resolucion dinamica
   float crowd_ = 1;                              // recorta el detalle cuando la escena se acerca al tope de triangulos
   float creditsY_ = 0;
   bool credEnd_ = false;

@@ -47,5 +47,17 @@ int main(int, char** v) {
     for (int k = 0; k < 25; ++k) t += q[(size_t)k].second;
     worst = std::max(worst, t);
   }
+  // Huecos grandes: cuantos trozos que no caben en uno pequeno coinciden a la vista desde un mismo punto (205 m), y cuantos en los 90 m que se esperan
+  int grandes = 0, cerca = 0;
+  for (float z = 30; z < 32 * kSectorSize; z += 40) for (float X = 30; X < 32 * kSectorSize; X += 40) {
+    int g = 0, c = 0;
+    for (int k = 0; k < kSectors; ++k) {
+      if (near_[(size_t)k] <= vi::Obra::kNearSmall) continue;
+      const float x0 = (float)(k % 32) * kSectorSize, z0 = (float)(k / 32) * kSectorSize, dx = X - clampf(X, x0, x0 + kSectorSize), dz = z - clampf(z, z0, z0 + kSectorSize), d = dx * dx + dz * dz;
+      g += d < 205 * 205, c += d < 90 * 90;
+    }
+    grandes = std::max(grandes, g), cerca = std::max(cerca, c);
+  }
+  printf("trozos grandes a la vez: %d a 205 m y %d a 90 m, para %d huecos\n", grandes, cerca, vi::Obra::kNearBig);
   printf("los 25 trozos de alrededor suman como mucho %u KB; lejano %u KB; STri %zu, PVtx %zu, Session %zu KB\n", worst >> 10, P.s.stream.obra.farBytes >> 10, sizeof(STri), sizeof(PVtx), sizeof(Session) >> 10);
 }

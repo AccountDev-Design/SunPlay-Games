@@ -17,7 +17,7 @@ struct NearSlot {
   std::atomic<uint8_t> state{0};                 // 0 libre, 1 pedido, 2 listo, 3 se esta construyendo: es de la tarea
   int16_t sub = -1;
   std::atomic<float> urgency{0};
-  uint32_t used = 0;
+  uint32_t used = 0, room = 0;                   // room: lo que cabe en `mem`
   uint8_t* mem = nullptr;
   Mesh pave, land;
   Mesh* bld = nullptr;
@@ -29,14 +29,17 @@ struct DetailSlot {
   std::atomic<uint8_t> state{0};
   int16_t building = -1;
   std::atomic<float> urgency{0};
-  uint32_t used = 0;
+  uint32_t used = 0, room = 0;
   uint8_t* mem = nullptr;
   Mesh mesh;
 };
 class Obra {
  public:
   static constexpr int kNear = 28, kDetail = 20;
-  static constexpr uint32_t kNearBytes = 60 << 10, kDetailBytes = 40 << 10;  // el mayor de cada clase en todo el mapa: 57 y 37 KB (sim/medir_mallas)
+  // El mayor de cada clase en todo el mapa ocupa 50 y 37 KB, pero la mayoria caben en 30 y 18 (sim/medir_mallas): parte de los
+  // huecos son grandes y parte pequenos. Lo que no cabe en uno pequeno queda apuntado y se rehace en uno grande.
+  static constexpr int kNearBig = 18, kDetailBig = 8;   // desde ningun punto del mapa hacen falta mas de 18 trozos grandes a la vez
+  static constexpr uint32_t kNearBytes = 53 << 10, kNearSmall = 30 << 10, kDetailBytes = 39 << 10, kDetailSmall = 18 << 10;
   bool begin(const Extra* x);                    // reserva todo
   bool far(void (*progress)(int));               // siluetas de los 14 km2: quedan siempre en memoria
   // Hilo principal
@@ -60,7 +63,7 @@ class Obra {
   std::atomic<int> pending{0}, late{0}, built{0};  // solo los escribe la tarea
 
  private:
-  void buildNear(NearSlot& n);
+  bool buildNear(NearSlot& n);                   // false: no cabe en ese hueco
   const Extra* x_ = nullptr;
   Mesher mesher_;
   Mesh* far_ = nullptr;
@@ -69,6 +72,8 @@ class Obra {
   DetailSlot detail_[kDetail];
   int16_t nearOf_[kSectors];
   int8_t* detailOf_ = nullptr;
+  uint8_t bigSub_[(kSectors + 7) / 8] = {}, *bigBld_ = nullptr;   // los que ya se sabe que necesitan un hueco grande
+  static bool big(const uint8_t* m, int i) { return m[i >> 3] >> (i & 7) & 1; }
   uint32_t frame_ = 1;
   std::atomic<uint8_t> building_{0}, ask_{0};
 };

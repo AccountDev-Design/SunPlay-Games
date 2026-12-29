@@ -110,7 +110,7 @@ int main() {
   if (!g.ready()) return printf("no carga: %s\n", g.error ? g.error : "?"), 2;
   const Place& q = L[arg.scene];
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
-  g.cfg.res = (uint8_t)arg.mode, g.cfg.dynRes = !arg.fixed, g.applySettings(), g.r.setMode((int)arg.mode);
+  g.cfg.res = arg.mode ? 2 : 1, g.applySettings();
   Session& s = *g.s;
   if (q.kind < 2) {
     g.newGame(), g.mis->abort(""), g.mis->giveUp(), g.mis->reset();
@@ -184,7 +184,7 @@ int main() {
 #endif
   hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
   printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; perdidos %d\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, drop);
-  printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.w(), g.r.h(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
   const Sonda::Informe R = sonda.informe();
   printf("TRAMOS;%s;%.2f;%.2f", q.name, (double)R.p95 / 1000, (double)R.p99 / 1000);
   for (int i = 0; i < Sonda::kTramos; ++i) printf(";%.0f;%.0f", (double)R.tramo[i], (double)R.tramoMax[i]);

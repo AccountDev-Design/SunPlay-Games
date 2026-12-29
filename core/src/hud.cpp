@@ -114,7 +114,18 @@ void Hud::frame(int x, int y, int ww, int hh, uint16_t c) const {
   fill(x + ww - 1, y, 1, hh, c);
 }
 #ifdef GP4_NEON  // de dos en dos pixeles y con tres multiplicaciones menos: el mismo resultado en menos de la mitad de tiempo
+#ifdef GP4_TILES
+void (*Hud::whole)(uint16_t, int) = nullptr;
+#endif
 void Hud::blend(int x, int y, int ww, int hh, uint16_t c, int a) const {
+#ifdef GP4_TILES
+  if (whole && x <= 0 && y <= 0 && x + ww >= w && y + hh >= h) {
+    if (a <= 0) return;
+    whole(c, a > 32 ? 32 : a);
+    if (a >= 31) fill(0, 0, w, h, c);        // del todo opaco: ya en esta
+    return;
+  }
+#endif
   const int x0 = x < 0 ? 0 : x, x1 = x + ww > w ? w : x + ww, y0 = y < 0 ? 0 : y, y1 = y + hh > h ? h : y + hh;
   if (x0 >= x1 || a <= 0) return;
   a = a > 32 ? 32 : a;

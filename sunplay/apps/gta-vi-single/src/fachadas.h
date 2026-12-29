@@ -33,6 +33,7 @@ void buildBuilding(Mesher& m, int index, int lod);            // 0 cerca, 1 medi
 void buildSilhouette(Mesher& m, int index, V3 at, bool own);  // volumen lejano; own: en sus ejes; si no, en el mundo menos `at`
 void buildFar(Mesher& m, int sub);                            // terreno, tableros y casas bajas de un trozo lejano; origen en su esquina
 void buildLand(Mesher& m, int sub, int step);                 // relieve sin pavimentar, agua y tableros; step: 1 o 2 casillas de 9 m
+uint32_t pavingBytes(int sub);                                // lo que ocupara
 uint32_t buildPaving(const MatRef* mat, int sub, uint8_t* out, uint32_t room, Mesh& mesh);
 constexpr float kLow = 11.5f;                                 // por debajo, el edificio lejano va en la malla de su trozo
 }  // namespace vi

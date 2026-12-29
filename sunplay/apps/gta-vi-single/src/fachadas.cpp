@@ -574,6 +574,13 @@ void buildLand(Mesher& m, int sub, int step) {
   }
   decksOf(m, sub, true), tunnelOf(m, sub);
 }
+uint32_t pavingBytes(int sub) {
+  const int I = sub % kSectorsX, J = sub / kSectorsX, q = (J % 4) * 4 + I % 4;
+  const Sector* S = mundo->sector((J / 4) * kBigX + I / 4);
+  uint32_t n = 0;
+  if (S) for (uint32_t i = S->partOf[q]; i < S->partOf[q + 1]; ++i) n += S->part[i].nv * (uint32_t)sizeof(PVtx) + (uint32_t)sizeof(Cluster) + S->part[i].nt * 3u;
+  return n + 16;
+}
 uint32_t buildPaving(const MatRef* mat, int sub, uint8_t* out, uint32_t room, Mesh& mesh) {
   mesh = Mesh{};
   const int I = sub % kSectorsX, J = sub / kSectorsX, big = (J / 4) * kBigX + I / 4, q = (J % 4) * 4 + I % 4;

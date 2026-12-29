@@ -11,6 +11,9 @@ void glyph(uint32_t cp, uint16_t out[5]);
 struct Hud {
   uint16_t* px;
   int w, h;
+#ifdef GP4_TILES
+  static void (*whole)(uint16_t color, int a);   // un velo sobre toda la imagen: a 800x480 lo pone el relleno, no un repaso punto a punto
+#endif
   void text(int x, int y, const char* s, uint16_t color = 0xFFFF, int scale = 1) const;
   void textC(int xc, int y, const char* s, uint16_t color = 0xFFFF, int scale = 1) const;  // centrado
   void printf(int x, int y, uint16_t color, const char* fmt, ...) const __attribute__((format(printf, 5, 6)));

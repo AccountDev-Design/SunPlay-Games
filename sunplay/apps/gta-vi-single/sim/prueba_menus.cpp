@@ -151,15 +151,19 @@ int main(int argc, char** argv) {
   C.wait(.5f, true), shot("sin_iconos");
   in = Input{}, in.toggleHud = true, C.frame(in);
   CHECK(g.cfg.hud, "la combinacion no los vuelve a ensenar");
-  // Detalle automatico: si las imagenes cuestan de mas, baja; si sobra tiempo, vuelve. Y apagado, no toca nada
-  g.cfg.res = 2, g.applySettings(), g.r.setMode(2);
-  C.load = 50000, C.wait(12);
-  CHECK(g.r.mode == 0 && g.lod.value < 1, "con 50 ms por imagen sigue a %dx%d (detalle %.2f)", g.r.w(), g.r.h(), g.lod.value);
-  C.load = 9000, C.wait(90);
-  CHECK(g.r.mode == 2 && g.lod.value > .95f, "con 9 ms no recupera: %dx%d (detalle %.2f)", g.r.w(), g.r.h(), g.lod.value);
-  g.cfg.dynamic = 0, C.load = 50000, C.wait(8);
-  CHECK(g.r.mode == 2, "apagado, cambia la resolucion");
-  C.load = 0, g.cfg.dynamic = 1, g.cfg.res = 1, g.applySettings(), g.r.setMode(1), C.wait(2);
+  // La resolucion elegida no cambia nunca, cueste lo que cueste la imagen: solo se recorta el detalle lejano, y vuelve cuando sobra tiempo
+  for (int res : {2, 1}) {
+    g.cfg.res = (uint8_t)res, g.applySettings(), C.wait(.2f);
+    const int modo = g.r.mode;
+    int cambios = 0;
+    auto espera = [&](float s) { for (; s > 0; s -= .25f) C.wait(.25f), cambios += g.r.mode != modo || g.r.w() != 800 || g.r.h() != 480; };
+    C.load = 50000, espera(12);
+    CHECK(g.lod.value < 1, "con 50 ms por imagen no recorta el detalle lejano (%.2f)", g.lod.value);
+    C.load = 9000, espera(90);
+    CHECK(g.lod.value > .95f, "con 9 ms no recupera el detalle (%.2f)", g.lod.value);
+    CHECK(!cambios, "la resolucion ha cambiado %d veces", cambios);
+  }
+  C.load = 0, C.wait(2);
   // La unidad se va y vuelve
   C.fs.on = false, C.wait(.5f, true), shot("sin_unidad");
   CHECK(g.screen == Screen::Lost, "no se entera de que falta la unidad");

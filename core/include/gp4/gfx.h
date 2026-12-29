@@ -41,6 +41,31 @@ struct Sprite {  // imagen siempre de cara a la camara: arboles lejanos, humo, h
   float hw, h;   // media anchura y altura, en metros
   uint8_t light, cell, cells, pad;  // luz 0..255; celda de un atlas horizontal
 };
+#ifdef GP4_TILES
+// Gente y coches lejanos de GTA VI The Single Edition: una imagen de frente con los colores de cada uno.
+// Dibujo: fila a fila, desde que columna hasta cual hay algo pintado y, a continuacion, sus puntos (indice * 2, o kHole).
+struct Cell {
+  uint8_t w, h;
+  uint16_t row[1];  // donde empieza cada fila, desde el principio del dibujo
+};
+struct Figure {
+  V3 base;             // centro de los pies
+  float hw, h;         // media anchura y altura de la imagen entera, en metros
+  const Cell* cell;
+  const uint16_t* lut; // sus colores, ya con la luz
+  bool flip;
+};
+struct Stamp {         // figura lista para rellenar
+  int16_t x0, x1, y0, y1;
+  uint16_t z;
+  bool flip;
+  const Cell* cell;
+  const uint16_t* lut;
+  uint32_t v0, dv;
+  int32_t du;
+  float inv;           // puntos de pantalla por columna
+};
+#endif
 struct Occluder {  // caja maciza (edificio) que tapa lo que hay detras
   V3 c;            // centro de la base
   float hx, hz, h, ux, uz;
@@ -61,6 +86,9 @@ struct GfxStats {
   int clusters = 0, clustersCulled = 0;
   int trisIn = 0, trisOut = 0, trisDropped = 0, verts = 0;
   int occluded = 0;
+#ifdef GP4_TILES
+  int figures = 0;     // gente y coches lejanos que se han pintado
+#endif
 };
 
 // Triangulo listo para rellenar. Vertices ordenados de arriba a abajo.
@@ -77,6 +105,9 @@ struct GfxBuffers {           // los aporta quien llama (SRAM interna en la plac
   uint16_t* color = nullptr;  // imagen final, W*H (puede cambiar en cada frame)
   uint16_t* work = nullptr;   // workSize(H) elementos: color y profundidad de trabajo
   uint16_t* lut = nullptr;    // npal * 64 * 32
+#ifdef GP4_TILES
+  uint32_t lutBlocks = 0;     // cuantas tablas de 64 * 32 caben ahi
+#endif
   STri* tris = nullptr;
   int maxTris = 0;
   uint8_t* scratch = nullptr;  // kScratch bytes por nucleo
@@ -99,18 +130,32 @@ class Gfx {
   // Relleno por ventanas: cada nucleo trabaja en GP4_TILES filas de memoria interna y no en la imagen entera. Con el mismo
   // bloque de 225 KB que ocupan 320x180 caben imagenes de hasta 480x320. Solo lo usa GTA VI The Single Edition.
   static constexpr int workSize(int) { return 2 * kPitch * GP4_TILES * 2; }
-  void resize(int w, int h);    // entre dos imagenes: cambia de resolucion sin pedir memoria
+  void resize(int w, int h, int zoom = 1);   // entre dos imagenes, sin pedir memoria. zoom 2: cada punto sale como cuatro iguales
+  int zoom() const { return zoom_; }
+  void veil(uint16_t color, int a) { if (a > veilNext_) veilNext_ = a, veilColor_ = color; }   // color sobre toda la imagen siguiente; a: 0..32
+  static constexpr int kBlocksX = (kPitch + 15) / 16, kBlocksY = (GP4_TILES + 7) / 8;
+  void figures(const Figure* f, int n, float dist);   // `f` debe vivir hasta terminar geometry()
+  const uint16_t* palette(int pal) const { return buf_.lut + lutAt_[pal]; }   // [nivel * kColors + color]; con un solo color, el 0
+  static constexpr int kMaxPal = 512;
 #else
   static constexpr int workSize(int h) { return 2 * kPitch * h; }
 #endif
+#ifdef GP4_TILES
+  static constexpr int kMaxW = kPitch, kMaxH = 480;
+#else
   static constexpr int kMaxW = kPitch, kMaxH = 320;
+#endif
   #ifndef GP4_MAX_OBJECTS
 #define GP4_MAX_OBJECTS 1024
 #define GP4_MAX_RUNS 4096
 #endif
   static constexpr int kMaxObjects = GP4_MAX_OBJECTS, kMaxRuns = GP4_MAX_RUNS, kCores = 2;
   static constexpr int kScratch = 256 * 16;
+#ifdef GP4_TILES
+  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 16 + kMaxPal * 4; }
+#else
   static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 8; }
+#endif
 
   bool begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int strips = 6);
   // Recalcula tablas de luz. `budget` = paletas por llamada (0 = todas): permite
@@ -199,6 +244,9 @@ class Gfx {
 #ifdef GP4_NEON
     int16_t bottom;
 #endif
+#ifdef GP4_TILES
+    bool fig;          // `spr` apunta a figuras
+#endif
   };
   struct Run {  // triangulos de un grupo, con un unico material
     const STri* tri;
@@ -216,6 +264,18 @@ class Gfx {
   };
   void processObject(const Object& o, Core& c, uint8_t* scratch);
   void processSprites(const Object& o, Core& c);
+#ifdef GP4_TILES
+  void processFigures(const Object& o, Core& c);
+  void stamp(const Stamp& s, int y0, int y1, uint16_t* work);
+  int work_(const uint16_t* w, int y0) const { return w + y0 * 2 * kPitch - buf_.work >= (ptrdiff_t)GP4_TILES * 2 * kPitch; }   // de que nucleo es esa ventana
+  uint16_t hz_[kCores][kBlocksX * kBlocksY];   // profundidad ya garantizada en cada bloque de 16x8 de la franja en curso
+  uint32_t* lutAt_ = nullptr;                  // donde esta la tabla de luz de cada paleta; las de un solo color van juntas
+  int farRun_[2] = {};                         // primeras tandas de lo que esta a mas de 40 y de 130 m
+  void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);
+  template <int ZOOM, bool VEIL> void output(int y0, int y1, uint16_t* work);
+  int zoom_ = 1, veil_ = 0, veilNext_ = 0;
+  uint16_t veilColor_ = 0, veilNow_ = 0;
+#endif
   bool hidden(const Object& o) const;
 #ifdef GP4_NEON
   bool covered(V3 c, float r, float up, float half) const;   // cilindro de radio r, que sube `up` y baja `half` desde c
@@ -279,7 +339,11 @@ class Gfx {
   struct {
     float dist;
     int16_t top[kOccW];
+#ifdef GP4_TILES
+  } occ_[1];         // aqui los edificios traen su silueta hecha (Shade)
+#else
   } occ_[kMaxOcc];
+#endif
   int nocc_ = 0;
 #ifdef GP4_NEON
   const Shade* shade_[kMaxOcc];

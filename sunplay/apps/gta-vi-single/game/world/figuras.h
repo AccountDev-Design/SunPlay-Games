@@ -1,0 +1,41 @@
+#pragma once
+// Figuras: como se ve a la gente y a los coches cuando ya no merece la pena gastar triangulos en ellos (figuras.bin, que fabrica
+// sim/figurar.cpp retratando las mallas de verdad). De cada cuerpo hay veinte posturas y de cada carroceria una, vistas desde todos los
+// lados. Los puntos no guardan un color sino que pieza es y con que luz: los colores de cada vecino y de cada coche se ponen al vuelo.
+#include "game/world/streaming.h"
+#include "gp4/gfx.h"
+namespace gp4 {
+enum FigPose : uint8_t { FP_WALK, FP_RUN = 8, FP_IDLE = 12, FP_TALK = 14, FP_PHONE = 17, FP_SIT = 18, FP_WAVE = 19, FP_COUNT = 20 };
+enum FigPart : uint8_t { PT_FIXED, PT_TOP, PT_BOTTOM, PT_HAIR, PT_SKIN, PT_FACE, PT_SHOE, PT_PAINT };   // que color se cambia
+struct FigSubject {
+  uint16_t pal[16];        // paletas que usa
+  uint8_t part[16];        // FigPart de cada una
+  struct Ent { uint8_t reg, level, c, pad; } ent[64];   // cada indice de la imagen: paleta, nivel de luz y color dentro de ella
+  uint8_t nent, frames, views, mips;
+  float w, h;              // metros que abarca la imagen
+  float len, wid, high;    // medidas del vehiculo retratado
+  int16_t kind;            // vehiculos: clase
+  uint16_t first;          // primera imagen
+};
+class Figuras {
+ public:
+  static constexpr uint32_t kMagic = 0x31474946;   // "FIG1"
+  struct Head { uint32_t magic; uint16_t nsub, npeople, ncell, pad; uint8_t body[40]; };   // body: que retrato corresponde a cada cuerpo
+  const char* open(const uint8_t* blob, size_t size);
+  bool ready() const { return head_ != nullptr; }
+  int person(int body) const { return head_->body[body]; }
+  int cars() const { return head_->npeople; }      // primer retrato de vehiculo
+  int count() const { return head_->nsub; }
+  const FigSubject& subject(int i) const { return sub_[i]; }
+  // `turn`: hacia donde mira respecto a la camara, en radianes: 0 de frente, PI de espaldas. flip: hay que darle la vuelta
+  const Cell* pick(int sub, int frame, float turn, float pixels, bool& flip) const;
+  // Colores de uno: `pals` dice que paleta lleva cada pieza (FigPart), y `boost`, la luz extra de una farola
+  void colors(const Gfx& g, int sub, const uint16_t* pals, int boost, uint16_t out[64]) const;
+
+ private:
+  const Head* head_ = nullptr;
+  const FigSubject* sub_ = nullptr;
+  const uint32_t* ofs_ = nullptr;
+  const uint8_t* data_ = nullptr;
+};
+}  // namespace gp4

@@ -5,7 +5,8 @@
 #include <new>
 namespace gp4 {
 using namespace theme;
-static constexpr int kMaxPal = 430;
+static constexpr int kMaxPal = 326;   // tablas de luz enteras; las paletas de un solo color, unas cien, comparten dos
+static Gfx* velo_ = nullptr;
 static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
 
 bool Game::begin(Platform* p) {
@@ -13,7 +14,8 @@ bool Game::begin(Platform* p) {
   sonda.memoria(plat->memory());                 // lo libre antes de pedir nada: de ahi sale lo que gasta el juego
   if (!plat->loadConfig(&cfg, sizeof cfg) || !cfg.valid()) cfg.defaults();
   if (!r.create(kMaxPal)) return false;
-  r.mode = cfg.res < kScreenModes ? cfg.res : 1;
+  r.mode = Renderer::modeOf(cfg.res);
+  Hud::whole = [](uint16_t c, int a) { if (velo_) velo_->veil(c, a); }, velo_ = r.gfx;
   void* q = fastAlloc(sizeof(Storage));  // Game (esta clase) tambien debe estar en memoria interna o ser estatica
   void* m = bigAlloc(sizeof(Session));
   void* n = bigAlloc(sizeof(Missions));
@@ -68,8 +70,7 @@ void Game::applySettings() {
   s->cars.maxSueltos = Sueltos[cfg.physics % 3], s->accidentes.cerca = Cuerpos[cfg.physics % 3];
   static const float Escala[4] = {1, .25f, .35f, .5f};
   s->cine.ajustes.lenta = cfg.slowmo, s->cine.ajustes.escala = Escala[cfg.slowmo & 3], s->cine.ajustes.camara = cfg.crashCam;
-  if (!cfg.dynRes) r.setMode(cfg.res);
-  else if (r.mode > cfg.res) r.setMode(cfg.res);
+  r.setMode(Renderer::modeOf(cfg.res));   // el unico sitio donde cambia: solo cuando lo pide quien juega
   s->r->gfx->setEnvironment(s->environment(), 1);
 }
 void Game::saveSettings() {
@@ -77,7 +78,7 @@ void Game::saveSettings() {
   plat->saveConfig(&cfg, sizeof cfg);
   cfgDirty_ = false;
 }
-// Detalle automatico: primero acorta distancias y, si no basta, baja la resolucion interna. Vuelve a subir despacio.
+// Detalle automatico: si falta tiempo acorta distancias y simplifica lo lejano, y lo recupera despacio. La resolucion no se toca nunca.
 void Game::setQuality() {
   if (pasada->on) { s->lod = s->stream.lod = .85f; return; }   // en el banco el detalle no cambia: las pasadas se comparan
   static const float Fix[3] = {.72f, .9f, 1.1f};
@@ -92,12 +93,6 @@ void Game::setQuality() {
   if (const float n = (float)(g.trisOut + g.trisDropped); n > kMany) crowd_ = fmaxf(.5f, crowd_ * kMany / n);
   else if (n < kMany * .9f) crowd_ = fminf(1, crowd_ + .01f);
   s->lod *= crowd_;
-  if (!cfg.dynRes || !cfg.dynamic) return;
-  if (lod.value < .58f) ++modeBad_, modeCalm_ = 0;
-  else if (lod.value > 1.02f) ++modeCalm_, modeBad_ = 0;
-  else modeBad_ = modeCalm_ = 0;
-  if (modeBad_ > 45 && r.mode > 0) r.setMode(r.mode - 1), lod.value = .9f, modeBad_ = 0;
-  if (modeCalm_ > 400 && r.mode < cfg.res) r.setMode(r.mode + 1), lod.value = .8f, modeCalm_ = 0;
 }
 
 // ---- Tarea de almacenamiento ----
@@ -145,7 +140,7 @@ void Game::doLoad(void* g) {
   G.loadStep_.store(e ? 3 : 2, std::memory_order_release);
 }
 bool Game::finishLoading() {
-  if ((int)assets_->bank().npal > kMaxPal || !r.attach(assets_->bank())) {
+  if (!r.attach(assets_->bank())) {
     error = "El motor no acepta los recursos";
     return false;
   }
@@ -1002,7 +997,7 @@ void Game::update(float dt, const Input& in) {
 }
 void Game::overlay(float dt) {
   h_ = Hud{r.gfx->pixels(), r.w(), r.h()};
-  art.begin(h_, r.mode);
+  art.begin(h_);
   if (!scene_) {
     const bool dark = screen == Screen::Boot;
     for (int y = 0; y < h_.h; ++y) h_.fill(0, y, h_.w, 1, dark ? 0 : c565(16 + y * 24 / h_.h, 12, 34 + y * 24 / h_.h));

@@ -219,9 +219,8 @@ void Game::scrSettings() {
     }
     case 4: {
       ch |= ui.level("Brillo", c.bright, 2, 10);
-      static const char* R[kScreenModes] = {kScreenMode[0].name, kScreenMode[1].name, kScreenMode[2].name};
-      if (ui.pick("Resolución interna", c.res, R, kScreenModes)) ch = true, r.setMode(c.res), c.preset = 3;
-      ui.item("Pantalla", "800 x 480", false), ui.item("Sincronía vertical", "siempre", false);
+      if (pickImage(c)) ch = true, c.preset = 3;
+      ui.item("Resolución", "800 x 480, fija", false), ui.item("Sincronía vertical", "siempre", false);
       static const char* const S2[2] = {"30 por segundo", "20 por segundo"}, *const P[5] = {"No", "Imágenes por segundo", "Detallado", "Física", "Física y puerto serie"};
       ch |= ui.pick("Imágenes", c.pace, S2, 2), ch |= ui.pick("Medidor", c.showFps, P, 3);
       break;
@@ -254,8 +253,7 @@ void Game::scrSettings() {
       static const char* const P[4] = {"Bajo", "Medio", "Alto", "Personalizado"}, *const D[4] = {"Corta", "Media", "Larga", "Máxima"}, *const L[3] = {"Nada", "Lo cercano", "Todo"};
       uint8_t p = c.preset;
       if (ui.pick("Calidad", p, P, 4)) c.applyPreset(p), ch = true, r.setMode(c.res);
-      static const char* R[kScreenModes] = {kScreenMode[0].name, kScreenMode[1].name, kScreenMode[2].name};
-      if (ui.pick("Resolución interna", c.res, R, kScreenModes)) gfx = true, r.setMode(c.res);
+      if (pickImage(c)) gfx = true;
       gfx |= ui.pick("Texturas", c.tex, Q3, 3), gfx |= ui.pick("Distancia de dibujo", c.reach, D, 4), gfx |= ui.pick("Nivel de detalle", c.lod, Q3, 3), gfx |= ui.pick("Sombras", c.shadows, L, 3), gfx |= ui.pick("Luces y faros", c.lights, L, 3);
       gfx |= ui.toggle("Reflejos en suelo mojado", c.reflect), gfx |= ui.toggle("Partículas y lluvia", c.particles), gfx |= ui.toggle("Niebla suave", c.fog), gfx |= ui.toggle("Agua en movimiento", c.water), gfx |= ui.toggle("Suavizado de bordes", c.aa);
       if (gfx) c.preset = 3, ch = true;
@@ -263,7 +261,7 @@ void Game::scrSettings() {
       break;
     }
     case 9: {
-      ch |= ui.toggle("Detalle automático", c.dynamic), ch |= ui.toggle("Resolución automática", c.dynRes, c.dynamic);
+      ch |= ui.toggle("Detalle lejano automático", c.dynamic), ui.item("Resolución", "800 x 480, fija", false);
       static const char* const S2[2] = {"30 por segundo", "20 por segundo"}, *const P[3] = {"No", "Imágenes por segundo", "Detallado"};
       ch |= ui.pick("Objetivo", c.pace, S2, 2), ch |= ui.pick("Medidor", c.showFps, P, 5);
       if (ui.item("Banco de pruebas", playing ? "sal antes al menú" : "minuto y medio", !playing)) { if (ch) cfgDirty_ = true, applySettings(); ui.endList(); benchSel_ = ui.selected(); return bench(); }
@@ -831,6 +829,13 @@ void Game::doErase(void* g) {
   photoPath(p, G.shotN_);
   G.plat->usb()->remove(p);
   doList(g);
+}
+// La resolucion es siempre la de la pantalla. Lo que se elige es con cuantos puntos se calcula el mundo, y no cambia hasta que se vuelve a elegir
+bool Game::pickImage(Settings& c) {
+  static const char* const N[kScreenModes] = {"Fluida, 30 por segundo", "Máxima nitidez"};
+  uint8_t q = (uint8_t)Renderer::modeOf(c.res);
+  if (!ui.pick("Imagen", q, N, kScreenModes)) return false;
+  return c.res = q ? 2 : 1, r.setMode(q), true;
 }
 void Game::scrGallery() {
   ui.backdrop(14);

@@ -1,6 +1,6 @@
 #pragma once
-// Letra con bordes suaves, iconos y rotulos (interfaz.bin). Se trabaja siempre en un lienzo de 400 x 240 unidades: con otra
-// resolucion interna se usan los dibujos de ese tamano, asi que en la pantalla todo mide lo mismo.
+// Letra con bordes suaves, iconos y rotulos (interfaz.bin). Se trabaja siempre en un lienzo de 400 x 240 unidades, que en la pantalla
+// son 800 x 480 puntos: letras e iconos estan dibujados a ese tamano y no pasan por ninguna ampliacion.
 #include <cstddef>
 #include <cstdint>
 #include "gp4/hud.h"
@@ -16,14 +16,14 @@ enum Picture : uint8_t { P_TITLE, P_SMARK, P_SUNPLAY, P_COUNT };
 class Art {
  public:
   bool open(const uint8_t* blob, size_t size);
-  void begin(const Hud& h, int mode) { h_ = h, mode_ = mode, k_ = (float)h.h / 240; }
+  void begin(const Hud& h) { h_ = h, k_ = (float)h.h / 240; }
   bool ready() const { return blob_ != nullptr; }
   int u(float v) const { return (int)(v * k_ + (v < 0 ? -.5f : .5f)); }   // unidades -> puntos
   float k() const { return k_; }
   const Hud& hud() const { return h_; }
   // Todo en unidades de 400 x 240. `a`: opacidad 0..32
   float width(const char* s, FontId f = F_TEXT, int n = -1) const;
-  float line(FontId f = F_TEXT) const { return ready() ? (float)fonts_[mode_ * 3 + f].h / k_ : 9; }
+  float line(FontId f = F_TEXT) const { return ready() ? (float)fonts_[f].h / k_ : 9; }
   void text(float x, float y, const char* s, uint16_t c = 0xFFFF, FontId f = F_TEXT, int a = 32, int n = -1) const;
   void textC(float x, float y, const char* s, uint16_t c = 0xFFFF, FontId f = F_TEXT, int a = 32) const;
   void textR(float x, float y, const char* s, uint16_t c = 0xFFFF, FontId f = F_TEXT, int a = 32) const;
@@ -47,10 +47,10 @@ class Art {
   void alpha(int x, int y, int w, int h, const uint8_t* a, uint16_t c, int k) const;
   const uint8_t* blob_ = nullptr;
   Hud h_{};
-  int mode_ = 1, nglyph_ = 0, nicon_ = 0;
+  int nglyph_ = 0, nicon_ = 0;
   float k_ = 1;
-  Font fonts_[9] = {};
-  uint8_t iconSize_[3] = {};
+  Font fonts_[3] = {};
+  uint8_t iconSize_ = 0;
   const uint32_t *icon_ = nullptr, *pic_ = nullptr;
 };
 }  // namespace gp4

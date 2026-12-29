@@ -276,6 +276,12 @@ People::Tonos People::tonos(const Look& l) const {
   const PackSet& p = *set_[l.body]->info;
   return {x_->skin[0], l.skin ? x_->skin[(l.skin - 1) % 8] : p.paint[3], x_->top[0], l.top ? x_->top[(l.top - 1) % 24] : p.paint[0]};
 }
+void People::palettes(const Look& l, uint16_t p[8]) const {
+  const PackSet& s = *set_[l.body]->info;
+  p[0] = 0, p[7] = 0;
+  p[1] = l.top ? x_->top[(l.top - 1) % 24] : s.paint[0], p[2] = l.bottom ? x_->bottom[(l.bottom - 1) % 12] : s.paint[1], p[3] = l.hair ? x_->hair[(l.hair - 1) % 12] : s.paint[2];
+  p[4] = l.skin ? x_->skin[(l.skin - 1) % 8] : s.paint[3], p[5] = l.skin ? x_->face[(l.skin - 1) % 8] : s.paint[4], p[6] = l.shoe ? x_->shoe[(l.shoe - 1) % 6] : s.paint[5];
+}
 void People::shade(Gfx& g, const WorldView& w, V3 p, const Collision* c) const {
   GroundHit h;
   if (len(p - w.eye()) < 40 && c->ground(p.x, p.z, p.y + .5f, h) && p.y - h.y < 6) w.shadow(g, *shadow_, {p.x, h.y, p.z}, h.n, 0);

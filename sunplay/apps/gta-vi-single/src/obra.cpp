@@ -12,8 +12,9 @@ bool Obra::begin(const Extra* x) {
   }
   if (!mesher_.create()) return false;
   for (int16_t& k : nearOf_) k = -1;
-  for (NearSlot& n : near_) if (!(n.mem = (uint8_t*)bigAlloc(kNearBytes))) return false;
-  for (DetailSlot& d : detail_) if (!(d.mem = (uint8_t*)bigAlloc(kDetailBytes))) return false;
+  for (NearSlot& n : near_) if (!(n.mem = (uint8_t*)bigAlloc(n.room = &n - near_ < kNearBig ? kNearBytes : kNearSmall))) return false;
+  for (DetailSlot& d : detail_) if (!(d.mem = (uint8_t*)bigAlloc(d.room = &d - detail_ < kDetailBig ? kDetailBytes : kDetailSmall))) return false;
+  if (!(bigBld_ = (uint8_t*)bigAlloc((size_t)mundo->nbld / 8 + 1))) return false;
   detailOf_ = (int8_t*)bigAlloc((size_t)mundo->nbld);
   if (!detailOf_) return false;
   memset(detailOf_, -1, (size_t)mundo->nbld);
@@ -69,7 +70,9 @@ void Obra::want(V3 e, V3 look, float want) {
     const V3 mid{((float)(s % kSectorsX) + .5f) * kSectorSize, e.y, ((float)(s / kSectorsX) + .5f) * kSectorSize};
     const float ahead = dot(norm(mid - e), look), urgency = list[i].d + (ahead < 0 ? 60 : 0);
     const uint8_t step = list[i].d < 100 ? 1 : 2;
-    const int k = nearOf_[s];
+    int k = nearOf_[s];
+    if (k >= 0 && near_[k].state.load(std::memory_order_acquire) == 4)   // no cabia: a uno grande
+      bigSub_[s >> 3] |= (uint8_t)(1 << (s & 7)), near_[k].sub = nearOf_[s] = -1, near_[k].state.store(0, std::memory_order_release), k = -1;
     if (k >= 0) {
       NearSlot& q = near_[k];
       q.used = frame_, q.urgency = urgency;
@@ -79,14 +82,23 @@ void Obra::want(V3 e, V3 look, float want) {
     if (list[i].d > want || !mundo->sector((s / kSectorsX / 4) * kBigX + s % kSectorsX / 4)) continue;
     int best = -1;
     uint32_t old = frame_ - 2;
-    for (int j = 0; j < kNear; ++j) {
+    const bool wide = big(bigSub_, s);
+    for (int j = kNear - 1; j >= (wide ? 0 : kNearBig) || (j >= 0 && best < 0); --j) {   // primero los pequenos, si no se sabe que no cabe
       const NearSlot& q = near_[j];
+      if (wide && j >= kNearBig) continue;
       if (q.sub < 0) { best = j; break; }
       const uint8_t st = q.state.load(std::memory_order_acquire);
       if (st == 3 || (st == 1 && q.used + 40 > frame_)) continue;
       if (q.used < old) old = q.used, best = j;
     }
-    if (best < 0) break;
+    if (wide && best < 0)                        // todos los grandes en uso: lo cede uno que quepa en otro o, si no, el mas lejano
+      for (int j = 0; j < kNearBig; ++j) {
+        const NearSlot& q = near_[j];
+        if (q.state.load(std::memory_order_acquire) == 3) continue;
+        const float away = q.urgency + (big(bigSub_, q.sub) ? 0 : 1000);
+        if (away > urgency + 25 && (best < 0 || away > near_[best].urgency + (big(bigSub_, near_[best].sub) ? 0 : 1000))) best = j;
+      }
+    if (best < 0) continue;
     NearSlot& q = near_[best];
     if (q.sub >= 0) nearOf_[q.sub] = -1;
     q.sub = (int16_t)s, q.used = frame_, q.urgency = urgency, q.step = step, nearOf_[s] = (int16_t)best;
@@ -103,7 +115,9 @@ bool Obra::forget(int big) {
   return true;
 }
 const Mesh* Obra::detail(int id, float dist, bool ask) {
-  const int k = detailOf_[id];
+  int k = detailOf_[id];
+  if (k >= 0 && detail_[k].state.load(std::memory_order_acquire) == 4)
+    bigBld_[id >> 3] |= (uint8_t)(1 << (id & 7)), detail_[k].building = -1, detailOf_[id] = -1, detail_[k].state.store(0, std::memory_order_release), k = -1;
   if (k >= 0) {
     DetailSlot& t = detail_[k];
     t.used = frame_, t.urgency = dist;
@@ -112,12 +126,21 @@ const Mesh* Obra::detail(int id, float dist, bool ask) {
   if (!ask || !gate->enter()) return nullptr;
   int best = -1;
   uint32_t old = frame_ - 2;
-  for (int j = 0; j < kDetail; ++j) {
+  const bool wide = big(bigBld_, id);
+  for (int j = kDetail - 1; j >= (wide ? 0 : kDetailBig) || (j >= 0 && best < 0); --j) {
     const DetailSlot& t = detail_[j];
+    if (wide && j >= kDetailBig) continue;
     if (t.building < 0) { best = j; break; }
     if (const uint8_t st = t.state.load(std::memory_order_acquire); st == 1 || st == 3) continue;
     if (t.used < old) old = t.used, best = j;
   }
+  if (wide && best < 0)
+    for (int j = 0; j < kDetailBig; ++j) {
+      const DetailSlot& t = detail_[j];
+      if (const uint8_t st = t.state.load(std::memory_order_acquire); st == 1 || st == 3) continue;
+      const float away = t.urgency + (big(bigBld_, t.building) ? 0 : 1000);
+      if (away > dist + 12 && (best < 0 || away > detail_[best].urgency + (big(bigBld_, detail_[best].building) ? 0 : 1000))) best = j;
+    }
   if (best < 0) return gate->leave(), nullptr;
   DetailSlot& t = detail_[best];
   if (t.building >= 0) detailOf_[t.building] = -1;
@@ -131,7 +154,7 @@ bool Obra::settled(V3 at, float r) const {
   for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) if (!near(j * kSectorsX + i)) return false;
   return true;
 }
-void Obra::buildNear(NearSlot& n) {
+bool Obra::buildNear(NearSlot& n) {
   const int s = n.sub;
   const uint32_t b0 = mundo->bldOf[s], b1 = mundo->bldOf[s + 1];
   const float X = (float)(s % kSectorsX) * kSectorSize, Z = (float)(s / kSectorsX) * kSectorSize;
@@ -146,18 +169,26 @@ void Obra::buildNear(NearSlot& n) {
       if (i >= 0 && j >= 0 && mundo->treeAt(i, j, t) && t.x >= X && t.z >= Z && t.x < X + kSectorSize && t.z < Z + kSectorSize && n.ntree < 280)
         n.tree[n.ntree++] = {(uint16_t)((t.x - X) * 256), (uint16_t)((t.z - Z) * 256), (int16_t)(t.y * 64), t.kind, (uint8_t)((int)(t.yaw * (15 / (2 * PI))) << 4 | (int)((t.scale - .75f) / .55f * 15))};
   at += (uint32_t)((sizeof(Tree8) * (size_t)n.ntree + 15) & ~(size_t)15);
-  at += buildPaving(x_->mat, s, n.mem + at, kNearBytes - at, n.pave);
+  // Lo que no cabe se nota porque la pieza sale vacia
+  if (at + pavingBytes(s) > n.room) return false;
+  at += buildPaving(x_->mat, s, n.mem + at, n.room - at, n.pave);
+  if (n.room - at < 512) return false;
   mesher_.begin(x_->mat);
   buildLand(mesher_, s, n.step);
   late = late + mesher_.dropped;
-  at += mesher_.finish(n.mem + at, kNearBytes - at, n.land);
+  const bool land = mesher_.count() > 0;
+  const uint32_t kl = mesher_.finish(n.mem + at, n.room - at, n.land);
+  if (land && !kl) return false;
+  at += kl;
   for (int i = 0; i < n.nbld; ++i) {
     mesher_.begin(x_->mat);
     buildBuilding(mesher_, (int)b0 + i, 1);
-    const uint32_t k = mesher_.finish(n.mem + at, kNearBytes - at, n.bld[i]);
+    const uint32_t k = mesher_.finish(n.mem + at, n.room - at, n.bld[i]);
+    if (!k && n.room < kNearBytes) return false;
     if (!k) late = late + 1;
     at += k;
   }
+  return true;
 }
 bool Obra::pick(Job& w) {
   if (ask_.load(std::memory_order_acquire)) return false;   // el juego quiere poner o quitar un sector
@@ -175,12 +206,18 @@ bool Obra::pick(Job& w) {
 }
 void Obra::make(const Job& w) {
   if (DetailSlot* d = w.detail) {
+    bool ok = true;
     mesher_.begin(x_->mat);
     buildBuilding(mesher_, d->building, 0);
-    if (!mesher_.finish(d->mem, kDetailBytes, d->mesh)) late = late + 1;
-    d->state.store(2, std::memory_order_release);
-  } else
-    buildNear(*w.near), w.near->state.store(2, std::memory_order_release);
+    if (!mesher_.finish(d->mem, d->room, d->mesh)) {
+      if (d->room < kDetailBytes) ok = false;
+      else late = late + 1;
+    }
+    d->state.store(ok ? 2 : 4, std::memory_order_release);   // 4: no cabia; el juego le busca un hueco grande
+  } else {
+    const bool ok = buildNear(*w.near);
+    w.near->state.store(ok ? 2 : 4, std::memory_order_release);
+  }
   building_.store(0, std::memory_order_release);
   built = built + 1;
 }

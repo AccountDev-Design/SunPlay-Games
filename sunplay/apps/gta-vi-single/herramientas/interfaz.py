@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Letra, iconos y rotulos de la interfaz: interfaz.bin.  Uso: interfaz.py SALIDA.bin [MUESTRA.png]
 
-Todo se guarda con transparencia de 4 bits y en tres tamanos, uno por resolucion interna, para que en la pantalla de la consola
-midan siempre lo mismo. La letra es Figtree (SIL OFL, sunplay/assets/fonts), la de SunPlay OS; iconos y titulo son dibujos propios."""
+Todo se guarda con transparencia de 4 bits y al tamano de la pantalla, 800x480: la interfaz se dibuja siempre asi, punto a punto,
+calcule el juego el mundo como lo calcule. La letra es Figtree (SIL OFL, sunplay/assets/fonts), la de SunPlay OS; iconos y titulo son dibujos propios."""
 import io
 import math
 import os
@@ -14,7 +14,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "../../../assets")
-SCALE = [192 / 240, 1.0, 284 / 240]            # 320x192, 400x240, 474x284
+SCALE = [2.0]                                  # puntos por unidad: el lienzo de trabajo es de 400x240
 FONTS = [("500", 9.6), ("700", 12.6), ("700", 21.0)]   # texto, titulos de menu, grande (tamano a 400x240)
 CHARS = [chr(c) for c in range(32, 127)] + list("¡¿áéíóúüñÁÉÍÓÚÜÑ°·—…«»€©ºª×→←↑↓")
 
@@ -196,14 +196,14 @@ def main():
                 if gw and gh:
                     im = Image.new("L", (gw, gh), 0)
                     ImageDraw.Draw(im).text((-box[0], -box[1]), ch, font=f, fill=255, anchor="ls")
-                    im = im.point(lambda v: min(255, int(255 * (v / 255) ** .8)))   # algo mas de cuerpo: a este tamano la letra fina se pierde
+                    im = im.point(lambda v: min(255, int(255 * (v / 255) ** .88)))   # algo mas de cuerpo: sobre la imagen en movimiento la letra fina se pierde
                     blob += pack4(im)
                     if size * s < 11:       # letra muy pequena: un pixel justo entre trazo y trazo, sin fracciones que junten unas y separen otras
                         col = [max(im.crop((x, 0, x + 1, gh)).tobytes()) for x in range(gw)]
                         lit = [x for x, v in enumerate(col) if v > 70]
                         glyphs.append((ord(ch), gw, gh, -lit[0], box[1], (lit[-1] - lit[0] + 2) * 4, ofs))
                         continue
-                glyphs.append((ord(ch), gw, gh, box[0], box[1], min(127, max(4, round(f.getlength(ch) * 4), round(size * s * (.36 if s < 1 else .31) * 4) if ch == ' ' else 4)), ofs))
+                glyphs.append((ord(ch), gw, gh, box[0], box[1], min(255, max(4, round(f.getlength(ch) * 4), round(size * s * (.36 if s < 1 else .31) * 4) if ch == ' ' else 4)), ofs))
             fonts.append((asc, asc + desc, glyphs))
     ic, size = icons(), [round(15 * s) for s in SCALE]
     icon_ofs = []
@@ -223,14 +223,14 @@ def main():
             images.append(len(blob))
             blob += rgba_piece(im, ww, hh)
     n = len(CHARS)
-    head = struct.pack("<IHHHH3BB", 0x32495556, n, len(ic), len(images) // 3, len(FONTS), *size, 0)
+    head = struct.pack("<IHHHH3BB", 0x32495556, n, len(ic), len(images) // len(SCALE), len(FONTS), *(size + [0, 0])[:3], 0)
     table = b"".join(struct.pack("<BB2x", a, h) + b"".join(struct.pack("<HBBbbBxI", c, w, hh, x, y, adv, o) for c, w, hh, x, y, adv, o in g) for a, h, g in fonts)
     table += struct.pack(f"<{len(icon_ofs)}I", *icon_ofs) + struct.pack(f"<{len(images)}I", *images)
     out = head + table
     while len(out) % 16: out += b"\0"
     out = bytearray(out)
     open(sys.argv[1], "wb").write(struct.pack("<II", len(out) + 8, len(out) + 8 + len(blob)) + out + blob)
-    print(f"interfaz.bin: {(len(out) + len(blob)) // 1024} KB, {n} letras x 9, {len(ic)} iconos x 3")
+    print(f"interfaz.bin: {(len(out) + len(blob)) // 1024} KB, {n} letras x 3, {len(ic)} iconos")
     if len(sys.argv) > 2:
         m = Image.new("RGB", (900, 700), (40, 60, 90))
         for i, im in enumerate(ic): m.paste((255, 255, 255), (10 + i % 15 * 56, 10 + i // 15 * 56), im.resize((48, 48), Image.LANCZOS))

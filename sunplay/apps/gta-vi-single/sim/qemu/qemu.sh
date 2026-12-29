@@ -7,7 +7,7 @@
 #   sim/qemu/qemu.sh SALIDA cache "0 7"          con el modelo de caches de tools/qemu/cache.c
 #   sim/qemu/qemu.sh SALIDA objetos ESCENA       que objetos cuesta mas pintar
 #   sim/qemu/qemu.sh SALIDA atomicas ["0 7"]     operaciones atomicas compuestas sobre PSRAM, que en la placa no funcionan
-#   MODO=2 FIJO=1 delante: resolucion (0 320x192, 1 400x240, 2 474x284) y sin bajarla. CALOR=120 N=90: imagenes antes de medir y medidas
+#   MODO=1 delante: el mundo a 800x480 en vez de a la mitad. CALOR=120 N=90: imagenes antes de medir y medidas
 set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=$R/build/apps/gta-vi-single/datos; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf}
 P=""; [ "$2" = perfil ] && P="-DPROFILE"; [ "$2" = objetos ] && P="-DOBJETOS"; D=$O/o$P; mkdir -p "$D"
@@ -35,7 +35,7 @@ if [ "$2" = atomicas ]; then
   G="-plugin $O/atomicas.so,fast=$(a __iram_start)-$(a __iram_end),fast=$(a __bss_start)-$(a __bss_end),fast=8ff00000-90000000"; export G
 fi
 corre() ( # escena nombre
-  mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-1}" "${FIJO:-0}"
+  mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-0}" 0
   L="-device loader,force-raw=on,file=$O"
   timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/comun.gp4.q,addr=0x91000000 $L/coches.bin.q,addr=0x92000000 \
     $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )

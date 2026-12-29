@@ -126,13 +126,18 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
   const float mpp = zoom / art.k();
   const int cx = w / 2, cy = s->player.car() >= 0 && !cfg.mapNorth ? h * 2 / 3 : h / 2;
   const int32_t dxx = (int32_t)(-fz * mpp / kMapScale * 65536), dxz = (int32_t)(fx * mpp / kMapScale * 65536);
-  for (int j = 0; j < h; ++j) {
+  // El plano no tiene mas detalle que un punto cada dos de pantalla: se lee a la mitad y cada punto se repite en su fila y en la siguiente
+  for (int j = 0; j < h; j += 2) {
     const float U = (float)-cx, t = (float)(cy - j);
     int32_t mx = (int32_t)((p.x + (-fz * U + fx * t) * mpp) / kMapScale * 65536), mz = (int32_t)((p.z + (fx * U + fz * t) * mpp) / kMapScale * 65536);
-    uint16_t* o = h_.px + (y0 + j) * h_.w + x0;
-    const int cut = j < 2 ? 2 - j : j > h - 3 ? j - h + 3 : 0;  // esquinas suaves
-    mx += dxx * cut, mz += dxz * cut;
-    for (int i = cut; i < w - cut; ++i, mx += dxx, mz += dxz) o[i] = world_->mapAt(mx >> 16, mz >> 16);
+    uint32_t* o = (uint32_t*)(h_.px + (y0 + j) * h_.w + (x0 & ~1));
+    const int cut = j < 2 || j > h - 4 ? 1 : 0;  // esquinas suaves
+    mx += dxx * 2 * cut, mz += dxz * 2 * cut;
+    for (int i = cut; i < w / 2 - cut; ++i, mx += dxx * 2, mz += dxz * 2) {
+      const uint32_t c = world_->mapAt(mx >> 16, mz >> 16), d = c | c << 16;
+      o[i] = d;
+      if (j + 1 < h) o[i + h_.w / 2] = d;
+    }
   }
   auto put = [&](float wx, float wz, float& sx, float& sy) {
     const float dx = (wx - p.x) / mpp, dz = (wz - p.z) / mpp;

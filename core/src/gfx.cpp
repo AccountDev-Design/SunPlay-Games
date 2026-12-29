@@ -307,19 +307,21 @@ static void makeTone() {
   }
 }
 #ifdef GP4_TILES
-// Ocho franjas: grandes en los extremos, donde cada nucleo empieza, y finas en el centro, donde se encuentran
+// Franjas: todo lo altas que cabe en los extremos, donde cada nucleo empieza, y la mitad en el centro, donde se encuentran. Todas empiezan
+// en multiplo de 4 desde el borde de la suya, asi que los bloques de 8 filas casi siempre salen enteros
 void Gfx::cut() {
   const int half = H_ / 2;
-  int a = half * 54 / 100, b;
-  a = a > GP4_TILES ? GP4_TILES : a;
-  b = (half - a) * 54 / 100, b = b > GP4_TILES ? GP4_TILES : b;
-  const int d = a + b + (half - a - b) * 56 / 100;
-  const int c[9] = {0, a, a + b, d, half, H_ - d, H_ - a - b, H_ - a, H_};
-  strips_ = 8;
-  for (int i = 0; i < 9; ++i) cut_[i] = (int16_t)c[i];
+  int n = 0, y = 0;
+  while (half - y > GP4_TILES * 3 / 2) cut_[n++] = (int16_t)y, y += GP4_TILES;
+  cut_[n++] = (int16_t)y;
+  const int rest = half - y;
+  if (rest > GP4_TILES * 2 / 3) y += (rest * 5 / 8 + 7) & ~7, cut_[n++] = (int16_t)y;
+  for (int i = 0; i <= n; ++i) cut_[2 * n - i] = (int16_t)(H_ - (i == n ? half : cut_[i]));
+  cut_[n] = (int16_t)half;
+  strips_ = 2 * n;
 }
-void Gfx::resize(int w, int h) {
-  W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1;
+void Gfx::resize(int w, int h, int zoom) {
+  W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1, zoom_ = zoom;
   cut();
 }
 #elif defined(GP4_NEON)
@@ -345,6 +347,15 @@ bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int stri
   obj_ = (Object*)b.tables;
   run_ = (Run*)(obj_ + kMaxObjects);
   order_ = (uint16_t*)(run_ + kMaxRuns);
+#ifdef GP4_TILES
+  // Las paletas de un solo color no necesitan una tabla entera: van sesenta y cuatro en el sitio de una
+  lutAt_ = (uint32_t*)(((uintptr_t)(order_ + kMaxObjects) + 3) & ~(uintptr_t)3);
+  if (bank.npal > kMaxPal) return false;
+  uint32_t full = 0, flat = 0;
+  for (uint32_t i = 0; i < bank.npal; ++i) full += bank.pal[i].used != 1;
+  for (uint32_t i = 0, k = 0; i < bank.npal; ++i) lutAt_[i] = bank.pal[i].used != 1 ? k++ * kLevels * kColors : (full + flat / kColors) * kLevels * kColors + flat % kColors, flat += bank.pal[i].used == 1;
+  if (b.lutBlocks && full + (flat + kColors - 1) / kColors > b.lutBlocks) return false;
+#endif
   memset(buf_.work, 0, (size_t)workSize(h) * 2);
   const int half = b.maxTris / kCores;
   for (int i = 0; i < kCores; ++i) {
@@ -390,7 +401,7 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
 
 // Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
-static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
+static void lightPalette(const Palette& p, const Environment& e, uint16_t* out, bool one = false) {
 #if defined(GP4_NEON) && !defined(GP4_VI)  // tonos de ventana de Neon Requiem
   static const float kGlowRgb[kGlowGroups][3] = {{255, 184, 104}, {176, 214, 255}, {255, 66, 184}, {54, 224, 250}};
 #else
@@ -421,6 +432,7 @@ static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) 
     }
     Mul m;
     m.set(k, add);
+    if (one) { out[0] = m(p.rgb[0]); continue; }
     for (int c = 0; c < first; ++c) out[c] = m(p.rgb[c]);
     if (first < p.used) {
       Mul w[kGlowGroups * 4];  // grupo de ventanas x cuatro intensidades
@@ -441,8 +453,13 @@ void Gfx::lightPalettes(const Palette* p, int n, uint16_t* lut) const {
 }
 
 void Gfx::continueRelight(int budget) {
+#ifdef GP4_TILES
+  for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_)
+    lightPalette(bank_.pal[relit_], env_, buf_.lut + lutAt_[relit_], bank_.pal[relit_].used == 1);
+#else
   for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_)
     lightPalette(bank_.pal[relit_], env_, buf_.lut + relit_ * kLevels * kColors);
+#endif
 }
 
 void Gfx::beginFrame(const Camera& c) {
@@ -453,6 +470,9 @@ void Gfx::beginFrame(const Camera& c) {
 #endif
   nobj_ = nrun_ = nocc_ = 0;
   total_ = GfxStats{};
+#ifdef GP4_TILES
+  veil_ = veilNext_, veilNow_ = veilColor_, veilNext_ = 0;
+#endif
   const float ty = tanf(c.fovY * PI / 360);
   halfW_ = W_ * .5f;
   halfH_ = H_ * .5f;
@@ -619,11 +639,60 @@ void Gfx::sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float
   ++nrun_;
 }
 
+#ifdef GP4_TILES
+void Gfx::figures(const Figure* f, int n, float dist) {
+  if (n <= 0) return;
+  if (nobj_ == kMaxObjects || nrun_ >= kMaxRuns) {
+    total_.trisDropped += n;
+    return;
+  }
+  Object& o = obj_[nobj_];
+  o = Object{};
+  o.spr = (const Sprite*)f, o.fig = true;
+  o.nspr = (uint16_t)n;
+  o.dist = dist;
+  order_[nobj_] = (uint16_t)nobj_;
+  ++nobj_, ++nrun_;
+}
+GP4_HOT void Gfx::processFigures(const Object& o, Core& core) {
+  Run& run = run_[o.firstRun];
+  run.n = 0;
+  Stamp *const first = (Stamp*)(((uintptr_t)(core.tris + core.used) + 7) & ~(uintptr_t)7), *t = first, *const end = (Stamp*)(core.tris + core.cap) - 1;
+  const float zn = maxF(cam_.zNear, 1.f), scale = focal_ * 16;
+  int ymin = 32767, ymax = 0;
+  for (const Figure *s = (const Figure*)o.spr, *e = s + o.nspr; s != e; ++s) {
+    const V3 p = s->base;
+    const float w = vp_[8] * p.x + vp_[9] * p.y + vp_[10] * p.z + vp_[11];
+    if (w < zn) continue;
+    const float iw = 1 / w, hw = s->hw * scale * iw, hh = s->h * scale * iw;
+    const float cx = (vp_[0] * p.x + vp_[1] * p.y + vp_[2] * p.z + vp_[3]) * iw, cy = (vp_[4] * p.x + vp_[5] * p.y + vp_[6] * p.z + vp_[7]) * iw;
+    if (cx + hw < 8 || cx - hw > W_ * 16 - 8 || cy < 8 || cy - hh > H_ * 16 - 8 || cy > 16000 || hh > 16000 || hw > 8000) continue;
+    const int x0 = roundI((cx - hw) * (1 / 16.f)), y1 = roundI(cy * (1 / 16.f)), nx = roundI(hw * (1 / 8.f)), ny = roundI(hh * (1 / 16.f));
+    if (ny < 2 || nx < 1) continue;
+    if (t >= end) { ++core.st.trisDropped; continue; }
+    const float z = iw * zScale_ * 1.004f + 1;
+    t->x0 = (int16_t)x0, t->x1 = (int16_t)(x0 + nx), t->y0 = (int16_t)(y1 - ny), t->y1 = (int16_t)y1;
+    t->z = (uint16_t)(z > 65500 ? 65500 : roundI(z));
+    t->flip = s->flip, t->cell = s->cell, t->lut = s->lut;
+    t->dv = ((uint32_t)s->cell->h << 16) / (uint32_t)ny, t->v0 = t->dv >> 1;
+    t->du = (int32_t)(((uint32_t)s->cell->w << 16) / (uint32_t)nx), t->inv = (float)nx / (float)s->cell->w;
+    if (t->y0 < ymin) ymin = t->y0;
+    if (y1 > ymax) ymax = y1;
+    ++t;
+  }
+  const int n = (int)(t - first);
+  if (!n) return;
+  core.st.trisOut += n * 2, core.st.figures += n;
+  core.used = (int)(((uintptr_t)t - (uintptr_t)core.tris + sizeof(STri) - 1) / sizeof(STri));
+  run.tri = (const STri*)first, run.n = (uint16_t)n, run.flags = 0, run.alpha = 0x40, run.tex = nullptr, run.lut = nullptr;
+  run.y0 = (int16_t)(ymin < 0 ? 0 : ymin), run.y1 = (int16_t)ymax;
+}
+#endif
 // ---- Oclusion --------------------------------------------------------------------
 // Un edificio tapa, en cada columna de pantalla, todo lo que esta detras y por debajo
 // de su tejado (el suelo es continuo: lo que quedaria mas abajo lo tapa el terreno).
 void Gfx::occluder(const Occluder& o) {
-  if (nocc_ < kMaxOcc) addOccluder(o);
+  if (nocc_ < (int)(sizeof occ_ / sizeof *occ_)) addOccluder(o);
 }
 void Gfx::addOccluder(const Occluder& o) {
   float sx[4], sy[4], far2 = 0;
@@ -764,9 +833,16 @@ void Gfx::endScene() {
     return obj_[a].dist != obj_[b].dist ? obj_[a].dist < obj_[b].dist : a < b;
   });
   int n = 0;
+#ifdef GP4_TILES
+  farRun_[0] = farRun_[1] = -1;
+#endif
   for (int i = 0; i < nobj_; ++i) {
     Object& o = obj_[order_[i]];
     o.firstRun = (uint16_t)n;
+#ifdef GP4_TILES
+    if (farRun_[0] < 0 && o.dist > 40) farRun_[0] = n;
+    if (farRun_[1] < 0 && o.dist > 130 && o.dist < 1e8f) farRun_[1] = n;
+#endif
     n += o.spr ? 1 : o.m->ncl;
   }
   nrun_ = n;  // sin los objetos tapados: sus lotes guardan triangulos de un frame anterior
@@ -786,6 +862,10 @@ void Gfx::geometry(int core) {
   int i;
   while ((i = nextObj_.fetch_add(1, std::memory_order_relaxed)) < nobj_) {
     const Object& o = obj_[order_[i]];
+#ifdef GP4_TILES
+    if (o.spr && o.fig) processFigures(o, c);
+    else
+#endif
     if (o.spr)
       processSprites(o, c);
     else
@@ -851,7 +931,11 @@ GP4_HOT void Gfx::processSprites(const Object& o, Core& core) {
 #endif
   run.tex = tx;
   run.texels = bank_.texels;
+#ifdef GP4_TILES
+  run.lut = palette(o.pal);
+#else
   run.lut = buf_.lut + (size_t)o.pal * kLevels * kColors;
+#endif
   run.y0 = (int16_t)((ymin + 7) >> 4);
   run.y1 = (int16_t)((ymax + 7) >> 4);
 }
@@ -1040,8 +1124,12 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
         pal = o.rc[i].to;
         break;
       }
+#ifdef GP4_TILES
+    run.lut = pal >= kLocalPal ? m.local->lut + (size_t)(pal - kLocalPal) * kLevels * kColors : palette((int)pal);
+#else
     run.lut = pal >= kLocalPal ? m.local->lut + (size_t)(pal - kLocalPal) * kLevels * kColors
                                : buf_.lut + (size_t)pal * kLevels * kColors;
+#endif
     run.y0 = (int16_t)((e.ymin + 7) >> 4);
     run.y1 = (int16_t)((e.ymax + 7) >> 4);
 #ifdef GP4_NEON
@@ -1058,6 +1146,9 @@ GfxStats Gfx::stats() const {
     s.trisIn += c.st.trisIn;
     s.trisOut += c.st.trisOut;
     s.trisDropped += c.st.trisDropped;
+#ifdef GP4_TILES
+    s.figures += c.st.figures;
+#endif
     s.verts += c.st.verts;
   }
   return s;

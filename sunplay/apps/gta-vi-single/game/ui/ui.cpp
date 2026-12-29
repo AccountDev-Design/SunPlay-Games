@@ -139,7 +139,7 @@ void Ui::bar(float x, float y, float w, float h, float v, uint16_t c) const {
 }
 void Ui::backdrop(int k) const {
   const Hud& h = a->hud();
-  for (int y = 0; y < h.h; y += 4) h.blend(0, y, h.w, 4, c565(20 + y * 26 / h.h, 12, 40 + y * 30 / h.h), k);
+  h.blend(0, 0, h.w, h.h, c565(33, 12, 55), k);
 }
 float Ui::key(float x, float y, const char* k, int al) const {
   const float w = fmaxf(12, a->width(k) + 7);

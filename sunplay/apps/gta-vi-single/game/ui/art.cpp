@@ -11,11 +11,11 @@ bool Art::open(const uint8_t* b, size_t size) {
   uint16_t n[4];
   memcpy(&magic, b + 8, 4), memcpy(n, b + 12, 8);
   if (magic != 0x32495556 || all != size || n[1] != I_COUNT || n[2] != P_COUNT || n[3] != 3) return false;
-  memcpy(iconSize_, b + 20, 3);
+  iconSize_ = b[20];
   nglyph_ = n[0], nicon_ = n[1];
   const uint8_t* p = b + 24;
   for (Font& f : fonts_) f.asc = p[0], f.h = p[1], f.g = (const Glyph*)(p + 4), p += 4 + sizeof(Glyph) * (size_t)nglyph_;
-  icon_ = (const uint32_t*)p, pic_ = icon_ + nicon_ * 3;
+  icon_ = (const uint32_t*)p, pic_ = icon_ + nicon_;
   blob_ = b + head;
   return true;
 }
@@ -43,14 +43,14 @@ void Art::alpha(int X, int Y, int w, int h, const uint8_t* a, uint16_t c, int k)
 }
 float Art::width(const char* s, FontId f, int n) const {
   if (!ready()) return (float)textLen(s) * 6;
-  const Font& F = fonts_[mode_ * 3 + f];
+  const Font& F = fonts_[f];
   int w = 0;
   for (uint32_t c; n && (c = utf8Next(s)); --n) w += glyph(F, c).adv;
   return (float)w / (4 * k_);   // los avances van en cuartos de pixel
 }
 void Art::text(float x, float y, const char* s, uint16_t c, FontId f, int a, int n) const {
   if (!ready()) { h_.text(u(x), u(y), s, c, f == F_BIG ? 2 : 1); return; }
-  const Font& F = fonts_[mode_ * 3 + f];
+  const Font& F = fonts_[f];
   int X = u(x) * 4 + 2;
   const int Y = u(y) + F.asc;
   for (uint32_t cp; n && (cp = utf8Next(s)); --n) {
@@ -76,7 +76,7 @@ float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, 
     const char *e = s, *cut = nullptr;
     float used = 0;
     int n = 0, ncut = 0;
-    const Font* F = ready() ? &fonts_[mode_ * 3 + f] : nullptr;
+    const Font* F = ready() ? &fonts_[f] : nullptr;
     for (;;) {
       const char* q = e;
       const uint32_t cp = utf8Next(q);
@@ -97,13 +97,13 @@ float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, 
 }
 void Art::icon(float x, float y, Icon i, uint16_t c, int a) const {
   if (!ready()) return;
-  const int z = iconSize_[mode_];
-  alpha(u(x) - z / 2, u(y) - z / 2, z, z, blob_ + icon_[mode_ * nicon_ + i], c, a);
+  const int z = iconSize_;
+  alpha(u(x) - z / 2, u(y) - z / 2, z, z, blob_ + icon_[i], c, a);
 }
 void Art::iconHalf(float x, float y, Icon i, uint16_t c, int al) const {
   if (!ready()) return;
-  const int z = iconSize_[mode_], n = z / 2, row = (z + 1) >> 1;
-  const uint8_t* p = blob_ + icon_[mode_ * nicon_ + i];
+  const int z = iconSize_, n = z / 2, row = (z + 1) >> 1;
+  const uint8_t* p = blob_ + icon_[i];
   uint8_t b[128] = {};
   auto at = [&](int X, int Y) { return p[Y * row + (X >> 1)] >> ((X & 1) * 4) & 15; };
   for (int Y = 0; Y < n; ++Y)
@@ -112,7 +112,7 @@ void Art::iconHalf(float x, float y, Icon i, uint16_t c, int al) const {
 }
 void Art::picture(float x, float y, Picture p, int a) const {
   if (!ready()) return;
-  const uint8_t* q = blob_ + pic_[mode_ * P_COUNT + p];
+  const uint8_t* q = blob_ + pic_[p];
   uint16_t w, h;
   memcpy(&w, q, 2), memcpy(&h, q + 2, 2);
   const uint16_t* px = (const uint16_t*)(q + 4);

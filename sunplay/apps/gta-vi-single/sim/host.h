@@ -33,7 +33,7 @@ struct Partida {
   explicit Partida(const char* root) : fs(root) {
     auto die = [](const char* e) { puts(e), exit(1); };
     auto lap = [this](const char* n) { printf("  %-22s %6zu KB\n", n, (gUsed - last) >> 10), last = gUsed; };
-    if (!r.create(430)) die("motor");
+    if (!r.create(326)) die("motor");
     lap("motor");
     if (const char* e = w.load(fs, "gp4/mundo.bin")) die(e);
     lap("mundo");
@@ -43,7 +43,7 @@ struct Partida {
     for (int64_t o = 0; o < n; o += 1 << 16) fs.read(f, (uint32_t)o, blob + o, (uint32_t)(n - o < 1 << 16 ? n - o : 1 << 16));
     fs.close(f);
     if (const char* e = A.open(blob, (size_t)n)) die(e);
-    if (A.bank().npal > 430 || !r.attach(A.bank())) die("paletas");
+    if (!r.attach(A.bank())) die("paletas");
     lap("recursos comunes");
     if (const char* e = s.begin(&fs, &A, &w, &r)) die(e);
     lap("partida");
