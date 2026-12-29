@@ -43,7 +43,7 @@ despertar; si faltan, pide ayuda.
 |---|---|
 | Atraco | En tiendas, gasolineras, cafés, bares, restaurantes, ropa y banco: botón derecho mirando a quien atiende. Unos ceden y otros se niegan; los clientes se agachan o huyen. Hay que recoger la bolsa en el mostrador |
 | Aviso | Silencioso. La patrulla tarda según el barrio. Si te quedas dentro, entran dos agentes |
-| Expediente | Lo grave deja uno con lo que vieron: ropa, coche, matrícula, cámara. Una pareja investiga en el lugar y la zona queda marcada en el mapa |
+| Expediente | Lo grave deja uno con lo que vieron: ropa, coche, matrícula, cámara. Una pareja investiga en el lugar. Desde la 1.5.1 el mapa ya no marca la zona |
 | Reconocimiento | Un agente que te ve con esa ropa o ese coche se fija, pregunta por radio y va a por ti. Cambiarse lo despista y los días lo enfrían |
 | Multas | Por poca cosa, un agente la escribe y te vas. Si apuntan la matrícula de tu coche, llega sola. Lo que no pagas queda en deuda |
 | Comisaría | Se pagan las multas y se cierran expedientes. *Teléfono, Expediente* dice qué tienen de ti |

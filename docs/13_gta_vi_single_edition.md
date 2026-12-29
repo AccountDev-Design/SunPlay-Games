@@ -12,7 +12,10 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.5.0:** aceras y calzadas con cientos de personas y coches alrededor, voces nuevas con conversaciones y
+**Novedades de la 1.5.1:** los vehículos y peatones lejanos miran hacia donde van, siete resoluciones para elegir, y lo que hablan
+entre sí los vecinos y la policía se oye pero no se escribe ([20](20_gta_vi_lejos_y_resolucion.md)).
+
+**De la 1.5.0:** aceras y calzadas con cientos de personas y coches alrededor, voces nuevas con conversaciones y
 reacciones, subtítulos que se pueden leer y una resolución que no cambia sola ([19](19_gta_vi_calle.md)).
 
 **De la 1.4.0:** 3.500 vehículos distintos, cada uno con quien lo conduce, y 6.000 vecinos con familia, amigos, trabajo y
@@ -31,7 +34,7 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.5.0.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.5.1.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
@@ -85,14 +88,14 @@ Todo se cambia en *Configuración*, y se recuerda.
 
 | Sistema | En simulación | En la placa |
 |---|---|---|
-| Un solo `.spg`: detección, instalación, biblioteca y ejecución desde la memoria | Sí, en la consola simulada; el `.spx` real, en QEMU | No |
+| Un solo `.spg`: detección, instalación, biblioteca y ejecución desde la memoria | Sí, en la consola simulada con la 1.5.0. De la 1.5.1, la instalación y el `.spx` real, en QEMU | No |
 | Memoria USB, teclado y ratón a la vez, y sacar la memoria jugando | Sí, con aparatos simulados | No |
 | Los 64 sectores y las calles, sin huecos, agua ni obstáculos | Sí, 90.700 puntos | No |
 | Campaña entera, las dos decisiones | Sí, jugada por un robot con las mismas teclas | No |
-| Menús, 109 ajustes, 18 locales, fotos y galería | Sí | No |
+| Menús, 100 ajustes, 18 locales, fotos y galería | Sí | No |
 | Partidas con cortes de corriente y archivos dañados | Sí, 351 cortes y 4.000 daños | No |
 | Tareas en paralelo, sin carreras | Sí, con detector | No |
-| Resolución fija y detalle automático | Sí, con una carga fingida | No |
+| Las siete resoluciones y el detalle automático | Sí, con una carga fingida | No |
 | Sonido y voces | Que cada frase tiene grabación. **Nadie las ha escuchado en la consola** | No |
 | 30 fotogramas por segundo | Solo estimado | No |
 
@@ -100,7 +103,7 @@ Resultados de la última pasada:
 
 | Prueba | Resultado |
 |---|---|
-| Campaña completa sin nadie a los mandos | Terminada en 15 de 16 partidas, con las dos decisiones; la otra se queda en la última misión tras cuatro intentos. Con la 1.4.0, 14 de 16 ([19](19_gta_vi_calle.md)) |
+| Campaña completa sin nadie a los mandos | Terminada en 15 de 16 partidas, con las dos decisiones; la otra se queda en la última misión tras cuatro intentos. Igual que con la 1.5.0 ([20](20_gta_vi_lejos_y_resolucion.md)) |
 | Estabilidad: seis horas de juego en ocho partidas | 188 km, sin memoria nueva ni estados imposibles; 92 de 148 viajes llegan a tiempo, por el tráfico |
 | Cuatro tareas reales a la vez | 180.000 imágenes, 6.669 lecturas, 0 errores; 0 carreras |
 | Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
@@ -109,34 +112,35 @@ Resultados de la última pasada:
 
 ## Rendimiento estimado
 
-La salida es siempre de 800 × 480, punto a punto. En *Fluida*, la de fábrica, el mundo se calcula a 400 × 240 y cada punto
-ocupa cuatro iguales; en *Nítida*, a 800 × 480 y hasta 20 imágenes por segundo. **La resolución no cambia sola**: si algo no
-llega a tiempo, baja el detalle de lo lejano.
+La interfaz es siempre de 800 × 480 y el mundo se calcula a la resolución que se elija, de 320 × 192 a 800 × 480. De fábrica,
+400 × 240. **No cambia sola**: si algo no llega a tiempo, baja el detalle de lo lejano.
 
-Código máquina del P4 en QEMU, con dos modelos. El *simple* cuenta 1,7 ciclos por instrucción; el *de cachés*, además,
-lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 ms en *Fluida* y 50 en *Nítida*.
+Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. **No es una medida.** El presupuesto para 30 imágenes por segundo es de
+33,3 ms. Las siete resoluciones, por partes, están en [20](20_gta_vi_lejos_y_resolucion.md).
 
-| Escena, en *Fluida* | Simple: media · peor | De cachés: media · pesimista |
-|---|---|---|
-| Centro | 23,0 · 24,1 | 19,6 · 23,6 |
-| Centro de noche con lluvia | 23,3 · 24,3 | 20,1 · 24,2 |
-| Playa | 24,6 · 25,4 | 21,4 · 25,8 |
-| Ciudad residencial | 31,2 · 32,3 | 27,4 · 32,8 |
-| Industrial | 24,2 · 25,6 | 21,3 · 25,7 |
-| Sierra | 23,5 · 24,6 | 19,2 · 22,9 |
-| Financiero de noche | 19,0 · 20,6 | 16,4 · 19,8 |
-| Al volante por el centro | 31,9 · 33,6 | 28,1 · 33,5 |
-| Al volante por la autopista | 31,7 · 33,3 | 27,8 · 33,2 |
-| Suburbio | 22,9 · 25,0 | 20,5 · 24,6 |
+| Escena, ms: media · peor | 1.5.0 a 400 × 240 | 1.5.1 a 400 × 240 | 1.5.1 a 800 × 480 |
+|---|---|---|---|
+| Centro | 23,6 · 25,4 | 23,4 · 24,9 | 41,9 · 44,7 |
+| Ciudad residencial | 31,9 · 34,3 | 30,2 · 32,5 | 59,4 · 66,6 |
+| Financiero, de noche | 20,4 · 22,3 | 19,9 · 21,7 | 41,7 · 45,4 |
+| Industrial | 24,2 · 25,8 | 22,1 · 23,8 | 41,0 · 44,2 |
+| Playa | 24,3 · 25,4 | 24,1 · 26,0 | 45,0 · 50,8 |
+| Paseo de la playa, multitud | 28,0 · 29,7 | 27,2 · 29,1 | 54,5 · 57,6 |
+| Tráfico intenso | 30,1 · 33,5 | 28,9 · 31,5 | 55,8 · 64,8 |
+| Al volante por el centro | 31,2 · 33,6 | 30,0 · 32,7 | 57,1 · 64,0 |
+| Al volante, autopista | 32,2 · 35,0 | 31,1 · 33,4 | 61,7 · 65,5 |
+| Suburbio | 23,8 · 27,7 | 23,1 · 25,6 | 44,2 · 48,1 |
+| Centro, noche y lluvia | 24,0 · 25,3 | 22,5 · 23,6 | 41,8 · 43,5 |
+| Sierra, mirador | 24,5 · 26,8 | 23,7 · 26,6 | 52,2 · 55,8 |
 
-Lo más justo es conducir: alguna imagen suelta pasa del presupuesto por décimas. *Nítida* cuesta entre 38 y 64 ms ([19](19_gta_vi_calle.md)).
-Al cambiar de plano en la presentación hay imágenes sueltas de hasta 139 ms. En
-*Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo, ver qué parte de la física pesa y pasar un banco de pruebas ([16](16_gta_vi_fisica.md)).
+Lo más justo es conducir: alguna imagen suelta pasa del presupuesto por décimas. Al cambiar de plano en la presentación hay imágenes
+sueltas de hasta 138 ms. En *Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo, ver qué parte de la física pesa y pasar un
+banco de pruebas ([16](16_gta_vi_fisica.md)).
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 20,3 MB, más 1,1 de programa; no crece jugando |
-| Interna | 52 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
+| PSRAM | 20,3 MB, más 1,2 de programa; no crece jugando |
+| Interna | 53 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
 La PSRAM es ajustada: calculo que SunPlay OS deja unos 22 MB libres, y la placa puede dejar menos. Si no hay sitio, el
@@ -165,7 +169,7 @@ los tres juntos no está medido. Los detalles del concentrador están en [09](09
 
 | Pedido | Qué hay |
 |---|---|
-| 800 × 480 a 30 imágenes por segundo | Una cosa o la otra: *Fluida*, con el mundo a 400 × 240, o *Nítida*, hasta 20 por segundo |
+| 800 × 480 a 30 imágenes por segundo | No llega: entre 16 y 24. A 30 van 320 × 192, 360 × 216 y 400 × 240, la de fábrica |
 | Lista cerrada de superficies por zona | Diferencias de hasta 0,4 km²: más agua y menos parques |
 | Vecinos y coches a la vista | De 15 a 60 personas y de 7 a 30 vehículos a la vista en la ciudad, según el sitio ([19](19_gta_vi_calle.md)); el resto sigue su vida sin dibujarse |
 | Reflejos | Agua, cristales y suelo mojado con un reflejo aproximado, no de la escena real |
@@ -216,7 +220,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.5.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.5.1.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos de la historia
 sunplay/apps/gta-vi-single/herramientas/voces2.sh # solo si cambian las frases de la calle: graba las nuevas
 ```
@@ -241,6 +245,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 | `prueba_accidentes` | Los 16 escenarios de [17](17_gta_vi_accidentes.md), y lo que nunca debe pasar |
 | `prueba_poblacion` | Lo de [18](18_gta_vi_poblacion.md): el padrón dato a dato y la ciudad en marcha |
 | `prueba_multitud` · `prueba_dialogos` | Lo de [19](19_gta_vi_calle.md): gente y vehículos a la vista, conversaciones, voces y subtítulos |
+| `prueba_orientacion` · `prueba_resolucion` | Lo de [20](20_gta_vi_lejos_y_resolucion.md): hacia dónde miran los lejanos, niveles de detalle y las siete resoluciones |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |

@@ -17,7 +17,7 @@ fotogramas por segundo son una estimación, no una medida.
 > `sunplay/bin/neon-requiem-1.1.1.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
 >
 > **Tercer juego:** [GTA VI The Single Edition](docs/13_gta_vi_single_edition.md), mundo abierto de 14 km² con campaña y
-> voces. Copia `sunplay/bin/gta-vi-single-edition-1.5.0.spg` a una memoria USB. Probado solo en simulación.
+> voces. Copia `sunplay/bin/gta-vi-single-edition-1.5.1.spg` a una memoria USB. Probado solo en simulación.
 
 ## Llevarlo a la placa
 
@@ -75,6 +75,7 @@ pantalla.
 | [17 GTA VI: accidentes](docs/17_gta_vi_accidentes.md) | Vuelcos, personas despedidas, salud, cámara lenta, sonidos de impacto y pruebas |
 | [18 GTA VI: población](docs/18_gta_vi_poblacion.md) | Los 3.500 vehículos y los 6.000 vecinos |
 | [19 GTA VI: la calle](docs/19_gta_vi_calle.md) | Multitud a la vista, voces, subtítulos, resolución fija y pruebas |
+| [20 GTA VI: lo lejano y la resolución](docs/20_gta_vi_lejos_y_resolucion.md) | Orientación y detalle de lo lejano, siete resoluciones, conversaciones privadas y red de la policía |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

@@ -7,6 +7,9 @@ guardado no se tocan.
 **Nada de esto se ha probado en la placa.** Los recuentos y las imágenes son del simulador. Los tiempos salen de QEMU: son
 estimaciones, no medidas.
 
+**La 1.5.1 cambia tres cosas de esta página** ([20](20_gta_vi_lejos_y_resolucion.md)): solo se escribe lo que se le dice al jugador, la
+resolución se elige entre siete, y los lejanos ya miran hacia donde van.
+
 ![A la izquierda la 1.4.0 y a la derecha la 1.5.0, mismo sitio y misma hora](img/gta_vi_calle_antes.jpg)
 
 ## Cuánta gente se ve

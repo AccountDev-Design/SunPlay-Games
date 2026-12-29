@@ -331,7 +331,11 @@ class Gfx {
 
   int W_ = 0, H_ = 0, strips_ = 6;
 #ifdef GP4_NEON
+#ifdef GP4_TILES
   int16_t cut_[25];              // donde empieza cada franja
+#else
+  int16_t cut_[17];
+#endif
   float half_ = .5f;             // reparto entre los dos nucleos: parte de la imagen que toca al 0
   void cut();
   uint8_t* trim_ = nullptr;      // recorte de las imagenes sueltas, por nivel, fila y celda
