@@ -43,8 +43,11 @@ struct Bot {
     if (!getOut(s, in) && s.player.driving()) return false;
     if (s.player.state != PState::Foot) return release(in), false;
     if (back > 0 || jam > 0) back = jam = 0, release(in);  // no se lleva puesta la marcha atras
-    const V3 d = s.cars.door(car);
-    if (flat(d, s.player.p) < 1.3f || flat(s.cars[car].p, s.player.p) < 2.1f) release(in), tap(A_VEHICLE, 1.5f);
+    V3 d = s.cars.door(car);
+    if (flat(d, s.player.p) < 12 && !Autopilot::clear(s, d))    // tapada: por la del copiloto
+      if (const V3 o = s.cars[car].p * 2 - d, q{o.x, d.y, o.z}; Autopilot::clear(s, q)) d = q;
+    // Pegado a una pared se sube por el otro lado: basta con tenerlo a mano, como dice el icono
+    if (flat(d, s.player.p) < 1.3f || flat(s.cars[car].p, s.player.p) < 2.1f || (s.cars.nearest(s.player.p, 1.2f) == car && fabsf(s.player.speed()) < .3f)) release(in), tap(A_VEHICLE, 1.5f);
     else walk(s, in, dt, d, .8f, flat(d, s.player.p) > 6);
     return false;
   }
@@ -129,7 +132,9 @@ struct Bot {
       case Op::Talk:
         if (reach(s, in, dt, s.crowd.ped[m.cast(q->k)].p, 2.1f, false, true)) tap(A_USE, 1);
         break;
-      case Op::Board: getIn(s, in, dt, own); break;
+      case Op::Board:                              // si se ha quedado lejos, no va andando dos kilometros
+        if (own >= 0 && s.player.car() != own && flat(s.cars[own].p, s.player.pos()) > 300) reach(s, in, dt, s.cars[own].p, 8, false, true); else getIn(s, in, dt, own);
+        break;
       case Op::Go:
         if (q->k & GF_OWN && !(s.player.driving() && s.player.car() == own)) {  // si quedo lejos, vuelve a por el en otro coche
           if (const V3 c = s.cars[own].p; flat(c, s.player.pos()) > 60) reach(s, in, dt, c, 12, false, true); else getIn(s, in, dt, own);

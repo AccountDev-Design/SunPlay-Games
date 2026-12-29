@@ -410,6 +410,12 @@ float Game::speechTime(const char* t, int v) const {
   const float k = audio.length(t, v);
   return k > 0 ? k + .2f : 1.2f + .055f * (float)textLen(t);
 }
+// Los pasos que vienen: hueco para los coches que va a poner la mision. Los `soon` primeros no pueden esperar a que nadie mire
+void Game::sitios(const Step* q, int soon, int most) {
+  for (int k = 0; q && k <= most && q[k].op != Op::End; ++k)
+    if (q[k].op == Op::Car && q[k].a && q[k].a[0] != '$')
+      s->sitio(mis->anchor(q[k].a), {(CarKind)(q[k].k & 255), q[k].k >> 16 ? (uint16_t)((q[k].k >> 16) - 1) : kNoModel}, k <= soon);
+}
 void Game::voices(float dt) {
   Session& S = *s;
   Dialogo& D = S.dialogo;
@@ -526,6 +532,7 @@ void Game::prompts(const Input& in) {
   if (!in.hit(A_USE) || prompt_.what == Do::None) return;
   const Prompt p = prompt_;
   if (p.what == Do::Mission && p.id >= 100) autosave();  // justo antes de cada mision
+  if (p.what == Do::Mission && p.id >= 100) sitios(kMission[p.id - 100].step, 14, 14);
   if (mis->act(p)) {
     if (p.id == 1) audio.play(Sfx::Photo), flashT_ = 1;
     return;
@@ -736,7 +743,7 @@ void Game::play(float dt, const Input& in) {
   played += dt;
   Input use = in;
   if (mis->failed()) {  // elegir: repetir o dejarlo
-    if (in.hit(A_USE) || in.hit(A_OK)) mis->retry();
+    if (in.hit(A_USE) || in.hit(A_OK)) { if (ultima_ >= 0) sitios(kMission[ultima_].step, 14, 14); mis->retry(); }
     else if (in.hit(A_VEHICLE) || in.hit(A_CANCEL)) mis->giveUp();
     use.pressed = 0;
   }
@@ -764,6 +771,8 @@ void Game::play(float dt, const Input& in) {
   const int car0 = S.player.car();
   const float hp0 = car0 >= 0 ? S.cars[car0].health : 100;
   S.step(step, use, !mis->talking() && !mis->optA);
+  if (mis->job != JobKind::None) ultima_ = mis->job == JobKind::Story ? mis->index : -1;
+  if (mis->job == JobKind::Story) sitios(mis->step(), 3, ++turno_ & 7 ? 3 : 14);
   mis->update(step, use);
   s->keep = mis->target, s->keepR = mis->active() && mis->hasTarget ? fminf(mis->targetR, 8) + 5 : 0;   // los vecinos dejan libre el objetivo
   prompts(use);

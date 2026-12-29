@@ -41,6 +41,7 @@ class Caravana {
   float gap(Lane l, float from, float& v, bool siren = false) const; // siren: no cuentan los que se han arrimado. de `from` a la trasera del siguiente en ese carril; los que ya vienen por el cruce, con metros negativos
   bool busy(int node, const V3* pt, int n, float r, Lane from) const;   // alguno cruzando por ahi
   bool close(V3 p, float r) const;
+  void sweep(V3 p, float r) { if (v) for (int i = 0; i < kMax; ++i) if (v[i].id >= 0) { const float x = v[i].p.x - p.x, z = v[i].p.z - p.z; if (x * x + z * z < (r + v[i].len * .5f) * (r + v[i].len * .5f)) drop(i); } }   // los de ahi siguen su viaje sin verse
   bool adopt(int fleetId, ModelKind k, Lane l, Lane next, float s, float v, const Curve* c);   // uno que deja de tener cuerpo
   bool room() const { return free() >= 0; }
   int limit = 120;                               // ajustes

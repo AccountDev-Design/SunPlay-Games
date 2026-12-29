@@ -233,7 +233,11 @@ void Crowd::go(Ped& p, V3 to, float speed, float dt, bool near) {
   } else
     p.v = {};
   if (near) {
-    c_->push(p.p, .24f, 1.7f);
+    V3 q = p.p;
+    c_->push(q, .24f, 1.7f);
+    const V3 o{q.x - p.p.x, 0, q.z - p.p.z};     // si se ha metido en un estorbo, sale en unas cuantas imagenes, no de un salto
+    const float r2 = o.x * o.x + o.z * o.z;
+    p.p = r2 > .09f ? p.p + o * (.3f / sqrtf(r2)) : q;
     GroundHit g;
     if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y += clampf(g.y - p.p.y, -dt * 6, dt * 6), p.n = g.n;
   } else
@@ -339,7 +343,8 @@ void Crowd::danger(int i, float dt, const Context& c) {
         return;
       }
       // Contacto lento: el coche lo aparta
-      const float px = hx - fabsf(lat), pz = hz - fabsf(along), most = .12f + sp * dt * 1.5f;  // poco a poco: nada de saltos
+      const float px = hx - fabsf(lat), pz = hz - fabsf(along), most = fminf(.3f, .12f + sp * dt * 1.5f);  // poco a poco: nada de saltos
+      if (sp > 4 && px < pz) p.kick = s * (lat > 0 ? 5.5f : -5.5f);   // pasaba deprisa: se quita de un salto
       if (px < pz) p.p = p.p + s * (lat > 0 ? fminf(px, most) : -fminf(px, most));
       else p.p = p.p + f * (along > 0 ? fminf(pz, most) : -fminf(pz, most));
       continue;

@@ -86,6 +86,8 @@ class Game {
   void sounds(float dt);
   void crimeSounds(V3 ear);
   void voices(float dt);
+  void sitios(const Step* q, int soon, int most);
+  int ultima_ = -1, turno_ = 0;                  // la ultima mision de la historia, por si se repite
   void autosave();
   void saveSettings();
   bool finishLoading();

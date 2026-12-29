@@ -102,6 +102,19 @@ int main(int argc, char** argv) {
         why = m.why ? m.why : "?";
         if (++fails > 3) break;
         if (getenv("SITIO") && !strncmp(why, "No hab", 6)) {   // quien ocupa el sitio del vehiculo de la mision
+          const V3 yo = s.player.pos();
+          float d0, l0;
+          const int e = s.world->nearestEdge(yo.x, yo.z, 120, &d0, &l0);
+          const WEdge& E = s.world->edge[e];
+          printf("       tramo %d de %.0f m, recortes %.0f y %.0f, a %.0f del principio\n", e, E.len, E.trimA, E.trimB, d0);
+          for (int t = 0; t < 16; ++t) {         // los mismos sitios que prueba la mision, y que hay en cada uno
+            const float x = clampf(d0 + (t & 1 ? 1 : -1) * (5 + t / 2 * 4.5f), E.trimA + 9, fmaxf(E.trimA + 9, E.len - E.trimB - 9));
+            const V3 g = s.world->along(e, x, (l0 >= 0 ? 1.f : -1.f) * (E.hw - 1.15f));
+            printf("       sitio a %.0f m: libre %d, aparcados %d;", x, s.cars.clearSpot(g, 3), s.cars.parkedNear(g, 5.5f));
+            for (int i = 0; i < Vehicles::kMax; ++i) if (s.cars[i].mode != CarMode::None && Bot::flat(s.cars[i].p, g) < 6) printf(" coche %d modo %d a %.1f", i, (int)s.cars[i].mode, Bot::flat(s.cars[i].p, g));
+            for (int k = 0; k < s.cars.fleet.nnear; ++k) if (const Fleet::Car& q = s.cars.fleet.car[s.cars.fleet.near[k]]; Bot::flat({q.x, 0, q.z}, g) < 5.5f) printf(" ficha %d estado %d de paso %d a %.1f", s.cars.fleet.near[k], (int)q.st, s.cars.fleet.visiting(s.cars.fleet.near[k]), Bot::flat({q.x, 0, q.z}, g));
+            puts("");
+          }
           int n = 0;
           for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& v = s.cars[i]; v.mode != CarMode::None) ++n, printf("       coche %d modo %d ficha %d conductor %d policia %d mision %d suyo %d en %.0f %.0f\n", i, (int)v.mode, v.fleet, v.driver, v.police, v.mission, v.owned, v.p.x, v.p.z);
           printf("       %d de %d huecos; jugador en %.0f %.0f\n", n, Vehicles::kMax, s.player.pos().x, s.player.pos().z);

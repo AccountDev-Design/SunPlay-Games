@@ -400,7 +400,11 @@ void Gfx::setEnvironment(const Environment& e, int budget) {
 
 // Una paleta: 32 niveles de luz x 64 colores. Coma fija (20.12): se llama en cada frame
 // mientras cambia la hora del dia.
-static void lightPalette(const Palette& p, const Environment& e, uint16_t* out, bool one = false) {
+#ifdef GP4_TILES
+static void lightPalette(const Palette& p, const Environment& e, uint16_t* out, bool one = false) {   // one: solo tiene un color
+#else
+static void lightPalette(const Palette& p, const Environment& e, uint16_t* out) {
+#endif
 #if defined(GP4_NEON) && !defined(GP4_VI)  // tonos de ventana de Neon Requiem
   static const float kGlowRgb[kGlowGroups][3] = {{255, 184, 104}, {176, 214, 255}, {255, 66, 184}, {54, 224, 250}};
 #else
@@ -431,7 +435,9 @@ static void lightPalette(const Palette& p, const Environment& e, uint16_t* out, 
     }
     Mul m;
     m.set(k, add);
+#ifdef GP4_TILES
     if (one) { out[0] = m(p.rgb[0]); continue; }
+#endif
     for (int c = 0; c < first; ++c) out[c] = m(p.rgb[c]);
     if (first < p.used) {
       Mul w[kGlowGroups * 4];  // grupo de ventanas x cuatro intensidades

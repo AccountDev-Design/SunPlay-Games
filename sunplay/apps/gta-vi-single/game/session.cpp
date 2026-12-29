@@ -281,6 +281,38 @@ void Session::clearRoad(const Crowd::Context& c) {
     return;
   }
 }
+// Una mision va a poner un coche junto a la acera y prueba dieciseis sitios de esa calle (en las cortas, todos son el mismo). Con tanto
+// trafico alguna vez no quedaba ninguno: aqui se despeja uno, quitando a quien solo pasaba por alli. `ya`: aunque se vea
+void Session::sitio(V3 p, ModelKind k, bool ya) {
+  float d, lat;
+  const int e = world->nearestEdge(p.x, p.z, 120, &d, &lat);
+  if (e < 0) return;
+  const WEdge& E = world->edge[e];
+  const float half = Vehicles::dims(k).length * .5f, lo = E.trimA + 9, hi = fmaxf(lo, E.len - E.trimB - 9);
+  V3 g[16];
+  for (int t = 0; t < 16; ++t) {
+    g[t] = world->along(e, clampf(d + (t & 1 ? 1 : -1) * (5 + t / 2 * 4.5f), lo, hi), (lat >= 0 ? 1.f : -1.f) * (E.hw - 1.15f));
+    if (cars.clearSpot(g[t], half + .5f) && !cars.parkedNear(g[t], half + 3) && !caravana.close(g[t], half + .5f)) return;
+  }
+  const V3 eye = cam.camera().eye;
+  auto fuera = [&](int i) {                      // se puede quitar
+    const Vehicle& c = cars[i];
+    if (c.police || c.mission || c.owned || c.mate || c.garage >= 0 || i == player.car() || i == player.entering() || i == riderCar || i == taxiCar) return false;
+    if (c.mode == CarMode::Rail ? !traffic.driver(i).on || traffic.driver(i).job != Job::Wander : c.mode != CarMode::Loose || c.driver) return false;
+    return ya || !(flat(c.p, eye) < 9 || (r->gfx->visible(c.p + V3{0, 1, 0}, 2.6f) && col.ray(eye, c.p + V3{0, 1.2f, 0}) > .95f));
+  };
+  for (const V3& q : g) {
+    if (cars.parkedNear(q, half + 3)) continue;  // los de los vecinos no se mueven
+    int who[8], n = 0;
+    bool ok = true;
+    for (int i = 0; i < Vehicles::kMax && ok; ++i)
+      if (cars[i].mode != CarMode::None && flat(cars[i].p, q) < half + .5f + Vehicles::dims(cars[i].kind).length * .5f) ok = n < 8 && fuera(i), who[n < 8 ? n : 7] = i, ++n;
+    if (!ok) continue;
+    for (int i = 0; i < n; ++i) if (cars[who[i]].mode == CarMode::Rail) traffic.letGo(who[i]); else cars.remove(who[i]);
+    caravana.sweep(q, half + .5f);
+    return;
+  }
+}
 void Session::curbside(float dt) {
   if (drop_.car < 0) {
     if ((drop_.next -= dt) > 0 || crime.wanted.stars()) return;

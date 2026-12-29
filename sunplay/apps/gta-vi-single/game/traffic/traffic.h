@@ -86,6 +86,7 @@ class Traffic {
   bool mision = false;               // en plena mision las patrullas conducen como en la 1.4.0: la dificultad no cambia
   float blame[Vehicles::kMax] = {};  // coche sin nadie que tiene a otro parado: segundos que lleva estorbando (Session::clearRoad lo quita)
   void detach(int car);             // el coche deja de ser del trafico (lo conduce otro o se queda sin nadie)
+  void letGo(int i);                // deja de tener cuerpo: sigue circulando en el parque
   int hire(CarKind k, V3 near, float minD) const { return v_->fleet.find(k, near, minD); }   // un vehiculo de servicio que ya circula: taxi, autobus
   void assume(int car, int id) { embody(car, id); }   // lo mismo, para quien crea el coche por su cuenta (taxi pedido por telefono)
   void join(int car, Job j);        // un coche suelto con conductor vuelve al trafico: busca su carril conduciendo
@@ -128,7 +129,6 @@ class Traffic {
   bool spotFree(Lane l, float s, float len) const;
   void swap(const Context& c, int active);
   float reach_ = 48;                // a menos de esto, coche completo
-  void letGo(int i);                // deja de tener cuerpo: sigue circulando en el parque
   void embody(int i, int id);       // ese vehiculo es el numero `id` del parque: su conductor, y a veces alguien de los suyos al lado
   int create(ModelKind k, int paint, Lane l, float s, Temper t, Job j);
   const WorldData* w_ = nullptr;

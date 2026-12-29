@@ -3,6 +3,7 @@
 //   prueba_multitud RAIZ [CARPETA de imagenes]
 #include <set>
 #include "cuenta.h"
+#include "game/gameplay/missions.h"
 static int gFail = 0;
 static void check(bool ok, const char* what, const char* f = "", double a = 0, double b = 0, double c = 0, double d = 0) {
   char s[200];
@@ -37,6 +38,32 @@ static int invaden(const WorldData& w, const Lanes& L, int& all) {
       in = fmaxf(in, fmaxf(E.hw - lejos(e, p), F.hw - lejos(e2, p)));
     }
     ++all, bad += in > 1.2f;
+  }
+  return bad;
+}
+// Se llena de coches parados cada calle en la que una mision pone el suyo, y se mira si, tras hacerle sitio, cabe
+static int sinSitio(Partida& P, int& all) {
+  Session& s = P.s;
+  int bad = 0;
+  static Missions M;
+  M.begin(&s);
+  for (int m = 0; m < kMissions; ++m) for (const Step* q = kMission[m].step; q->op != Op::End; ++q) {
+    if (q->op != Op::Car || !q->a || q->a[0] == '$') continue;
+    const V3 p = M.anchor(q->a);
+    const ModelKind k{(CarKind)(q->k & 255), q->k >> 16 ? (uint16_t)((q->k >> 16) - 1) : kNoModel};
+    for (int i = 0; i < Vehicles::kMax; ++i) if (s.cars[i].mode != CarMode::None) { if (s.traffic.driver(i).on) s.traffic.detach(i); s.cars.remove(i); }
+    float d, lat;
+    const int e = P.w.nearestEdge(p.x, p.z, 120, &d, &lat);
+    if (e < 0) { ++bad; continue; }
+    const WEdge& E = P.w.edge[e];
+    const float half = Vehicles::dims(k).length * .5f;
+    auto en = [&](int t) { return P.w.along(e, clampf(d + (t & 1 ? 1 : -1) * (5 + t / 2 * 4.5f), E.trimA + 9, fmaxf(E.trimA + 9, E.len - E.trimB - 9)), (lat >= 0 ? 1.f : -1.f) * (E.hw - 1.15f)); };
+    auto libre = [&] { for (int t = 0; t < 16; ++t) if (s.cars.clearSpot(en(t), half + .5f) && !s.cars.parkedNear(en(t), half + 3)) return true; return false; };
+    for (int t = 0; t < 16; ++t) if (s.cars.clearSpot(en(t), 1.5f)) s.cars.spawn(CarKind::Sedan, t, en(t), 0, CarMode::Loose);
+    const bool lleno = !libre();
+    s.sitio(p, k, true);
+    ++all;
+    if (!lleno || !libre()) ++bad, printf("  %s, %s: %s\n", kMission[m].title, q->a, lleno ? "sigue sin sitio" : "no se ha podido llenar");
   }
   return bad;
 }
@@ -140,6 +167,9 @@ int main(int n, char** v) {
   const int mal = invaden(P.w, s.traffic.lanes, esquinas);
   check(esquinas > 4000 && mal <= 2, "nadie dobla la esquina por la calzada", "%.0f de %.0f esquinas", mal, esquinas);
   check(!M.stats.seen, "nadie aparece a la vista", "%.0f", M.stats.seen);
+  int coches = 0;
+  const int sin = sinSitio(P, coches);
+  check(coches > 12 && !sin, "las misiones encuentran sitio para sus coches en calles llenas", "%.0f de %.0f sin sitio", sin, coches);
   check(gemelos <= 2, "no hay dos iguales uno al lado del otro", "%.0f", gemelos);
   puts(gFail ? "MAL" : "Multitud: bien");
   return gFail != 0;
