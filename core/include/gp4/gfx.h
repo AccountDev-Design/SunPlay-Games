@@ -382,6 +382,13 @@ class Gfx {
   int scrollU_ = 0, scrollV_ = 0;
   // Horizonte de oclusion: por columna, altura de pantalla tapada y a que distancia.
   static constexpr int kOccStep = 4, kOccW = kMaxW / kOccStep, kMaxOcc = 24;
+#ifdef GP4_TILES
+ public:
+  int occStep() const { return W_ > 480 ? 8 : 4; }   // ancho de cada columna del horizonte: a mas resolucion, las mismas columnas y no el doble
+ private:
+#else
+  static constexpr int occStep() { return kOccStep; }
+#endif
   struct {
     float dist;
     int16_t top[kOccW];

@@ -249,21 +249,27 @@ bool WorldView::silhouette(V3 base, V3 ax, V3 az, float h, int& c0, int& c1, int
     for (int k = 0; k < n[f]; ++k) l = minF2(l, X[f][k]), r = maxF2(r, X[f][k]);
     lo = maxF2(lo, l), hi = minF2(hi, r);
   }
-  c0 = (int)clampf(ceilf(lo * .25f), 0, (float)cols_), c1 = (int)clampf(floorf(hi * .25f), 0, (float)cols_) - 1;
+  c0 = (int)clampf(ceilf(lo / step_), 0, (float)cols_), c1 = (int)clampf(floorf(hi / step_), 0, (float)cols_) - 1;
+  if (c0 > c1) return false;
+  struct { float p, r, y, m; } edge[6];
+  int ne = 0;
+  for (int i = 0; i < n[0]; ++i) {
+    const int j = i + 1 < n[0] ? i + 1 : 0;
+    const float p = minF2(X[0][i], X[0][j]), r = maxF2(X[0][i], X[0][j]);
+    if (r - p >= .01f) { const float m = (Y[0][j] - Y[0][i]) / (X[0][j] - X[0][i]); edge[ne++] = {p, r, Y[0][i] - m * X[0][i], m}; }
+  }
+  auto high = [&](int k) {                        // en cada orilla de la columna, la arista mas alta; de las dos orillas, la mas baja
+    const float at = (float)k * step_;
+    float y = 1e9f;
+    for (int i = 0; i < ne; ++i) if (at >= edge[i].p && at <= edge[i].r) y = minF2(y, edge[i].y + edge[i].m * at);
+    return y;
+  };
+  float before = high(c0);
   for (int k = c0; k <= c1; ++k) {
-    float low = -1e9f;
-    for (int q = 0; q < 2; ++q) {  // en cada orilla de la columna, la arista mas alta; de las dos orillas, la mas baja
-      const float at = (float)(k + q) * 4;
-      float y = 1e9f;
-      for (int i = 0; i < n[0]; ++i) {
-        const int j = i + 1 < n[0] ? i + 1 : 0;
-        const float p = minF2(X[0][i], X[0][j]), r = maxF2(X[0][i], X[0][j]);
-        if (at < p || at > r || r - p < .01f) continue;
-        y = minF2(y, Y[0][i] + (Y[0][j] - Y[0][i]) * (at - X[0][i]) / (X[0][j] - X[0][i]));
-      }
-      low = maxF2(low, y);
-    }
-    top[k] = low > 30000 ? (int16_t)32767 : (int16_t)ceilf(maxF2(low, -30000));
+    const float after = high(k + 1), low = maxF2(maxF2(before, after), -30000);
+    const int up = low > 30000 ? 32767 : (int)low;
+    top[k] = (int16_t)(up + (low <= 30000 && low > (float)up));   // hacia abajo
+    before = after;
   }
   return c0 <= c1;
 }
@@ -317,7 +323,7 @@ void WorldView::buildings(Gfx& g, const int16_t* sub, const float* dist, int n) 
       const float u0 = f - r2 * level, u1 = f + r2 * level, w0 = u0 + minF2(yt * look_.y, yb * look_.y), w1 = u1 + maxF2(yt * look_.y, yb * look_.y);
       if (level > .3f && w0 > 1) {
         const float lo = s - r2, hi = s + r2, g0 = (level * yt - look_.y / level * u0) / (u0 + yt * look_.y), g1 = (level * yt - look_.y / level * u1) / (u1 + yt * look_.y);
-        const int c0 = std::max(0, (int)floorf((cx + lo * focal_ / (lo < 0 ? w0 : w1)) * .25f)), c1 = std::min(cols_ - 1, (int)floorf((cx + hi * focal_ / (hi > 0 ? w0 : w1)) * .25f)), t = (int)(cy - maxF2(g0, g1) * focal_) - 2;
+        const int c0 = std::max(0, (int)floorf((cx + lo * focal_ / (lo < 0 ? w0 : w1)) / step_)), c1 = std::min(cols_ - 1, (int)floorf((cx + hi * focal_ / (hi > 0 ? w0 : w1)) / step_)), t = (int)(cy - maxF2(g0, g1) * focal_) - 2;
         int c = c0;
         for (; c <= c1; ++c) {
           if (horizon[c] <= t) continue;
@@ -382,7 +388,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   cam_ = c, p_ = p;
   look_ = norm(c.at - c.eye), right_ = norm(cross(look_, V3{0, 1, 0})), up_ = cross(right_, look_);
   fwd_ = norm(V3{look_.x, 0, look_.z});
-  W_ = g.width(), H_ = g.height(), cols_ = W_ / 4, focal_ = (float)H_ * .5f / tanf(c.fovY * PI / 360);
+  W_ = g.width(), H_ = g.height(), step_ = (float)g.occStep(), cols_ = W_ / g.occStep(), focal_ = (float)H_ * .5f / tanf(c.fovY * PI / 360);
   fine_ = clampf(focal_ / 451, .62f, 1.15f);     // 451: la de 800 x 480 con el campo de vision de fabrica
   stats = Stats{}, lods = LodCount{};
   tree_.n = smoke_.n = star_.n = nearLamps_ = 0;

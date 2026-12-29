@@ -59,7 +59,7 @@ class WorldView {
   Camera cam_;
   Params p_;
   V3 fwd_, look_{0, 0, 1}, right_, up_;
-  float focal_ = 200, fine_ = 1;
+  float focal_ = 200, fine_ = 1, step_ = 4;   // step_: ancho de cada columna del horizonte
   bool high_ = false;                            // la camara va por encima de un tablero
   int cols_ = 80, W_ = 320, H_ = 180;
   const ObjSet *prop_[(int)PropKind::Count] = {}, *pool_ = nullptr, *shTree_ = nullptr;

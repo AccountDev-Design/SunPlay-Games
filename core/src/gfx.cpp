@@ -772,9 +772,9 @@ bool Gfx::hidden(const Object& o) const {
   if (w - r < 1.f) return false;
   const float iw = 1 / (w - r), sx = (vp_[0] * c.x + vp_[1] * c.y + vp_[2] * c.z + vp_[3]) / (w * 16),
               sy = (vp_[4] * c.x + vp_[5] * c.y + vp_[6] * c.z + vp_[7]) / (w * 16), sr = r * focal_ * iw * 1.12f + 1;
-  int c0 = floorI((sx - sr) / kOccStep), c1 = floorI((sx + sr) / kOccStep);
+  int c0 = floorI((sx - sr) / occStep()), c1 = floorI((sx + sr) / occStep());
   if (c0 < 0) c0 = 0;
-  if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
+  if (c1 >= W_ / occStep()) c1 = W_ / occStep() - 1;
   const int top = (int)(sy - sr);
 #ifdef GP4_NEON
   if (nshade_) {  // los edificios que lo tienen detras; entre varios, cada columna puede taparla uno distinto
@@ -812,9 +812,9 @@ bool Gfx::covered(V3 c, float r, float up, float down) const {
   const float flat = sqrtf(look.x * look.x + look.z * look.z), w = dot(d, look), y0 = -down * look.y, y1 = up * look.y, w0 = w - r * flat + minF(y0, y1), w1 = w + r * flat + maxF(y0, y1);
   if (w0 < 1) return false;
   const float s = (vp_[0] * c.x + vp_[1] * c.y + vp_[2] * c.z + vp_[3]) / 16 - w * halfW_, rx = r * focal_, lo = s - rx, hi = s + rx;
-  int c0 = floorI((halfW_ + lo / (lo < 0 ? w0 : w1)) / kOccStep), c1 = floorI((halfW_ + hi / (hi > 0 ? w0 : w1)) / kOccStep);
+  int c0 = floorI((halfW_ + lo / (lo < 0 ? w0 : w1)) / occStep()), c1 = floorI((halfW_ + hi / (hi > 0 ? w0 : w1)) / occStep());
   if (c0 < 0) c0 = 0;
-  if (c1 >= W_ / kOccStep) c1 = W_ / kOccStep - 1;
+  if (c1 >= W_ / occStep()) c1 = W_ / occStep() - 1;
   if (c0 > c1) return false;
   // Fila mas alta del borde superior, en la orilla cercana o en la lejana
   const V3 p{c.x, c.y + up, c.z};
