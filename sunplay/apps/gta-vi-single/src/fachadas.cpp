@@ -556,12 +556,62 @@ void buildFar(Mesher& m, int sub) {
   for (uint32_t k = mundo->bldOf[sub]; k < mundo->bldOf[sub + 1]; ++k)
     if (buildingHeight(mundo->bld[k]) < kLow) buildSilhouette(m, (int)k, {X, 0, Z}, false);
 }
+// Suelo que falta: casillas de ciudad que ni el pavimento ni el relieve cubren. Alrededor de la pista del aeropuerto eran 14 trozos enteros, y por el
+// hueco se veia el mar. `have`: un bit por casilla de 2,25 m, las que ya tienen suelo. Van un poco por debajo: en los bordes manda lo que ya hay
+static void missing(Mesher& m, int sub, uint64_t have[52]) {
+  const int I = sub % kSectorsX, J = sub / kSectorsX, q = (J % 4) * 4 + I % 4;
+  const float X = (float)I * kSectorSize, Z = (float)J * kSectorSize, BX = (float)(I / 4) * kBigSize, BZ = (float)(J / 4) * kBigSize;
+  const Sector* S = mundo->sector((J / 4) * kBigX + I / 4);
+  if (!S) return;
+  for (uint32_t i = S->partOf[q]; i < S->partOf[q + 1]; ++i) {
+    const GroundPart& p = S->part[i];
+    if (p.wall) continue;
+    for (int t = 0; t < p.nt; ++t) {
+      float x[3], z[3];
+      for (int k = 0; k < 3; ++k) { const GroundVtx& g = S->gv[p.vofs + S->idx[p.iofs + (uint32_t)(t * 3 + k)]]; x[k] = (BX + (float)g.x * (1 / 64.f) - X) / kCell, z[k] = (BZ + (float)g.z * (1 / 64.f) - Z) / kCell; }
+      const float a = (x[1] - x[0]) * (z[2] - z[0]) - (x[2] - x[0]) * (z[1] - z[0]), s = a < 0 ? -1.f : 1.f;
+      if (a * s < 1e-4f) continue;
+      const int i0 = std::max(0, (int)(minF2(x[0], minF2(x[1], x[2])) - .5f)), i1 = std::min(51, (int)maxF2(x[0], maxF2(x[1], x[2]))), j0 = std::max(0, (int)(minF2(z[0], minF2(z[1], z[2])) - .5f)), j1 = std::min(51, (int)maxF2(z[0], maxF2(z[1], z[2])));
+      for (int j = j0; j <= j1; ++j)
+        for (int c = i0; c <= i1; ++c) {          // el centro de la casilla, dentro o en el borde
+          const float u = (float)c + .5f, v = (float)j + .5f;
+          bool in = true;
+          for (int k = 0; k < 3 && in; ++k) { const int n = k == 2 ? 0 : k + 1; in = s * ((x[n] - x[k]) * (v - z[k]) - (z[n] - z[k]) * (u - x[k])) >= -.01f; }
+          if (in) have[j] |= 1ull << c;
+        }
+    }
+  }
+  uint8_t kind[52][52];
+  for (int j = 0; j < 52; ++j) for (int i = 0; i < 52; ++i) {
+    const uint8_t g = mundo->cell(X + ((float)i + .5f) * kCell, Z + ((float)j + .5f) * kCell);
+    kind[j][i] = have[j] >> i & 1 || g == G_WATER || g == G_BUILDING ? 255 : g;
+  }
+  const uint8_t A[4] = {240, 240, 240, 240};
+  for (int j = 0; j < 52; ++j)
+    for (int i = 0; i < 52; ++i) {
+      const uint8_t g = kind[j][i];
+      if (g == 255) continue;
+      int w = 1, h = 1;                           // hasta 18 m de lado: con eso el relieve sigue siendo un plano
+      while (w < 8 && i + w < 52 && kind[j][i + w] == g) ++w;
+      for (bool ok = true; ok && h < 8 && j + h < 52; h += ok) for (int c = 0; c < w && ok; ++c) ok = kind[j + h][i + c] == g;
+      for (int b = 0; b < h; ++b) for (int c = 0; c < w; ++c) kind[j + b][i + c] = 255;
+      if (w * h < 4) continue;                    // rendijas entre piezas: no se notan
+      const Mt t = g == G_SIDEWALK ? MT_SIDEWALK : g == G_PLAZA ? MT_PLAZA : g == G_PARK ? MT_PARK : g == G_YARD ? MT_YARD : g == G_CONCRETE ? MT_CONCRETE : g == G_FOREST ? MT_WOODS : g == G_MARSH ? MT_MARSH : g == G_SAND ? MT_SAND : g == G_ROCK ? MT_ROCK : g == G_WILD ? MT_FIELD : MT_ASPHALT;
+      const float rep = t == MT_SIDEWALK ? 4 : t == MT_PLAZA ? 7 : t == MT_YARD ? 8 : t == MT_ASPHALT ? 10 : 9, drop = -.12f - .006f * (float)g;   // cada clase, a su altura: donde se montan no parpadean
+      // Metro y pico de mas por cada lado: el borde de lo que ya hay no cae justo en la casilla y quedaba una rendija
+      const float e = kCell * .6f, x0 = maxF2(0, (float)i * kCell - e), x1 = minF2(kSectorSize, (float)(i + w) * kCell + e), z0 = maxF2(0, (float)j * kCell - e), z1 = minF2(kSectorSize, (float)(j + h) * kCell + e);
+      auto P = [&](float x, float z) { return V3{x, mundo->terrain(X + x, Z + z) + drop, z}; };
+      const V2 q4[4] = {{x0 / rep, z1 / rep}, {x1 / rep, z1 / rep}, {x1 / rep, z0 / rep}, {x0 / rep, z0 / rep}};
+      m.quad(t, P(x0, z1), P(x1, z1), P(x1, z0), P(x0, z0), q4, A);
+    }
+}
 void buildLand(Mesher& m, int sub, int step) {
   const int I = sub % kSectorsX * 13, J = sub / kSectorsX * 13;
   const float X = (float)(sub % kSectorsX) * kSectorSize, Z = (float)(sub / kSectorsX) * kSectorSize;
   m.street = -1e6f;
   auto H = [&](int i, int j) { return mundo->raw(i, j) - (mundo->sunk(i, j) ? .34f : 0); };
   uint16_t wet[13] = {};
+  uint64_t have[52] = {};
   const Deck& tun = mundo->deck[mundo->ndeck - 1];               // las bocas del tunel, abiertas
   const bool bore = tun.kind == 1 && tun.x1 > X && tun.x0 < X + kSectorSize && tun.z0 > Z - 20 && tun.z0 < Z + kSectorSize + 20;
   if (bore) step = 1;
@@ -570,7 +620,10 @@ void buildLand(Mesher& m, int sub, int step) {
       const int si = std::min(step, 13 - i), sj = std::min(step, 13 - j);
       if (bore) {
         const float cx = X + ((float)i + .5f) * kHc, cz = Z + ((float)j + .5f) * kHc;
-        if (fabsf(cz - tun.z0) < tun.half + 4.4f && ((cx > tun.x0 - 1 && cx < tun.x0 + 18) || (cx < tun.x1 + 1 && cx > tun.x1 - 18))) continue;
+        if (fabsf(cz - tun.z0) < tun.half + 4.4f && ((cx > tun.x0 - 1 && cx < tun.x0 + 18) || (cx < tun.x1 + 1 && cx > tun.x1 - 18))) {
+          for (int b = j * 4; b < j * 4 + 4; ++b) have[b] |= 15ull << (i * 4);   // este hueco es a proposito
+          continue;
+        }
       }
       // Superficie dominante; si todo es ciudad pavimentada no hay nada que dibujar
       int kinds[G_COUNT] = {}, any = 0;
@@ -582,6 +635,7 @@ void buildLand(Mesher& m, int sub, int step) {
       }
       if (!any && !(kinds[G_PARK] && kinds[G_WATER])) { if (!kinds[G_WATER]) continue; if (kinds[G_WATER] < 16 && !kinds[G_SAND]) continue; }
       if (!any && kinds[G_WATER] == 16 && H(I + i, J + j) < -2.4f) continue;
+      for (int b = j * 4; b < (j + sj) * 4; ++b) have[b] |= ((1ull << (si * 4)) - 1) << (i * 4);
       int best = -1;
       for (int g : {(int)G_WILD, (int)G_ROCK, (int)G_SAND, (int)G_FOREST, (int)G_MARSH}) if (kinds[g] && (best < 0 || kinds[g] > kinds[best])) best = g;
       if (best < 0) best = kinds[G_WATER] ? (X > 3000 ? G_SAND : G_MARSH) : G_WILD;
@@ -597,7 +651,7 @@ void buildLand(Mesher& m, int sub, int step) {
       if (fabsf(a.y + c.y - b.y - d.y) < .25f) m.quad(t, a, b, c, d, q, A);
       else m.quad(t, a, b, c, c, t1, A1), m.quad(t, a, c, d, d, t2, A2);
     }
-  sea(m, wet, 13, 10);
+  sea(m, wet, 13, 10), missing(m, sub, have);
   decksOf(m, sub, true), tunnelOf(m, sub);
 }
 uint32_t pavingBytes(int sub) {
