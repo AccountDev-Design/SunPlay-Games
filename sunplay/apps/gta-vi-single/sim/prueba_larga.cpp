@@ -16,6 +16,7 @@ int main(int argc, char** argv) {
   Session& s = *g.s;
   Rng r((uint32_t)(argc > 3 ? atoi(argv[3]) : 1) * 77 + 5);
   Bot bot;
+  bot.ap.patient = true;
   Input in;
   const size_t mem = gUsed;
   bool sector[64] = {};

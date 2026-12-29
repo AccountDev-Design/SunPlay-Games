@@ -6,6 +6,7 @@
 #include "game/session.h"
 namespace gp4 {
 struct Autopilot {
+  bool patient = false;              // de paseo guarda cola; con prisa o huyendo, no
   float stuck = 0, back = 0, maxStuck = 0;
   float slowT = 0;      // tiempo detras de alguien lento
   bool passing = false;  // adelantando por la izquierda
@@ -71,7 +72,7 @@ struct Autopilot {
       if (al > 0 && al < 16 && fabsf(lt) < 2.1f && q.speed() * cosf(q.yaw - c.yaw) < 5) behind = true;
 #ifdef GP4_VI
       // Quien va delante, por su carril y en el mismo sentido, espera un semaforo o a otro: se guarda cola, ni se empuja ni se da marcha atras
-      if (al > 0 && al < 16 && fabsf(lt) < 2.1f && q.mode == CarMode::Rail && cosf(q.yaw - c.yaw) > .7f && s.traffic.driver(i).wait < (al < 5.5f ? 9 : 40)) queue = true;   // pegado a el y sin moverse, quiza es quien le estorba
+      if (patient && al > 0 && al < 16 && fabsf(lt) < 2.1f && q.mode == CarMode::Rail && cosf(q.yaw - c.yaw) > .7f && s.traffic.driver(i).wait < (al < 5.5f ? 9 : 40)) queue = true;   // pegado a el y sin moverse, quiza es quien le estorba
 #endif
       if (al > -9 && al < oncoming && lt > 1.6f && lt < 5.4f) clear = false;
       if (al > -9 && al < 16 && lt < -.8f && lt > -5.4f) beside = true;

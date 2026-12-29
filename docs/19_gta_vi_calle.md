@@ -49,13 +49,22 @@ El tope es de 440 personas y 150 vehículos ligeros, más 40 y 48 con cuerpo ent
 |---|---|---|
 | Ficha | Los 6.000 y los 3.500 | No se dibujan |
 | Multitud y caravana | Los que están alrededor | Una figura sacada de los propios modelos, con los colores de esa persona o de ese coche |
-| Cuerpo entero | Los de 15 a 48 m, según el sitio | Malla, animación, choques, puertas y conversación |
+| Cuerpo entero | Los de 15 a 48 m, según el sitio | Animación, choques, puertas y conversación. Con malla, las nueve personas más cercanas; las demás, con su figura |
 
 - Son los mismos 6.000 vecinos y 3.500 vehículos: nadie está dos veces. Al acercarse pasan de un nivel a otro en el mismo sitio y
   con el mismo paso. La prueba comprueba que nadie aparece ni desaparece a la vista.
 - Las figuras (`figuras.bin`, 1 MB) son 14 cuerpos con 20 posturas y 21 vehículos, vistos desde varios ángulos.
 - El trabajo se reparte entre los dos núcleos: uno prepara la geometría mientras el otro aún coloca objetos, y la calle se mueve
   mientras se pinta la interfaz.
+
+### Conducir por una ciudad llena
+
+- **Al volante hay menos tráfico que a pie:** la quinta parte en tu sentido, algo más de la mitad de frente y un tercio en las calles
+  que cruzan. Se ven unos ocho vehículos de media.
+- Un toque de parachoques en una cola ya no saca al otro de su carril: antes bastaba para parar la calle entera. Si insistes, cede.
+- Tras un golpe de verdad, los conductores vuelven a su carril en unos cinco segundos.
+- Aun así se va **más despacio que en la 1.4.0**: un robot que guarda cola hace 33 km/h de media, y antes 51. Se puede bajar en
+  *Configuración*, con *Densidad de tráfico*.
 
 ## Qué hace la gente
 
@@ -131,18 +140,18 @@ Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. **No es una medida
 | Centro | 24,9 · 26,9 | 23,0 · 24,1 | 37,8 · 39,0 |
 | Centro de noche con lluvia | 23,5 · 25,2 | 23,3 · 24,3 | 38,4 · 38,9 |
 | Playa | 27,2 · 29,8 | 24,6 · 25,4 | 43,3 · 44,1 |
-| Ciudad residencial | 27,3 · 31,4 * | 31,1 · 32,3 | 54,6 · 56,0 |
-| Industrial | 20,3 · 23,6 * | 24,1 · 25,5 | 43,3 · 44,8 |
+| Ciudad residencial | 27,3 · 31,4 * | 31,2 · 32,3 | 54,7 · 56,0 |
+| Industrial | 20,3 · 23,6 * | 24,2 · 25,6 | 43,3 · 44,8 |
 | Sierra | 22,2 · 23,5 | 23,5 · 24,6 | 47,5 · 48,1 |
 | Financiero de noche | 19,6 · 21,7 | 19,0 · 20,6 | 37,9 · 38,1 |
-| Al volante por el centro | 26,4 · 30,8 * | 31,7 · 33,6 | 61,5 · 63,3 |
-| Al volante por la autopista | 28,1 · 28,8 * | 31,8 · 33,6 | 62,7 · 64,0 |
-| Suburbio | 20,7 · 24,6 * | 22,9 · 24,9 | 44,2 · 45,9 |
+| Al volante por el centro | 26,4 · 30,8 * | 31,9 · 33,6 | 61,7 · 63,4 |
+| Al volante por la autopista | 28,1 · 28,8 * | 31,7 · 33,3 | 62,5 · 63,8 |
+| Suburbio | 20,7 · 24,6 * | 22,9 · 25,0 | 44,2 · 46,0 |
 
 \* Bajando la imagen a 320 × 192 para llegar. La 1.5.0 ya no lo hace.
 
 - El presupuesto es de 33,3 ms en Fluida y 50 en Nítida.
-- Contando además lo que se espera a la PSRAM, *Fluida* sale entre 16 y 28 ms de media, y a 33,3 en el peor supuesto.
+- Contando además lo que se espera a la PSRAM, *Fluida* sale entre 16 y 28 ms de media, y a 33,5 en el peor supuesto.
 - Al volante, *Fluida* va justa: alguna imagen suelta pasa del presupuesto por décimas. *Nítida* baja a unas 16 por segundo.
 - Mezclar el sonido cuesta entre 0,3 y 2,5 ms por imagen en su propia tarea, y no está en la tabla.
 - El menú principal cuesta 41 ms, unas 24 imágenes por segundo.
@@ -150,12 +159,12 @@ Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. **No es una medida
 
 | Memoria | 1.4.0 | 1.5.0 |
 |---|---|---|
-| PSRAM del juego | 20.326 KB | 20.751 KB |
-| Programa, en PSRAM | 1.039 KB | 1.168 KB |
+| PSRAM del juego | 20.326 KB | 20.790 KB |
+| Programa, en PSRAM | 1.039 KB | 1.171 KB |
 | Interna del módulo | 42 KB | 52 KB |
 | Paquete | 62 MB | 92 MB |
 
-El manifiesto pide ahora 22.000 KB de PSRAM y 90 KB internos. **Va justo:** calculo que el sistema deja unos 22 MB libres.
+El manifiesto pide ahora 22.100 KB de PSRAM y 90 KB internos. **Va justo:** calculo que el sistema deja unos 22 MB libres.
 
 Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media, y 52 la peor.
 
@@ -168,7 +177,17 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
   las patrullas conducen como antes.
 - Cuando una misión va a poner un coche junto a la acera, el tráfico le deja sitio.
 
-@CAMPANA@
+Un robot ha jugado lo mismo en las dos versiones, con las mismas reglas:
+
+| | 1.4.0 | 1.5.0 |
+|---|---|---|
+| Campaña entera, 16 partidas con las dos decisiones | 14 terminadas, 22 reintentos | 15 terminadas, 20 reintentos |
+| Cada una de las 23 misiones, 24 veces | 548 de 552 | 546 de 552 |
+| De esas, con algún reintento | 30 | 29 |
+
+Las partidas que no terminan son del robot: agota cuatro intentos en la última misión, o pierde de vista a quien sigue. La diferencia
+entre versiones cabe en el azar. Al comparar salieron tres fallos, ya corregidos: peatones que cortaban las esquinas por la calzada,
+una calle sin hueco para el coche de una misión, y más atropellos de los debidos por lo primero.
 
 ## Pruebas
 
@@ -179,7 +198,8 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
 | Resolución fija con cada calidad, en el mapa, los ajustes y con sobrecarga | `prueba_menus` | Bien: 0 cambios |
 | Las otras 14 de `sim/` | | Bien |
 | Cuatro tareas a la vez, con detector de carreras | `prueba_hilos` | 0 carreras |
-| Detector de errores de memoria | Menús, diálogos, multitud, vehículos, atracos, guardado y cinco misiones | 0 errores |
+| Detector de errores de memoria | Menús, diálogos, multitud, vehículos, física, atracos, guardado y cinco misiones | 0 errores |
+| Seis horas de juego en ocho partidas | `prueba_larga` | Bien: la memoria no crece y nada se queda sin dibujar |
 | El módulo real con el cargador del sistema | `spx.sh`, QEMU | Bien, y 0 atómicas fuera de la memoria interna |
 | Instalar, jugar, perder la memoria USB, guardar, salir y actualizar | Consola simulada | Bien. La partida de la 1.4.0 se abre con *Continuar* |
 | Los otros juegos | El módulo compilado, antes y ahora | GTA Retro P4 y NEON REQUIEM, idénticos byte a byte |
@@ -203,6 +223,7 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
 |---|---|
 | 800 × 480 a 30 imágenes por segundo | Una cosa o la otra: *Fluida* a 30 con el mundo a 400 × 240, o *Nítida* a 800 × 480 y hasta 20 |
 | 6.000 vecinos a la vista | De 15 a 66 a la vez. Alrededor, hasta 440 |
+| Conducir igual que antes | Más despacio: 33 km/h de media con un robot, y antes 51 |
 | Conductores visibles | De cerca, el cuerpo; hasta unos 35 m, la silueta. Más allá, el cristal oscuro |
 | Niños | No hay: en el juego hay atropellos y peleas. Las familias son de adultos de 18 a 87 años |
 | Frases sin fin | 540. En una partida larga acabarás oyendo repetidas |

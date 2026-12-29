@@ -100,12 +100,12 @@ Resultados de la última pasada:
 
 | Prueba | Resultado |
 |---|---|
-| Campaña completa sin nadie a los mandos | Terminada en 8 de 8 partidas, con las dos decisiones. Alguna misión necesita uno o dos reintentos ([18](18_gta_vi_poblacion.md)) |
-| Estabilidad: tres horas de juego en cuatro partidas | 137 km, sin memoria nueva ni estados imposibles; 78 de 95 viajes llegan a tiempo |
-| Cuatro tareas reales a la vez | 61.000 imágenes, 1.728 lecturas, 0 errores; 0 carreras |
+| Campaña completa sin nadie a los mandos | Terminada en 15 de 16 partidas, con las dos decisiones; la otra se queda en la última misión tras cuatro intentos. Con la 1.4.0, 14 de 16 ([19](19_gta_vi_calle.md)) |
+| Estabilidad: seis horas de juego en ocho partidas | 188 km, sin memoria nueva ni estados imposibles; 92 de 148 viajes llegan a tiempo, por el tráfico |
+| Cuatro tareas reales a la vez | 180.000 imágenes, 6.669 lecturas, 0 errores; 0 carreras |
 | Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
 | Pruebas de SunPlay OS y del concentrador | Siguen pasando |
-| GTA Retro P4 y NEON REQUIEM | El motor compilado es idéntico byte a byte al de antes |
+| GTA Retro P4 y NEON REQUIEM | El módulo compilado es idéntico byte a byte al de antes |
 
 ## Rendimiento estimado
 
@@ -119,15 +119,15 @@ lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 m
 | Escena, en *Fluida* | Simple: media · peor | De cachés: media · pesimista |
 |---|---|---|
 | Centro | 23,0 · 24,1 | 19,6 · 23,6 |
-| Centro de noche con lluvia | 23,3 · 24,3 | 20,1 · 24,1 |
-| Playa | 24,6 · 25,4 | 21,4 · 25,7 |
-| Ciudad residencial | 31,1 · 32,3 | 27,3 · 32,8 |
-| Industrial | 24,1 · 25,5 | 21,3 · 25,7 |
+| Centro de noche con lluvia | 23,3 · 24,3 | 20,1 · 24,2 |
+| Playa | 24,6 · 25,4 | 21,4 · 25,8 |
+| Ciudad residencial | 31,2 · 32,3 | 27,4 · 32,8 |
+| Industrial | 24,2 · 25,6 | 21,3 · 25,7 |
 | Sierra | 23,5 · 24,6 | 19,2 · 22,9 |
 | Financiero de noche | 19,0 · 20,6 | 16,4 · 19,8 |
-| Al volante por el centro | 31,7 · 33,6 | 27,9 · 33,3 |
-| Al volante por la autopista | 31,8 · 33,6 | 27,9 · 33,3 |
-| Suburbio | 22,9 · 24,9 | 20,5 · 24,6 |
+| Al volante por el centro | 31,9 · 33,6 | 28,1 · 33,5 |
+| Al volante por la autopista | 31,7 · 33,3 | 27,8 · 33,2 |
+| Suburbio | 22,9 · 25,0 | 20,5 · 24,6 |
 
 Lo más justo es conducir: alguna imagen suelta pasa del presupuesto por décimas. *Nítida* cuesta entre 38 y 64 ms ([19](19_gta_vi_calle.md)).
 Al cambiar de plano en la presentación hay imágenes sueltas de hasta 139 ms. En
