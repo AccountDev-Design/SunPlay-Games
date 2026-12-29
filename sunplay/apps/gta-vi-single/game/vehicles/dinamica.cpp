@@ -350,6 +350,19 @@ bool Vehicles::collide(int i, int j) {
     }
   }
   if (!np) pt[np++] = at;                          // cruzados en aspa: ninguna esquina dentro
+  // En una cola se toca el parachoques de delante a paso de persona. Antes bastaba eso para sacar al otro de su carril, y mientras volvia
+  // se paraba la calle entera. Ahora quien empuja se queda donde esta; si insiste un par de segundos, el otro cede y se deja mover
+  if (const bool ra = a.mode == CarMode::Rail, rb = b.mode == CarMode::Rail; suave && ra != rb && (ra ? b : a).mode != CarMode::Parked) {
+    Vehicle &r = ra ? a : b, &o = ra ? b : a;
+    const V3 m = ra ? n * -1.f : n;              // de `r` hacia `o`
+    const float vn = (o.v.x - r.v.x) * m.x + (o.v.z - r.v.z) * m.z;
+    if (r.driver && !r.police && !r.mission && vn > -2.4f && r.empuje < 2) {
+      o.p = o.p + m * dep;
+      if (vn < 0) o.v.x -= m.x * vn, o.v.z -= m.z * vn;
+      r.empuje += 1 / 30.f;
+      return true;
+    }
+  }
   const float ma = carTune(a.kind).mass, mb = carTune(b.kind).mass, ia = 1 / ma, ib = 1 / mb, sum = ia + ib, hc = (lo + hi) * .5f;
   auto wake = [](Vehicle& c) {
     if (c.mode == CarMode::Rail || c.mode == CarMode::Parked) c.mode = CarMode::Loose, c.still = 0;

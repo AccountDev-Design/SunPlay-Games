@@ -56,6 +56,7 @@ class Caravana {
   } stats;
 
  private:
+  float wayX_ = 0, wayZ_ = 1;                    // hacia donde va el jugador al volante
   struct Tramo { int16_t e; float want[2]; uint8_t have[2], pad[2]; };
   void index();                                  // quien hay en cada carril
   void streets(const Context& c);

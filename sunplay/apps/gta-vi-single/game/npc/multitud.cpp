@@ -823,7 +823,7 @@ int Multitud::crossing(Obstacle* o, int max, V3 focus) const {
 bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
   if (!on || !out || !fig_->ready() || p.caido >= 0 || p.role != Role::Civil || p.body.fade < 1) return false;
   const V3 e = w.eye();
-  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz, near = 4.5f + 9.5f * w.lod();
+  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz, near = fminf(4.5f + 9.5f * w.lod(), cerca);
   if (d2 < near * near) return false;
   int frame;
   const float v = sqrtf(p.v.x * p.v.x + p.v.z * p.v.z), ph = p.body.phase / (2 * PI);

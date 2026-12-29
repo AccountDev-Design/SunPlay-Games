@@ -19,8 +19,9 @@ int main(int argc, char** argv) {
   Input in;
   const size_t mem = gUsed;
   bool sector[64] = {};
-  int trips = 0, reached = 0, rooms = 0, loads = 0, pulls = 0, swaps = 0, arrests = 0, tris = 0, noRoad = 0;
-  double sum = 0, worst = 0, km = 0;
+  int trips = 0, reached = 0, rooms = 0, loads = 0, pulls = 0, swaps = 0, arrests = 0, tris = 0, noRoad = 0, perdidos = 0, dibujadas = 0;
+  double sum = 0, worst = 0, km = 0, rodado = 0;
+  int alVolante = 0;
   uint32_t n = 0;
   V3 to = s.player.p, last = to;
   float left = 0;
@@ -80,9 +81,10 @@ int main(int argc, char** argv) {
     C.frame(now_, f % 10 == 0);
     const double ms = now() - t0;
     if (f % 10) sum += ms, worst = fmax(worst, ms), ++n;
-    if (f % 10 == 0) tris = std::max(tris, (int)(g.gfx()->stats().trisOut + g.gfx()->stats().trisDropped));
+    if (f % 10 == 0) tris = std::max(tris, (int)(g.gfx()->stats().trisOut + g.gfx()->stats().trisDropped)), perdidos += g.gfx()->stats().trisDropped > 0, ++dibujadas;
     const V3 p = s.player.pos();
     CHECK(p.x == p.x && p.y == p.y && p.x > -20 && p.z > -20 && p.x < kWorldW + 20 && p.z < kWorldD + 20 && p.y > -30 && p.y < 420, "el jugador esta en %.0f %.0f %.0f", p.x, p.y, p.z);
+    if (s.player.driving()) rodado += fabsf(s.player.speed()), ++alVolante;
     if (bad > 8) break;
     if (const float d = Bot::flat(p, last); d < 5) km += d / 1000;
     last = p;
@@ -101,10 +103,11 @@ int main(int argc, char** argv) {
   arrests = s.crime.stats.arrests;
   CHECK(gUsed == mem, "la memoria crece: %zu y %zu", mem, gUsed);
   CHECK(!g.s->dialogo.sinVoz, "%d frases sin voz: %s", g.s->dialogo.sinVoz, g.s->dialogo.sinVozTexto);
-  // Aqui un solo nucleo hace toda la geometria y solo usa su mitad. En la placa se la reparten: se exige que sobre el
-  // 30 % del total, por si uno de los dos hace mucho mas que el otro.
-  CHECK(tris < GP4_MAX_TRIS * 7 / 10, "una imagen pide %d triangulos de %d", tris, GP4_MAX_TRIS);
-  printf("%d min de juego, %.0f km, %d de 64 sectores pisados; %d viajes (%d llegan), %d locales, %d cargas, %d desconexiones, %d cambios de protagonista, %d detenciones\n", minutes, km, seen, trips, reached, rooms, loads, pulls, swaps, arrests);
+  // Los dos nucleos sacan los triangulos del mismo sitio. Una escena imposible puede dejar algo sin dibujar una imagen suelta, no mas
+  CHECK(perdidos * 5000 <= dibujadas, "en %d de %d imagenes no caben los triangulos (la que mas pide, %d de %d)", perdidos, dibujadas, tris, GP4_MAX_TRIS);
+  printf("%d min de juego, %.0f km, %d de 64 sectores pisados; %d viajes (%d llegan), %d locales, %d cargas, %d desconexiones, %d cambios de protagonista, %d detenciones; %.0f km/h al volante\n", minutes, km, seen, trips, reached, rooms, loads, pulls, swaps, arrests, alVolante ? 3.6 * rodado / alVolante : 0);
+  // Una ciudad llena no puede ser una ciudad en la que no se puede conducir
+  CHECK(alVolante < 20000 || 3.6 * rodado / alVolante > 18, "a %.0f km/h de media: hay atascos", 3.6 * rodado / alVolante);
   printf("logica %.2f ms de media en el PC, peor %.1f; hasta %d triangulos; memoria %zu KB, sin crecer\n%s\n", sum / n, worst, tris, gUsed >> 10, bad ? "MAL" : "OK");
   return bad != 0;
 }

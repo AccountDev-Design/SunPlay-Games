@@ -39,6 +39,7 @@ struct Vehicle {
   float health = 100, fuel = 1;  // 0..1 del deposito
   float slip = 0, impact = 0;    // para sonido y dano: derrape y ultimo golpe (m/s)
   float still = 0;               // segundos detenido
+  float empuje = 0;              // cuanto llevan empujandolo despacio: si insisten, acaba cediendo
   float pasa = 0;                // llevaba demasiado parado por un coche sin nadie: durante unos segundos se cuela por su lado sin tocarlo
   uint8_t driver = 0;            // 0 vacio; 1..: aspecto del conductor (persona visible)
   uint8_t police = 0;            // 1 patrulla o moto policial, 2 unidad especial
@@ -114,6 +115,7 @@ struct Hit {  // choque entre dos vehiculos o contra el mundo
 class Vehicles {
  public:
   static constexpr int kMax = 48;
+  bool suave = false;            // fuera de las misiones, un roce en una cola no saca a nadie de su carril
   int full = 8, fine = 2;                     // ajustes: cuantos sueltos con fisica completa, ademas del jugador, y pasos por cada 1/30 s
   int techo = 99;                             // recorte de `full` si la placa no llega; lo mueve govern()
   void govern(bool late, float us);           // tras cada imagen: si ha llegado tarde y lo que han costado los vehiculos

@@ -196,6 +196,10 @@ void Caravana::streets(const Context& c) {
   const float R = kRadio, x = c.focus.x + clampf(c.vel.x, -35, 35) * 1.2f, z = c.focus.z + clampf(c.vel.z, -35, 35) * 1.2f;
   float all = 0;
   const int half = (int)(c.hour * 3);
+  // Al volante, la calle por la que se va tiene que dejar conducir: en el sentido propio, poco trafico; de frente y en las que cruzan, mucho
+  // mas, que se ve igual y no estorba. A pie, todas llenas
+  constexpr float Own = .2f, Opp = .6f, Cro = .3f;
+  if (const float v2 = c.vel.x * c.vel.x + c.vel.z * c.vel.z; v2 > 9) { const float n = 1 / sqrtf(v2); wayX_ = c.vel.x * n, wayZ_ = c.vel.z * n; }
   w_->edgesIn(x - R, z - R, x + R, z + R, [&](int e) {
     const WEdge& E = w_->edge[e];
     if (mark_[e] || ntr_ == kTramos) return;
@@ -210,7 +214,12 @@ void Caravana::streets(const Context& c) {
     mark_[e] = (uint8_t)ntr_, q = {(int16_t)e, {}, {}, {}};
     const float far = md < 70 ? 1 : 1 - .45f * clampf((md - 70) / (R - 70), 0, 1);
     const float k = far * kLaneD[E.zone % WZ_COUNT] * (E.cls == WC_HIGHWAY ? .030f / kLaneD[E.zone % WZ_COUNT] : 1.f) * byClass(E.cls) * (float)E.lanes * in * c.density;
-    for (int s = 0; s < (E.oneway ? 1 : 2); ++s) all += q.want[s] = k * (.55f + .9f * vi::hash01((uint32_t)(e * 2 + s), (uint32_t)half));
+    const WPt &p0 = w_->pt[E.firstPt], &p1 = w_->pt[E.firstPt + E.npt - 1];
+    const float ex = p1.x - p0.x, ez = p1.z - p0.z, el = sqrtf(ex * ex + ez * ez), same = el > 1 ? (ex * wayX_ + ez * wayZ_) / el : 0;
+    for (int s = 0; s < (E.oneway ? 1 : 2); ++s) {
+      const float al = !c.driving ? 1 : (s ? -same : same) > .6f ? Own : (s ? -same : same) < -.6f ? Opp : Cro;
+      all += q.want[s] = k * al * (.55f + .9f * vi::hash01((uint32_t)(e * 2 + s), (uint32_t)half));
+    }
   });
   const float k = all > (float)limit ? (float)limit / all : 1;
   for (int i = 0; i < ntr_; ++i) for (float& q : tr_[i].want) q *= k;

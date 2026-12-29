@@ -746,7 +746,7 @@ void Traffic::recover(int i, float dt, const Context& ctx) {
     return;
   }
   d.recover += dt;
-  if (c.still < 1.2f && d.recover < 2) {
+  if (v_->suave ? c.still < .4f && d.recover < 1 : c.still < 1.2f && d.recover < 2) {
     c.throttle = 0, c.brake = 1, c.steer *= .9f;
     return;
   }
@@ -766,8 +766,8 @@ void Traffic::recover(int i, float dt, const Context& ctx) {
   }
   // Lleva un buen rato maniobrando, casi siempre porque los demas no le dejan sitio: si nadie lo ve, aparece ya colocado un poco mas alla;
   // si lo ven, se conforma con estar mas o menos encarado. Si no, la calle entera se queda parada detras de el
-  const bool antes = mision && c.police, late = d.recover > 16 && !antes;   // en mision, las patrullas maniobran como siempre
-  if (!antes && d.recover > 9 && (int)(d.recover * 2) != (int)((d.recover - dt) * 2) && hiddenFrom(ctx, c.p, 5))
+  const bool antes = mision && c.police, late = d.recover > (v_->suave ? 5 : 16) && !antes;   // en mision, las patrullas maniobran como siempre
+  if (!antes && d.recover > (v_->suave ? 4 : 9) && (int)(d.recover * 2) != (int)((d.recover - dt) * 2) && hiddenFrom(ctx, c.p, 5))
     for (float k = 0; k < 60; k += 8) for (float q : {s + k, s - k}) {
       if (q < 6 || q > lanes.stopAt(l) - 9) continue;
       const V3 at = lanes.at(l, q, lanes.offset(l), &dir);
@@ -1122,7 +1122,7 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
       recover(i, dt, c);
       continue;
     }
-    v.pasa = fmaxf(0, v.pasa - dt);
+    v.pasa = fmaxf(0, v.pasa - dt), v.empuje = fmaxf(0, v.empuje - dt * .4f);
     const float q = sqrtf(dist2(v.p, c.focus));
     // Tres niveles: cerca se simula todo; a media distancia, sin obstaculos sueltos ni
     // apoyo exacto; lejos, un frame de cada dos.

@@ -678,7 +678,7 @@ void Gfx::figures(const Figure* f, int n, float dist) {
 GP4_HOT void Gfx::processFigures(const Object& o, Core& core) {
   Run& run = run_[o.firstRun];
   run.n = 0;
-  room(core, o.nspr + 2);
+  room(core, (int)((o.nspr * sizeof(Stamp) + sizeof(STri) - 1) / sizeof(STri)) + 3);
   Stamp *const first = (Stamp*)(((uintptr_t)(core.tris + core.used) + 7) & ~(uintptr_t)7), *t = first, *const end = (Stamp*)(core.tris + core.cap) - 1;
   const float zn = maxF(cam_.zNear, 1.f), scale = focal_ * 16;
   int ymin = 32767, ymax = 0;

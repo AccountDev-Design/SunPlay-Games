@@ -17,20 +17,28 @@ momento con menos.
 
 | Sitio y hora | Personas, 1.4.0 | Personas, 1.5.0 | Vehículos, 1.4.0 | Vehículos, 1.5.0 |
 |---|---|---|---|---|
-@VISTA@
+| Centro, mediodía | 4 (3) | **59** (51) | 3 (0) | **14** (8) |
+| Centro, seis de la tarde | 1 (0) | **35** (32) | 1 (0) | **7** (5) |
+| Financiero, una de la tarde | 2 (1) | **26** (20) | 1 (0) | **8** (5) |
+| Paseo de la playa, cuatro de la tarde | 6 (6) | **52** (46) | 3 (1) | **12** (8) |
+| Ciudad residencial, cinco de la tarde | 4 (4) | **28** (25) | 4 (0) | **29** (20) |
+| Industrial, diez de la mañana | 3 (1) | **13** (8) | 1 (0) | **12** (6) |
+| Suburbio, once de la mañana | 4 (4) | **17** (13) | 1 (1) | **13** (10) |
+| Costanera, nueve de la mañana | 5 (4) | **33** (31) | 2 (0) | **9** (6) |
 
-Lo más que he visto a la vez en una imagen son 66 personas en el centro y 32 vehículos en la ciudad residencial. En cuanto se
+Lo más que he visto a la vez en una imagen son 66 personas en el centro y 36 vehículos en la ciudad residencial. En cuanto se
 mira a una pared hay menos: dando vueltas, la media baja a la mitad.
 
 | Alrededor del jugador, a menos de 115 m la gente y 175 los vehículos | Personas | Vehículos |
 |---|---|---|
-| Centro, mediodía | 327 | 142 |
-| Financiero | 298 | 134 |
-| Playa | 268 | 110 |
-| Residencial | 335 | 139 |
-| Suburbio | 146 | 84 |
-| Sierra | 3 | 6 |
-| Centro, tres y media de la madrugada | 30 | 82 |
+| Centro | 317 | 142 |
+| Financiero | 280 | 136 |
+| Playa | 271 | 113 |
+| Residencial | 348 | 145 |
+| Industrial | 292 | 125 |
+| Suburbio | 148 | 80 |
+| Sierra | 1 | 7 |
+| Centro, tres de la madrugada | 30 | 84 |
 | 1.4.0, media de los barrios | 27 | 28 |
 
 El tope es de 440 personas y 150 vehículos ligeros, más 40 y 48 con cuerpo entero.
@@ -51,7 +59,7 @@ El tope es de 440 personas y 150 vehículos ligeros, más 40 y 48 con cuerpo ent
 
 ## Qué hace la gente
 
-![Público de un artista, fila en un quiosco, escaparates y una merienda en el césped](img/gta_vi_calle.jpg)
+![Un artista y su corro, una fila, un robo con sus subtítulos, una orden policial y dos vecinos que hablan](img/gta_vi_calle.jpg)
 
 - **Nadie entra en casas, locales ni edificios.** Quien iba a entrar se queda ante el escaparate. La única excepción es un
   dependiente que ya estaba en la 1.4.0: sale a echar al jugador y vuelve a su mostrador.
@@ -59,6 +67,7 @@ El tope es de 440 personas y 150 vehículos ligeros, más 40 y 48 con cuerpo ent
   en el césped o la arena, bancos, paradas de autobús, gente al teléfono y corredores.
 - **Van con los suyos.** En un recorrido por ocho barrios salieron unos 560 grupos familiares, 450 de dos generaciones y una veintena
   de tres. Todos los que van juntos se conocen de verdad.
+- Doblan las esquinas por la acera. Antes, en la mitad de las esquinas cortaban por en medio del cruce.
 - Los conocidos que se cruzan se saludan con la mano o se paran a hablar.
 - Si pasa algo grave, los de cerca gritan y corren, y luego alguien lo comenta o llama. Los testigos salen de la gente que había.
 
@@ -67,8 +76,8 @@ El tope es de 440 personas y 150 vehículos ligeros, más 40 y 48 con cuerpo ent
 | | |
 |---|---|
 | Voces | 16: seis de mujer, seis de hombre, tres policías y la central de radio. Las de la historia son las ocho de siempre |
-| Frases nuevas | 541, en 82 situaciones |
-| Grabaciones nuevas | 2.872, 97 minutos |
+| Frases nuevas | 540, en 91 situaciones |
+| Grabaciones nuevas | 2.872, 93 minutos |
 | Conversaciones | 43, de dos a cuatro turnos |
 | Tonos | Calma, alegría, sorpresa, duda, preocupación, nervios, enojo, miedo, grito, aviso, orden y radio |
 
@@ -110,7 +119,7 @@ En las pruebas, cero subtítulos cortados antes de tiempo, cero sin voz y cero s
 - **No cambia nunca sola.** Se elige en *Configuración → Gráficos → Imagen* y ahí se queda. El ajuste de calidad ya no la toca. Si
   falta tiempo se recorta el detalle de lo lejano.
 - La salida es siempre 800 × 480, punto a punto con la pantalla, sin ampliar ni suavizar.
-- **800 × 480 a 30 no cabe.** El mundo entero a esa resolución cuesta entre 38 y 63 ms, y el presupuesto son 33. He bajado su coste un
+- **800 × 480 a 30 no cabe.** El mundo entero a esa resolución cuesta entre 38 y 64 ms, y el presupuesto son 33. He bajado su coste un
   25 % pintando de cuatro en cuatro puntos por dentro de cada pieza y de uno en uno en los contornos, y aun así no llega.
 
 ## Rendimiento estimado
@@ -119,9 +128,21 @@ Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. **No es una medida
 
 | Escena | 1.4.0 a 400 × 240, ms: media · peor | 1.5.0 Fluida | 1.5.0 Nítida |
 |---|---|---|---|
-@QEMU@
+| Centro | 24,9 · 26,9 | 23,0 · 24,1 | 37,8 · 39,0 |
+| Centro de noche con lluvia | 23,5 · 25,2 | 23,3 · 24,3 | 38,4 · 38,9 |
+| Playa | 27,2 · 29,8 | 24,6 · 25,4 | 43,3 · 44,1 |
+| Ciudad residencial | 27,3 · 31,4 * | 31,1 · 32,3 | 54,6 · 56,0 |
+| Industrial | 20,3 · 23,6 * | 24,1 · 25,5 | 43,3 · 44,8 |
+| Sierra | 22,2 · 23,5 | 23,5 · 24,6 | 47,5 · 48,1 |
+| Financiero de noche | 19,6 · 21,7 | 19,0 · 20,6 | 37,9 · 38,1 |
+| Al volante por el centro | 26,4 · 30,8 * | 31,7 · 33,6 | 61,5 · 63,3 |
+| Al volante por la autopista | 28,1 · 28,8 * | 31,8 · 33,6 | 62,7 · 64,0 |
+| Suburbio | 20,7 · 24,6 * | 22,9 · 24,9 | 44,2 · 45,9 |
+
+\* Bajando la imagen a 320 × 192 para llegar. La 1.5.0 ya no lo hace.
 
 - El presupuesto es de 33,3 ms en Fluida y 50 en Nítida.
+- Contando además lo que se espera a la PSRAM, *Fluida* sale entre 16 y 28 ms de media, y a 33,3 en el peor supuesto.
 - Al volante, *Fluida* va justa: alguna imagen suelta pasa del presupuesto por décimas. *Nítida* baja a unas 16 por segundo.
 - Mezclar el sonido cuesta entre 0,3 y 2,5 ms por imagen en su propia tarea, y no está en la tabla.
 - El menú principal cuesta 41 ms, unas 24 imágenes por segundo.
@@ -130,7 +151,7 @@ Código máquina del P4 en QEMU, 1,7 ciclos por instrucción. **No es una medida
 | Memoria | 1.4.0 | 1.5.0 |
 |---|---|---|
 | PSRAM del juego | 20.326 KB | 20.751 KB |
-| Programa, en PSRAM | 1.039 KB | 1.165 KB |
+| Programa, en PSRAM | 1.039 KB | 1.168 KB |
 | Interna del módulo | 42 KB | 52 KB |
 | Paquete | 62 MB | 92 MB |
 
@@ -143,8 +164,9 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
 - `game/gameplay`, `game/intro` y `game/storage` son idénticos a los de la 1.4.0. También `mundo.bin`, `coches.bin`, `comun.gp4` e
   `interiores.bin`, y las 174 grabaciones de la historia, byte a byte.
 - Las partidas de la 1.4.0 siguen valiendo.
-- En misión hay menos gente y el tráfico de la 1.4.0. Si además te persigue la policía, la gente despeja la calle y las patrullas
-  conducen como antes.
+- En misión hay algo más de la mitad de gente y el tráfico de la 1.4.0. Si además te persigue la policía, la gente despeja la calle y
+  las patrullas conducen como antes.
+- Cuando una misión va a poner un coche junto a la acera, el tráfico le deja sitio.
 
 @CAMPANA@
 
@@ -159,8 +181,8 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
 | Cuatro tareas a la vez, con detector de carreras | `prueba_hilos` | 0 carreras |
 | Detector de errores de memoria | Menús, diálogos, multitud, vehículos, atracos, guardado y cinco misiones | 0 errores |
 | El módulo real con el cargador del sistema | `spx.sh`, QEMU | Bien, y 0 atómicas fuera de la memoria interna |
-| Instalar, jugar, perder la memoria USB, guardar, salir y actualizar | Consola simulada | @CONSOLA@ |
-| Los otros juegos | El motor compilado | @OTROS@ |
+| Instalar, jugar, perder la memoria USB, guardar, salir y actualizar | Consola simulada | Bien. La partida de la 1.4.0 se abre con *Continuar* |
+| Los otros juegos | El módulo compilado, antes y ahora | GTA Retro P4 y NEON REQUIEM, idénticos byte a byte |
 
 ## En la placa, en este orden
 
@@ -183,7 +205,7 @@ Lo que se ve al cargar un sector tarda lo mismo que antes: 25 imágenes de media
 | 6.000 vecinos a la vista | De 15 a 66 a la vez. Alrededor, hasta 440 |
 | Conductores visibles | De cerca, el cuerpo; hasta unos 35 m, la silueta. Más allá, el cristal oscuro |
 | Niños | No hay: en el juego hay atropellos y peleas. Las familias son de adultos de 18 a 87 años |
-| Frases sin fin | 541. En una partida larga acabarás oyendo repetidas |
+| Frases sin fin | 540. En una partida larga acabarás oyendo repetidas |
 | Voces de actor | Son generadas por ordenador |
 
 ## Archivos

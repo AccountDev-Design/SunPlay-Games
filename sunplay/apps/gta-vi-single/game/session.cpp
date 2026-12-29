@@ -724,6 +724,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
+      cars.suave = !onMission;
       cc.quiet = onMission, cc.huida = onMission && crime.wanted.stars() > 0, cc.keep = keep, cc.keepR = keepR;
       { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); if (crowd.supplied()) multitud.density = people01, multitud.update(dt, cc, crowd); }
       traffic.limit = cochesMas, crowd.limit = genteMas;

@@ -31,11 +31,11 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.5.0.spg` (@MB@ MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.5.0.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
-No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa @INST@ MB, así que no cabe en
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 107 MB, así que no cabe en
 el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
 diga la configuración de SunPlay OS.
 
@@ -113,30 +113,30 @@ La salida es siempre de 800 × 480, punto a punto. En *Fluida*, la de fábrica, 
 ocupa cuatro iguales; en *Nítida*, a 800 × 480 y hasta 20 imágenes por segundo. **La resolución no cambia sola**: si algo no
 llega a tiempo, baja el detalle de lo lejano.
 
-Código máquina del P4 en QEMU, contando 1,7 ciclos por instrucción. **No es una medida.** El presupuesto es 33,3 ms en *Fluida*
-y 50 en *Nítida*.
+Código máquina del P4 en QEMU, con dos modelos. El *simple* cuenta 1,7 ciclos por instrucción; el *de cachés*, además,
+lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 ms en *Fluida* y 50 en *Nítida*.
 
-| Escena | Simple: media · peor | De cachés: media · pesimista |
+| Escena, en *Fluida* | Simple: media · peor | De cachés: media · pesimista |
 |---|---|---|
-| Centro | 24,9 · 26,9 | 20,2 · 23,8 |
-| Centro de noche con lluvia | 23,5 · 25,2 | 19,0 · 22,4 |
-| Playa | 27,2 · 29,8 | 21,9 · 25,6 |
-| Ciudad residencial | 27,3 · 31,4 | 22,5 · 26,5 |
-| Industrial | 20,3 · 23,6 | 16,8 · 19,8 |
-| Sierra | 22,2 · 23,5 | 17,4 · 20,4 |
-| Financiero de noche | 19,6 · 21,7 | 16,0 · 18,8 |
-| Al volante por el centro | 26,4 · 30,8 | 21,4 · 25,1 |
-| Al volante por la autopista | 28,1 · 28,8 | 22,7 · 26,6 |
-| Suburbio | 20,7 · 24,6 | 17,0 · 20,0 |
+| Centro | 23,0 · 24,1 | 19,6 · 23,6 |
+| Centro de noche con lluvia | 23,3 · 24,3 | 20,1 · 24,1 |
+| Playa | 24,6 · 25,4 | 21,4 · 25,7 |
+| Ciudad residencial | 31,1 · 32,3 | 27,3 · 32,8 |
+| Industrial | 24,1 · 25,5 | 21,3 · 25,7 |
+| Sierra | 23,5 · 24,6 | 19,2 · 22,9 |
+| Financiero de noche | 19,0 · 20,6 | 16,4 · 19,8 |
+| Al volante por el centro | 31,7 · 33,6 | 27,9 · 33,3 |
+| Al volante por la autopista | 31,8 · 33,6 | 27,9 · 33,3 |
+| Suburbio | 22,9 · 24,9 | 20,5 · 24,6 |
 
-Lo más justo es la ciudad residencial. En estas escenas ninguna imagen pasa de los 33,3 ms.
-En la ciudad residencial, en el industrial, en el suburbio y al volante, el ajuste automático baja a 320 × 192 para llegar. Al cambiar de plano en la presentación hay imágenes sueltas de hasta 138 ms. En
+Lo más justo es conducir: alguna imagen suelta pasa del presupuesto por décimas. *Nítida* cuesta entre 38 y 64 ms ([19](19_gta_vi_calle.md)).
+Al cambiar de plano en la presentación hay imágenes sueltas de hasta 139 ms. En
 *Rendimiento* se puede fijar el ritmo a 20 imágenes por segundo, ver qué parte de la física pesa y pasar un banco de pruebas ([16](16_gta_vi_fisica.md)).
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 19,9 MB, más 1,0 de programa; no crece jugando |
-| Interna | 42 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
+| PSRAM | 20,3 MB, más 1,1 de programa; no crece jugando |
+| Interna | 52 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
 La PSRAM es ajustada: calculo que SunPlay OS deja unos 22 MB libres, y la placa puede dejar menos. Si no hay sitio, el

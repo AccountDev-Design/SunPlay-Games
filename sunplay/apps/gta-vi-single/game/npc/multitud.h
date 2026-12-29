@@ -41,6 +41,7 @@ class Multitud {
   void draw(Gfx& g, const WorldView& w, Figurantes& f);
   // Un peaton completo que esta algo lejos y hace algo corriente: con su figura se ve igual y cuesta veinte veces menos. false: hace falta la malla
   bool sketch(Gfx& g, const WorldView& w, const Ped& p, int slot);
+  float cerca = 14;                              // a menos de esto, con malla; se acorta cuando hay demasiados delante
   Figurantes* out = nullptr;
   void alarm(V3 at, float radius);               // algo grave: unos corren y otros miran
   int summon(Crowd& C, V3 at, float r, int max); // da cuerpo a los mas cercanos a un punto: testigos, a quien se apunta

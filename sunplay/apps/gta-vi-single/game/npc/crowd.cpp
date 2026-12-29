@@ -1544,6 +1544,16 @@ void Crowd::update(float dt, const Context& c) {
   for (int k = 0; c.fill && k < 10; ++k) spawnT_ = 0, populate(0, c);
 }
 void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
+  if (supplied()) {                              // con malla, los nueve mas cercanos: en un corro o en una fila hay veinte a cuatro pasos
+    constexpr int kMallas = 9;
+    float d[kMax];
+    int n = 0;
+    for (const Ped& p : ped) if (p.on && p.st != PedDo::Aboard && g.visible(p.p + V3{0, 1, 0}, 1.1f)) d[n++] = len(p.p - w.eye());
+    float to = 14;
+    if (n > kMallas) std::nth_element(d, d + kMallas, d + n), to = clampf(d[kMallas], 4.2f, 14);
+    float& c = multitud->cerca;
+    c += clampf(to - c, -1.2f, .08f);            // se acorta enseguida y se alarga poco a poco, para que nadie cambie de aspecto a cada imagen
+  }
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Aboard || (sceneOnly && p.st == PedDo::Scripted && !p.extra)) continue;

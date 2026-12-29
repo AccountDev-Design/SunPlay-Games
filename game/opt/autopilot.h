@@ -61,7 +61,7 @@ struct Autopilot {
     }
     want = fminf(want, 3 + s.gps.meters * .45f);
     // Adelanta a un vehiculo lento si el carril de al lado esta libre, como haria una persona
-    bool behind = false, clear = true, beside = false;
+    bool behind = false, clear = true, beside = false, queue = false;
     for (int i = 0; i < Vehicles::kMax; ++i) {
       const Vehicle& q = s.cars[i];
       if (q.mode == CarMode::None || i == s.player.car()) continue;
@@ -69,11 +69,15 @@ struct Autopilot {
       if (fabsf(o.y) > 3) continue;
       const float al = dot(o, c.fwd()), lt = dot(o, c.side()), oncoming = cosf(q.yaw - c.yaw) < 0 ? 60.f : 24.f;
       if (al > 0 && al < 16 && fabsf(lt) < 2.1f && q.speed() * cosf(q.yaw - c.yaw) < 5) behind = true;
+#ifdef GP4_VI
+      // Quien va delante, por su carril y en el mismo sentido, espera un semaforo o a otro: se guarda cola, ni se empuja ni se da marcha atras
+      if (al > 0 && al < 16 && fabsf(lt) < 2.1f && q.mode == CarMode::Rail && cosf(q.yaw - c.yaw) > .7f && s.traffic.driver(i).wait < (al < 5.5f ? 9 : 40)) queue = true;   // pegado a el y sin moverse, quiza es quien le estorba
+#endif
       if (al > -9 && al < oncoming && lt > 1.6f && lt < 5.4f) clear = false;
       if (al > -9 && al < 16 && lt < -.8f && lt > -5.4f) beside = true;
     }
     slowT = behind && v < 6 ? slowT + dt : 0;
-    if (chase || yard) passing = false;
+    if (chase || yard || (queue && !passing)) passing = false;
     else if (!passing) passing = slowT > 2 && clear && s.gps.meters > 30;
     else if (!behind && !beside) passing = false;
     // Obstaculos delante
@@ -102,7 +106,7 @@ struct Autopilot {
       const float keep = (sqrtf(dx * dx + dz * dz) - 20) * .55f;
       want = fminf(want, fmaxf(0, keep)), waiting = keep < 1;
     }
-    if (waiting) stuck = 0;
+    if (waiting || queue) stuck = 0;
     if (stuck > 2) want = fmaxf(want, 3);
     if (fabsf(v) < .4f) stuck += dt; else if (fabsf(v) > 2) stuck = 0;
     maxStuck = fmaxf(maxStuck, stuck);
