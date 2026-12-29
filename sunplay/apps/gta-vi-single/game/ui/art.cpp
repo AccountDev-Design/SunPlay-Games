@@ -28,17 +28,22 @@ const Art::Glyph& Art::glyph(const Font& f, uint32_t cp) const {
 void Art::alpha(int X, int Y, int w, int h, const uint8_t* a, uint16_t c, int k) const {
   const int row = (w + 1) >> 1, x0 = X < 0 ? -X : 0, x1 = X + w > h_.w ? h_.w - X : w;
   const uint32_t C = (c | (uint32_t)c << 16) & 0x07E0F81F;
+  uint32_t mul[16], left[16];                    // para cada grado de tinta, lo que pone la letra y lo que queda de debajo
+  for (int v = 0; v < 16; ++v) { const uint32_t q = (uint32_t)(v * k * 17 + 128) >> 8; mul[v] = C * q, left[v] = q >= 31 ? 0 : 32 - q; }
+  auto dot = [&](uint16_t* o, uint32_t v) {
+    if (!v) return;
+    if (!left[v]) { *o = c; return; }
+    const uint32_t D = (*o | (uint32_t)*o << 16) & 0x07E0F81F, r = ((mul[v] + D * left[v]) >> 5) & 0x07E0F81F;
+    *o = (uint16_t)(r | r >> 16);
+  };
   for (int y = Y < 0 ? -Y : 0; y < h && Y + y < h_.h; ++y) {
-    uint16_t* o = h_.px + (Y + y) * h_.w + X;
+    uint16_t* const o = h_.px + (Y + y) * h_.w + X;
     const uint8_t* p = a + y * row;
-    for (int x = x0; x < x1; ++x) {
-      const int v = p[x >> 1] >> ((x & 1) * 4) & 15;
-      if (!v) continue;
-      const uint32_t q = (uint32_t)(v * k * 17 + 128) >> 8;   // 0..32
-      if (q >= 31) { o[x] = c; continue; }
-      const uint32_t D = (o[x] | (uint32_t)o[x] << 16) & 0x07E0F81F, r = ((C * q + D * (32 - q)) >> 5) & 0x07E0F81F;
-      o[x] = (uint16_t)(r | r >> 16);
-    }
+    int x = x0;
+    if (x & 1 && x < x1) dot(o + x, p[x >> 1] >> 4), ++x;
+    for (; x + 1 < x1; x += 2)
+      if (const uint32_t b = p[x >> 1]) dot(o + x, b & 15), dot(o + x + 1, b >> 4);
+    if (x < x1) dot(o + x, p[x >> 1] & 15);
   }
 }
 float Art::width(const char* s, FontId f, int n) const {
@@ -120,12 +125,25 @@ void Art::picture(float x, float y, Picture p, int a) const {
   const int X = u(x) - w / 2, Y = u(y) - h / 2, row = (w + 1) >> 1;
   for (int j = Y < 0 ? -Y : 0; j < h && Y + j < h_.h; ++j) {
     uint16_t* o = h_.px + (Y + j) * h_.w + X;
-    for (int i = X < 0 ? -X : 0; i < w && X + i < h_.w; ++i) {
-      const int v = m[j * row + (i >> 1)] >> ((i & 1) * 4) & 15;
-      if (!v) continue;
-      const uint32_t k = (uint32_t)(v * a * 17 + 128) >> 8, c = px[j * w + i], C = (c | c << 16) & 0x07E0F81F, D = (o[i] | (uint32_t)o[i] << 16) & 0x07E0F81F, r = ((C * k + D * (32 - k)) >> 5) & 0x07E0F81F;
-      o[i] = k >= 31 ? (uint16_t)c : (uint16_t)(r | r >> 16);
+    const uint8_t* const mj = m + j * row;
+    const uint16_t* const pj = px + j * w;
+    auto dot = [&](int i, uint32_t v) {
+      if (!v) return;
+      const uint32_t k = (v * (uint32_t)a * 17 + 128) >> 8, c = pj[i];
+      if (k >= 31) { o[i] = (uint16_t)c; return; }
+      const uint32_t C = (c | c << 16) & 0x07E0F81F, D = (o[i] | (uint32_t)o[i] << 16) & 0x07E0F81F, r = ((C * k + D * (32 - k)) >> 5) & 0x07E0F81F;
+      o[i] = (uint16_t)(r | r >> 16);
+    };
+    int i = X < 0 ? -X : 0;
+    const int e = X + w > h_.w ? h_.w - X : w;
+    if (i & 1 && i < e) dot(i, mj[i >> 1] >> 4), ++i;
+    for (; i + 1 < e; i += 2) {                  // de dos en dos: casi todo es del todo transparente o del todo opaco
+      const uint32_t b = mj[i >> 1];
+      if (!b) continue;
+      if (b == 0xFF && a >= 32) { o[i] = pj[i], o[i + 1] = pj[i + 1]; continue; }
+      dot(i, b & 15), dot(i + 1, b >> 4);
     }
+    if (i < e) dot(i, mj[i >> 1] & 15);
   }
 }
 void Art::round(float x, float y, float w, float h, uint16_t c, int a) const {

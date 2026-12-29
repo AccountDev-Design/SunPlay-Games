@@ -252,7 +252,7 @@ void Game::scrSettings() {
     case 8: {
       static const char* const P[4] = {"Bajo", "Medio", "Alto", "Personalizado"}, *const D[4] = {"Corta", "Media", "Larga", "Máxima"}, *const L[3] = {"Nada", "Lo cercano", "Todo"};
       uint8_t p = c.preset;
-      if (ui.pick("Calidad", p, P, 4)) c.applyPreset(p), ch = true, r.setMode(c.res);
+      if (ui.pick("Calidad", p, P, 4)) c.applyPreset(p), ch = true;
       if (pickImage(c)) gfx = true;
       gfx |= ui.pick("Texturas", c.tex, Q3, 3), gfx |= ui.pick("Distancia de dibujo", c.reach, D, 4), gfx |= ui.pick("Nivel de detalle", c.lod, Q3, 3), gfx |= ui.pick("Sombras", c.shadows, L, 3), gfx |= ui.pick("Luces y faros", c.lights, L, 3);
       gfx |= ui.toggle("Reflejos en suelo mojado", c.reflect), gfx |= ui.toggle("Partículas y lluvia", c.particles), gfx |= ui.toggle("Niebla suave", c.fog), gfx |= ui.toggle("Agua en movimiento", c.water), gfx |= ui.toggle("Suavizado de bordes", c.aa);
@@ -832,10 +832,10 @@ void Game::doErase(void* g) {
 }
 // La resolucion es siempre la de la pantalla. Lo que se elige es con cuantos puntos se calcula el mundo, y no cambia hasta que se vuelve a elegir
 bool Game::pickImage(Settings& c) {
-  static const char* const N[kScreenModes] = {"Fluida, 30 por segundo", "Máxima nitidez"};
+  static const char* const N[kScreenModes] = {"Fluida: 30 por segundo", "Nítida: hasta 20 por segundo"};
   uint8_t q = (uint8_t)Renderer::modeOf(c.res);
   if (!ui.pick("Imagen", q, N, kScreenModes)) return false;
-  return c.res = q ? 2 : 1, r.setMode(q), true;
+  return c.res = q ? 2 : 1, c.pace = q, r.setMode(q), true;   // cada una con el ritmo que aguanta siempre; el objetivo se puede cambiar aparte
 }
 void Game::scrGallery() {
   ui.backdrop(14);

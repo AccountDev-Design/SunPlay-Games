@@ -13,7 +13,7 @@
 namespace gp4 {
 struct ScreenMode { int16_t w, h; uint8_t zoom; const char* name; };
 constexpr int kScreenModes = 2;
-constexpr ScreenMode kScreenMode[kScreenModes] = {{400, 240, 2, "Fluida"}, {800, 480, 1, "Nativa"}};
+constexpr ScreenMode kScreenMode[kScreenModes] = {{400, 240, 2, "Fluida"}, {800, 480, 1, "Nítida"}};
 constexpr int kScreenW = 800, kScreenH = 480;     // la pantalla, y lo que se entrega
 struct Renderer {
   Gfx* gfx = nullptr;
@@ -22,7 +22,7 @@ struct Renderer {
   bool create(uint32_t maxPal, int maxTris = GP4_MAX_TRIS);  // reserva toda la memoria; una sola vez
   bool attach(const TexBank& bank);               // usa los recursos cargados
   void setMode(int m);                            // entre dos imagenes
-  static int modeOf(int res) { return res >= 2 ? 1 : 0; }   // del ajuste guardado: 2 es la nativa; 0 y 1, de versiones anteriores, la fluida
+  static int modeOf(int res) { return res >= 2 ? 1 : 0; }   // del ajuste guardado: 2 es la nitida; 0 y 1, de versiones anteriores, la fluida
   int w() const { return kScreenW; }
   int h() const { return kScreenH; }
 };

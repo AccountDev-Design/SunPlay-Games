@@ -131,6 +131,18 @@ void Hud::blend(int x, int y, int ww, int hh, uint16_t c, int a) const {
   a = a > 32 ? 32 : a;
   constexpr uint32_t MA = 0x07E0F81Fu, MB = 0x07C0F83Fu, MO = 0xF81F07E0u;
   const uint32_t two = c | (uint32_t)c << 16, k = 32 - (uint32_t)a, ca = (two & MA) * (uint32_t)a, cb = (two >> 5 & MB) * (uint32_t)a;
+#ifdef GP4_TILES
+  if (a == 16) {                                 // a medias: sin multiplicar
+    const uint32_t half = (two >> 1) & 0x7BEF7BEFu;
+    for (int j = y0; j < y1; ++j) {
+      uint16_t *p = px + j * w + x0, *const e = px + j * w + x1;
+      if ((uintptr_t)p & 2) *p = (uint16_t)((*p >> 1 & 0x7BEF) + (half & 0xFFFF)), ++p;
+      for (; p + 1 < e; p += 2) *(uint32_t*)p = (*(const uint32_t*)p >> 1 & 0x7BEF7BEFu) + half;
+      if (p < e) *p = (uint16_t)((*p >> 1 & 0x7BEF) + (half & 0xFFFF));
+    }
+    return;
+  }
+#endif
   for (int j = y0; j < y1; ++j) {
     uint16_t *p = px + j * w + x0, *const e = px + j * w + x1;
     auto one = [&] { const uint32_t d = (*p | (uint32_t)*p << 16) & MA, r = (d * k + ca) >> 5 & MA; *p++ = (uint16_t)(r | r >> 16); };

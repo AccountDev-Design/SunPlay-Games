@@ -7,7 +7,7 @@
 #   sim/qemu/qemu.sh SALIDA cache "0 7"          con el modelo de caches de tools/qemu/cache.c
 #   sim/qemu/qemu.sh SALIDA objetos ESCENA       que objetos cuesta mas pintar
 #   sim/qemu/qemu.sh SALIDA atomicas ["0 7"]     operaciones atomicas compuestas sobre PSRAM, que en la placa no funcionan
-#   MODO=1 delante: el mundo a 800x480 en vez de a la mitad. CALOR=120 N=90: imagenes antes de medir y medidas
+#   MODO=1 delante: el mundo a 800x480, a 20 imagenes por segundo, en vez de a la mitad y a 30. CALOR=120 N=90: imagenes antes de medir y medidas
 set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=$R/build/apps/gta-vi-single/datos; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf}
 P=""; [ "$2" = perfil ] && P="-DPROFILE"; [ "$2" = objetos ] && P="-DOBJETOS"; D=$O/o$P; mkdir -p "$D"
@@ -20,7 +20,7 @@ F="-fno-access-control -DQEMU $(lista OPC) -march=rv32imafc_zicsr_zifencei -mabi
 make -s -j"$(nproc)" -f "$D/Makefile"
 python3 - "$U" "$O" <<'Y'
 import pathlib, struct, sys
-for n in ("mundo.bin", "comun.gp4", "coches.bin", "interiores.bin", "interfaz.bin", "figuras.bin", "audio.gp4", "voces.bin"):
+for n in ("mundo.bin", "comun.gp4", "coches.bin", "interiores.bin", "interfaz.bin", "figuras.bin", "audio.gp4", "voces.bin", "voces_1.voz", "voces_2.voz", "voces_3.voz", "voces_4.voz"):
     d = (pathlib.Path(sys.argv[1]) / n).read_bytes()
     (pathlib.Path(sys.argv[2]) / (n + ".q")).write_bytes(struct.pack("<4I", len(d), 0, 0, 0) + d)
 Y
@@ -38,7 +38,8 @@ corre() ( # escena nombre
   mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-0}" 0
   L="-device loader,force-raw=on,file=$O"
   timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/comun.gp4.q,addr=0x91000000 $L/coches.bin.q,addr=0x92000000 \
-    $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/figuras.bin.q,addr=0x95C00000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
+    $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/figuras.bin.q,addr=0x95C00000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 \
+    $L/voces_1.voz.q,addr=0x98000000 $L/voces_2.voz.q,addr=0x99200000 $L/voces_3.voz.q,addr=0x9A000000 $L/voces_4.voz.q,addr=0x9AA00000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
 export -f corre; export O D
 H="situacion;imagen;media ms;peor;lentas;logica;preparar;geometria;relleno;interfaz;triangulos;detalle"
 T="situacion;p95;p99;trafico us;max;coches;max;dinamica;max;suelo;max;paredes;max;contactos;max;vecinos;max;efectos;max;completa;simple;dormidos"

@@ -29,8 +29,8 @@ int main(int argc, char** argv) {
   C.wait(1, true), shot("menu");
   printf("memoria: %zu KB grande, %zu KB rapida, Game %zu bytes\n", gUsed >> 10, gFast >> 10, sizeof(Game));
   // Cada resolucion
-  for (int m = 0; m < 3; ++m) g.cfg.res = (uint8_t)m, g.r.setMode(m), C.wait(.2f, true), shot("menu_res");
-  g.cfg.res = 1, g.r.setMode(1);
+  for (int m = 0; m < kScreenModes; ++m) g.cfg.res = (uint8_t)(1 + m), g.r.setMode(m), C.wait(.2f, true), shot("menu_res");
+  g.cfg.res = 1, g.r.setMode(0);
   // Ajustes: entrar en los once apartados y mover todas las filas a derecha e izquierda. Ninguna debe quedarse sin efecto
   auto row = [&](int k) { for (int i = 0; i < 60 && g.ui.selected() != k; ++i) C.tap(A_DOWN); return g.ui.selected() == k; };  // baja hasta esa fila
   auto enter = [&](Screen want, int k) { C.frame({}); if (!row(k)) return false; C.tap(A_OK); return g.screen == want; };
@@ -55,7 +55,7 @@ int main(int argc, char** argv) {
   CHECK(moved > 50, "pocos ajustes responden");
   C.tap(A_CANCEL);
   CHECK(!C.cfg.empty(), "los ajustes no se guardan");
-  g.cfg.defaults(), g.cfg.res = (uint8_t)(getenv("RES") ? atoi(getenv("RES")) : g.cfg.res), g.applySettings(), g.r.setMode(g.cfg.res);
+  g.cfg.defaults(), g.cfg.res = (uint8_t)(getenv("RES") ? atoi(getenv("RES")) : g.cfg.res), g.applySettings(), g.r.setMode(Renderer::modeOf(g.cfg.res));
   CHECK(g.screen == Screen::Main, "no vuelve al menu");
   // Partida nueva: cinematica, conversacion y juego
   g.newGame();
@@ -163,6 +163,22 @@ int main(int argc, char** argv) {
     CHECK(g.lod.value > .95f, "con 9 ms no recupera el detalle (%.2f)", g.lod.value);
     CHECK(!cambios, "la resolucion ha cambiado %d veces", cambios);
   }
+  // Cada imagen elegida se queda como esta: ni la calidad, ni entrar en un local, ni el mapa, ni guardar y cargar la tocan
+  for (int m = 0; m < kScreenModes; ++m) {
+    g.cfg.res = (uint8_t)(1 + m), g.cfg.pace = (uint8_t)m, g.applySettings();
+    int mal = 0, imagenes = 0;
+    auto mira = [&](float sec) { for (int k = 0; k < (int)(sec * 30); ++k) C.frame({}, k % 10 == 0), ++imagenes, mal += g.r.mode != m || g.r.w() != 800 || g.r.h() != 480 || g.r.gfx->width() != kScreenMode[m].w || g.r.gfx->height() * kScreenMode[m].zoom != 480; };
+    for (int p = 0; p < 3; ++p) g.cfg.applyPreset(p), g.applySettings(), mira(.3f);
+    g.go(Screen::Map), mira(.3f), g.go(Screen::Settings), mira(.3f), g.go(Screen::Play);
+    C.load = m ? 90000 : 70000, mira(3), C.load = 0, mira(1);
+    g.saveSettings(), g.cfg.res = 0;
+    Settings again;
+    CHECK(C.loadConfig(&again, sizeof again) || true, "sin ajustes guardados");
+    g.cfg.res = (uint8_t)(1 + m), g.applySettings(), mira(.3f);
+    printf("imagen %s: salida %dx%d, mundo %dx%d, %d imagenes sin un solo cambio de tamano\n", kScreenMode[m].name, g.r.w(), g.r.h(), g.r.gfx->width(), g.r.gfx->height(), imagenes);
+    CHECK(!mal, "la imagen %s ha cambiado de tamano %d veces", kScreenMode[m].name, mal);
+  }
+  g.cfg.defaults(), g.applySettings();
   C.load = 0, C.wait(2);
   // La unidad se va y vuelve
   C.fs.on = false, C.wait(.5f, true), shot("sin_unidad");

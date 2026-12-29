@@ -81,6 +81,43 @@ GP4_INLINE void cover(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, u
     } while (++c != e);
   }
 }
+// Tramo de bloques de 2x2, a 800x480: una lectura de textura para los cuatro puntos. `q` apunta a dos puntos de la fila de arriba; n, bloques
+template <bool TEX, int OP, bool PLAIN>
+GP4_INLINE void quads(uint32_t* q, int n, uint32_t z, uint32_t dz, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView& tv, const uint8_t* lut) {
+  constexpr int Z = P / 2, D = ROW / 2;
+  const uint8_t* row = lut + ((l >> 12) & 0xF80);
+  const uint32_t flat = PLAIN && !TEX ? *(const uint16_t*)row * 0x10001u : 0, high = 0xFFFF0000u;
+  KEEP(row);
+  uint32_t* const e = q + n;
+  do {
+    const uint32_t zi = z >> 16, a = q[Z], b = q[Z + D];
+    if (zi > (a >> 16) && zi > (b >> 16) && zi > (a & 0xFFFF) && zi > (b & 0xFFFF)) {
+      HERE;
+      const uint32_t x = TEX ? texel(tv, uv) : 0;
+      if (OP == OP_SOLID || x != kHole) {
+        uint32_t k = flat;
+        if (!PLAIN) k = shade(lut, (l >> 12) & 0xF80, x);
+        else if (TEX) k = *(const uint16_t*)(row + x);
+        if (TEX || !PLAIN) k |= k << 16;
+        const uint32_t zz = (z & high) | zi;
+        q[Z] = zz, q[Z + D] = zz, q[0] = k, q[D] = k;
+      }
+    } else if (zi > (a >> 16) || zi > (b >> 16) || zi > (a & 0xFFFF) || zi > (b & 0xFFFF)) {   // un contorno de algo mas cercano
+      const uint32_t x = TEX ? texel(tv, uv) : 0;
+      if (OP == OP_SOLID || x != kHole) {
+        const uint16_t k = shade(lut, (l >> 12) & 0xF80, x);
+        uint16_t* const c = (uint16_t*)q;
+        if (zi > c[P]) c[P] = (uint16_t)zi, c[0] = k;
+        if (zi > c[P + 1]) c[P + 1] = (uint16_t)zi, c[1] = k;
+        if (zi > c[ROW + P]) c[ROW + P] = (uint16_t)zi, c[ROW] = k;
+        if (zi > c[ROW + P + 1]) c[ROW + P + 1] = (uint16_t)zi, c[ROW + 1] = k;
+      }
+    }
+    z += dz;
+    if (!PLAIN) l += dl;
+    if (TEX) uv += duv;
+  } while (++q != e);
+}
 // Tramo de lo que se mezcla con lo de debajo
 template <bool TEX, int OP>
 GP4_INLINE void mixIn(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView& tv, const uint8_t* lut, uint32_t alpha, uint32_t sky) {
@@ -432,7 +469,187 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
   }
   return true;
 }
+
+// A 800x480, lo macizo de cierto tamano: dos filas de una vez. Por dentro, bloques de 2x2 con una sola lectura de textura; en los bordes,
+// punto a punto. Los contornos salen a la resolucion completa de la pantalla y cuesta la mitad que pintar cada punto
+template <int TX, int OP>
+GP4_HOT void fill2(const STri& t, const Target& T, int yTop, int yBot) {
+  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
+  const int yFirst = (Y0 + 7) >> 4;
+  int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
+  if (yEnd > yBot) yEnd = yBot;
+  if (y >= yEnd) return;
+  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
+  const int area = dx1 * dy2 - dx2 * dy1;
+  const float zs = T.zScale, z0 = t.iw[0] * zs, z1 = t.iw[1] * zs, z2 = t.iw[2] * zs;
+  float ia = 16.f / (float)area, zx, zy;
+  const float fdy1 = (float)dy1, fdy2 = (float)dy2, fdx1 = (float)dx1, fdx2 = (float)dx2;
+  const int xr = X0 >> 4;
+  const float rx = (float)(xr * 16 + 8 - X0) * (1 / 16.f), ry = (float)(yFirst * 16 + 8 - Y0) * (1 / 16.f);
+  {
+    const float d1 = z1 - z0, d2 = z2 - z0;
+    zx = (d1 * fdy2 - d2 * fdy1) * ia, zy = (d2 * fdx1 - d1 * fdx2) * ia;
+  }
+  if ((area < 256 && area > -256) || absF(zx) > 8000.f || absF(zy) > 8000.f) ia = zx = zy = 0;
+  const float k1 = fdy2 * ia, k2 = fdy1 * ia, k3 = fdx1 * ia, k4 = fdx2 * ia;
+  const uint32_t dzx = (uint32_t)fix16(zx), dzy = (uint32_t)fix16(zy), skip = (uint32_t)(y - yFirst);
+  const float zc = z0 + zx * rx + zy * ry;
+  uint32_t z = ((uint32_t)roundI(zc * 16384.f) << 2) + dzy * skip;
+  const float ld1 = (float)(t.l[1] - t.l[0]), ld2 = (float)(t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2, ly = ld2 * k3 - ld1 * k4;
+  const uint32_t dlx = (uint32_t)fix16(lx), dly = (uint32_t)fix16(ly);
+  uint32_t l = (uint32_t)fix16((float)t.l[0] + lx * rx + ly * ry) + dly * skip;
+  TexView tv{nullptr, 0, 0, 0};
+  uint32_t uv = 0, duvx = 0, duvy = 0;
+  float ur = 0, vr = 0, ux = 0, uy = 0, vx = 0, vy = 0;
+  const float zmin = minF(z0, minF(z1, z2)), azx = absF(zx) * 1.08f;
+  if (TX != TX_FLAT) {
+    const int lv = t.info & 7;
+    int wl = T.tex->wlog - lv, hl = T.tex->hlog - lv;
+    if (wl < 0) wl = 0;
+    if (hl < 0) hl = 0;
+    tv.t = T.texels + T.tex->ofs[lv], tv.sh = 24 - wl, tv.um = (1u << wl) - 1, tv.vm = ((1u << hl) - 1) << wl;
+    const float ku = (float)(1 << wl) * .25f, kv = (float)(1 << hl) * .25f, m0 = TX == TX_PERSP ? z0 : 1.f, m1 = TX == TX_PERSP ? z1 : 1.f, m2 = TX == TX_PERSP ? z2 : 1.f;
+    const float u0 = (float)t.uv[0][0] * ku * m0, v0 = (float)t.uv[0][1] * kv * m0, u1 = (float)t.uv[1][0] * ku * m1 - u0, u2 = (float)t.uv[2][0] * ku * m2 - u0, v1 = (float)t.uv[1][1] * kv * m1 - v0, v2 = (float)t.uv[2][1] * kv * m2 - v0;
+    ux = u1 * k1 - u2 * k2, uy = u2 * k3 - u1 * k4, vx = v1 * k1 - v2 * k2, vy = v2 * k3 - v1 * k4;
+    ur = u0 + ux * rx + uy * ry, vr = v0 + vx * rx + vy * ry;
+    if (TX == TX_AFFINE) {
+      duvx = ((uint32_t)roundI(vx) << 16) + (uint32_t)roundI(ux), duvy = ((uint32_t)roundI(vy) << 16) + (uint32_t)roundI(uy);
+      uv = ((uint32_t)roundI(vr) << 16) + (uint32_t)roundI(ur) + duvy * skip;
+    }
+  }
+  constexpr uint32_t BIAS = 65535 - 32768;
+  auto edge = [](int ex, int ey, int row0, float s) { return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS; };
+  const float sl = fdx2 / fdy2;
+  const uint32_t sxl = (uint32_t)fix16(sl);
+  uint32_t xl = edge(X0, Y0, yFirst, sl) + sxl * skip, xs, sxs;
+  const int ySplit = (Y1 + 7) >> 4;
+  auto lower = [&](int at) {
+    const float s = (fdx2 - fdx1) / (fdy2 - fdy1);
+    sxs = (uint32_t)fix16(s), xs = edge(t.x[1], Y1, ySplit, s) + sxs * (uint32_t)(at - ySplit);
+  };
+  if (y < ySplit) {
+    const float s = fdx1 / fdy1;
+    sxs = (uint32_t)fix16(s), xs = edge(X0, Y0, yFirst, s) + sxs * skip;
+  } else lower(y);
+  const bool longLeft = area > 0;
+  const int W1 = T.w;
+  const uint8_t* const lut = (const uint8_t*)T.lut;
+  uint16_t* row = T.work + y * ROW;
+  const bool ancho = OP == OP_SOLID && (area > 60000 || area < -60000) && yEnd - y >= 8;
+  int hl = 0, hr = W1, firme = (y - T.top) & 7 ? 1 << 20 : y;
+  float fr = (float)(int)skip;
+  // Un tramo de una fila, punto a punto. `up`: filas por debajo de la actual (0 o 1)
+  auto line = [&](int x0, int n, int up) {
+    if (n <= 0) return;
+    const uint32_t dx = (uint32_t)(x0 - xr), zi = z + dzx * dx + (up ? dzy : 0), li = l + dlx * dx + (up ? dly : 0);
+    uint16_t* c = row + up * ROW + x0;
+    if (TX == TX_FLAT) return cover<false, OP>(c, n, zi, dzx, li, dlx, 0, 0, tv, lut);
+    if (TX == TX_AFFINE) return cover<true, OP>(c, n, zi, dzx, li, dlx, uv + duvx * dx + (up ? duvy : 0), duvx, tv, lut);
+    const float fx = (float)(int)dx, fy = fr + (float)up;
+    float fz = maxF(zc + zx * fx + zy * fy, zmin), fu = ur + ux * fx + uy * fy, fv = vr + vx * fx + vy * fy, iz = 1.f / fz, u = fu * iz, v = fv * iz;
+    const float far = maxF(minF(fz, fz + zx * (float)n), zmin);
+    const int most = far > azx * 4096 ? 64 : far > azx * 1024 ? 32 : 16;
+    for (uint32_t zz = zi, ll = li;;) {
+      const int seg = n > most ? most : n;
+      const float fs = (float)seg, is = 1.f / fs;
+      fz = maxF(fz + zx * fs, zmin), fu += ux * fs, fv += vx * fs, iz = 1.f / fz;
+      const float ue = fu * iz, ve = fv * iz;
+      cover<true, OP>(c, seg, zz, dzx, ll, dlx, ((uint32_t)roundI(v) << 16) + (uint32_t)roundI(u), ((uint32_t)roundI((ve - v) * is) << 16) + (uint32_t)roundI((ue - u) * is), tv, lut);
+      if (!(n -= seg)) return;
+      u = ue, v = ve, c += seg, zz += dzx * (uint32_t)seg, ll += dlx * (uint32_t)seg;
+    }
+  };
+  // Los bloques de dos filas: x0 par y n puntos, tambien par. Se mira en el centro del bloque
+  const uint32_t zh = (uint32_t)((int32_t)(dzx + dzy) >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1);
+  auto run = [&](uint32_t* q, int m, uint32_t zz, uint32_t ll, uint32_t t0, uint32_t dt) {
+    const uint32_t d2 = dlx * 2;
+    if (!(((ll + d2 * (uint32_t)(m - 1)) ^ ll) >> 19)) quads<TX != TX_FLAT, OP, true>(q, m, zz, dzx * 2, ll, 0, t0, dt, tv, lut);
+    else quads<TX != TX_FLAT, OP, false>(q, m, zz, dzx * 2, ll, d2, t0, dt, tv, lut);
+  };
+  auto block = [&](int x0, int n) {
+    const uint32_t dx = (uint32_t)(x0 - xr);
+    uint32_t zz = z + dzx * dx + zh, ll = l + dlx * dx + lh;
+    uint32_t* q = (uint32_t*)(row + x0);
+    if (TX == TX_FLAT) return run(q, n >> 1, zz, ll, 0, 0);
+    if (TX == TX_AFFINE) return run(q, n >> 1, zz, ll, uv + duvx * dx, duvx * 2);
+    const float fx = (float)(int)dx + .5f, fy = fr + .5f;
+    float fz = maxF(zc + zx * fx + zy * fy, zmin), fu = ur + ux * fx + uy * fy, fv = vr + vx * fx + vy * fy, iz = 1.f / fz, u = fu * iz, v = fv * iz;
+    const float far = maxF(minF(fz, fz + zx * (float)n), zmin);
+    const int most = far > azx * 16384 ? 128 : far > azx * 4096 ? 64 : far > azx * 1024 ? 32 : 16;
+    for (;;) {
+      const int seg = n > most ? most : n;
+      const float fs = (float)seg, is = seg == 16 ? 1 / 8.f : 2.f / fs;
+      fz = maxF(fz + zx * fs, zmin), fu += ux * fs, fv += vx * fs, iz = 1.f / fz;
+      const float ue = fu * iz, ve = fv * iz;
+      run(q, seg >> 1, zz, ll, ((uint32_t)roundI(v) << 16) + (uint32_t)roundI(u), ((uint32_t)roundI((ve - v) * is) << 16) + (uint32_t)roundI((ue - u) * is));
+      if (!(n -= seg)) return;
+      u = ue, v = ve, q += seg >> 1, zz += dzx * (uint32_t)seg, ll += dlx * (uint32_t)seg;
+    }
+  };
+  // Bordes de una fila, y paso a la siguiente
+  auto spanAt = [&](int& a, int& b) {
+    a = (int32_t)(longLeft ? xl : xs) >> 16, b = (int32_t)(longLeft ? xs : xl) >> 16;
+    if (a < 0) a = 0;
+    if (b > W1) b = W1;
+    if (ancho) hl = a > hl ? a : hl, hr = b < hr ? b : hr;
+  };
+  auto step = [&](int next) { xl += sxl; if (next == ySplit) lower(next); else xs += sxs; };
+  auto trim = [&](int& x0, int& x1, uint32_t zt) {   // puntas tapadas, de bloque en bloque; zt: lo mas cerca que llega en estas filas
+    if (!ancho || x1 - x0 <= 14) return;
+    const uint16_t* const hb = T.hz + ((y - T.top) >> 3) * BW;
+    auto tapado = [&](int b) {
+      const int a = b * 16;
+      const uint32_t p = (zt + dzx * (uint32_t)((a > x0 ? a : x0) - xr)) >> 16, q = (zt + dzx * (uint32_t)((a + 15 < x1 ? a + 15 : x1 - 1) - xr)) >> 16;
+      return hb[b] >= (p > q ? p : q);
+    };
+    int b0 = x0 >> 4, b1 = (x1 - 1) >> 4;
+    while (b0 <= b1 && tapado(b0)) ++b0;
+    if (b0 > b1) { x1 = x0; return; }
+    while (tapado(b1)) --b1;
+    if (b0 * 16 > x0) x0 = b0 * 16;
+    if (b1 * 16 + 16 < x1) x1 = b1 * 16 + 16;
+  };
+  for (;;) {
+    int a0, a1, two = !(y & 1) && y + 1 < yEnd;
+    spanAt(a0, a1);
+    if (two) {
+      int b0, b1;
+      step(y + 1);
+      spanAt(b0, b1);
+      const uint32_t zt = (int32_t)dzy > 0 ? z + dzy : z;
+      if (a1 > a0) trim(a0, a1, zt);
+      if (b1 > b0) trim(b0, b1, zt);
+      const int i0 = ((a0 > b0 ? a0 : b0) + 1) & ~1, i1 = (a1 < b1 ? a1 : b1) & ~1;
+      if (i1 - i0 >= 4) line(a0, i0 - a0, 0), line(b0, i0 - b0, 1), block(i0, i1 - i0), line(i1, a1 - i1, 0), line(i1, b1 - i1, 1);
+      else line(a0, a1 - a0, 0), line(b0, b1 - b0, 1);
+    } else {
+      if (a1 > a0) trim(a0, a1, z);
+      line(a0, a1 - a0, 0);
+    }
+    const int go = 1 + two;
+    y += go;
+    if (ancho && (((y - T.top) & 7) == 0 || y == T.end)) {  // acaba una fila de bloques
+      if (firme < y && hr - hl >= 16) {
+        const int b0 = (hl + 15) >> 4, b1 = hr == W1 ? (W1 + 15) >> 4 : hr >> 4;
+        const float base = zc + zy * (float)(y - 1 - yFirst) - maxF(zy * 7.f, 0.f) + minF(zx * 15.f, 0.f) - 3.f - .5f * (absF(zx) + absF(zy)), dq = zx * 16.f;
+        float q = base + zx * (float)(b0 * 16 - xr);
+        uint16_t* h = T.hz + ((y - 1 - T.top) >> 3) * BW + b0;
+        for (int b = b0; b < b1; ++b, ++h, q += dq) {
+          const int zq = roundI(q);
+          if (zq > *h) *h = (uint16_t)(zq > 65535 ? 65535 : zq);
+        }
+      }
+      hl = 0, hr = W1, firme = y;
+    }
+    if (y >= yEnd) break;
+    row += ROW * go, z += dzy * (uint32_t)go, l += dly * (uint32_t)go;
+    if (TX == TX_AFFINE) uv += duvy * (uint32_t)go;
+    if (TX == TX_PERSP) fr += (float)go;
+    step(y);
+  }
+}
 typedef void (*FillFn)(const STri&, const Target&, int, int);
+const FillFn kFill2[2][3] = {{fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_SOLID>, fill2<TX_PERSP, OP_SOLID>}, {fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_HOLES>, fill2<TX_PERSP, OP_HOLES>}};
 const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
                             {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
                             {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
@@ -556,7 +773,9 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
                  : r.flags & CF_BLEND ? OP_BLEND
                  : r.flags & CF_HOLES ? OP_HOLES
                                       : OP_SOLID;
-  const FillFn flat = kFill[op][0], affine = kFill[op][1], persp = kFill[op][2];
+  const bool doble = zoom_ == 1 && op <= OP_HOLES;   // a 800x480
+  const FillFn* const K = doble ? kFill2[op] : kFill[op];
+  const FillFn flat = K[0], affine = K[1], persp = K[2];
   const bool tex = r.tex != nullptr, test = op != OP_SHADOW && op != OP_LIGHT;   // esas dos admiten quedar un pelo por detras
   const int lo = y0 * 16 + 8, hi = y1 * 16 - 8;  // centros de la primera y la ultima fila
   const float zs = zScale_;
@@ -581,7 +800,7 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
       while (!open()) --r1, h -= BW;
       const int a = y0 + r0 * 8, z = y0 + r1 * 8 + 8;   // solo las filas donde podria asomarse
       const int b = z < y1 ? z : y1;
-      if (op == OP_SOLID && x1 - x0 < 31 && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) continue;
+      if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) continue;
       (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, a, b);
       continue;
     }
@@ -683,6 +902,12 @@ GP4_HOT void Gfx::output(int y0, int y1, uint16_t* work) {
       if (zz < clear || a < fogMax) {
         const uint32_t b = zz >> 16;
         uint32_t lo = p & 0xFFFF, hi = p >> 16;
+        if (ZOOM == 1 && a && a == b && lo == hi) {   // dentro de un bloque de 2x2 los dos puntos son iguales: una sola cuenta
+          lo = fog(lo, a), p = lo | lo << 16;
+          if (VEIL) p = packed((spread(lo) * vk + vc) >> 5) * 0x10001u;
+          *o++ = p;
+          continue;
+        }
         if (!a)
           lo = *(const uint16_t*)(la + st[col[c - c0] & 0xFFFF]);
         else if (a < fogMax)

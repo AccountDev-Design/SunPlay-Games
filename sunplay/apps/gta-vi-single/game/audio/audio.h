@@ -42,7 +42,7 @@ class Audio {
   bool ready() const { return ready_.load(std::memory_order_acquire); }
   void volumes(int master, int music, const uint8_t bus[(int)Bus::Count]);  // 0..10
   // Voces: cinco a la vez. Devuelve el hueco, -1 si no hay grabacion o esta demasiado lejos, o -2 si no hay sitio.
-  static constexpr int kVoices = 5, kLong = 3;   // kLong: las primeras tienen sitio para una frase larga de la historia
+  static constexpr int kVoices = 5, kLong = 2;   // kLong: las primeras tienen sitio para una frase larga de la historia
   int say(const Pista& p, V3 at, bool close, float pitch = 1, bool radio = false, int prio = 0, float range = 34, float gain = 1);
   Pista track(const char* text, int voice) const;   // la grabacion de una frase de la historia; ms = 0 si no hay
   const char* openVoices(FileSystem* fs, const char* path);  // en la tarea de almacenamiento
@@ -114,7 +114,7 @@ class Audio {
     int16_t s0 = 0, s1 = 0;
     float lp = 0;
   } voz_[kVoices];
-  static constexpr uint32_t kVoiceBytes = 88 << 10, kShortBytes = 44 << 10;  // once segundos; cinco y medio
+  static constexpr uint32_t kVoiceBytes = 68 << 10, kShortBytes = 48 << 10;  // ocho segundos y medio, para la historia; seis
   const VoiceEntry* findVoice(const char* text, int voice) const;
   VoiceEntry* vent_ = nullptr;
   int nvoice_ = 0, vfile_ = -1, bfile_ = -1, bopen_ = 0;   // bfile_: el ultimo banco leido

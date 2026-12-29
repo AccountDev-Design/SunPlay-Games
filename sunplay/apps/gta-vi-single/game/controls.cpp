@@ -26,10 +26,10 @@ void Settings::defaults() {
   applyPreset(1);
 }
 void Settings::applyPreset(int p) {
-  static const struct { uint8_t res, tex, reach, lod, shadows, lights, reflect, particles, fog, water; } P[3] = {{0, 1, 0, 0, 1, 1, 0, 0, 1, 0}, {1, 2, 1, 1, 2, 2, 1, 1, 1, 1}, {2, 2, 2, 2, 2, 2, 1, 1, 1, 1}};
+  static const struct { uint8_t tex, reach, lod, shadows, lights, reflect, particles, fog, water; } P[3] = {{1, 0, 0, 1, 1, 0, 0, 1, 0}, {2, 1, 1, 2, 2, 1, 1, 1, 1}, {2, 2, 2, 2, 2, 1, 1, 1, 1}};   // la resolucion no: esa solo la cambia quien juega
   preset = (uint8_t)p;
   if (p > 2) return;
-  res = P[p].res, tex = P[p].tex, reach = P[p].reach, lod = P[p].lod, shadows = P[p].shadows, lights = P[p].lights, reflect = P[p].reflect, particles = P[p].particles, fog = P[p].fog, water = P[p].water, aa = 0;
+  tex = P[p].tex, reach = P[p].reach, lod = P[p].lod, shadows = P[p].shadows, lights = P[p].lights, reflect = P[p].reflect, particles = P[p].particles, fog = P[p].fog, water = P[p].water, aa = 0;
 }
 void Settings::reset(Group g) {
   Settings d;

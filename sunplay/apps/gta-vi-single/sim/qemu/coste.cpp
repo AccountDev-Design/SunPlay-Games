@@ -29,9 +29,10 @@ void* fastAlloc(size_t n) {
   return fastUsed += n, pool + fastUsed - n;
 }
 }  // namespace gp4
-static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x95000000}, {"gp4/interfaz.bin", 0x95800000}, {"gp4/figuras.bin", 0x95C00000}, {"gp4/audio.gp4", 0x96000000}, {"gp4/voces.bin", 0x97000000}};
+static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x95000000}, {"gp4/interfaz.bin", 0x95800000}, {"gp4/figuras.bin", 0x95C00000}, {"gp4/audio.gp4", 0x96000000}, {"gp4/voces.bin", 0x97000000},
+  {"gp4/voces_1.voz", 0x98000000}, {"gp4/voces_2.voz", 0x99200000}, {"gp4/voces_3.voz", 0x9A000000}, {"gp4/voces_4.voz", 0x9AA00000}};
 struct MemFs : FileSystem {  // antes de cada archivo, su tamano
-  int find(const char* p) { for (int i = 0; i < 7; ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
+  int find(const char* p) { for (int i = 0; i < (int)(sizeof kFile / sizeof *kFile); ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
   uint32_t len(int i) { return *(const uint32_t*)(uintptr_t)kFile[i].at; }
   bool present() override { return true; }
   int open(const char* p, bool w) override { return w ? -1 : find(p); }
@@ -135,7 +136,9 @@ int main() {
   if (!g.ready()) return printf("no carga: %s\n", g.error ? g.error : "?"), 2;
   const Place& q = L[arg.scene];
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
-  g.cfg.res = arg.mode ? 2 : 1, g.applySettings();
+  g.cfg.res = arg.mode ? 2 : 1, g.cfg.pace = arg.mode ? 1 : 0, g.applySettings();
+  double sonido = 0, sonidoPeor = 0;
+  int voces = 0;
   g.gfx()->onOpen = [] { if (!abre) abre = instret(); };
   Session& s = *g.s;
   if (q.kind < 2) {
@@ -207,6 +210,15 @@ int main() {
     if (g.calm()) g.back();
     const uint64_t h = instret();
     mark(7);
+    {                                            // la mezcla de sonido va en su propia tarea: se cuenta aparte
+      static int16_t pcm[735];
+      int k = 0;
+      for (const auto& v : g.audio.voz_) k += v.st.load() == 2;
+      const uint64_t u = instret();
+      g.audio.mix(pcm, 735);
+      const double t = (double)(instret() - u) * 1.7 / 360e3;
+      if (on) sonido += t, sonidoPeor = t > sonidoPeor ? t : sonidoPeor, voces = k > voces ? k : voces;
+    }
     // Dos nucleos a la vez rinden por 1,75. Desde que estan puestos los edificios, uno sigue anadiendo objetos y el otro ya los transforma;
     // y mientras se pintan los indicadores, el otro hace andar la calle
     const double z = 1.7 / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
@@ -214,8 +226,8 @@ int main() {
     (void)b;
     if (on) fondo += (double)(h - e) * z;
     const double w = p[0] + p[1] + p[2] + p[3] + p[4];
-    if (on && w > 33.3) printf("TARDE;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f\n", f - warm, w, p[0], p[1], p[2], p[3], p[4]);   // imagen, total y sus fases
-    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w > 33.3; }
+    if (on && w * 1000 > g.budget()) printf("TARDE;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f\n", f - warm, w, p[0], p[1], p[2], p[3], p[4]);   // imagen, total y sus fases
+    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w * 1000 > g.budget(); }
     PerfMonitor& P = g.perf;
     P.add(Phase::Logic, (uint32_t)(p[0] * 1000)), P.add(Phase::Prepare, (uint32_t)(p[1] * 1000)), P.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), P.add(Phase::Raster, (uint32_t)(p[3] * 1000)), P.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
     P.endFrame((uint32_t)(w * 1000), g.budget());
@@ -225,6 +237,7 @@ int main() {
   objects();
 #endif
   hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
+  printf("sonido: %.2f ms por imagen de un nucleo, peor %.2f, hasta %d voces a la vez; %d frases dichas\n", sonido / n, sonidoPeor, voces, s.dialogo.stats.dichas);
   printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; fondo %.1f ms; perdidos %d; multitud %d (se ven %d), caravana %d (se ven %d); detalle %.2f\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, fondo / n, drop, s.multitud.stats.all, s.multitud.stats.drawn, s.caravana.stats.all, s.caravana.stats.drawn, (double)s.lod);
   printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
   const Sonda::Informe R = sonda.informe();

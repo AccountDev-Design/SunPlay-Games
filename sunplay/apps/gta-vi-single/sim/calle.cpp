@@ -5,6 +5,7 @@ int main(int n, char** v) {
   if (n < 7) return puts("calle RAIZ CARPETA X Z HORA SENTIDO [SEGUNDOS] [ETIQUETA] [ANDAR]"), 2;
   static Partida P(v[1]);
   Session& s = P.s;
+  if (getenv("MODO")) P.r.setMode(atoi(getenv("MODO")));   // 1: el mundo a 800x480
   const float secs = n > 7 ? (float)atof(v[7]) : 20;
   const char* tag = n > 8 ? v[8] : "calle";
   const bool walk = n > 9 && atoi(v[9]);

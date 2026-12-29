@@ -239,7 +239,7 @@ void Dialogo::rotula(int k) {
 }
 void Dialogo::draw(Art& art, bool big, bool back, bool film) const {
   const FontId f = big ? F_HEAD : F_TEXT;
-  const float w = 214, line = art.line(f), row = line * 2 + 17;   // entre el minimapa y los botones
+  const float most = 214, line = art.line(f), row = line * 2 + 17;   // entre el minimapa y los botones
   for (int i = 0; i < 2; ++i) {
     const Rotulo& r = rotulo[i];
     if (!r.on) continue;
@@ -247,12 +247,21 @@ void Dialogo::draw(Art& art, bool big, bool back, bool film) const {
     const int p = r.parte(), from = p ? r.cut[p - 1] + 1 : 0, to = p < r.n - 1 ? r.cut[p] : (int)strlen(r.text);
     snprintf(b, sizeof b, "%.*s", to - from, r.text + from);
     const int a = (int)(32 * fminf(1, fminf(r.t * 9 + .35f, (r.dura - r.t) * 6 + .2f)));
-    const float h = art.wrap(0, 0, w, b, White, f, true, 32, true), y = (film ? 210 : 226) - (float)i * row - h;
-    const float bw = fminf(w, fmaxf(art.width(b, f), r.who ? art.width(r.who) + 24 : 0));
-    if (back && !film) art.round(200 - bw / 2 - 6, y - 3 - (r.who ? 11 : 0), bw + 12, h + 6 + (r.who ? 11 : 0), Night, a * 16 / 32);
+    // Con dos renglones, parecidos de largo: una palabra suelta debajo se lee peor
+    const float all = art.width(b, f), full = art.wrap(0, 0, most, b, White, f, true, 32, true);
+    float w = fminf(most, all);
+    const float h = full;
+    for (float k = all > most ? all / ceilf(all / most) + 6 : most; k < most; k += 10) {
+      if (art.wrap(0, 0, k, b, White, f, true, 32, true) > full + .1f) continue;
+      w = k;
+      break;
+    }
+    const float y = (film ? 210 : 226) - (float)i * row - h, bw = fmaxf(w, r.who ? art.width(r.who) + 24 : 0);
+    if (back && !film) art.round(200 - bw / 2 - 6, y - 3 - (r.who ? 11 : 0), bw + 12, h + 6 + (r.who ? 11 : 0), Night, a >= 32 ? 16 : a / 2);
     if (r.who) art.textC(200, y - 11, r.who, r.radio ? Teal : Coral, F_TEXT, a);
     if (r.radio) art.iconHalf(200 - art.width(r.who ? r.who : "") / 2 - 9, y - 5, I_PHONE, Teal);
-    art.wrap(200 - w / 2 + .9f, y + .9f, w, b, 0, f, true, a), art.wrap(200 - w / 2, y, w, b, r.tinta && r.prio < Prio::Suceso ? Sand : White, f, true, a);
+    if (!back || film) art.wrap(200 - w / 2 + .9f, y + .9f, w + .5f, b, 0, f, true, a);   // sobre la caja oscura no hace falta sombra
+    art.wrap(200 - w / 2, y, w + .5f, b, r.tinta && r.prio < Prio::Suceso ? Sand : White, f, true, a);
   }
 }
 

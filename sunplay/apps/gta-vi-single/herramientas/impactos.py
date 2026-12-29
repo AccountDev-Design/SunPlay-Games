@@ -120,6 +120,7 @@ def scrape():
     return x * (.72 + .28 * np.sin(2 * np.pi * 7 * p) * np.sin(2 * np.pi * 3 * p + 1)) * .8
 
 
+LOOPS = (4, 5, 6, 7)                                              # Wind, Rain, City, Sea: el orden de Sfx. Los grillos de la noche se quedan como estan: ahi si se notaria
 KINDS = [metal, body, glass, concrete, asphalt, vehicle, rollover, landing, debris]
 
 
@@ -142,15 +143,26 @@ def main():
     entries = [list(struct.unpack_from("<3I2H", base, 32 + 16 * i)) for i in range(nsfx + ntrack)]
     start = 32 + 16 * (nsfx + ntrack)
     bank, music = base[start:start + size], base[start + size:]
-    waves = [(f.__name__ + str(k), pcm(f(k)), 0) for f in KINDS for k in range(3)] + [("scrape", np.round(scrape() * 32767).astype("<i2"), 1)]
-    new = []
-    for _, x, loop in waves:
-        x = np.append(x, np.zeros(len(x) & 1, "<i2"))
+    def pack(x):                                                  # ADPCM de 4 bits: la cuarta parte de memoria
+        x = np.append(x, np.zeros(len(x) & 1, "<i2")).astype("<i2")
         b = ctypes.create_string_buffer(len(x) // 2 + 2)
         n = enc(x.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)), len(x), b, int(x[0]), 8)
         data = struct.pack("<hBB", int(x[0]), 8, 0) + b.raw[:n]
-        data += b"\0" * (-len(data) & 3)
-        new.append([len(bank), len(data), len(x), 1, loop])
+        return data + b"\0" * (-len(data) & 3), len(x)
+
+    # Los fondos continuos (viento, lluvia, ciudad y mar) ocupaban medio mega sin comprimir
+    packed = b""
+    for i, e in enumerate(entries[:nsfx]):
+        x = bank[e[0]:e[0] + e[1]]
+        if i in LOOPS and e[3] == 0: x, e[2] = pack(np.frombuffer(x, "<i2")); e[3] = 1
+        e[0], e[1] = len(packed), len(x)
+        packed += x + b"\0" * (-len(x) & 3)
+    bank = packed
+    waves = [(f.__name__ + str(k), pcm(f(k)), 0) for f in KINDS for k in range(3)] + [("scrape", np.round(scrape() * 32767).astype("<i2"), 1)]
+    new = []
+    for _, x, loop in waves:
+        data, n = pack(x)
+        new.append([len(bank), len(data), n, 1, loop])
         bank += data
     move = 16 * len(new) + len(bank) - size
     tracks = [[o + move if n else 0, n, s, f, l] for o, n, s, f, l in entries[nsfx:]]
