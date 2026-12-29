@@ -54,6 +54,7 @@ struct Ped {
   bool told = false;        // ya ha saludado o reprochado en este encuentro
   float mute = 0;           // segundos hasta poder hablar otra vez
   int16_t vit = -1;         // escaparate que esta mirando
+  uint8_t why = 0;          // que hace ahi parado: Multitud::Motivo (fila, publico, artista, sentado en el suelo)
   float voz = 0;            // esta hablando: segundos que seguira moviendo las manos
   V3 n{0, 1, 0};            // normal del suelo que pisa
   int16_t ride = -1;        // vehiculo al que sube o del que baja; o local por cuya puerta pasa

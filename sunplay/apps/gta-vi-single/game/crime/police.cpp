@@ -339,14 +339,14 @@ void Police::think(Unit& u, int id) {
       if (!k) return retire(u);
       // Se ha quedado muy atras, o quien huye ha cambiado de calle y tendria que dar la vuelta a la manzana: sale otra mas cerca
       const float lejos = flat(c.p, W.phase == Wanted::Phase::Pursuit ? P : W.known);
-      if ((lejos > 240 || d.blocked > 7 || (W.phase == Wanted::Phase::Pursuit && u.t > 13 && lejos > 105)) && hidden(c.p, 5)) {
+      if ((lejos > 240 || d.blocked > 7 || (!S.onMission && W.phase == Wanted::Phase::Pursuit && u.t > 13 && lejos > 105)) && hidden(c.p, 5)) {
         S.traffic.detach(u.car), S.cars.remove(u.car);
         u = Unit{};
         return;
       }
       const float K = flat(c.p, W.known);
       u.stuck = fabsf(c.speed()) < 1 && (c.mode == CarMode::Loose || d.blocked > .5f) ? u.stuck + .2f : 0;
-      if (u.stuck > 3.2f && K < 130 && u.seats && nOut_ < kOnFoot[k] + 2) {   // la calle esta tomada, muchas veces por otra patrulla: siguen a pie
+      if (!S.onMission && u.stuck > 3.2f && K < 130 && u.seats && nOut_ < kOnFoot[k] + 2) {   // la calle esta tomada, muchas veces por otra patrulla: siguen a pie
         c.mode = CarMode::Loose, d.job = Job::Police;
         u.st = Unit::St::Stop, u.look = 1, u.t = u.stuck = 0;
         break;
@@ -453,7 +453,7 @@ void Police::think(Unit& u, int id) {
         break;
       }
       if (!recall(u, .2f)) {
-        if (u.back > 45) retire(u);
+        if (u.back > (S.onMission ? 20 : 45)) retire(u);
         break;
       }
       u.back = 0;

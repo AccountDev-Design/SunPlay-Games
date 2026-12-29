@@ -66,7 +66,7 @@ class Dialogo {
   const char* sinVozTexto = nullptr;
   static float leer(const char* text);           // segundos que se tarda en leerlo
   struct Stats {
-    int dichas = 0, charlas = 0, turnos = 0, rotulos = 0, cortados = 0, simultaneas = 0, sinSitio = 0;
+    int dichas = 0, charlas = 0, turnos = 0, rotulos = 0, cortados = 0, simultaneas = 0, sinSitio = 0, silencios = 0;   // silencios: cambio de escena, detencion...
     float menos = 1e9f;                          // lo que menos ha durado un subtitulo que nadie ha interrumpido
     int casos = 0;
   } stats;

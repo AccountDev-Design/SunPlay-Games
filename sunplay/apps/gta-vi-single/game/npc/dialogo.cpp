@@ -183,7 +183,7 @@ void Dialogo::calla(Prio hasta) {
   for (int i = 0; i < kHablas; ++i) if (h_[i].on && h_[i].prio <= hasta) corta(i);
   for (Pendiente& q : cola_) if (q.p <= hasta) q.caso = 0;
   for (Charla& c : charla_) c.on = false;
-  if (hasta >= Prio::Cine) for (Rotulo& r : rotulo) r = Rotulo{};
+  if (hasta >= Prio::Cine) { ++stats.silencios; for (Rotulo& r : rotulo) r = Rotulo{}; }
 }
 void Dialogo::solo(Prio p) { for (int i = 0; i < kHablas; ++i) if (h_[i].on && h_[i].prio == p) corta(i); }
 
@@ -419,6 +419,17 @@ void Dialogo::charlas(float dt) {
   if (!dlg) { anota(A.folk, 6); return; }
   for (Charla& c : charla_) if (!c.on) { c = Charla{}; c.on = true, c.a = A, c.b = B, c.banco = banco, c.dlg = dlg, ++stats.charlas; break; }
 }
+static uint32_t motivo(int why) {
+  switch (why) {
+    case Multitud::Escaparate: return caso("escaparate");
+    case Multitud::Autobus: return caso("esperar.bus");
+    case Multitud::Telefono: return caso("telefono");
+    case Multitud::Fila: return caso("esperar.fila");
+    case Multitud::Publico: return caso("publico");
+    case Multitud::Artista: return caso("artista");
+    default: return 0;
+  }
+}
 void Dialogo::murmullos(float dt) {
   if ((murmuraT_ -= dt) > 0) return;
   murmuraT_ = rng_.r(3, 8);
@@ -445,14 +456,18 @@ void Dialogo::murmullos(float dt) {
     const Ped& p = C.ped[i];
     if (!p.on || p.folk < 0 || p.role != Role::Civil || !p.calm() || p.foe != kNobody || flat(p.p, ear) > 14) continue;
     const bool nino = p.party && p.lead >= 0 && C.ped[p.lead].on && trato(p.folk, C.ped[p.lead].folk) == Trato::Familia;
-    cand(peaton(i), p.gear == G_PHONE && (p.st == PedDo::Idle || p.st == PedDo::Roam) ? caso("telefono") : p.st == PedDo::BusWait ? caso("esperar.bus") : (p.st == PedDo::WaitCross || p.st == PedDo::Cross) ? (nino ? caso("familia.cuida") : p.st == PedDo::WaitCross && rng_.f() < .4f ? caso("esperar") : 0) : ambiente(p.p));
+    cand(peaton(i), p.why && p.why != Multitud::Suelo ? motivo(p.why) : p.gear == G_PHONE && (p.st == PedDo::Idle || p.st == PedDo::Roam) ? caso("telefono") : p.st == PedDo::Idle && p.waited && !p.party ? caso("esperar.alguien") : p.st == PedDo::BusWait ? caso("esperar.bus") : (p.st == PedDo::WaitCross || p.st == PedDo::Cross) ? (nino ? caso("familia.cuida") : p.st == PedDo::WaitCross && rng_.f() < .4f ? caso("esperar") : 0) : ambiente(p.p));
   }
   if (C.supplied())
     for (int i = 0; i < Multitud::kMax; ++i) {
       const auto& q = s_->multitud.g[i];
       if (q.folk < 0 || flat(q.p, ear) > 16) continue;
-      cand(multitud(i), q.st == Multitud::St::Stand ? (q.why == 3 ? caso("telefono") : q.why == 1 ? caso("escaparate") : q.why == 2 ? caso("esperar.alguien") : 0) : q.st == Multitud::St::Wait ? caso("esperar") : q.st == Multitud::St::Run ? 0 : ambiente(q.p));
+      cand(multitud(i), q.st == Multitud::St::Stand ? motivo(q.why) : q.st == Multitud::St::Wait ? caso("esperar") : q.st == Multitud::St::Run ? 0 : ambiente(q.p));
     }
+  if (int a, b; s_->multitud.hola(a, b)) {        // dos conocidos que se cruzan
+    const Emisor x = multitud(a), y = multitud(b);
+    if (x.k != Emisor::Nadie && y.k != Emisor::Nadie && flat(s_->multitud.g[a].p, ear) < 24 && dice(caso("saludo.amigo"), x, Prio::Calle)) dice(caso("saludo.respuesta"), y, Prio::Calle, 1.3f);
+  }
   if (que && dice(que, E, Prio::Calle)) anota(E.folk, que == caso("telefono") ? rng_.r(4, 9) : rng_.r(14, 40));
 }
 // Algo grave acaba de pasar: gritan los mas cercanos, y un momento despues alguien lo comenta

@@ -16,6 +16,7 @@ class Multitud {
   static constexpr int kMax = 440;
   static constexpr float kRadio = 115;
   enum class St : uint8_t { Walk, Corner, Wait, Cross, Stand, Talk, Sit, Roam, Run };
+  enum Motivo : uint8_t { Nada, Escaparate, Autobus, Telefono, Fila, Publico, Artista, Suelo, Saluda };   // Suelo: el grupo entero, sentado en el cesped o la arena
   struct Gente {
     int16_t folk = -1;                           // -1: hueco libre
     int16_t edge = -1;                           // acera por la que va; -1: a su aire en un sitio abierto
@@ -24,7 +25,7 @@ class Multitud {
     St st = St::Walk;
     uint8_t rank = 0, n = 1;                     // su sitio en el grupo y cuantos son (quien guia)
     uint8_t sub = 0, act = FP_IDLE;              // figura; postura cuando esta parado
-    uint8_t why = 0;                             // parado: 0 porque si, 1 escaparate, 2 autobus, 3 telefono
+    uint8_t why = 0;                             // parado: Motivo
     bool jog = false, turn = false, crossed = false, fresh = true;   // turn: doblando una esquina a la carrera; fresh: sin colores
     float s = 0, u = .5f, v = 1.3f, t = 0, phase = 0, now = 0;   // now: velocidad de verdad
     V3 p, to, home;
@@ -49,9 +50,11 @@ class Multitud {
   int limit = 400;                               // ajustes
   float density = 1;                             // ajustes: gente en la calle
   bool on = true;
+  bool hola(int& a, int& b) { a = hola_, b = holaA_, hola_ = -1; return a >= 0; }   // dos que se acaban de saludar
   Gente* g = nullptr;
   struct Stats {
     int all = 0, drawn = 0, groups = 0, grouped = 0, walking = 0, talking = 0, sitting = 0, waiting = 0, crossing = 0, roaming = 0;
+    int filas = 0, artistas = 0, publico = 0, suelo = 0, saludos = 0;   // gente en cada cosa ahora mismo; saludos, desde el principio
     int met = 0, arrived = 0;                    // conocidos que se han encontrado y se han parado; llegadas a la puerta de un comercio
     int promoted = 0, demoted = 0, crossings = 0, seen = 0;   // seen: aparecieron a la vista a menos de 95 m (debe ser 0)
     float want = 0;
@@ -71,6 +74,12 @@ class Multitud {
   bool open(const Crowd::Context& c, Crowd& C);
   bool bench(const Crowd::Context& c, Crowd& C);
   bool stop(const Crowd::Context& c, Crowd& C);
+  bool queue(const Crowd::Context& c, Crowd& C);   // fila delante de un comercio
+  bool show(const Crowd::Context& c, Crowd& C);    // alguien actua en una plaza y otros se paran a mirarlo
+  V3 turnoFila(int door, int k, float* yaw) const;
+  int ndoor_ = 0, nnear_ = 0;
+  int16_t near_[24];                             // los comercios de alrededor
+  int16_t hola_ = -1, holaA_ = -1;               // los ultimos que se han saludado: Dialogo les pone voz
   int add(int who, Crowd& C);
   int bring(int i, Crowd& C, int max);
   void drop(int i, Crowd& C);                    // y los que van con el
@@ -89,7 +98,7 @@ class Multitud {
   uint32_t pedId_[Crowd::kMax] = {}, pedAt_[Crowd::kMax] = {};
   static constexpr int kStreets = 240;
   Street* st_ = nullptr;
-  struct Door { int16_t poi, edge; float s; int8_t side; } *door_ = nullptr;   // comercios, por calles
+  struct Door { int16_t poi, edge; float s; int8_t side; V3 at, out; } *door_ = nullptr;   // comercios y quioscos (poi -1), por calles; out: hacia donde esta la gente
   uint16_t* doorOf_ = nullptr;
   uint8_t* mark_ = nullptr;                      // por tramo: su sitio en st_, mas uno
   Crowd* C_ = nullptr;

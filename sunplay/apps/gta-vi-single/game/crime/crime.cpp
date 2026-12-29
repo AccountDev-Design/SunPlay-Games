@@ -80,6 +80,7 @@ void CrimeSystem::commit(Crime c, V3 at, int victim, float scale) {
   const V3 P = s_->player.pos();
   const bool cop = c == Crime::RamPolice || c == Crime::AssaultCop || c == Crime::KnockOutCop || police.seen() || police.witness(P);
   Crowd& C = s_->crowd;
+  if (!s_->onMission) s_->multitud.summon(C, at, 26, 2);   // los que estan ahi mismo: testigos de verdad, que huyen o llaman
   int who1 = -1, spare = -1;
   if (!cop) {  // testigos: gente que lo ve de verdad, sin paredes por medio
     float best = 34;
@@ -322,6 +323,7 @@ void CrimeSystem::playerFight(float dt, const Input& in, bool control) {
   P.gear = gear;
   P.guard = can && in.on(A_BLOCK) && !P.busy();
   lock = P.guard && gear >= G_PULSE && ammo > 0 ? target(30, .30f, s_->cam.yaw) : -1;
+  if (P.guard && gear >= G_PULSE && lock < 0 && (callT_ -= dt) <= 0) callT_ = .3f, s_->multitud.summon(s_->crowd, P.p, s_->cam.yaw, 30, .30f);   // a quien apunta tambien tiene cuerpo
   cool_ -= dt, comboT_ -= dt;
   if (comboT_ <= 0) combo = 0;
   if (!can) {

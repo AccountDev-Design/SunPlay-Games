@@ -99,7 +99,24 @@ int Folk::company(int i, int* out, int max, uint32_t dice) const {
   }
   const Doing d = (Doing)vida[i].doing;
   if (d == Doing::Work || d == Doing::Commute || d == Doing::Sleep) return 0;
-  const int want = 1 + (int)(dice >> 8 & 1);
+  int want = 1 + (int)(dice >> 8 & 1);
+  auto libre = [&](int o) { const Doing e = (Doing)vida[o].doing; return o != i && free(o) && vida[o].cita == 0xFFFF && (e == Doing::Home || e == Doing::Stroll || e == Doing::Fun); };
+  if ((dice >> 12 & 7) < 3)                       // en familia: padres, hijos y abuelos, no solo los de la misma edad
+    for (int q = 0; q < groups(i); ++q) {
+      const int g = group(i, q);
+      if ((GroupKind)G(g).kind != GroupKind::Family) continue;
+      const int most = std::min(max, 2 + (int)(dice >> 9 & 1));
+      int young = age(i), old = age(i);
+      for (int pass = 0; pass < 2 && n < most; ++pass)
+        for (int m = 0; m < G(g).n && n < most; ++m) {
+          const int o = member(g, (int)((dice + (uint32_t)m) % G(g).n)), y = age(o);
+          bool dup = !libre(o);
+          for (int z = 0; z < n; ++z) dup |= out[z] == o;
+          if (dup || (!pass && y > young - 16 && y < old + 16)) continue;   // primero, quien aporta otra generacion
+          out[n++] = o, young = std::min(young, y), old = std::max(old, y);
+        }
+      if (n) return n;
+    }
   for (int q = 0; q < groups(i) && n < want && n < max; ++q) {
     const int g = group(i, q);
     if ((GroupKind)G(g).kind > GroupKind::Friends) break;

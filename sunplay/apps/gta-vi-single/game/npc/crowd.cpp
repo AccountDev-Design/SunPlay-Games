@@ -290,7 +290,7 @@ void Crowd::atNode(Ped& p) {
   p.goal.y += .14f;
 }
 void Crowd::resume(Ped& p) {  // busca la acera mas cercana y sigue paseando
-  p.gear = 0, p.foe = kNobody, p.vit = -1;
+  p.gear = 0, p.foe = kNobody, p.vit = -1, p.why = 0;
   if (p.lead >= 0 && ped[p.lead].on && ped[p.lead].party == p.party) {   // vuelve con los suyos
     p.st = PedDo::With, p.t = 0;
     return;
@@ -512,8 +512,11 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
     case PedDo::Idle:
       p.v = {};
       rest = p.gear == G_PHONE ? Anim::Phone : p.party && turnToTalk(c, i) ? Anim::Talk : Anim::Idle;
+      if (p.why == Multitud::Suelo) rest = Anim::Sit;
+      else if (p.why == Multitud::Artista) rest = fmodf(p.t, 9) < 3.6f ? Anim::Wave : Anim::Talk, p.yaw = wrap(p.yaw + dt * .5f * sinF(p.t * .4f));
+      else if (p.why == Multitud::Publico && p.gear != G_PHONE && fmodf(p.t + (float)(p.id % 11), 13) < 1.2f) rest = Anim::Wave;
       if (p.vit >= 0) p.yaw = wrap(p.yaw + wrap(w_->poi[p.vit].yaw - p.yaw) * fminf(1, dt * 4));   // mirando adentro
-      if ((p.t -= dt) <= 0) p.vit = -1, resume(p);
+      if ((p.t -= dt) <= 0) p.vit = -1, p.why = 0, resume(p);
       break;
     case PedDo::With:
       follow(i, dt, c, near, rest);
@@ -1048,7 +1051,9 @@ void Crowd::follow(int i, float dt, const Context& c, bool near, Anim& rest) {
     const V3 at = face ? o.p : p.p + f;
     p.yaw = wrap(p.yaw + wrap(atan2f(at.x - p.p.x, at.z - p.p.z) - p.yaw) * fminf(1, dt * 5));
   }
-  if (face && turnToTalk(c, i)) rest = Anim::Talk;
+  p.why = o.why == Multitud::Suelo && o.st == PedDo::Idle ? o.why : (uint8_t)0;
+  if (p.why) rest = Anim::Sit;
+  else if (face && turnToTalk(c, i)) rest = Anim::Talk;
   p.t += dt;
 }
 // En un corro habla uno cada vez
@@ -1163,7 +1168,7 @@ void Crowd::react(int i, PedDo how, V3 at, float delay) {
   }
   if (p.st == PedDo::Board) return;
   if (p.st == PedDo::Sit) offSeat(p);
-  p.gear = 0, p.mate = -1, p.vit = -1;
+  p.gear = 0, p.mate = -1, p.vit = -1, p.why = 0;
   p.scene = at, p.then = how, p.t = delay;
   p.st = PedDo::Startle;
   if (how != PedDo::Shelter) return;
@@ -1540,7 +1545,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
       continue;
     }
     if (supplied() && multitud->sketch(g, w, p, i)) continue;
-    q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
+    q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
   }
 }
 int Crowd::obstacles(Obstacle* o, int max) const {

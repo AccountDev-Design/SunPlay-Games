@@ -35,14 +35,39 @@ bool Multitud::begin(const WorldData* w, const Collision* c, Traffic* t, const F
   for (int i = 0; i < kMax; ++i) new (g + i) Gente;
   memset(mark_, 0, (size_t)w->nedge);
   // Que comercios da a cada calle
-  door_ = (Door*)bigAlloc(sizeof(Door) * (size_t)(w->npoi + 1)), doorOf_ = (uint16_t*)bigAlloc(2 * (size_t)(w->nedge + 1));
+  int nk = 0;
+  for (int i = 0; i < w->nprop; ++i) nk += w->prop[i].kind == (int)PropKind::Kiosk;
+  // Y los bajos comerciales: los edificios que se ven con escaparates y toldos
+  auto tiendas = [](const vi::Building& b) { return b.style == vi::Style::Corner || b.style == vi::Style::Mall || b.style == vi::Style::Shops || b.style == vi::Style::Hotel; };
+  const vi::Mundo* const m = vi::mundo;
+  for (int i = 0; m && i < m->nbld; ++i) nk += tiendas(m->bld[i]);
+  door_ = (Door*)bigAlloc(sizeof(Door) * (size_t)(w->npoi + nk + 1)), doorOf_ = (uint16_t*)bigAlloc(2 * (size_t)(w->nedge + 1));
   if (!door_ || !doorOf_) return false;
   int n = 0;
   for (int i = 0; i < w->npoi; ++i) {
     float s, l;
     const int e = w->nearestEdge(w->poi[i].x, w->poi[i].z, 34, &s, &l);
-    if (e >= 0 && w->edge[e].sw > 0) door_[n++] = {(int16_t)i, (int16_t)e, s, (int8_t)(l >= 0 ? 1 : -1)};
+    const WPoi& o = w->poi[i];
+    if (e >= 0 && w->edge[e].sw > 0) door_[n++] = {(int16_t)i, (int16_t)e, s, (int8_t)(l >= 0 ? 1 : -1), {o.x, o.y, o.z}, {-sinF(o.yaw), 0, -cosF(o.yaw)}};
   }
+  for (int i = 0; i < w->nprop; ++i) {
+    if (w->prop[i].kind != (int)PropKind::Kiosk) continue;
+    const V3 at = WorldData::propPos(w->prop[i]);
+    float s, l;
+    const int e = w->nearestEdge(at.x, at.z, 34, &s, &l);
+    if (e < 0 || w->edge[e].sw <= 0) continue;
+    const V3 mid = w->along(e, s, 0);
+    door_[n++] = {-1, (int16_t)e, s, (int8_t)(l >= 0 ? 1 : -1), at, norm(V3{at.x - mid.x, 0, at.z - mid.z})};   // se compra de espaldas a la calzada
+  }
+  for (int i = 0; m && i < m->nbld; ++i) {
+    const vi::Building& b = m->bld[i];
+    if (!tiendas(b) || b.sign) continue;           // con numero de local ya esta
+    const V3 at = b.world({(vi::hash01((uint32_t)i, 5) - .5f) * b.w() * .5f, b.y, b.d() * .5f});
+    float s, l;
+    const int e = w->nearestEdge(at.x, at.z, 24, &s, &l);
+    if (e >= 0 && w->edge[e].sw > 0 && fabsf(l) - w->edge[e].hw < w->edge[e].sw + 4) door_[n++] = {-2, (int16_t)e, s, (int8_t)(l >= 0 ? 1 : -1), at, {b.s, 0, b.c}};
+  }
+  ndoor_ = n;
   std::sort(door_, door_ + n, [](const Door& a, const Door& b) { return a.edge < b.edge; });
   for (int e = 0, k = 0; e <= w->nedge; ++e) { while (k < n && door_[k].edge < e) ++k; doorOf_[e] = (uint16_t)k; }
   return true;
@@ -127,6 +152,8 @@ void Multitud::streets(const Crowd::Context& c) {
     const float k = near * kStreetD[E.zone % WZ_COUNT] * hourly(E.zone, c.hour) * wet * (E.cls == WC_AVENUE ? 1.25f : 1.f) * (b - a) * density;
     for (int s = 0; s < 2; ++s) all += q.want[s] = k * (.62f + .76f * vi::hash01((uint32_t)(e * 2 + s), (uint32_t)half));   // unas aceras mas llenas que otras
   });
+  nnear_ = 0;
+  for (int i = 0; i < ndoor_ && nnear_ < 24; ++i) if (flat(door_[i].at, c.focus) < R * .85f) near_[nnear_++] = (int16_t)i;
   // Plazas, parques y playa: que parte de los alrededores es suelo donde estar. Se tantea y se guarda la media
   int hit = 0;
   for (int k = 0; k < 6; ++k) {
@@ -149,6 +176,8 @@ void Multitud::populate(const Crowd::Context& c, Crowd& C, int tries) {
     if (r % 7 == 0 && haveOpen_ < wantOpen_ && open(c, C)) continue;
     if (r % 11 == 1 && bench(c, C)) continue;
     if (r % 13 == 2 && stop(c, C)) continue;
+    if (r % 17 == 3 && queue(c, C)) continue;
+    if (r % 23 == 4 && show(c, C)) continue;
     if (!nst_) continue;
     int k = (int)((r >> 8) % (uint32_t)nst_), s = (int)(r >> 7 & 1);
     // La calle mas necesitada de unas cuantas al azar
@@ -208,12 +237,12 @@ bool Multitud::place(int k, int s, const Crowd::Context& c, Crowd& C) {
 void Multitud::still(Gente& q, const Crowd::Context& c) {
   const float r = rng_.f();
   q.st = St::Stand, q.t = rng_.r(4, 16);
-  if (c.rain > .4f || r < .40f) q.act = FP_PHONE, q.why = 3;
+  if (c.rain > .4f || r < .40f) q.act = FP_PHONE, q.why = Telefono;
   else if (r < .72f && q.edge >= 0) {            // escaparate: pegado a la fachada y de espaldas a la calle
     V3 d;
     w_->along(q.edge, q.s, 0, &d);
     const float k = (float)q.side;
-    q.act = FP_IDLE, q.why = 1, q.yaw = rumbo(-d.z * k, d.x * k) + rng_.r(-.4f, .4f);
+    q.act = FP_IDLE, q.why = Escaparate, q.yaw = rumbo(-d.z * k, d.x * k) + rng_.r(-.4f, .4f);
   } else q.act = (uint8_t)(FP_IDLE + (rng_.u() & 1)), q.why = 0, q.yaw += rng_.r(-1.4f, 1.4f);
 }
 bool Multitud::open(const Crowd::Context& c, Crowd& C) {
@@ -231,7 +260,8 @@ bool Multitud::open(const Crowd::Context& c, Crowd& C) {
   q.p = q.home = q.to = p, q.yaw = rng_.r(-PI, PI), q.st = St::Roam, q.v *= .85f;
   const int m2 = rng_.f() < .72f ? bring(i, C, 3) : 0;
   const float k = rng_.f();
-  if (m2 && k < .72f) q.st = St::Talk, q.t = rng_.r(25, 120);
+  if (m2 && k < .30f && (m == GM_GRASS || m == GM_SAND) && c.rain < .1f) q.st = St::Talk, q.t = rng_.r(60, 200), q.why = Suelo, q.act = FP_SIT;   // de merienda
+  else if (m2 && k < .72f) q.st = St::Talk, q.t = rng_.r(25, 120);
   else if (k < .5f) q.st = St::Stand, q.t = rng_.r(8, 40), q.act = m == GM_SAND || k < .16f ? FP_SIT : k < .3f ? FP_PHONE : FP_IDLE;
   if (q.act == FP_SIT) q.p.y -= .40f;            // en el suelo, no en un banco
   for (int j = 0; m2 && j < top_; ++j) if (g[j].folk >= 0 && g[j].lead == i) g[j].p = q.p, follow(j, 9);
@@ -278,10 +308,78 @@ bool Multitud::stop(const Crowd::Context& c, Crowd& C) {   // en la marquesina, 
   Gente& q = g[i];
   V3 d;
   q.p = t_->lanes.at(b.lane, b.s + rng_.r(-3, 3), t_->lanes.E(b.lane).hw + rng_.r(1.2f, 2.4f), &d), q.p.y += .14f;
-  q.st = St::Stand, q.why = 2, q.act = rng_.f() < .4f ? FP_PHONE : FP_IDLE, q.t = rng_.r(40, 120), q.yaw = rumbo(d.z, -d.x) + rng_.r(-.5f, .5f);
+  q.st = St::Stand, q.why = Autobus, q.act = rng_.f() < .4f ? FP_PHONE : FP_IDLE, q.t = rng_.r(40, 120), q.yaw = rumbo(d.z, -d.x) + rng_.r(-.5f, .5f);
   q.edge = (int16_t)Lanes::edge(b.lane), q.side = Lanes::dir(b.lane) ? -1 : 1, q.dir = 1;
   const WEdge& E = w_->edge[q.edge];
   q.s = Lanes::dir(b.lane) ? E.len - E.trimB - b.s : E.trimA + b.s;
+  return true;
+}
+// El sitio de cada uno en la fila: a un lado de la puerta y pegados a la fachada
+V3 Multitud::turnoFila(int d, int k, float* yaw) const {
+  const V3 o = door_[d].at, out = door_[d].out, side = V3{-out.z, 0, out.x} * (o.x + o.z > floorf(o.x + o.z) + .5f ? 1.f : -1.f);
+  const bool puesto = door_[d].poi == -1;        // en el quiosco, el primero esta ante el mostrador
+  *yaw = puesto && !k ? rumbo(-out.x, -out.z) : rumbo(-side.x, -side.z);
+  return o + out * ((puesto ? 1.65f : .95f) + .12f * (float)(k & 1)) + side * ((puesto ? 0 : 1.1f) + .82f * (float)k);
+}
+bool Multitud::queue(const Crowd::Context& c, Crowd& C) {
+  if (!nnear_ || c.hour < 8 || c.hour > 22 || c.rain > .5f || c.quiet) return false;
+  const int d = near_[rng_.i(nnear_)];
+  const V3 at = door_[d].at;
+  const uint32_t h = vi::hash((uint32_t)d * 7u + 3u, (uint32_t)(c.hour * 1.5f));
+  if (h % 5 > 2) return false;                   // a cada hora, unos comercios con gente esperando y otros no
+  const int most = 2 + (int)(h >> 8 & 3);
+  int last = -1;
+  for (int i = 0; i < top_; ++i) if (g[i].folk >= 0 && g[i].why == Fila && g[i].next == d) last = std::max(last, (int)g[i].nside);
+  for (const Ped& p : C.ped) if (p.on && p.why == Fila && flat(p.p, at) < 8) return false;   // a esa ya le ha dado cuerpo el jugador
+  if (last + 1 >= most) return false;
+  float ya;
+  V3 p = turnoFila(d, last + 1, &ya);
+  uint8_t m;
+  if (!C.open(p, m) || reserved(c, p) || !unseen(c, p)) return false;
+  if (GroundHit q; c_->ground(p.x, p.z, p.y + 1.5f, q)) p.y = q.y;
+  const int i = add(C.folk.pick(p, rng_.u(), w_->zoneAt(p.x, p.z)), C);
+  if (i < 0) return false;
+  Gente& q = g[i];
+  q.p = q.to = q.home = p, q.yaw = ya, q.st = St::Stand, q.why = Fila, q.next = (int16_t)d, q.nside = (int8_t)(last + 1), q.t = last < 0 ? rng_.r(6, 20) : 90, q.act = rng_.f() < .3f ? FP_PHONE : FP_IDLE;
+  q.edge = door_[d].edge, q.side = door_[d].side, q.dir = rng_.f() < .5f ? 1 : -1, q.s = clampf(door_[d].s, w_->edge[q.edge].trimA + 3.1f, w_->edge[q.edge].len - w_->edge[q.edge].trimB - 3.1f);
+  return true;
+}
+bool Multitud::show(const Crowd::Context& c, Crowd& C) {
+  if (c.hour < 10 || c.hour > 23.5f || c.rain > .15f || c.quiet || wantOpen_ < 10 || stats.artistas) return false;
+  const float a = rng_.r(0, 2 * PI), r = kRadio * .8f * sqrtf(rng_.f());
+  V3 at{c.focus.x + sinF(a) * r, c.focus.y, c.focus.z + cosF(a) * r};
+  uint8_t m;
+  if (!C.open(at, m) || m == GM_SIDEWALK) return false;
+  if (const int z = w_->zoneAt(at.x, at.z); z != WZ_DOWNTOWN && z != WZ_FINANCIAL && z != WZ_BEACH && z != WZ_PARK) return false;
+  if (vi::hash((uint32_t)(at.x / 140) * 71u + (uint32_t)(at.z / 140), (uint32_t)c.hour) % 5 > 1) return false;   // a esa hora, en unas plazas si y en otras no
+  for (const Ped& p : C.ped) if (p.on && p.why == Artista) return false;
+  auto suelo = [&](V3& p) { if (GroundHit h; c_->ground(p.x, p.z, p.y + 2.5f, h)) p.y = h.y; };
+  suelo(at);
+  bool lejos = !reserved(c, at) && unseen(c, at);
+  for (int k = 0; k < 4 && lejos; ++k) lejos = unseen(c, at + ahead((float)k * PI * .5f) * 3.8f);   // el corro entero tiene que salir donde nadie mira
+  if (!lejos) return false;
+  float s, l;                                    // de cara a la calle, que es de donde llega la gente
+  const int e = w_->nearestEdge(at.x, at.z, 60, &s, &l);
+  const V3 calle = e >= 0 ? w_->along(e, s, 0) : c.focus;
+  const float ya = rumbo(calle.x - at.x, calle.z - at.z);
+  const int i = add(C.folk.pick(at, rng_.u(), w_->zoneAt(at.x, at.z)), C);
+  if (i < 0) return false;
+  const float dura = rng_.r(90, 220);
+  g[i].p = g[i].to = g[i].home = at, g[i].yaw = ya, g[i].st = St::Stand, g[i].why = Artista, g[i].act = FP_WAVE, g[i].t = dura;
+  int n = 0;
+  for (int k = 0, all = 6 + rng_.i(6); k < all; ++k) {
+    const float b = ya + ((float)k - (float)(all - 1) * .5f) * .36f + rng_.r(-.08f, .08f), d = 2.9f + (k & 1 ? .85f : 0) + rng_.r(-.15f, .25f);
+    V3 p = at + ahead(b) * d;
+    if (!C.open(p, m)) continue;
+    suelo(p);
+    int j = -1;
+    for (int z = 0; z < 4 && j < 0; ++z) j = add(C.folk.pick(p, rng_.u(), w_->zoneAt(p.x, p.z)), C);
+    if (j < 0) continue;
+    Gente& q = g[j];
+    q.p = q.to = q.home = p, q.yaw = rumbo(at.x - p.x, at.z - p.z) + rng_.r(-.15f, .15f), q.st = St::Stand, q.why = Publico, q.act = (uint8_t)(rng_.f() < .3f ? (int)FP_PHONE : FP_IDLE + (k & 1)), q.t = dura * rng_.r(.4f, 1);
+    ++n;
+  }
+  haveOpen_ += 1 + n;
   return true;
 }
 // Fin de la acera: dobla la esquina o espera para cruzar. El mismo recorrido que hacen los peatones completos
@@ -309,8 +407,8 @@ bool Multitud::shop(Gente& q, float was, const Crowd::Context& c) {
     const Door& d = door_[k];
     if (d.side != q.side || (was - d.s) * (q.s - d.s) > 0 || was == q.s) continue;
     if (c.hour < 8 || c.hour > 22.5f || rng_.f() > .34f || reserved(c, q.p)) return false;
-    const WPoi& o = w_->poi[d.poi];
-    q.st = St::Stand, q.why = 1, q.act = rng_.f() < .2f ? FP_PHONE : FP_IDLE, q.t = rng_.r(5, 26), q.yaw = rumbo(o.x - q.p.x, o.z - q.p.z) + rng_.r(-.3f, .3f);
+    const V3 o = d.at;
+    q.st = St::Stand, q.why = Escaparate, q.act = rng_.f() < .2f ? FP_PHONE : FP_IDLE, q.t = rng_.r(5, 26), q.yaw = rumbo(o.x - q.p.x, o.z - q.p.z) + rng_.r(-.3f, .3f);
     return ++stats.arrived, true;
   }
   return false;
@@ -323,6 +421,11 @@ void Multitud::meet(int i, const Crowd::Context& c, Crowd& C) {
     if (o.folk < 0 || o.lead >= 0 || j == i || o.jog || (o.st != St::Walk && o.st != St::Stand) || o.edge != q.edge || o.side != q.side || q.n + o.n > 4) continue;
     const float dx = o.p.x - q.p.x, dz = o.p.z - q.p.z;
     if (dx * dx + dz * dz > 49 || C.folk.relation(q.folk, o.folk) == Bond::None) continue;
+    if (rng_.f() < .35f && q.dir != o.dir) {     // van con prisa: se saludan con la mano y siguen
+      auto hola = [&](Gente& z, float a) { z.st = St::Stand, z.why = Saluda, z.act = FP_WAVE, z.t = 1.5f, z.yaw = a; };
+      hola(q, rumbo(dx, dz)), hola(o, rumbo(-dx, -dz)), ++stats.saludos, hola_ = (int16_t)i, holaA_ = (int16_t)j;
+      return;
+    }
     bool all = true;                             // los que van con uno tambien tienen que conocer al otro
     for (int k = 0; k < top_ && all; ++k) if (g[k].folk >= 0 && g[k].lead == j) all = C.folk.relation(q.folk, g[k].folk) != Bond::None;
     if (!all) continue;
@@ -344,7 +447,7 @@ void Multitud::follow(int i, float dt) {
   bool round = false;
   if (o.st == St::Talk || o.st == St::Stand) {
     const float a = o.yaw + (q.rank == 1 ? .25f * hand : q.rank == 2 ? 1.75f * hand : -1.4f * hand);
-    to = o.p + ahead(a) * (q.rank == 1 ? 1.05f : 1.2f), round = o.why != 1;
+    to = o.p + ahead(a) * (q.rank == 1 ? 1.05f : 1.2f), round = o.why != Escaparate;
     if (!round) to = o.p + r * (hand * .8f * (q.rank == 2 ? -1.f : (float)((q.rank + 1) / 2)));   // delante del escaparate, en fila
   } else
     to = o.p + r * (hand * (q.rank == 2 ? .08f : .78f)) - f * (q.rank == 1 ? 0 : q.rank == 2 ? 1.05f : 1.2f);
@@ -352,7 +455,8 @@ void Multitud::follow(int i, float dt) {
   const float l = sqrtf(d.x * d.x + d.z * d.z), k = dt > 5 ? 1 : fminf(1, dt * 3.2f), mv = l * k;
   q.p = {q.p.x + d.x * k, q.p.y + (o.p.y - q.p.y) * fminf(1, dt * 6), q.p.z + d.z * k};
   q.now = dt > 5 ? o.now : fminf(mv / dt, 5);
-  q.st = o.st, q.edge = o.edge, q.side = o.side, q.dir = o.dir, q.s = o.s, q.jog = o.jog;
+  q.st = o.st, q.edge = o.edge, q.side = o.side, q.dir = o.dir, q.s = o.s, q.jog = o.jog, q.why = o.why;
+  if (o.why == Suelo) q.act = FP_SIT; else if (q.act == FP_SIT) q.act = FP_IDLE;
   const float want = q.now > .5f && o.now > .3f ? o.yaw : q.now > .7f ? rumbo(d.x, d.z) : round ? rumbo(o.p.x - q.p.x, o.p.z - q.p.z) : o.yaw;
   q.yaw = dt > 5 ? want : wrap(q.yaw + wrap(want - q.yaw) * fminf(1, dt * 6));
 }
@@ -426,9 +530,18 @@ void Multitud::step(int i, float dt, const Crowd::Context& c, Crowd& C) {
       }
       break;
     case St::Stand: case St::Talk:
+      if (q.why == Fila) {                       // la fila avanza cuando sale el primero
+        if (toward(1)) {
+          float ya;
+          bool busy = false;
+          for (int k = 0; k < top_ && q.nside > 0; ++k) busy |= g[k].folk >= 0 && g[k].why == Fila && g[k].next == q.next && g[k].nside == q.nside - 1;
+          if (q.nside > 0 && !busy && ((int)frame_ + i) % 5 == 0) --q.nside, q.t = q.nside ? 90 : rng_.r(5, 16);
+          q.to = turnoFila(q.next, q.nside, &ya), q.yaw = wrap(q.yaw + wrap(ya - q.yaw) * fminf(1, dt * 5));
+        }
+      } else if (q.why == Artista) q.act = (uint8_t)((frame_ / 40 + (uint32_t)q.folk) % 5 < 2 ? (uint32_t)FP_WAVE : FP_TALK + (frame_ / 9) % 3), q.yaw = wrap(q.yaw + dt * .5f * sinF((float)frame_ * .013f));
       if ((q.t -= dt) > 0 && !(reserved(c, q.p) && q.t > .5f)) break;
       if (q.act == FP_SIT) q.p.y += .40f;
-      q.why = 0, q.act = FP_IDLE;
+      q.why = Nada, q.act = FP_IDLE;
       if (q.edge >= 0) q.st = St::Walk; else q.st = St::Roam, q.to = q.p, q.home = q.p;
       break;
     case St::Sit:                                // se levanta y vuelve a la acera
@@ -467,6 +580,7 @@ void Multitud::update(float dt, const Crowd::Context& c, Crowd& C) {
   for (int i = 0; i < nst_; ++i) st_[i].have[0] = st_[i].have[1] = 0;
   haveOpen_ = 0;
   auto& S = stats;
+  S.filas = S.artistas = S.publico = S.suelo = 0;
   S.all = S.grouped = S.walking = S.talking = S.sitting = S.waiting = S.crossing = S.roaming = 0;
   const float speed = sqrtf(c.playerVel.x * c.playerVel.x + c.playerVel.z * c.playerVel.z);
   const bool driving = c.playerCar >= 0 && speed > 5;
@@ -488,6 +602,7 @@ void Multitud::update(float dt, const Crowd::Context& c, Crowd& C) {
     }
     ++S.all, S.grouped += q.lead >= 0 || q.n > 1;
     (q.st == St::Talk ? S.talking : q.st == St::Sit ? S.sitting : q.st == St::Wait ? S.waiting : q.st == St::Cross ? S.crossing : q.st == St::Roam || q.edge < 0 ? S.roaming : S.walking) += 1;
+    S.filas += q.why == Fila, S.artistas += q.why == Artista, S.publico += q.why == Publico, S.suelo += q.why == Suelo;
     if (q.edge < 0) ++haveOpen_;
     else if (const int m = mark_[q.edge]) { uint8_t& h = st_[m - 1].have[q.side > 0]; if (h < 250) ++h; }
     q.voz = fmaxf(0, q.voz - dt);
@@ -515,7 +630,8 @@ bool Multitud::promote(int i, Crowd& C, const Crowd::Context& c, bool force) {
   if (free < n + (force ? 0 : 4)) return false;
   int lead = -1;
   for (int k = 0; k < n; ++k) {
-    const Gente o = g[who[k]];
+    Gente o = g[who[k]];
+    if (o.act == FP_SIT && o.st != St::Sit) o.p.y += .40f, o.home.y = o.to.y = o.p.y;   // del suelo
     C.folk.vida[o.folk].cuerpo = 0;
     const int a = C.alloc(o.folk);
     g[who[k]].folk = -1;
@@ -523,6 +639,8 @@ bool Multitud::promote(int i, Crowd& C, const Crowd::Context& c, bool force) {
     Ped& p = C.ped[a];
     p.p = o.p, p.yaw = o.yaw, p.u = o.u, p.jog = o.jog, p.pace = o.v, p.body.phase = o.phase * 2 * PI;
     p.v = ahead(o.yaw) * o.now, p.home = o.home, p.goal = o.p;
+    p.why = o.why == Fila || o.why == Publico || o.why == Artista || o.why == Suelo ? o.why : 0;
+    if (o.why == Suelo) p.body.set(Anim::Sit), p.body.fade = 1;
     if (o.now > .3f) {                           // el cuerpo llega ya andando, con los pies en su sitio: unos pasos en vacio
       p.body.set(Anim::Move), p.body.fade = 1;
       for (int z = 12; z >= 0; --z) p.body.track(o.p - p.v * ((float)z * (1 / 30.f)), o.yaw, 1 / 30.f), p.body.update(1 / 30.f, o.now);
@@ -543,14 +661,14 @@ bool Multitud::promote(int i, Crowd& C, const Crowd::Context& c, bool force) {
       case St::Cross: p.st = PedDo::Cross, p.goal = o.to, p.t = 0; break;
       case St::Sit: p.st = PedDo::Sit, p.t = o.t, p.body.anim = Anim::Sit; break;
       case St::Stand:
-        if (o.act == FP_SIT) p.p.y += .40f;
-        p.st = PedDo::Idle, p.t = fmaxf(1, o.t), p.gear = o.act == FP_PHONE ? G_PHONE : 0, p.pose = o.act == FP_PHONE ? Anim::Phone : Anim::Idle;
+        if (o.act == FP_SIT) p.why = Suelo, p.body.set(Anim::Sit), p.body.fade = 1;
+        p.st = PedDo::Idle, p.t = fmaxf(1, o.why == Fila ? fminf(o.t, 14 + 9 * (float)o.nside) : o.t), p.gear = o.act == FP_PHONE ? G_PHONE : 0, p.pose = o.act == FP_PHONE ? Anim::Phone : Anim::Idle;
         break;
       case St::Talk: p.st = PedDo::Idle, p.t = fmaxf(3, o.t); break;
       case St::Roam: p.st = PedDo::Roam, p.goal = o.to, p.t = o.t; break;
       case St::Run: p.st = PedDo::Walk, C.react(a, PedDo::Panic, o.home, .05f); break;
     }
-    if (o.edge < 0 && o.st != St::Sit && o.st != St::Run && o.st != St::Roam) p.st = PedDo::Roam, p.goal = o.p, p.home = o.home, p.t = fmaxf(1, o.t);
+    if (o.edge < 0 && !p.why && o.st != St::Sit && o.st != St::Run && o.st != St::Roam) p.st = PedDo::Roam, p.goal = o.p, p.home = o.home, p.t = fmaxf(1, o.t);
   }
   for (int k = 0; k < top_; ++k) if (g[k].folk >= 0 && g[k].lead == i) g[k].lead = -1, g[k].rank = 0, g[k].n = 1;   // el hueco de quien guiaba puede ser de otro enseguida
   (void)c;
@@ -587,18 +705,20 @@ bool Multitud::demote(int i, Crowd& C, float out) {
     Gente& q = g[a];
     q.p = p.p, q.yaw = p.yaw, q.v = p.pace, q.phase = p.body.phase / (2 * PI), q.phase -= floorf(q.phase), q.u = p.u, q.jog = p.jog, q.home = p.home, q.now = sqrtf(p.v.x * p.v.x + p.v.z * p.v.z);
     ++stats.demoted;
+    if (p.why == Suelo && (p.st == PedDo::Idle || p.st == PedDo::With)) q.why = Suelo, q.act = FP_SIT, q.p.y -= .40f;
+    else if (p.why == Artista || p.why == Publico) q.why = p.why;
     if (lead >= 0 && C.folk.relation(p.folk, g[lead].folk) == Bond::None) {   // dos desconocidos que charlaban: cada uno se ira por su lado
       q.st = p.edge >= 0 ? St::Talk : St::Stand, q.edge = p.edge, q.s = p.s, q.side = p.side, q.dir = p.dir, q.t = fmaxf(2, p.t);
       continue;
     }
-    if (lead >= 0) { q.lead = (int16_t)lead, q.rank = g[lead].n++, q.st = g[lead].st, q.act = p.st == PedDo::Sit ? FP_SIT : FP_IDLE; if (p.st == PedDo::Sit) q.st = St::Sit, q.t = p.t; continue; }
+    if (lead >= 0) { q.lead = (int16_t)lead, q.rank = g[lead].n++, q.st = g[lead].st, q.act = p.st == PedDo::Sit || q.why == Suelo ? FP_SIT : FP_IDLE; if (p.st == PedDo::Sit) q.st = St::Sit, q.t = p.t; continue; }
     lead = a, q.n = 1;
     q.edge = p.edge, q.s = p.s, q.side = p.side, q.dir = p.dir, q.to = p.goal, q.next = p.next, q.nside = p.nside, q.ndir = p.ndir, q.t = p.t;
     switch (p.st) {
       case PedDo::Corner: q.st = St::Corner; break;
       case PedDo::WaitCross: q.st = St::Wait; break;
       case PedDo::Cross: q.st = St::Cross; break;
-      case PedDo::Idle: q.st = n > 1 ? St::Talk : St::Stand, q.act = p.gear == G_PHONE ? FP_PHONE : FP_IDLE; break;
+      case PedDo::Idle: q.st = n > 1 ? St::Talk : St::Stand, q.act = q.why == Suelo ? FP_SIT : p.gear == G_PHONE ? FP_PHONE : FP_IDLE; break;
       case PedDo::Talk: q.st = St::Talk; break;
       case PedDo::Sit: q.st = St::Sit, q.act = FP_SIT; break;
       case PedDo::Panic: case PedDo::Flee: case PedDo::Dodge: q.st = St::Run, q.home = p.scene, q.t = 6, q.turn = false; break;
@@ -729,7 +849,7 @@ bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
   const float d = sqrtf(d2);
   bool flip;
   const Cell* c = fig_->pick(sub, frame, p.yaw - rumbo(-dx, -dz), S.h * w.focal() / d, flip);
-  out->add(p.p, S.w * .5f, S.h, c, lut, flip, d);
+  out->add(p.why == Suelo && frame == FP_SIT ? p.p - V3{0, .40f, 0} : p.p, S.w * .5f, S.h, c, lut, flip, d);
   return true;
 }
 void Multitud::draw(Gfx& G, const WorldView& w, Figurantes& f) {
@@ -756,6 +876,7 @@ void Multitud::draw(Gfx& G, const WorldView& w, Figurantes& f) {
     if (q.fresh) paint(i);
     int frame;
     if (q.now > .3f) frame = q.now > 2.2f ? FP_RUN + ((int)(q.phase * 4) & 3) : FP_WALK + ((int)(q.phase * 8) & 7);
+    else if (q.act == FP_SIT) frame = FP_SIT;    // en un banco, o todos en el cesped
     else if (q.st == St::Talk) {                 // en un corro habla uno cada vez, y gesticula
       const Gente& o = q.lead >= 0 ? g[q.lead] : q;
       const uint32_t turn = (beat / 9 + (uint32_t)o.folk) % (uint32_t)(o.n ? o.n : 1);

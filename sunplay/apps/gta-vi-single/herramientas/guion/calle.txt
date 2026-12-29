@@ -220,3 +220,19 @@ calma: Claro, claro, ya circulo.
 enojo: ¿Otra vez? Si solo estamos conversando.
 preocupado: Agente, escuché ruidos raros en esa esquina.
 alegre: ¡Gracias por pasar, oficial!
+[esperar.fila]
+duda: ¿Esta es la fila?
+enojo: ¡Oiga, la fila empieza allá atrás!
+calma: Dicen que el café de aquí es el mejor.
+nervioso: Media hora de fila por un sándwich.
+alegre: Ya casi, ya casi. Somos los siguientes.
+[artista]
+alegre: ¡Acérquense, acérquense, que no muerdo!
+grito: ¡Y ahora, sin manos!
+alegre: ¡Gracias, gracias! ¡Son un público maravilloso!
+duda: ¿Quién me presta una moneda? ¡Prometo no devolverla!
+[publico]
+alegre: ¡Bravo! ¡Otra, otra!
+sorpresa: ¿Cómo hizo eso?
+alegre: ¡Qué bueno es!
+calma: Este mismo estaba la semana pasada en la playa.

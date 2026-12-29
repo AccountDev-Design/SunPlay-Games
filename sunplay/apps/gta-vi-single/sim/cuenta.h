@@ -35,6 +35,7 @@ inline void detalle(Partida& P) {
   int cars = 0;
   for (int i = 0; i < Vehicles::kMax; ++i) cars += P.s.cars[i].mode != CarMode::None;
   printf("  caravana %d (querria %.0f), dibujados %d, coches completos %d; parados %d, espera mayor %d s; suben %d bajan %d, retirados %d\n", C.all, C.want, C.drawn, cars, C.stopped, C.maxWait, C.promoted, C.demoted, C.recycled);
+  printf("  en la calle: %d en filas, %d artistas con %d mirando, %d sentados en el suelo; %d saludos, %d encuentros\n", S.filas, S.artistas, S.publico, S.suelo, S.saludos, S.met);
   printf("  multitud %d (querria %.0f), dibujados %d, cuerpos completos %d; andan %d, charlan %d, sentados %d, esperan %d, cruzan %d, pasean %d; en grupo %d; suben %d bajan %d\n", S.all, S.want, S.drawn, full, S.walking, S.talking, S.sitting, S.waiting, S.crossing, S.roaming, S.grouped, S.promoted, S.demoted);
 #else
   (void)P;

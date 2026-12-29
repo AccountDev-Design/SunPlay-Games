@@ -178,7 +178,7 @@ class CrimeSystem {
   // Despues de quitarle el coche a alguien: se lo ve sentarse en el, arrancar y marcharse, y no se queda callado
   struct Robo { int16_t car = -1; Emisor dueno; float t = 0; uint8_t stage = 0; V3 at; } robo_;
   void stolen(float dt);
-  float jackSay_ = 0, chocaT_ = 0;
+  float callT_ = 0, chocaT_ = 0;
   int jackCar_ = -1, pulled_ = -1;               // pulled_: conductor que esta saliendo
   Driver jackHow_ = Driver::Abandon;
   float jackT_ = 0, jackNeed_ = 0;

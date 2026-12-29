@@ -61,7 +61,7 @@ int main(int argc, char** argv) {
             const Vehicle& v = s.cars[i];
             if (v.mode == CarMode::None || i == c || Bot::flat(v.p, p) > 28) continue;
             const Driver& d = s.traffic.d_[i];
-            printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet);
+            printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d mision %d suyo %d%d plaza %d policia %d", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet, v.mission, v.owned, v.used, v.garage, v.police);
             printf(d.on ? "; carril %d sigue %d%s%s espera %.0f trabado %.0f giro %.1f s %.1f\n" : "\n", d.lane, d.next, d.inCurve ? " en el cruce" : "", d.granted ? " con paso" : "", d.wait, d.blocked, d.turn, d.s);
             if (d.on && (v.fleet < 0 || d.blocked > 60)) {
               float lv = 0;

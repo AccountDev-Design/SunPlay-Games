@@ -250,6 +250,16 @@ void Session::boarders() {
   }
 }
 void Session::clearRoad(const Crowd::Context& c) {
+  // Con la pantalla en negro (al repetir una mision, por ejemplo) se recogen los coches que se quedaron tirados en el intento anterior:
+  // varios en el mismo cruce lo dejaban cerrado. Los del jugador no se pierden: quedan junto a la acera
+  for (int i = 0; c.fill && i < Vehicles::kMax; ++i) {
+    Vehicle& k = cars[i];
+    if (k.mode != CarMode::Loose || k.driver || k.mate || k.mission || k.police || k.garage >= 0 || k.fleet >= 0 || i == player.car() || i == player.entering() || i == riderCar || i == taxiCar) continue;
+    if (flat(k.p, player.pos()) < 9) continue;
+    if (V3 at; k.owned) {
+      if (float yaw; curb(k.p, Vehicles::dims(k.kind).length * .5f, false, &at, &yaw) && flat(at, k.p) > 1.5f) k.p = at, k.yaw = yaw, k.v = {}, k.n = {0, 1, 0};
+    } else cars.remove(i);
+  }
   if (((int)(time * 30) & 15) != 0) return;      // un par de veces por segundo
   for (int i = 0; i < Vehicles::kMax; ++i) {
     float& b = traffic.blame[i];

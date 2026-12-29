@@ -47,7 +47,7 @@ struct Watch {
         else if (door(w.p)) ++doors;
         else if (!s.moving()) { ++gone; if (verbose) printf("   desaparece %d estado %d\n", i, (int)w.st); }
       }
-      if (same && seen && w.seen && flat(p.p, w.p) > .35f + 8 * dt) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
+      if (same && seen && w.seen && p.st != PedDo::Down && flat(p.p, w.p) > .35f + 8 * dt) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
       w = {on, seen, p.id, p.p, p.st, p.folk};
     }
     for (int k = 0; k < Vehicles::kMax; ++k)

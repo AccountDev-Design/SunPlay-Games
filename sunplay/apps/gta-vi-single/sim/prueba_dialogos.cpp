@@ -24,7 +24,7 @@ struct Oido {                                    // mira cada imagen lo que se o
   std::map<std::string, float> cuando;
   std::set<std::string> textos;
   std::vector<std::string> diario;
-  explicit Oido(Consola& c) : C(c), D(c.g.s->dialogo) {}
+  explicit Oido(Consola& c) : C(c), D(c.g.s->dialogo) { sil_ = D.stats.silencios; }
   void mira() {
     now += 1 / 30.f;
     int vivas = 0;
@@ -51,7 +51,7 @@ struct Oido {                                    // mira cada imagen lo que se o
       Linea& l = r[i];
       if (l.on && (!q.on || l.text != q.text || q.t < l.t - .05f)) {   // ha terminado
         const float need = fminf(Dialogo::leer(l.text.c_str()), 99);
-        bool mas = false;                        // lo ha quitado algo que importa mas, o alguien lo ha interrumpido
+        bool mas = D.stats.silencios != sil_;    // lo ha quitado algo que importa mas, o alguien lo ha interrumpido
         for (const auto& k : D.rotulo) mas |= k.on && k.prio > l.prio;
         if (l.t < need - .1f && !mas && !l.cortado) { ++cortas; printf("     corto (%.2f de %.2f s): %s\n", l.t, need, l.text.c_str()); }
         menos = fminf(menos, l.cortado || mas ? menos : l.t), ++leidas, cortadas += l.cortado || mas;
@@ -75,10 +75,11 @@ struct Oido {                                    // mira cada imagen lo que se o
       h[i].sub |= on;
       if (h[i].sub && !on && q.total - q.t > 1) { bool mas = false; for (const auto& k : D.rotulo) mas |= k.on && k.prio > q.prio; tarde += !mas; }
     }
+    sil_ = D.stats.silencios;
     solapes += D.rotulo[0].on && D.rotulo[1].on && !strcmp(D.rotulo[0].text, D.rotulo[1].text);
     dobles += D.rotulo[0].on && D.rotulo[1].on;
   }
-  int cortadas = 0;
+  int cortadas = 0, sil_ = 0;
   void frame(const Input& in, bool draw = false) { C.frame(in, draw), mira(); }
   void espera(float sec, bool draw = false) { for (int i = 0; i < (int)(sec * 30); ++i) frame({}, draw || i % 10 == 0); }
   void resumen(const char* que) {
