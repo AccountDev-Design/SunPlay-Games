@@ -249,6 +249,18 @@ void shopfront(const Face& f, const Building& b, float y, float h, bool detail, 
 }
 }  // namespace
 
+// Hasta donde bajan los cimientos en una cara: medio metro largo por debajo de lo mas hondo que hay al pie. En llano no se ven, y cinco metros de
+// muro bajo tierra tapaban, de cerca, media pantalla
+static float footing(const Face& f, const Building& b, float y) {
+  float low = y;
+  for (int i = 0; i <= 4; ++i)
+    for (float d : {.3f, 2.f}) {
+      const V3 p = b.world(f.at(f.w * (float)i * .25f, 0, d));
+      if (!mundo->loaded(p.x, p.z)) return y - 5;   // sin el relieve cargado no se sabe
+      low = minF2(low, mundo->terrain(p.x, p.z));
+    }
+  return maxF2(y - 5, low - .6f);
+}
 void buildBuilding(Mesher& m, int index, int lod) {
   const Building& b = mundo->bld[index];
   int n;
@@ -273,7 +285,7 @@ void buildBuilding(Mesher& m, int index, int lod) {
       const float foot = bottom ? y : k.y0;
       if (b.style == Style::Tanks || (b.style == Style::Factory && i >= 2) || (b.style == Style::Control && i == 0) || b.style == Style::Lookout) { f.plain(b.style == Style::Factory ? MT_GREY : MT_WHITE, 0, bottom ? y - 5 : k.y0, f.w, k.y1, 0, 6); continue; }
       if (b.style == Style::Control || b.style == Style::Terminal || b.style == Style::Hangar) {
-        if (bottom) f.plain(MT_BASE, 0, y - 5, f.w, y, 0);
+        if (bottom) f.plain(MT_BASE, 0, footing(f, b, y), f.w, y, 0);
         if (b.style == Style::Hangar && i == 0 && s == 0) {  // portones
           f.plain(l.wall, 0, y, f.w, k.y1, 0, 9);
           f.rect(MT_SHUTTER, f.w * .12f, y, f.w * .88f, k.y1 - 1.6f, .05f, {0, 0}, {6, 2});
@@ -283,12 +295,12 @@ void buildBuilding(Mesher& m, int index, int lod) {
       }
       if (b.style == Style::Gas) {
         if (i == 1) { f.plain(MT_WALL3, 0, k.y0, f.w, k.y1, 0); f.plain(MT_LAMP, 0, k.y0 + .28f, f.w, k.y0 + .42f, .02f); continue; }
-        if (bottom) f.plain(MT_BASE, 0, y - 5, f.w, y, 0);
+        if (bottom) f.plain(MT_BASE, 0, footing(f, b, y), f.w, y, 0);
         if (i == 0 && s == 0) { f.plain(MT_WHITE, 0, y, f.w, k.y1, 0), f.rect(MT_SHOP, .3f, y + .1f, f.w - .3f, y + 2.7f, .03f, {.254f, .012f}, {.496f, .488f}); continue; }
         f.plain(i == 0 ? MT_WHITE : MT_WALL3, 0, foot, f.w, k.y1, 0);
         continue;
       }
-      if (bottom) f.plain(MT_BASE, 0, y - 5, f.w, y + (house ? .35f : .0f), house ? .02f : 0, 6);
+      if (bottom) f.plain(MT_BASE, 0, footing(f, b, y), f.w, y + (house ? .35f : .0f), house ? .02f : 0, 6);
       if (bottom && shop > 0) {
         const bool front = s == 0 || ((s & 1) && hash(b.seed, (uint32_t)s) % 3 == 0);
         f.plain(b.style == Style::Shops ? l.wall : (Mt)(MT_WALL0 + (b.seed >> 9) % 6), 0, y, f.w, y + shop, 0, 5);

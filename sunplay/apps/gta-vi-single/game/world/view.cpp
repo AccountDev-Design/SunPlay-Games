@@ -77,14 +77,17 @@ bool WorldView::begin(const WorldData* w, Streamer* s, const Assets* common) {
       if (c1 > best) best = c1, signalArm_[i] = (int16_t)(bn * 8 + j);
     }
   }
-  // Mar abierto alrededor del mapa: una cuadricula que sigue a la camara
+  // Mar abierto, solo alrededor del mapa: dentro, cada trozo trae su agua. Antes seguia a la camara, y en la playa pasaba entero por debajo del paseo
   vi::Mesher& m = s->obra.table();                // la mesa de trabajo de la obra, que aun no ha empezado: no hace falta otra de 155 KB
   m.begin(extra().mat);
   const uint8_t A[4] = {235, 235, 235, 235};
-  for (int j = -2; j < 2; ++j)
-    for (int i = -2; i < 2; ++i) {
-      const float S = 468, x = (float)i * S, z = (float)j * S;
-      const V2 t[4] = {{0, 20}, {20, 20}, {20, 0}, {0, 0}};
+  constexpr float S = 936;                        // 40 vueltas de la textura; el mapa mide 4 x 4 de estas
+  static_assert(kWorldW == S * 4 && kWorldD == S * 4, "el mar rodea el mapa justo");
+  for (int j = -1; j <= 4; ++j)
+    for (int i = -1; i <= 4; ++i) {
+      if (i >= 0 && i < 4 && j >= 0 && j < 4) continue;
+      const float x = (float)i * S, z = (float)j * S;
+      const V2 t[4] = {{0, 40}, {40, 40}, {40, 0}, {0, 0}};
       m.quad(vi::MT_WATER, {x, 0, z + S}, {x + S, 0, z + S}, {x + S, 0, z}, {x, 0, z}, t, A);
     }
   m.finish(seaMem_, 12 << 10, sea_);
@@ -216,9 +219,9 @@ void WorldView::sector(Gfx& g, int s, float d) {
     return;
   }
   ++stats.sectors;
-  // Desde lo alto de la autopista, el tablero tapa la calle de debajo: lo primero que se pinta es lo de encima
+  // Desde lo alto de la autopista, el tablero tapa la calle de debajo, con su gente y sus coches: lo primero que se pinta es lo de encima
   const bool up = high_ && d < 60;
-  if (up && n->land.ncl) g.draw(n->land, at, nullptr, true);
+  if (up && n->land.ncl) g.drawAbove(n->land, at, 6, 16000);
   if (n->pave.ncl) g.draw(n->pave, at, nullptr, true);
   if (!up && n->land.ncl) g.draw(n->land, at, nullptr, true);
   props(g, s, d);
@@ -418,7 +421,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   g.open();
   for (int i = 0; i < n; ++i) sector(g, subs[i], dist[i]);
   if (c.eye.x > kWorldW - reach || c.eye.z > kWorldD - reach || c.eye.x < reach || c.eye.z < reach)   // mar abierto
-    g.draw(sea_, translate({floorf(c.eye.x / 23.4f) * 23.4f, vi::kSea - .25f, floorf(c.eye.z / 23.4f) * 23.4f}), nullptr, true);
+    g.draw(sea_, translate({0, vi::kSea - .25f, 0}), nullptr, true);
 }
 void WorldView::flush(Gfx& g) {
   g.sprites(tree_.s, tree_.n, tree_.tex, tree_.pal, CF_HOLES, 50);

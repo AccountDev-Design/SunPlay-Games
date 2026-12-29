@@ -141,7 +141,7 @@ GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
     }
   };
   if (STEP == 4) {
-    z += dz + (dz >> 1);                         // en el centro de cada cuatro
+    z += dz + (uint32_t)((int32_t)dz >> 1);      // en el centro de cada cuatro
     for (uint16_t* const e4 = c + (n & ~3) * 2; c != e4; c += 8, d += 8, z += dz * 4) depth(), one(0), one(2), one(4), one(6);
     if (c == e) return;
     depth();
@@ -827,6 +827,19 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
     if (xa >= xb) continue;
     const uint8_t* const t = texels + (line << wl);
     uint32_t u = u0 + du * (uint32_t)(xa - x0);
+    if (OP == OP_HOLES && du < 128) {            // muy ampliada (una palmera de cerca): de texel en texel, y los huecos de un salto
+      uint16_t *c = row + xa, *const e = row + xb;
+      do {
+        const uint32_t x = t[u >> 8 & um];
+        int n = (int)((float)(256 - (u & 255)) * inv) + 1;   // puntos que quedan de este texel
+        if (n > e - c) n = (int)(e - c);
+        u += du * (uint32_t)n;
+        if (x == kHole) { c += n; continue; }
+        const uint16_t s = *(const uint16_t*)(lut + x);
+        for (uint16_t* const f = c + n; c != f; ++c) if (zt > c[P]) c[P] = (uint16_t)zi, c[0] = s;
+      } while (c < e);
+      continue;
+    }
     for (uint16_t *c = row + xa, *const e = row + xb; c != e; ++c, u += du) {
       const uint32_t zd = c[P];
       if (zt <= zd) continue;
