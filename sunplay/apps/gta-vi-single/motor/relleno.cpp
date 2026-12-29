@@ -162,14 +162,25 @@ GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
 template <bool TEX, int OP>
 GP4_INLINE void mixIn(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView& tv, const uint8_t* lut, uint32_t alpha, uint32_t sky) {
   uint16_t* const e = c + n;
-  if (OP == OP_SHADOW) {
-    do {
+  if (OP == OP_SHADOW) {                         // dos puntos en cada cuenta: rojo y azul de uno con el verde del otro, y al reves
+    auto one = [&]() DENTRO {
       const uint32_t zi = z >> 16, zd = c[P];
       if (zd && zi + (zi >> 7) + 1 > zd) c[0] = packed((spread(c[0]) * (32 - (l >> 19))) >> 5);
-      ++c;
-      z += dz;
-      l += dl;
-    } while (c != e);
+      ++c, z += dz, l += dl;
+    };
+    if ((uintptr_t)c & 2) one();
+    for (; e - c >= 2; c += 2, z += dz * 2, l += dl * 2) {
+      const uint32_t k = 32 - (l >> 19), zi = z >> 16, zt = zi + (zi >> 7) + 1, a = c[P], b = c[P + 1];
+      if (zt <= a || zt <= b || !a || !b) {       // un contorno, el cielo o algo delante
+        if (a && zt > a) c[0] = packed((spread(c[0]) * k) >> 5);
+        if (b && zt > b) c[1] = packed((spread(c[1]) * k) >> 5);
+        continue;
+      }
+      HERE;
+      const uint32_t p = *(const uint32_t*)c;
+      *(uint32_t*)c = (((p & 0x07E0F81Fu) * k >> 5) & 0x07E0F81Fu) | (((p >> 5 & 0x07C0F83Fu) * k) & 0xF81F07E0u);
+    }
+    if (c != e) one();
   } else if (OP == OP_LIGHT) {
     // Suma con saturacion por canal, sin saltos: los bits de acarreo forman la mascara.
     do {
@@ -907,13 +918,21 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
   if (r.alpha & 0x80) {  // lote de imagenes: cada par de triangulos es un rectangulo
     for (const STri *t = r.tri, *e = t + r.n; t < e; t += 2) {
       const int X0 = t->x[0], X1 = t->x[2], Y0 = t->y[0], Y1 = t->y[2], top = (Y0 + 7) >> 4, xa = (X0 + 7) >> 4;
-      const int a = top < y0 ? y0 : top, b = (Y1 + 7) >> 4, bot = b > y1 ? y1 : b, x0 = xa < 0 ? 0 : xa, xb = (X1 + 7) >> 4, x1 = xb > W_ ? W_ : xb;
+      const int b = (Y1 + 7) >> 4, x0 = xa < 0 ? 0 : xa, xb = (X1 + 7) >> 4, x1 = xb > W_ ? W_ : xb;
+      int a = top < y0 ? y0 : top, bot = b > y1 ? y1 : b;
       if (a >= bot || x0 >= x1) continue;
+      const uint32_t zi = (uint32_t)roundI(t->iw[0] * zScale_ * 16384.f) >> 14;
+      {  // las filas de bloques de arriba y de abajo donde algo la tapa entera: un arbol detras de un edificio se recorria punto a punto
+        const uint16_t* const hz = hz_[work_(work, y0)];
+        auto shut = [&](int r) { for (int c = x0 >> 4; c <= (x1 - 1) >> 4; ++c) if (hz[r * BW + c] < zi) return false; return true; };
+        while (a < bot && shut((a - y0) >> 3)) a = y0 + (((a - y0) >> 3) + 1) * 8;
+        while (a < bot && shut((bot - 1 - y0) >> 3)) bot = y0 + ((bot - 1 - y0) >> 3) * 8;
+        if (a >= bot) continue;
+      }
       mark(x0, x1 - 1, a, bot - 1);
       const int lv = t->info & 7, wl = r.tex->wlog > lv ? r.tex->wlog - lv : 0, hl = r.tex->hlog > lv ? r.tex->hlog - lv : 0;
       const float ku = (float)(1 << wl) * .25f, kv = (float)(1 << hl) * .25f, du = (float)(t->uv[2][0] - t->uv[0][0]) * ku * 16 / (float)(X1 - X0), dv = (float)(t->uv[2][1] - t->uv[0][1]) * kv * 16 / (float)(Y1 - Y0);
       const uint32_t u = (uint32_t)roundI((float)t->uv[0][0] * ku + du * ((float)(x0 * 16 + 8 - X0) * (1 / 16.f))), v = (uint32_t)roundI((float)t->uv[0][1] * kv + dv * ((float)(top * 16 + 8 - Y0) * (1 / 16.f))) + (uint32_t)roundI(dv) * (uint32_t)(a - top);   // desde su primera fila: igual sea cual sea la franja
-      const uint32_t zi = (uint32_t)roundI(t->iw[0] * zScale_ * 16384.f) >> 14;
       const uint8_t* lut = (const uint8_t*)r.lut + (((uint32_t)t->l[0] << 4) & 0xF80);
       const auto rows = (r.flags & CF_LIGHT) == CF_LIGHT ? imageRows<OP_LIGHT> : r.flags & CF_BLEND ? imageRows<OP_BLEND> : imageRows<OP_HOLES>;
       rows(work + a * ROW, x0, x1, bot - a, zi, u, (uint32_t)roundI(du), v, (uint32_t)roundI(dv), r.texels + r.tex->ofs[lv], wl, (1u << wl) - 1, (1u << hl) - 1, lut, r.alpha & 63, &skyRow_[a].flat, (int)(sizeof(SkyRow) / 2),
