@@ -48,6 +48,7 @@ class Session {
   const char* street() const;              // calle o lugar donde esta el jugador
   V3 where() const { return poi_ >= 0 ? V3{poi(poi_).x, poi(poi_).y, poi(poi_).z} : player.pos(); }
   int deliver(ModelKind k, int paint, float health, float fuel);  // coche propio, aparcado cerca
+  void sitio(V3 p, ModelKind k, bool ya);  // hueco junto a la acera para el coche de una mision
   bool curb(V3 p, float half, bool onLane, V3* out, float* yaw) const;  // sitio libre junto a la acera
   bool rescue();                           // devuelve el coche atascado a la calzada mas cercana
   int taxi();                              // llama a un taxi: acude por la calle
@@ -151,7 +152,6 @@ class Session {
   void boarders();                         // quien acaba de sentarse en un vehiculo pasa a conducirlo o a acompanar
   void riders(Gfx& g);
   void clearRoad(const Crowd::Context& c);  // un coche abandonado en la calzada no puede dejar la calle parada para siempre
-  void sitio(V3 p, ModelKind k, bool ya);  // hueco junto a la acera para el coche de una mision
   void curbside(float dt);                 // un coche para junto a la acera y deja a alguien
   struct { int car = -1, ped = -1; float t = 0, next = 9; } drop_;
   void neighbour();                        // el otro protagonista, si anda cerca
