@@ -78,8 +78,7 @@ bool WorldView::begin(const WorldData* w, Streamer* s, const Assets* common) {
     }
   }
   // Mar abierto alrededor del mapa: una cuadricula que sigue a la camara
-  vi::Mesher m;
-  if (!m.create()) return false;
+  vi::Mesher& m = s->obra.table();                // la mesa de trabajo de la obra, que aun no ha empezado: no hace falta otra de 155 KB
   m.begin(extra().mat);
   const uint8_t A[4] = {235, 235, 235, 235};
   for (int j = -2; j < 2; ++j)
@@ -161,7 +160,7 @@ void WorldView::props(Gfx& g, int s, float sd) {
     M4 m = rotY((float)q.yaw * (2 * PI / 256));
     if (q.scale != 64) for (int j = 0; j < 12; ++j) m.m[j] *= k;
     m.m[12] = x, m.m[13] = y, m.m[14] = z;
-    const float d = sqrtf(d2) / lod;
+    const float d = sqrtf(d2) / (lod * fine_);
     const ObjSet& o = *prop_[q.kind];
     ++stats.props;
     if (q.kind == (int)PropKind::Container) {
@@ -202,7 +201,7 @@ void WorldView::trees(Gfx& g, int s, const vi::NearSlot& n, float sd) {
     for (int j = 0; j < 12; ++j) m.m[j] *= k;
     m.m[12] = x, m.m[13] = y - .1f, m.m[14] = z;
     const float d = sqrtf(d2);
-    g.draw(prop_[t.kind]->pick(d < 8 ? d / lod : maxF2(17, d * 1.6f / lod)), m);   // de cerca, uno o dos con todo el detalle
+    g.draw(prop_[t.kind]->pick(d < 8 * fine_ ? d / (lod * fine_) : maxF2(17, d * 1.6f / (lod * fine_))), m);   // de cerca, uno o dos con todo el detalle
     if (d < 14 && t.kind != (int)PropKind::Bush) shadow(g, *shTree_, {x, y, z}, mundo->normal(x, z), 0, k);
     ++stats.trees;
   }
@@ -372,9 +371,9 @@ void WorldView::building(Gfx& g, int id, const Mesh* close, float dist, int bott
   w.m[0] = b.c, w.m[2] = -b.s, w.m[8] = b.s, w.m[10] = b.c, w.m[12] = b.x, w.m[14] = b.z;
   const Mesh* far = s_->obra.farBuilding(id);
   const bool have = close && close->ncl;
-  const Mesh* use = have && (dist < 135 * p_.lod || !far) ? close : far;
+  const Mesh* use = have && (dist < 135 * lod() || !far) ? close : far;
   if (have) {
-    const float near = (30 + vi::buildingHeight(b) * .10f) * p_.lod * (p_.lod < .42f ? .6f : 1);   // con el detalle al minimo, solo el que se tiene delante
+    const float near = (30 + vi::buildingHeight(b) * .10f) * lod() * (p_.lod < .42f ? .6f : 1);   // con el detalle al minimo, solo el que se tiene delante
     if (dist < near + 8) if (const Mesh* m = s_->obra.detail(id, dist, dist < near)) use = m, ++stats.details;
   }
   if (use && use->ncl) g.drawAbove(*use, w, dist, bottom);
@@ -384,7 +383,8 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   look_ = norm(c.at - c.eye), right_ = norm(cross(look_, V3{0, 1, 0})), up_ = cross(right_, look_);
   fwd_ = norm(V3{look_.x, 0, look_.z});
   W_ = g.width(), H_ = g.height(), cols_ = W_ / 4, focal_ = (float)H_ * .5f / tanf(c.fovY * PI / 360);
-  stats = Stats{};
+  fine_ = clampf(focal_ / 451, .62f, 1.15f);     // 451: la de 800 x 480 con el campo de vision de fabrica
+  stats = Stats{}, lods = LodCount{};
   tree_.n = smoke_.n = star_.n = nearLamps_ = 0;
   for (auto& h : halo_) h.n = 0;
   if (p.interior) return;

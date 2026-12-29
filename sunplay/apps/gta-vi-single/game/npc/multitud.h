@@ -32,6 +32,7 @@ class Multitud {
     uint8_t each = 1;                            // cada cuantas imagenes se mueve
     float voz = 0;                               // esta hablando
     float yaw = 0, d = 1e6f;                     // d: distancia al jugador o a la camara, la menor
+    uint8_t due = 0;                             // imagenes desde que dio el ultimo paso
   };
   bool begin(const WorldData* w, const Collision* c, Traffic* t, const Figuras* f, const People* people);
   void clear(Crowd& C);
@@ -39,6 +40,8 @@ class Multitud {
   void update(float dt, const Crowd::Context& c, Crowd& C);   // quien hay, quien llega y quien cambia de nivel
   void think();                                  // cada uno da su paso. Puede ir en el otro nucleo mientras nadie mas toca la calle
   void draw(Gfx& g, const WorldView& w, Figurantes& f);
+  // Donde esta en esta imagen: de lejos solo da un paso una de cada dos o de cada cuatro, y entre medias se le adelanta por donde iba
+  V3 seen(int i) const { const Gente& q = g[i]; return q.due && q.now > .3f ? q.p + V3{sinF(q.yaw), 0, cosF(q.yaw)} * (q.now * dt_ * (float)q.due) : q.p; }
   // Un peaton completo que esta algo lejos y hace algo corriente: con su figura se ve igual y cuesta veinte veces menos. false: hace falta la malla
   bool sketch(Gfx& g, const WorldView& w, const Ped& p, int slot);
   float cerca = 14;                              // a menos de esto, con malla; se acorta cuando hay demasiados delante
@@ -97,6 +100,7 @@ class Multitud {
   const People* people_ = nullptr;
   uint16_t (*lut_)[64] = nullptr;                // colores de cada uno, ya con la luz; al final, los de los peatones completos
   uint32_t pedId_[Crowd::kMax] = {}, pedAt_[Crowd::kMax] = {};
+  uint8_t pedLod_[Crowd::kMax] = {};             // 1: el peaton completo de ese hueco se dibujo con su figura
   static constexpr int kStreets = 240;
   Street* st_ = nullptr;
   struct Door { int16_t poi, edge; float s; int8_t side; V3 at, out; } *door_ = nullptr;   // comercios y quioscos (poi -1), por calles; out: hacia donde esta la gente
@@ -108,7 +112,7 @@ class Multitud {
   V3 streetAt_;
   float reach_ = 15;                             // a esta distancia se da cuerpo completo: menos cuanta mas gente haya encima
   uint32_t frame_ = 0;
-  float owed_ = 0;                               // segundos pendientes de think()
+  float owed_ = 0, dt_ = 0;                      // segundos pendientes de think(); los de la ultima vez
   Crowd::Context ctx_{};
   Rng rng_{23};
 };

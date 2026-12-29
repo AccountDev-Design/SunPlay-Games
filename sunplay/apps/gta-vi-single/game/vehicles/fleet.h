@@ -31,6 +31,7 @@ class Fleet {
     uint8_t days, zone;
     uint8_t golpes;               // chapa hundida, dos bits por lado (guardarChapa)
     uint8_t guia;                 // Light: lo lleva la caravana (game/traffic/caravana), a la vista
+    uint8_t lod;                  // aparcado: con que se dibujo la ultima vez, malla * 16 + nivel de detalle
     uint16_t tick;                // Light: cuando se movio por ultima vez, en 1/16 s
   };
   bool begin(const WorldData* w, const Lanes* l);

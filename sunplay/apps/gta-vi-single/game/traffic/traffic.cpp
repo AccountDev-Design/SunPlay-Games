@@ -925,7 +925,7 @@ void Traffic::swap(const Context& c, int active) {
     const Driver was = d;
     const ModelKind kind = k.kind;
     letGo(i);
-    if (caravana->adopt(id, v_->fleet.kind(id), was.lane, was.next, was.s, was.v, was.inCurve ? &was.curve : nullptr)) --active;
+    if (caravana->adopt(id, v_->fleet.kind(id), was.lane, was.next, was.s, was.v, was.inCurve ? &was.curve : nullptr, &was.rear)) --active;
     (void)kind, ++done;
   }
   for (int z = 0; z < 2 && active < most + 2; ++z) {
@@ -941,6 +941,7 @@ void Traffic::swap(const Context& c, int active) {
     const int i = create(k, v_->fleet.car[q.id].paint, q.lane, q.s, t, Job::Wander);
     if (i < 0) return;
     caravana->v[best].id = -1, ++caravana->stats.promoted;
+    if (q.placed) d_[i].rear = q.rear, (*v_)[i].yaw = q.yaw, (*v_)[i].p = q.p;
     d_[i].v = q.v, d_[i].next = q.next, d_[i].turn = q.turn, d_[i].curve = q.c, d_[i].wait = q.wait;
     embody(i, q.id), ++active;
   }

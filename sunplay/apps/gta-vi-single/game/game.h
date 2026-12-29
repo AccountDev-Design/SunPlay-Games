@@ -19,7 +19,7 @@
 #include "game/storage/save.h"
 #include "game/ui/ui.h"
 namespace gp4 {
-enum class Screen : uint8_t { Boot, Intro, Main, Play, Scene, Pause, Slots, Settings, Keys, Map, Phone, Shop, Store, Help, Gallery, Viewer, Photo, Credits, Confirm, Lost, Fatal, Bench, Count };
+enum class Screen : uint8_t { Boot, Intro, Main, Play, Scene, Pause, Slots, Settings, Keys, Map, Phone, Shop, Store, Help, Gallery, Viewer, Photo, Credits, Confirm, Lost, Fatal, Bench, Resolution, Count };
 enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_ABORT = 3, ACT_EXIT = 4, ACT_RESET = 5, ACT_SAVE0 = 10, ACT_LOAD0 = 30, ACT_DELPHOTO = 50 };
 class Game {
  public:
@@ -63,6 +63,7 @@ class Game {
   bool openShop(int poi, bool car);
   bool ready() const { return loaded_; }
   void applySettings();
+  void setResolution(int mode);                  // la aplica ya, y la guarda junto con la anterior
   void bench();                                  // banco de pruebas de conduccion: solo desde el menu, sin partida abierta
   Pasada* pasada = nullptr;                      // memoria grande
   uint32_t scenesSeen = 0;
@@ -75,7 +76,7 @@ class Game {
     if (n == Screen::Play || n == Screen::Main || n == Screen::Pause) depth_ = 0;
   }
   void open(Screen n) {
-    if (depth_ < 6) back_[depth_] = screen, backSel_[depth_++] = ui.selected();
+    if (depth_ < 6) back_[depth_] = screen, backPage_[depth_] = page_, backSel_[depth_++] = ui.selected();
     const int d = depth_;
     go(n);
     depth_ = d;
@@ -101,8 +102,7 @@ class Game {
   char neighbour_[56] = "";              // con quien se habla: para el subtitulo
   float speechTime(const char* text, int voice) const;
   // Pantallas
-  void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal(), scrBench();
-  bool pickImage(Settings& c);
+  void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal(), scrBench(), scrResolution();
   void pageGame(float x, float y, float w);
   void hud(float dt);
   void actions(float dt);
@@ -136,7 +136,7 @@ class Game {
   bool scene_ = false, cfgDirty_ = false;
   float t_ = 0, time_ = 0;
   Screen back_[6] = {};
-  int backSel_[6] = {};
+  int backSel_[6] = {}, backPage_[6] = {};
   int depth_ = 0, page_ = 0, restoreSel_ = -1;
   const char* note_ = nullptr;
   float noteT_ = 0;
@@ -181,6 +181,7 @@ class Game {
   uint16_t* shot_ = nullptr;                     // copia de la imagen que se guarda o se mira
   int shotW_ = 0, shotH_ = 0, shotN_ = 0, photos_ = 0;
   uint8_t photoId_[40] = {};
+  int resPick_ = 0;                              // resolucion marcada en su pantalla, aun sin aplicar
   int benchSel_ = 0;                             // fila de Configuracion desde la que se lanzo
   void benchBack();
   std::atomic<int> benchState_{0};               // 1 guardando el informe, 2 guardado, 3 fallo

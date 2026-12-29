@@ -73,6 +73,11 @@ void Game::applySettings() {
   r.setMode(Renderer::modeOf(cfg.res));   // el unico sitio donde cambia: solo cuando lo pide quien juega
   s->r->gfx->setEnvironment(s->environment(), 1);
 }
+void Game::setResolution(int m) {
+  if (m < 0 || m >= kScreenModes || m == r.mode) return;
+  cfg.resWas = Renderer::resOf(r.mode), cfg.res = Renderer::resOf(m);
+  applySettings(), saveSettings();
+}
 void Game::saveSettings() {
   cfg.seal();
   plat->saveConfig(&cfg, sizeof cfg);
@@ -400,9 +405,10 @@ void Game::answer(int a) {
 }
 void Game::close() {
   if (screen == Screen::Settings && cfgDirty_) saveSettings();
-  const int sel = depth_ ? backSel_[depth_ - 1] : -1;
+  const int sel = depth_ ? backSel_[depth_ - 1] : -1, page = depth_ && back_[depth_ - 1] == Screen::Settings ? backPage_[depth_ - 1] : 0;   // a los ajustes se vuelve por el apartado del que se salio
   go(depth_ ? back_[--depth_] : playing ? Screen::Play : loaded_ ? Screen::Main : Screen::Boot);
   restoreSel_ = sel;
+  if (page) page_ = page;
 }
 
 // ---- Voz -------------------------------------------------------------------------------------------------
@@ -987,6 +993,7 @@ void Game::overlay(float dt) {
     case Screen::Slots: scrSlots(); break;
     case Screen::Settings: scrSettings(); break;
     case Screen::Keys: scrKeys(); break;
+    case Screen::Resolution: scrResolution(); break;
     case Screen::Map: scrMap(); break;
     case Screen::Phone: scrPhone(); break;
     case Screen::Shop: scrShop(); break;

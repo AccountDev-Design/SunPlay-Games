@@ -29,8 +29,8 @@ int main(int argc, char** argv) {
   C.wait(1, true), shot("menu");
   printf("memoria: %zu KB grande, %zu KB rapida, Game %zu bytes\n", gUsed >> 10, gFast >> 10, sizeof(Game));
   // Cada resolucion
-  for (int m = 0; m < kScreenModes; ++m) g.cfg.res = (uint8_t)(1 + m), g.r.setMode(m), C.wait(.2f, true), shot("menu_res");
-  g.cfg.res = 1, g.r.setMode(0);
+  for (int m = 0; m < kScreenModes; ++m) g.cfg.res = Renderer::resOf(m), g.r.setMode(m), C.wait(.2f, true), shot("menu_res");
+  g.cfg.res = 1, g.r.setMode(kScreenDefault);
   // Ajustes: entrar en los once apartados y mover todas las filas a derecha e izquierda. Ninguna debe quedarse sin efecto
   auto row = [&](int k) { for (int i = 0; i < 60 && g.ui.selected() != k; ++i) C.tap(A_DOWN); return g.ui.selected() == k; };  // baja hasta esa fila
   auto enter = [&](Screen want, int k) { C.frame({}); if (!row(k)) return false; C.tap(A_OK); return g.screen == want; };
@@ -152,7 +152,7 @@ int main(int argc, char** argv) {
   in = Input{}, in.toggleHud = true, C.frame(in);
   CHECK(g.cfg.hud, "la combinacion no los vuelve a ensenar");
   // La resolucion elegida no cambia nunca, cueste lo que cueste la imagen: solo se recorta el detalle lejano, y vuelve cuando sobra tiempo
-  for (int res : {2, 1}) {
+  for (int res : {2, 1, Renderer::kResBase + 0, Renderer::kResBase + 4}) {
     g.cfg.res = (uint8_t)res, g.applySettings(), C.wait(.2f);
     const int modo = g.r.mode;
     int cambios = 0;
@@ -165,16 +165,16 @@ int main(int argc, char** argv) {
   }
   // Cada imagen elegida se queda como esta: ni la calidad, ni entrar en un local, ni el mapa, ni guardar y cargar la tocan
   for (int m = 0; m < kScreenModes; ++m) {
-    g.cfg.res = (uint8_t)(1 + m), g.cfg.pace = (uint8_t)m, g.applySettings();
+    g.cfg.res = Renderer::resOf(m), g.cfg.pace = (uint8_t)(m == kScreenFull), g.applySettings();
     int mal = 0, imagenes = 0;
-    auto mira = [&](float sec) { for (int k = 0; k < (int)(sec * 30); ++k) C.frame({}, k % 10 == 0), ++imagenes, mal += g.r.mode != m || g.r.w() != 800 || g.r.h() != 480 || g.r.gfx->width() != kScreenMode[m].w || g.r.gfx->height() * kScreenMode[m].zoom != 480; };
+    auto mira = [&](float sec) { for (int k = 0; k < (int)(sec * 30); ++k) C.frame({}, k % 10 == 0), ++imagenes, mal += g.r.mode != m || g.r.w() != 800 || g.r.h() != 480 || g.r.gfx->width() != kScreenMode[m].w || g.r.gfx->height() != kScreenMode[m].h; };
     for (int p = 0; p < 3; ++p) g.cfg.applyPreset(p), g.applySettings(), mira(.3f);
     g.go(Screen::Map), mira(.3f), g.go(Screen::Settings), mira(.3f), g.go(Screen::Play);
-    C.load = m ? 90000 : 70000, mira(3), C.load = 0, mira(1);
+    C.load = 90000, mira(3), C.load = 0, mira(1);
     g.saveSettings(), g.cfg.res = 0;
     Settings again;
     CHECK(C.loadConfig(&again, sizeof again) || true, "sin ajustes guardados");
-    g.cfg.res = (uint8_t)(1 + m), g.applySettings(), mira(.3f);
+    g.cfg.res = Renderer::resOf(m), g.applySettings(), mira(.3f);
     printf("imagen %s: salida %dx%d, mundo %dx%d, %d imagenes sin un solo cambio de tamano\n", kScreenMode[m].name, g.r.w(), g.r.h(), g.r.gfx->width(), g.r.gfx->height(), imagenes);
     CHECK(!mal, "la imagen %s ha cambiado de tamano %d veces", kScreenMode[m].name, mal);
   }

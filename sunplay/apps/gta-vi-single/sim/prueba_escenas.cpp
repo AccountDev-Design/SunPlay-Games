@@ -7,7 +7,7 @@ int main(int argc, char** argv) {
   Session& s = P.s;
   int bad = 0;
   const bool clean = getenv("LIMPIO");
-  if (clean) P.r.setMode(1);
+  if (clean) P.r.setMode(kScreenFull);
   s.start({3166, 20, 3575}, 0, 9, 3);
   P.settle();
   static ScenePlayer E;

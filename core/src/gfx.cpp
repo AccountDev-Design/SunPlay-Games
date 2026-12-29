@@ -309,18 +309,19 @@ static void makeTone() {
 #ifdef GP4_TILES
 // Franjas: todo lo altas que cabe en el centro, donde esta el horizonte y mas trabajo hay, y mas bajas en los extremos
 void Gfx::cut() {
-  const int half = H_ / 2;
-  int h[8], n = 0, left = half;
+  const int half = H_ / 2, from = scale_->from;
+  const int unit = from == 9 ? 18 : from == 3 ? 6 : 4;   // pares, y multiplos de lo que se amplia junto: ninguna fila necesita la de otra franja
+  int h[12], n = 0, left = half;
   while (left >= GP4_TILES * 7 / 3 || (left > GP4_TILES * 4 / 3 && n < 2)) h[n++] = GP4_TILES, left -= GP4_TILES;
-  while (left > 0) { const int k = left <= 16 ? left : (left * 3 / 7 + 3) & ~3; h[n++] = k, left -= k; }
+  while (left > 0) { const int k = left <= 18 ? left : (left * 3 / 7 + unit - 1) / unit * unit; h[n++] = k, left -= k; }
   cut_[n] = (int16_t)half;
   for (int i = 0; i < n; ++i) cut_[n - i - 1] = (int16_t)(cut_[n - i] - h[i]), cut_[n + i + 1] = (int16_t)(cut_[n + i] + h[i]);
   strips_ = 2 * n;
   for (int i = 0; i < strips_; ++i) seq_[i] = (uint8_t)i, cost_[i] = (uint32_t)(cut_[i + 1] - cut_[i]);
 }
-void Gfx::resize(int w, int h, int zoom) {
-  W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1, zoom_ = zoom;
-  cut();
+bool Gfx::resize(int w, int h, bool pairs) {
+  for (const Scale& s : kScale) if (s.w == w && s.h == h) return W_ = w, H_ = h, scale_ = &s, pairs_ = pairs, cut(), true;
+  return false;                                  // solo esas: las demas no salen a 800x480 con puntos iguales a lo ancho y a lo alto
 }
 #elif defined(GP4_NEON)
 void Gfx::cut() {

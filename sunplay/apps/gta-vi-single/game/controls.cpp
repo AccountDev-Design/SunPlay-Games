@@ -44,7 +44,7 @@ void Settings::reset(Group g) {
     case G_PLAY: copy(&Settings::traffic, &Settings::timeSpeed); break;
     case G_HUD: copy(&Settings::hud, &Settings::showFps); break;
     case G_AUDIO: copy(&Settings::vMaster, &Settings::bigSpeaker); break;
-    case G_GRAPHICS: copy(&Settings::preset, &Settings::pace); break;
+    case G_GRAPHICS: { const uint8_t r = res, w = resWas; copy(&Settings::preset, &Settings::pace), res = r, resWas = w; break; }   // la resolucion no: esa solo la cambia quien juega
     case G_PHYSICS: copy(&Settings::physics, &Settings::damage); break;
   }
 }

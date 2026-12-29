@@ -33,8 +33,12 @@ bool Siluetas::draw(const Gfx& g, const WorldView& w, ModelKind k, int paint, V3
   const float h = S.h * D.height / S.high, e = 1.f / d;
   bool flip;
   const V3 v = w.eye() - p;
-  const Cell* cell = fig_->pick(sub, 0, yaw - rumbo(v.x, v.z), h * w.focal() * e, flip);
-  out_->add(p, S.w * .5f * D.length / S.len, h, cell, lut_[slot], flip, d);
+  const float turn = yaw - rumbo(v.x, v.z), as = fig_->seen(sub, 0, turn);
+  const Cell* cell = fig_->pick(sub, 0, turn, h * w.focal() * e, flip);
+  // El retrato esta hecho cada 11 grados: entre uno y otro, la anchura de verdad. Al girar, el vehiculo se alarga o se encoge sin saltos
+  const float wide = (fabsf(sinF(turn)) * D.length + fabsf(cosF(turn)) * D.width) / (sinF(as) * D.length + fabsf(cosF(as)) * D.width);
+  ++w.lods.cars[d > kCarFar ? LOD_FAR : LOD_FIGURE];
+  out_->add(p, S.w * .5f * D.length / S.len * clampf(wide, .8f, 1.25f), h, cell, lut_[slot], flip, d);
   return true;
 }
 }  // namespace gp4

@@ -436,6 +436,14 @@ void Multitud::meet(int i, const Crowd::Context& c, Crowd& C) {
     return;
   }
 }
+// Gira hacia `to` y dice cuanto puede avanzar mientras tanto: de cara, todo; de lado, menos; de espaldas, primero se da la vuelta. Asi nadie
+// anda de lado ni hacia atras
+static float girar(Multitud::Gente& q, float to, float dt) {
+  const float e = wrap(to - q.yaw), k = fminf(1, dt * 7);
+  q.yaw = wrap(q.yaw + e * k);
+  const float left = fabsf(e) * (1 - k);
+  return left < .5f ? 1 : left > 1.1f ? 0 : (1.1f - left) / .6f;
+}
 // Acompana a otro: a su lado al andar, en corro cuando se paran
 void Multitud::follow(int i, float dt) {
   Gente &q = g[i];
@@ -452,13 +460,15 @@ void Multitud::follow(int i, float dt) {
   } else
     to = o.p + r * (hand * (q.rank == 2 ? .08f : .78f)) - f * (q.rank == 1 ? 0 : q.rank == 2 ? 1.05f : 1.2f);
   const V3 d{to.x - q.p.x, 0, to.z - q.p.z};
-  const float l = sqrtf(d.x * d.x + d.z * d.z), k = dt > 5 ? 1 : fminf(1, dt * 3.2f), mv = l * k;
+  // Nadie se desliza: a lo sumo, un paso mas vivo que el de quien guia
+  const float l = sqrtf(d.x * d.x + d.z * d.z), mv = dt > 5 ? l : fminf(l * fminf(1, dt * 3.2f), (o.now + 1.1f) * dt), k = l > 1e-4f ? mv / l : 1;
   q.p = {q.p.x + d.x * k, q.p.y + (o.p.y - q.p.y) * fminf(1, dt * 6), q.p.z + d.z * k};
   q.now = dt > 5 ? o.now : fminf(mv / dt, 5);
   q.st = o.st, q.edge = o.edge, q.side = o.side, q.dir = o.dir, q.s = o.s, q.jog = o.jog, q.why = o.why;
   if (o.why == Suelo) q.act = FP_SIT; else if (q.act == FP_SIT) q.act = FP_IDLE;
-  const float want = q.now > .5f && o.now > .3f ? o.yaw : q.now > .7f ? rumbo(d.x, d.z) : round ? rumbo(o.p.x - q.p.x, o.p.z - q.p.z) : o.yaw;
-  q.yaw = dt > 5 ? want : wrap(q.yaw + wrap(want - q.yaw) * fminf(1, dt * 6));
+  const float way = rumbo(d.x, d.z);
+  const float want = q.now > .5f && o.now > .3f && fabsf(wrap(way - o.yaw)) < .9f ? o.yaw : q.now > .5f ? way : round ? rumbo(o.p.x - q.p.x, o.p.z - q.p.z) : o.yaw;
+  if (dt > 5) q.yaw = want; else girar(q, want, dt);
 }
 void Multitud::step(int i, float dt, const Crowd::Context& c, Crowd& C) {
   Gente& q = g[i];
@@ -470,8 +480,7 @@ void Multitud::step(int i, float dt, const Crowd::Context& c, Crowd& C) {
   const V3 was = q.p;
   auto toward = [&](float v) {                   // en linea recta hacia `to`. true: ha llegado
     const V3 d{q.to.x - q.p.x, 0, q.to.z - q.p.z};
-    const float l = sqrtf(d.x * d.x + d.z * d.z), m = v * dt;
-    if (l > .05f) q.yaw = wrap(q.yaw + wrap(rumbo(d.x, d.z) - q.yaw) * fminf(1, dt * 7));
+    const float l = sqrtf(d.x * d.x + d.z * d.z), m = v * dt * (l > .3f ? girar(q, rumbo(d.x, d.z), dt) : 1);
     if (l <= m + .05f) { q.p.x = q.to.x, q.p.z = q.to.z, q.p.y = q.to.y; return true; }
     q.p.x += d.x * m / l, q.p.z += d.z * m / l, q.p.y += (q.to.y - q.p.y) * m / l;
     return false;
@@ -488,13 +497,14 @@ void Multitud::step(int i, float dt, const Crowd::Context& c, Crowd& C) {
       const float lo = E.trimA + 3, hi = E.len - E.trimB - 3;
       if (q.dir > 0 ? q.s >= hi : q.s <= lo) { corner(q); break; }
       const float before = q.s;
-      q.s += (float)q.dir * (q.st == St::Run ? 3.9f : q.v * hurry) * dt;
       V3 d;
+      w_->along(q.edge, q.s, 0, &d);
+      const float go = girar(q, rumbo(d.x * q.dir, d.z * q.dir), dt);
+      q.s += (float)q.dir * (q.st == St::Run ? 3.9f : q.v * hurry) * dt * go;
       const V3 p = w_->along(q.edge, q.s, (float)q.side * lat(q.edge, q.u), &d);
       // Quien venia de otro sitio se acerca a su linea sin saltos
       const float k = fminf(1, dt * 4), ox = q.p.x - p.x, oz = q.p.z - p.z, off = ox * ox + oz * oz;
-      q.p = off > .04f ? V3{q.p.x + (p.x - q.p.x) * k + d.x * (float)q.dir * q.v * dt * (1 - k), p.y + .14f, q.p.z + (p.z - q.p.z) * k + d.z * (float)q.dir * q.v * dt * (1 - k)} : V3{p.x, p.y + .14f, p.z};
-      q.yaw = wrap(q.yaw + wrap(rumbo(d.x * q.dir, d.z * q.dir) - q.yaw) * fminf(1, dt * 7));
+      q.p = off > .04f ? V3{q.p.x + (p.x - q.p.x) * k + d.x * (float)q.dir * q.v * dt * (1 - k) * go, p.y + .14f, q.p.z + (p.z - q.p.z) * k + d.z * (float)q.dir * q.v * dt * (1 - k) * go} : V3{p.x, p.y + .14f, p.z};
       if (q.st == St::Run) { if ((q.t -= dt) <= 0) q.st = St::Walk; }
       else if (!q.jog && doorOf_[q.edge] != doorOf_[q.edge + 1] && shop(q, before, c)) {}
       else if (!q.jog && rng_.f() < dt * (q.n > 1 ? .007f : .011f) && !reserved(c, q.p)) { if (q.n > 1 && rng_.f() < .6f) q.st = St::Talk, q.t = rng_.r(8, 40), q.yaw += rng_.r(-1.5f, 1.5f); else still(q, c); }
@@ -619,8 +629,9 @@ void Multitud::think() {
   const float dt = fminf(owed_, .12f);
   owed_ = 0;
   for (int k = 0; k < 4 && top_; ++k) { if (++meet_ >= top_) meet_ = 0; meet(meet_, ctx_, *C_); }
+  dt_ = dt;
   for (int i = 0; i < top_; ++i)
-    if (const Gente& q = g[i]; q.folk >= 0 && (q.lead < 0 || g[q.lead].folk >= 0) && ((int)frame_ + i) % q.each == 0) step(i, dt * (float)q.each, ctx_, *C_);
+    if (Gente& q = g[i]; q.folk >= 0 && (q.lead < 0 || g[q.lead].folk >= 0) && ++q.due >= q.each) { const float n = (float)q.due; q.due = 0, step(i, dt * n, ctx_, *C_); }
 }
 // ---- Cuerpos completos cerca del jugador ----
 bool Multitud::promote(int i, Crowd& C, const Crowd::Context& c, bool force) {
@@ -823,8 +834,9 @@ int Multitud::crossing(Obstacle* o, int max, V3 focus) const {
 bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
   if (!on || !out || !fig_->ready() || p.caido >= 0 || p.role != Role::Civil || p.body.fade < 1) return false;
   const V3 e = w.eye();
-  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz, near = fminf(4.5f + 9.5f * w.lod(), cerca);
-  if (d2 < near * near) return false;
+  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz, near = fminf(4.5f + (kManFigure - 4.5f) * w.lod(), cerca), slack = pedId_[slot] == p.id && pedLod_[slot] ? 1 - kLodSlack : 1 + kLodSlack;
+  pedLod_[slot] = d2 >= near * near * slack * slack;
+  if (!pedLod_[slot]) return false;
   int frame;
   const float v = sqrtf(p.v.x * p.v.x + p.v.z * p.v.z), ph = p.body.phase / (2 * PI);
   switch (p.body.anim) {
@@ -849,6 +861,7 @@ bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
   const float d = sqrtf(d2);
   bool flip;
   const Cell* c = fig_->pick(sub, frame, p.yaw - rumbo(-dx, -dz), S.h * w.focal() / d, flip);
+  ++w.lods.people[d > kManFar ? LOD_FAR : LOD_FIGURE];
   out->add(p.why == Suelo && frame == FP_SIT ? p.p - V3{0, .40f, 0} : p.p, S.w * .5f, S.h, c, lut, flip, d);
   return true;
 }
@@ -867,9 +880,10 @@ void Multitud::draw(Gfx& G, const WorldView& w, Figurantes& f) {
   for (int i = 0; i < top_; ++i) {
     Gente& q = g[i];
     if (q.folk < 0) continue;
-    const float dx = q.p.x - e.x, dz = q.p.z - e.z, d2 = dx * dx + dz * dz;
+    const V3 p = seen(i);
+    const float dx = p.x - e.x, dz = p.z - e.z, d2 = dx * dx + dz * dz;
     if (d2 > far * far || d2 < .5f) continue;
-    const V3 m{q.p.x, q.p.y + 1, q.p.z};
+    const V3 m{p.x, p.y + 1, p.z};
     if (!G.visible(m, 1.15f)) continue;
     const float d = sqrtf(d2);
     if (d > 14 && G.covered(m, .45f, .95f, .8f)) continue;
@@ -885,7 +899,7 @@ void Multitud::draw(Gfx& G, const WorldView& w, Figurantes& f) {
     const FigSubject& S = fig_->subject(q.sub);
     bool flip;
     const Cell* c = fig_->pick(q.sub, frame, q.yaw - rumbo(-dx, -dz), S.h * focal / d, flip);
-    f.add(q.p, S.w * .5f, S.h, c, lut_[i], flip, d), ++stats.drawn;
+    f.add(p, S.w * .5f, S.h, c, lut_[i], flip, d), ++stats.drawn, ++w.lods.people[d > kManFar ? LOD_FAR : LOD_FIGURE];
   }
 }
 }  // namespace gp4

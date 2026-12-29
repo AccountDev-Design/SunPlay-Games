@@ -43,10 +43,11 @@ struct Sprite {  // imagen siempre de cara a la camara: arboles lejanos, humo, h
 };
 #ifdef GP4_TILES
 // Gente y coches lejanos de GTA VI The Single Edition: una imagen de frente con los colores de cada uno.
-// Dibujo: fila a fila, desde que columna hasta cual hay algo pintado y, a continuacion, sus puntos (indice * 2, o kHole).
+// Dibujo: las filas, una detras de otra; de cada una, desde que columna hasta cual hay algo pintado y sus puntos (indice * 2, o kHole).
 struct Cell {
   uint8_t w, h;
-  uint16_t row[1];  // donde empieza cada fila, desde el principio del dibujo
+  const uint8_t* rows() const { return (const uint8_t*)this + 2; }
+  static const uint8_t* next(const uint8_t* q) { return q + 2 + (q[1] > q[0] ? q[1] - q[0] : 0); }
 };
 struct Figure {
   V3 base;             // centro de los pies
@@ -130,8 +131,13 @@ class Gfx {
   // Relleno por ventanas: cada nucleo trabaja en GP4_TILES filas de memoria interna y no en la imagen entera. Con el mismo
   // bloque de 225 KB que ocupan 320x180 caben imagenes de hasta 480x320. Solo lo usa GTA VI The Single Edition.
   static constexpr int workSize(int) { return 2 * kPitch * GP4_TILES * 2; }
-  void resize(int w, int h, int zoom = 1);   // entre dos imagenes, sin pedir memoria. zoom 2: cada punto sale como cuatro iguales
-  int zoom() const { return zoom_; }
+  // Entre dos imagenes, sin pedir memoria. La imagen que sale mide siempre 800x480: el mundo se calcula a w x h y cada franja se amplia, aun en
+  // la memoria interna, por la misma medida a lo ancho y a lo alto (kScale). `pairs`: por dentro de las piezas, una textura por cada 2x2 puntos
+  bool resize(int w, int h, bool pairs = false);
+  static constexpr int kOutW = 800, kOutH = 480;
+  struct Scale { int16_t w, h; uint8_t from, to; };   // cada `from` puntos se convierten en `to`; las franjas son multiplos de `from`
+  static constexpr int kScales = 7;
+  static constexpr Scale kScale[kScales] = {{320, 192, 2, 5}, {360, 216, 9, 20}, {400, 240, 1, 2}, {480, 288, 3, 5}, {600, 360, 3, 4}, {640, 384, 4, 5}, {800, 480, 1, 1}};
   void veil(uint16_t color, int a) { if (a > veilNext_) veilNext_ = a, veilColor_ = color; }   // color sobre toda la imagen siguiente; a: 0..32
   static constexpr int kBlocksX = (kPitch + 15) / 16, kBlocksY = (GP4_TILES + 7) / 8;
   void figures(const Figure* f, int n, float dist);   // `f` debe vivir hasta terminar geometry()
@@ -290,8 +296,11 @@ class Gfx {
     c.tris = buf_.tris + (left > 0 ? at : 0), c.used = 0, c.cap = left <= 0 ? 0 : left < k ? left : k;
   }
   void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);
-  template <int ZOOM, bool VEIL> void output(int y0, int y1, uint16_t* work);
-  int zoom_ = 1, veil_ = 0, veilNext_ = 0;
+  template <int OUT, bool VEIL> void output(int y0, int y1, uint16_t* work);
+  void enlarge(int y0, int y1, uint16_t* work);
+  const Scale* scale_ = kScale + 2;
+  bool pairs_ = false;
+  int veil_ = 0, veilNext_ = 0;
   uint16_t veilColor_ = 0, veilNow_ = 0;
 #endif
   bool hidden(const Object& o) const;
@@ -321,7 +330,7 @@ class Gfx {
 
   int W_ = 0, H_ = 0, strips_ = 6;
 #ifdef GP4_NEON
-  int16_t cut_[17];              // donde empieza cada franja
+  int16_t cut_[25];              // donde empieza cada franja
   float half_ = .5f;             // reparto entre los dos nucleos: parte de la imagen que toca al 0
   void cut();
   uint8_t* trim_ = nullptr;      // recorte de las imagenes sueltas, por nivel, fila y celda
@@ -347,8 +356,8 @@ class Gfx {
   Core core_[kCores];
 #ifdef GP4_TILES
   std::atomic<int> nextObj_{0}, taken_{0};
-  uint8_t seq_[16] = {};                         // en que orden se reparten las franjas
-  uint32_t cost_[16] = {};                       // ciclos que costo cada una en la imagen anterior
+  uint8_t seq_[24] = {};                         // en que orden se reparten las franjas
+  uint32_t cost_[24] = {};                       // ciclos que costo cada una en la imagen anterior
   void strip(int core, int s, const uint16_t* other, int nother);
 #else
   std::atomic<int> nextObj_{0}, taken_{0}, fromTop_{0}, fromBottom_{0};

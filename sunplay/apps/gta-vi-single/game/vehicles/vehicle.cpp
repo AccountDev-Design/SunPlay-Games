@@ -290,14 +290,18 @@ const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada p
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
   // Lejos y entero, su figura: ni malla, ni ruedas, ni sombra
-  if (siluetas && !player && d > Siluetas::kFrom * w.lod() && c.health > 0 && c.n.y > .93f && (c.mode == CarMode::Rail || c.mode == CarMode::Parked) && siluetas->draw(g, w, c.kind, c.paint, c.p, c.yaw, d)) {
+  const float edge = fmaxf(kCarFigure * w.lod(), kCarNearest);
+  c.lod = lodStep(d, &edge, 1, c.lod == LOD_NEW ? c.lod : c.lod >= LOD_FIGURE);
+  if (siluetas && !player && c.lod && c.health > 0 && c.n.y > .93f && (c.mode == CarMode::Rail || c.mode == CarMode::Parked) && siluetas->draw(g, w, c.kind, c.paint, c.p, c.yaw, d)) {
+    c.lod = LOD_FIGURE;
     if (c.lights || c.health < 40) { const M4 F = c.frame(); luces(g, w, c, F, F * translate({0, c.bodyY, 0}), d, time, false); }
     return;
   }
   // De cada modelo solo se pide el detalle que toca. Mientras llega vale otro suyo, y si no hay ninguno, el generico de su clase
   const bool abierto = d < 34 && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
   int nivel = 3;
-  const Mesh* own = malla(w, c.kind, d, abierto, nivel);
+  const Mesh* own = malla(w, c.kind, d, abierto, nivel, c.mesh);
+  c.lod = c.mesh ? LOD_SIMPLE : LOD_FULL, ++w.lods.cars[c.lod];
   const ObjSet& set = *set_[(int)c.kind];
   // Danos simplificados: la carroceria se vence hacia un lado, se funde un faro y sale humo.
   const float hurt = c.kind == CarKind::Moto ? 0 : clampf((62 - c.health) / 62, 0, 1);
@@ -382,11 +386,13 @@ void Vehicles::luces(Gfx& g, WorldView& w, const Vehicle& c, const M4& F, const 
       w.smoke(B.point({.2f * sinF(i * 2.f + time), D.height * .62f + t * 1.7f, hl * .62f - t * .5f}), .7f + t * 1.5f, (1 - t) * (c.health < 14 ? .75f : c.health < 28 ? .45f : .22f));
     }
 }
-const Mesh* Vehicles::malla(WorldView& w, ModelKind k, float d, bool open, int& nivel) {
+const Mesh* Vehicles::malla(WorldView& w, ModelKind k, float d, bool open, int& nivel, uint8_t& was) {
   const int m = k.model < kModels ? k.model : kModels + (int)k.k;
   const float big = k == CarKind::Bus || k == CarKind::Truck ? 1.7f : 1.f, q = d / w.lod();
+  const float to[2] = {kCarFull * big, kCarSimple * big};
+  was = lodStep(q, to, 2, was);
   if (m >= kModels && d > 42) return nullptr;     // los de servicio tienen el generico siempre en memoria
-  const int want = open || q < 11 * big ? 0 : q < 30 * big ? 1 : 2;
+  const int want = open ? 0 : was;
   static const int8_t Order[3][3] = {{0, 1, 2}, {1, 2, 0}, {2, 1, 0}};
   if (const vi::CarPiece* p = w.stream().piece(m, want)) return nivel = want, &p->mesh[0];
   for (int i = 1; i < 3; ++i) if (const vi::CarPiece* p = w.stream().loaded(m, Order[want][i])) return nivel = Order[want][i], &p->mesh[0];
@@ -459,7 +465,9 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
     GroundHit h;
     if (d < 60 && c_->ground(P.x, P.z, P.y + 1, h)) t.n = h.n, t.p.y = h.y;
     if (d < 34) ponerChapa(t, P.golpes, id);
+    if (P.lod != LOD_NEW) t.lod = P.lod & 15, t.mesh = P.lod >> 4;
     drawOne(g, w, t, d, 0, false);
+    fleet.car[id].lod = (uint8_t)((t.mesh & 3) << 4 | t.lod);
   }
 }
 void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {

@@ -27,8 +27,10 @@ class Caravana {
     float turn = 0, wait = 0, brio = 1, d = 1e6f;
     ModelKind kind;
     Curve c;
-    V3 p;
-    float yaw = 0;
+    V3 p, rear;                                  // rear: eje trasero. Va a rastras del delantero, como en un coche de verdad: al girar no se desliza
+    float yaw = 0, base = 2.6f;                  // base: entre ejes
+    bool placed = false;
+    uint8_t due = 0;                             // imagenes desde que se movio
   };
   struct Context { V3 focus, camera, vel; const Gfx* gfx; float hour, night, rain, density; bool fill, driving; V3 keep; float keepR; };
   bool begin(const WorldData* w, Traffic* t, Vehicles* v);
@@ -37,12 +39,14 @@ class Caravana {
   void update(float dt, const Context& c);
   void think();                                  // cada uno conduce un poco. Puede ir en el otro nucleo mientras nadie mas toca la calle
   void draw(Gfx& g, WorldView& w, Siluetas& s);
+  // Donde esta en esta imagen: de lejos solo conduce una de cada dos, y entre medias se le adelanta por donde iba
+  V3 seen(int i) const { const Coche& q = v[i]; return q.due ? q.p + V3{sinF(q.yaw), 0, cosF(q.yaw)} * (q.v * dt_ * (float)q.due) : q.p; }
   // Lo que Traffic necesita saber de ellos
   float gap(Lane l, float from, float& v, bool siren = false) const; // siren: no cuentan los que se han arrimado. de `from` a la trasera del siguiente en ese carril; los que ya vienen por el cruce, con metros negativos
   bool busy(int node, const V3* pt, int n, float r, Lane from) const;   // alguno cruzando por ahi
   bool close(V3 p, float r) const;
   void sweep(V3 p, float r) { if (v) for (int i = 0; i < kMax; ++i) if (v[i].id >= 0) { const float x = v[i].p.x - p.x, z = v[i].p.z - p.z; if (x * x + z * z < (r + v[i].len * .5f) * (r + v[i].len * .5f)) drop(i); } }   // los de ahi siguen su viaje sin verse
-  bool adopt(int fleetId, ModelKind k, Lane l, Lane next, float s, float v, const Curve* c);   // uno que deja de tener cuerpo
+  bool adopt(int fleetId, ModelKind k, Lane l, Lane next, float s, float v, const Curve* c, const V3* rear = nullptr);   // uno que deja de tener cuerpo
   bool room() const { return free() >= 0; }
   int limit = 120;                               // ajustes
   bool on = true, visits = true;                 // visits: se ven coches de visita junto a la acera
@@ -82,7 +86,7 @@ class Caravana {
   float streetT_ = 0;
   V3 streetAt_;
   uint32_t frame_ = 0;
-  float owed_ = 0;
+  float owed_ = 0, dt_ = 0;
   Context ctx_{};
   Rng rng_{41};
 };

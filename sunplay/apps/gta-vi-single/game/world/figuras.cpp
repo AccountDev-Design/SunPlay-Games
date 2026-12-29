@@ -9,16 +9,21 @@ const char* Figuras::open(const uint8_t* b, size_t size) {
   head_ = h;
   return nullptr;
 }
+static float half(float a) { while (a > PI) a -= 2 * PI; while (a < -PI) a += 2 * PI; return a; }
+float Figuras::seen(int sub, int frame, float a) const {
+  const int n = views(sub_[sub], frame) - 1;
+  return (float)(int)(fabsf(half(a)) * (float)n / PI + .5f) * PI / (float)n;
+}
 const Cell* Figuras::pick(int sub, int frame, float a, float px, bool& flip) const {
   const FigSubject& S = sub_[sub];
-  while (a > PI) a -= 2 * PI;
-  while (a < -PI) a += 2 * PI;
-  flip = a < 0;
-  const int v = (int)(fabsf(a) * (float)(S.views - 1) / PI + .5f);
+  a = half(a);
+  flip = a > 0;                                  // el retrato v esta hecho con la camara girada +v alrededor del cuerpo, o sea, con el cuerpo girado -v
+  const int v = (int)(fabsf(a) * (float)(views(S, frame) - 1) / PI + .5f);
   if (flip && frame < FP_RUN && S.frames > 1) frame = (frame + 4) & 7;            // en el espejo, el paso lo da la otra pierna
   else if (flip && frame < FP_IDLE && S.frames > 1) frame = FP_RUN + ((frame + 2) & 3);
-  const Cell* c = (const Cell*)(data_ + ofs_[S.first + (frame * S.views + v) * S.mips]);
-  for (int m = 1; m < S.mips && (float)c->h > px * 1.5f; ++m) c = (const Cell*)(data_ + ofs_[S.first + (frame * S.views + v) * S.mips + m]);
+  const uint32_t* const at = ofs_ + S.first + shot(S, frame, v) * S.mips;
+  const Cell* c = (const Cell*)(data_ + at[0]);
+  for (int m = 1; m < S.mips && (float)c->h > px * 1.5f; ++m) c = (const Cell*)(data_ + at[m]);
   return c;
 }
 void Figuras::colors(const Gfx& g, int sub, const uint16_t* pals, int boost, uint16_t out[64]) const {

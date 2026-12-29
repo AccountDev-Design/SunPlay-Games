@@ -29,7 +29,7 @@ struct Settings {  // se guarda por perfil en los ajustes del juego (config_save
   uint8_t preset = 1;           // 0 bajo, 1 medio, 2 alto, 3 personalizado
   uint8_t res = 1, tex = 2, reach = 1, lod = 1, shadows = 2, lights = 2, reflect = 1, particles = 1, fog = 1, water = 1, aa = 0;
   // Rendimiento
-  uint8_t dynamic = 1, dynRes = 1, pace = 0;  // pace: 0 = 30 imagenes por segundo, 1 = 20
+  uint8_t dynamic = 1, resWas = 0, pace = 0;  // resWas: la resolucion anterior, para volver a ella (0: ninguna; 1, de una version vieja). pace: 0 = 30 imagenes por segundo, 1 = 20
   // Fisica
   uint8_t physics = 1, collide = 1, damage = 1;
   uint8_t bright = 8;           // 2..10

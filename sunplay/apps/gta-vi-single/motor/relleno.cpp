@@ -6,8 +6,8 @@
 //                    detras no se prepara siquiera, y a un tramo largo se le recortan las puntas tapadas. Se apunta al rellenar, sin releer.
 //   Perspectiva      Los tramos se corrigen cada 16 a 128 puntos segun lo que de verdad se curvaria la textura: el suelo casi nada.
 //   Figuras          Gente y coches lejanos: una imagen con su silueta fila a fila y los colores de esa persona. Un rectangulo, una lectura.
-//   Salida           La imagen que sale mide siempre 800x480. El mundo se calcula a ese tamano o a la mitad, y entonces cada punto se
-//                    convierte en cuatro iguales: nada de filtros que emborronen.
+//   Salida           La imagen que sale mide siempre 800x480. El mundo se calcula a la resolucion elegida, de 320x192 a 800x480, y cada franja se
+//                    amplia por superficie antes de salir de la memoria interna: sin deformar, sin bandas y sin filtros que emborronen.
 #include <algorithm>
 #include "core/src/gfx_internal.h"
 #include "gp4/gfx.h"
@@ -81,17 +81,18 @@ GP4_INLINE void cover(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, u
     } while (++c != e);
   }
 }
-// Tramo de bloques de 2x2, a 800x480: una lectura de textura para los cuatro puntos. `q` apunta a dos puntos de la fila de arriba; n, bloques
+// Tramo de bloques de 2x2, a 800x480: una lectura de textura para los cuatro puntos. `q` apunta a dos puntos de la fila de arriba; n, bloques.
+// La profundidad si es la de cada fila (dzr: de una a la siguiente): con una para las dos, en el suelo las sombras salian a rayas
 template <bool TEX, int OP, bool PLAIN>
-GP4_INLINE void quads(uint32_t* q, int n, uint32_t z, uint32_t dz, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView& tv, const uint8_t* lut) {
+GP4_INLINE void quads(uint32_t* q, int n, uint32_t z, uint32_t dz, uint32_t dzr, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView& tv, const uint8_t* lut) {
   constexpr int Z = P / 2, D = ROW / 2;
   const uint8_t* row = lut + ((l >> 12) & 0xF80);
   const uint32_t flat = PLAIN && !TEX ? *(const uint16_t*)row * 0x10001u : 0, high = 0xFFFF0000u;
   KEEP(row);
   uint32_t* const e = q + n;
   do {
-    const uint32_t zi = z >> 16, a = q[Z], b = q[Z + D];
-    if (zi > (a >> 16) && zi > (b >> 16) && zi > (a & 0xFFFF) && zi > (b & 0xFFFF)) {
+    const uint32_t y = z + dzr, zi = z >> 16, zj = y >> 16, a = q[Z], b = q[Z + D];
+    if (zi > (a >> 16) && zj > (b >> 16) && zi > (a & 0xFFFF) && zj > (b & 0xFFFF)) {
       HERE;
       const uint32_t x = TEX ? texel(tv, uv) : 0;
       if (OP == OP_SOLID || x != kHole) {
@@ -99,18 +100,17 @@ GP4_INLINE void quads(uint32_t* q, int n, uint32_t z, uint32_t dz, uint32_t l, u
         if (!PLAIN) k = shade(lut, (l >> 12) & 0xF80, x);
         else if (TEX) k = *(const uint16_t*)(row + x);
         if (TEX || !PLAIN) k |= k << 16;
-        const uint32_t zz = (z & high) | zi;
-        q[Z] = zz, q[Z + D] = zz, q[0] = k, q[D] = k;
+        q[Z] = (z & high) | zi, q[Z + D] = (y & high) | zj, q[0] = k, q[D] = k;
       }
-    } else if (zi > (a >> 16) || zi > (b >> 16) || zi > (a & 0xFFFF) || zi > (b & 0xFFFF)) {   // un contorno de algo mas cercano
+    } else if (zi > (a >> 16) || zj > (b >> 16) || zi > (a & 0xFFFF) || zj > (b & 0xFFFF)) {   // un contorno de algo mas cercano
       const uint32_t x = TEX ? texel(tv, uv) : 0;
       if (OP == OP_SOLID || x != kHole) {
         const uint16_t k = shade(lut, (l >> 12) & 0xF80, x);
         uint16_t* const c = (uint16_t*)q;
         if (zi > c[P]) c[P] = (uint16_t)zi, c[0] = k;
         if (zi > c[P + 1]) c[P + 1] = (uint16_t)zi, c[1] = k;
-        if (zi > c[ROW + P]) c[ROW + P] = (uint16_t)zi, c[ROW] = k;
-        if (zi > c[ROW + P + 1]) c[ROW + P + 1] = (uint16_t)zi, c[ROW + 1] = k;
+        if (zj > c[ROW + P]) c[ROW + P] = (uint16_t)zj, c[ROW] = k;
+        if (zj > c[ROW + P + 1]) c[ROW + P + 1] = (uint16_t)zj, c[ROW + 1] = k;
       }
     }
     z += dz;
@@ -470,6 +470,49 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
   return true;
 }
 
+// Y para los diminutos, que son casi la mitad: hasta cuatro puntos de ancho. A ese tamano no se aprecia que la textura, la luz o la profundidad
+// cambien por dentro: se miran una vez, en el centro. Los bordes salen de la misma cuenta que en los demas, y encajan con sus vecinos sin huecos
+GP4_HOT bool tiny(const STri& t, const Target& T, int yTop, int yBot) {
+  const float a0 = t.iw[0], a1 = t.iw[1], a2 = t.iw[2], lo = minF(a0, minF(a1, a2)), hi = maxF(a0, maxF(a1, a2));
+  if (hi - lo > lo * .05f) return false;         // muy de canto: la profundidad si importa
+  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2], yFirst = (Y0 + 7) >> 4;
+  int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
+  if (yEnd > yBot) yEnd = yBot;
+  if (y >= yEnd) return true;
+  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
+  const uint32_t zi = (uint32_t)roundI((a0 + a1 + a2) * T.zScale * (1 / 3.f));
+  uint32_t x = 0;
+  if (T.tex) {
+    const int lv = t.info & 7, wl = T.tex->wlog > lv ? T.tex->wlog - lv : 0, hl = T.tex->hlog > lv ? T.tex->hlog - lv : 0;
+    const int u = (t.uv[0][0] + t.uv[1][0] + t.uv[2][0]) * 21845 >> 16, v = (t.uv[0][1] + t.uv[1][1] + t.uv[2][1]) * 21845 >> 16;   // en 1/1024 de textura
+    x = T.texels[T.tex->ofs[lv] + (((v << hl >> 10) & ((1 << hl) - 1)) << wl | ((u << wl >> 10) & ((1 << wl) - 1)))];
+  }
+  const uint16_t color = shade((const uint8_t*)T.lut, ((uint32_t)(t.l[0] + t.l[1] + t.l[2]) * 21846 >> 12) & 0xF80, x);
+  constexpr uint32_t BIAS = 65535 - 32768;
+  auto edge = [](int ex, int ey, int row0, float s) { return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS; };
+  const float fdx1 = (float)dx1, fdx2 = (float)dx2, fdy1 = (float)dy1, fdy2 = (float)dy2, sl = fdx2 / fdy2;
+  const uint32_t sxl = (uint32_t)fix16(sl), skip = (uint32_t)(y - yFirst), xl = edge(X0, Y0, yFirst, sl) + sxl * skip;
+  const int ySplit = (Y1 + 7) >> 4, W1 = T.w;
+  const bool longLeft = dx1 * dy2 - dx2 * dy1 > 0;
+  uint16_t* row = T.work + y * ROW;
+  uint32_t xa = xl, xb = xl, sa = sxl, sb = sxl;
+  for (int part = 0; part < 2; ++part) {
+    const int stop = part ? yEnd : ySplit < yEnd ? ySplit : yEnd;
+    if (y >= stop) continue;
+    const float s = part ? (fdx2 - fdx1) / (fdy2 - fdy1) : fdx1 / fdy1;
+    const uint32_t ss = (uint32_t)fix16(s), xs = part ? edge(t.x[1], Y1, ySplit, s) + ss * (uint32_t)(y - ySplit) : edge(X0, Y0, yFirst, s) + ss * skip;
+    longLeft ? (xb = xs, sb = ss) : (xa = xs, sa = ss);
+    do {
+      int x0 = (int32_t)xa >> 16, x1 = (int32_t)xb >> 16;
+      if (x0 < 0) x0 = 0;
+      if (x1 > W1) x1 = W1;
+      for (uint16_t *c = row + x0, *const e = row + x1; c < e; ++c) if (zi > c[P]) c[P] = (uint16_t)zi, c[0] = color;
+      row += ROW, xa += sa, xb += sb;
+    } while (++y != stop);
+  }
+  return true;
+}
+
 // A 800x480, lo macizo de cierto tamano: dos filas de una vez. Por dentro, bloques de 2x2 con una sola lectura de textura; en los bordes,
 // punto a punto. Los contornos salen a la resolucion completa de la pantalla y cuesta la mitad que pintar cada punto
 // (Va en la memoria grande, con la cache delante: la interna es de lo que usa el modo de 30 imagenes por segundo.)
@@ -560,12 +603,12 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
       u = ue, v = ve, c += seg, zz += dzx * (uint32_t)seg, ll += dlx * (uint32_t)seg;
     }
   };
-  // Los bloques de dos filas: x0 par y n puntos, tambien par. Se mira en el centro del bloque
-  const uint32_t zh = (uint32_t)((int32_t)(dzx + dzy) >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1);
+  // Los bloques de dos filas: x0 par y n puntos, tambien par. Se mira en el centro del bloque; la profundidad, en el centro de cada fila
+  const uint32_t zh = (uint32_t)((int32_t)dzx >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1);
   auto run = [&](uint32_t* q, int m, uint32_t zz, uint32_t ll, uint32_t t0, uint32_t dt) {
     const uint32_t d2 = dlx * 2;
-    if (!(((ll + d2 * (uint32_t)(m - 1)) ^ ll) >> 19)) quads<TX != TX_FLAT, OP, true>(q, m, zz, dzx * 2, ll, 0, t0, dt, tv, lut);
-    else quads<TX != TX_FLAT, OP, false>(q, m, zz, dzx * 2, ll, d2, t0, dt, tv, lut);
+    if (!(((ll + d2 * (uint32_t)(m - 1)) ^ ll) >> 19)) quads<TX != TX_FLAT, OP, true>(q, m, zz, dzx * 2, dzy, ll, 0, t0, dt, tv, lut);
+    else quads<TX != TX_FLAT, OP, false>(q, m, zz, dzx * 2, dzy, ll, d2, t0, dt, tv, lut);
   };
   auto block = [&](int x0, int n) {
     const uint32_t dx = (uint32_t)(x0 - xr);
@@ -716,15 +759,16 @@ GP4_HOT void Gfx::stamp(const Stamp& s, int y0, int y1, uint16_t* work) {
     if (!ve) return;
   }
   const Cell& C = *(const Cell*)s.cell;
-  const uint8_t* const base = (const uint8_t*)s.cell;
+  const uint8_t* line_ = C.rows();
   const uint16_t* const lut = s.lut;
-  uint32_t v = s.v0 + s.dv * (uint32_t)(a - s.y0);
+  uint32_t v = s.v0 + s.dv * (uint32_t)(a - s.y0), at = 0;
   uint16_t* row = work + a * ROW;
   const float inv = s.inv;
   for (int y = a; y < b; ++y, v += s.dv, row += ROW) {
     const uint32_t line = v >> 16;
     if (line >= C.h) break;
-    const uint8_t* q = base + C.row[line];
+    for (; at < line; ++at) line_ = Cell::next(line_);   // las filas se recorren en orden: no hace falta una tabla de donde empieza cada una
+    const uint8_t* q = line_;
     const int ta = q[0], tb = q[1];
     if (ta >= tb) continue;
     q += 2;
@@ -774,7 +818,8 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
                  : r.flags & CF_BLEND ? OP_BLEND
                  : r.flags & CF_HOLES ? OP_HOLES
                                       : OP_SOLID;
-  const bool doble = zoom_ == 1 && op <= OP_HOLES;   // a 800x480
+  // Solo a 800x480. A menos resolucion se nota: corta las lineas finas del suelo y raya las sombras, aunque se limite a las texturas ampliadas
+  const bool doble = pairs_ && op <= OP_HOLES;
   const FillFn* const K = doble ? kFill2[op] : kFill[op];
   const FillFn flat = K[0], affine = K[1], persp = K[2];
   const bool tex = r.tex != nullptr, test = op != OP_SHADOW && op != OP_LIGHT;   // esas dos admiten quedar un pelo por detras
@@ -801,6 +846,7 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
       while (!open()) --r1, h -= BW;
       const int a = y0 + r0 * 8, z = y0 + r1 * 8 + 8;   // solo las filas donde podria asomarse
       const int b = z < y1 ? z : y1;
+      if (op == OP_SOLID && x1 - x0 < 4 && r1 - r0 < 2 && tiny(*t, T, a, b)) continue;
       if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) continue;
       (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, a, b);
       continue;
@@ -877,24 +923,29 @@ GP4_HOT void Gfx::closeBlocks(int core, int y0, int y1, const uint16_t* work, fl
   }
 }
 
-// Copia la franja a la imagen final: cielo donde no hay geometria, niebla donde esta lejos. A la vez deja la profundidad a cero para la
-// siguiente. Con zoom 2 cada punto sale como un cuadrado de 2x2.
-template <int ZOOM, bool VEIL>
+// Remata la franja: cielo donde no hay geometria, niebla donde esta lejos. A la vez deja la profundidad a cero para la siguiente.
+//   OUT 1  800x480: va derecha a la imagen final         OUT 2  400x240: cada punto sale como un cuadrado de 2x2
+//   OUT 0  las demas: se queda en la franja, con sus colores definitivos, y de ahi la recoge enlarge()
+template <int OUT, bool VEIL>
 GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
   const uint32_t fogMax = (uint32_t)fogMaxZ_, clear = fogMax << 16;
-  const int fs = fogShift_, w2 = W_ >> 1, next = W_;   // en palabras: una fila de la salida, con zoom 2, mide W_
+  const int fs = fogShift_, w2 = W_ >> 1, next = W_;   // en palabras: una fila de la salida, a 400x240, mide W_
   const uint8_t* const ft = fogTab_;
   const uint32_t* const fm = fogMul_;
   const uint32_t vk = 32 - (uint32_t)veil_, vc = spread(veilNow_) * (uint32_t)veil_;
   for (int y = y0; y < y1; ++y) {
     uint32_t *const c0 = (uint32_t*)(work + y * ROW), *const e = c0 + w2;
-    uint32_t* o = (uint32_t*)(buf_.color + y * W_ * ZOOM * ZOOM);
+    uint32_t* o = OUT ? (uint32_t*)(buf_.color + y * W_ * OUT * OUT) : c0;
     const uint32_t* const col = (const uint32_t*)skyCol_;
     const SkyRow& sr = skyRow_[y];
     const uint8_t *la = (const uint8_t*)sr.lut[0], *lb = (const uint8_t*)sr.lut[1], *st = sr.tex;
+    // Vecinos del mismo color y a la misma distancia hay muchos: la mezcla de antes vale
+    uint32_t fp = ~0u, ff = 0, fr = 0;
     auto fog = [&](uint32_t p, uint32_t zi) -> uint32_t {
       const uint32_t f = ft[zi >> fs];
-      return packed((spread(p) * (32 - f) + fm[f]) >> 5);
+      if (p == fp && f == ff) return fr;
+      HERE;
+      return fp = p, ff = f, fr = packed((spread(p) * (32 - f) + fm[f]) >> 5);
     };
     for (uint32_t* c = c0; c != e; ++c) {
       const uint32_t zz = c[P / 2], a = zz & 0xFFFF;
@@ -903,7 +954,7 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
       if (zz < clear || a < fogMax) {
         const uint32_t b = zz >> 16;
         uint32_t lo = p & 0xFFFF, hi = p >> 16;
-        if (ZOOM == 1 && a && a == b && lo == hi) {   // dentro de un bloque de 2x2 los dos puntos son iguales: una sola cuenta
+        if (OUT == 1 && a && a == b && lo == hi) {   // dentro de un bloque de 2x2 los dos puntos son iguales: una sola cuenta
           lo = fog(lo, a), p = lo | lo << 16;
           if (VEIL) p = packed((spread(lo) * vk + vc) >> 5) * 0x10001u;
           *o++ = p;
@@ -920,7 +971,7 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
         p = lo | hi << 16;
       }
       if (VEIL) p = packed((spread(p & 0xFFFF) * vk + vc) >> 5) | (uint32_t)packed((spread(p >> 16) * vk + vc) >> 5) << 16;
-      if (ZOOM == 1) *o++ = p;
+      if (OUT != 2) *o++ = p;
       else {
         const uint32_t l = p << 16, h = p >> 16, d0 = l | (l >> 16), d1 = h | (h << 16);
         o[0] = d0, o[1] = d1, o[next] = d0, o[next + 1] = d1;
@@ -929,8 +980,75 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
     }
   }
 }
+// ---- Ampliar ----
+// De P puntos salen Q, a lo ancho y a lo alto por igual. Un punto de la pantalla que cae entero dentro de uno del mundo lleva su color tal cual;
+// el que cae entre dos los mezcla segun la parte de cada uno, en cuartos. Es lo minimo para que todos los puntos del mundo midan lo mismo:
+// repetirlos sin mas haria unos mas anchos que otros y las lineas temblarian al moverse la camara; un filtro de los de siempre lo emborrona todo.
+// Dos puntos por palabra, y la mezcla no lleva ni una multiplicacion.
+namespace {
+GP4_INLINE uint32_t mid2(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) & 0xF7DEF7DEu) >> 1); }   // la mitad de cada uno
+struct Take { uint8_t a, k; };                   // de los puntos a y a + 1: k 0, solo a; 1, tres cuartos de a; 2, mitad y mitad; 3, un cuarto de a
+constexpr Take T25[5] = {{0, 0}, {0, 0}, {0, 2}, {1, 0}, {1, 0}},
+               T920[20] = {{0, 0}, {0, 0}, {0, 3}, {1, 0}, {1, 2}, {2, 0}, {2, 1}, {3, 0}, {3, 0}, {4, 0}, {4, 0}, {5, 0}, {5, 0}, {5, 3}, {6, 0}, {6, 2}, {7, 0}, {7, 1}, {8, 0}, {8, 0}},
+               T35[5] = {{0, 0}, {0, 1}, {1, 0}, {1, 3}, {2, 0}}, T34[4] = {{0, 0}, {0, 3}, {1, 1}, {2, 0}}, T45[5] = {{0, 0}, {0, 3}, {1, 2}, {2, 1}, {3, 0}};
+GP4_INLINE uint32_t blend(uint32_t a, uint32_t b, int k) {
+  if (k == 0 || a == b) return a;                // de cada diez vecinos, siete son iguales
+  HERE;
+  const uint32_t m = mid2(a, b);
+  return k == 2 ? m : mid2(k == 1 ? a : b, m);
+}
+// Una fila, en su sitio: de derecha a izquierda, porque lo que sale ocupa mas que lo que entra
+template <int P1, int Q1, const Take* T>
+GP4_INLINE void widen(uint16_t* row, int w) {
+  const uint16_t* s = row + w;
+  uint16_t* d = row + w / P1 * Q1;
+  do {
+    s -= P1, d -= Q1;
+    uint32_t v[P1];
+#pragma GCC unroll 20
+    for (int i = 0; i < P1; ++i) v[i] = s[i];
+#pragma GCC unroll 20
+    for (int i = Q1 - 1; i >= 0; --i) d[i] = (uint16_t)blend(v[T[i].a], v[T[i].k ? T[i].a + 1 : T[i].a], T[i].k);
+  } while (s != row);
+}
+template <int K>
+GP4_INLINE void mixRow(uint32_t* o, const uint32_t* a, const uint32_t* b) {
+  uint32_t* const e = o + Gfx::kOutW / 2;
+  do {
+#pragma GCC unroll 4
+    for (int i = 0; i < 4; ++i) { const uint32_t p = a[i]; o[i] = K ? blend(p, b[i], K) : p; }
+    o += 4, a += 4, b += 4;
+  } while (o != e);
+}
+template <int P1, int Q1, const Take* T>
+void grow(uint16_t* color, int y0, int y1, int w, uint16_t* work) {
+  for (int y = y0; y < y1; ++y) widen<P1, Q1, T>(work + y * ROW, w);
+  uint32_t* o = (uint32_t*)(color + y0 / P1 * Q1 * Gfx::kOutW);
+  for (int y = y0; y < y1; y += P1)
+    for (int i = 0; i < Q1; ++i, o += Gfx::kOutW / 2) {
+      const uint32_t *const a = (const uint32_t*)(work + (y + T[i].a) * ROW), *const b = a + ROW / 2;
+      switch (T[i].k) {
+        case 0: mixRow<0>(o, a, a); break;
+        case 1: mixRow<1>(o, a, b); break;
+        case 2: mixRow<2>(o, a, b); break;
+        default: mixRow<3>(o, a, b); break;
+      }
+    }
+}
+}  // namespace
+void Gfx::enlarge(int y0, int y1, uint16_t* work) {
+  switch (scale_->from * 100 + scale_->to) {
+    case 205: return grow<2, 5, T25>(buf_.color, y0, y1, W_, work);
+    case 920: return grow<9, 20, T920>(buf_.color, y0, y1, W_, work);
+    case 305: return grow<3, 5, T35>(buf_.color, y0, y1, W_, work);
+    case 304: return grow<3, 4, T34>(buf_.color, y0, y1, W_, work);
+    default: return grow<4, 5, T45>(buf_.color, y0, y1, W_, work);
+  }
+}
 GP4_HOT void Gfx::resolve(int y0, int y1, uint16_t* work) {
-  if (veil_) zoom_ == 1 ? output<1, true>(y0, y1, work) : output<2, true>(y0, y1, work);
-  else zoom_ == 1 ? output<1, false>(y0, y1, work) : output<2, false>(y0, y1, work);
+  if (scale_->to == 1) return veil_ ? output<1, true>(y0, y1, work) : output<1, false>(y0, y1, work);
+  if (scale_->from == 1) return veil_ ? output<2, true>(y0, y1, work) : output<2, false>(y0, y1, work);
+  veil_ ? output<0, true>(y0, y1, work) : output<0, false>(y0, y1, work);
+  enlarge(y0, y1, work);
 }
 }  // namespace gp4

@@ -1,7 +1,9 @@
 #pragma once
 // Figuras: como se ve a la gente y a los coches cuando ya no merece la pena gastar triangulos en ellos (figuras.bin, que fabrica
 // sim/figurar.cpp retratando las mallas de verdad). De cada cuerpo hay veinte posturas y de cada carroceria una, vistas desde todos los
-// lados. Los puntos no guardan un color sino que pieza es y con que luz: los colores de cada vecino y de cada coche se ponen al vuelo.
+// lados: los vehiculos cada 11 grados; quien anda o corre, cada 22, y quien esta quieto, cada 45. Solo se retrata media vuelta: la otra
+// media es la misma imagen en espejo. Los puntos no guardan un color sino que pieza es y con que luz: los colores de cada vecino y de cada
+// coche se ponen al vuelo.
 #include "game/world/streaming.h"
 #include "gp4/gfx.h"
 namespace gp4 {
@@ -12,6 +14,7 @@ struct FigSubject {
   uint8_t part[16];        // FigPart de cada una
   struct Ent { uint8_t reg, level, c, pad; } ent[64];   // cada indice de la imagen: paleta, nivel de luz y color dentro de ella
   uint8_t nent, frames, views, mips;
+  uint8_t moving, quiet, pad[2];                        // las `moving` primeras posturas se ven desde `views` lados; las demas, desde `quiet`
   float w, h;              // metros que abarca la imagen
   float len, wid, high;    // medidas del vehiculo retratado
   int16_t kind;            // vehiculos: clase
@@ -19,16 +22,21 @@ struct FigSubject {
 };
 class Figuras {
  public:
-  static constexpr uint32_t kMagic = 0x31474946;   // "FIG1"
+  static constexpr uint32_t kMagic = 0x32474946;   // "FIG2"
   struct Head { uint32_t magic; uint16_t nsub, npeople, ncell, pad; uint8_t body[40]; };   // body: que retrato corresponde a cada cuerpo
   const char* open(const uint8_t* blob, size_t size);
   bool ready() const { return head_ != nullptr; }
+  static int shots(const FigSubject& S) { return S.moving * S.views + (S.frames - S.moving) * S.quiet; }   // retratos de cada uno
+  static int shot(const FigSubject& S, int frame, int view) { return frame < S.moving ? frame * S.views + view : S.moving * S.views + (frame - S.moving) * S.quiet + view; }
+  static int views(const FigSubject& S, int frame) { return frame < S.moving ? S.views : S.quiet; }
   int person(int body) const { return head_->body[body]; }
   int cars() const { return head_->npeople; }      // primer retrato de vehiculo
   int count() const { return head_->nsub; }
   const FigSubject& subject(int i) const { return sub_[i]; }
-  // `turn`: hacia donde mira respecto a la camara, en radianes: 0 de frente, PI de espaldas. flip: hay que darle la vuelta
+  // `turn`: hacia donde mira menos hacia donde esta la camara, en radianes: 0 de frente, PI de espaldas; positivo, con el morro hacia la
+  // derecha de la pantalla. flip: hay que darle la vuelta
   const Cell* pick(int sub, int frame, float turn, float pixels, bool& flip) const;
+  float seen(int sub, int frame, float turn) const;     // el angulo, de 0 a PI, desde el que esta hecho el retrato que elige pick()
   // Colores de uno: `pals` dice que paleta lleva cada pieza (FigPart), y `boost`, la luz extra de una farola
   void colors(const Gfx& g, int sub, const uint16_t* pals, int boost, uint16_t out[64]) const;
 

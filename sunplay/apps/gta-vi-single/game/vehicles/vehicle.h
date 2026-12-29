@@ -89,6 +89,7 @@ struct Vehicle {
   int8_t garage = -1;            // plaza del garaje del jugador, si es suyo
   int16_t fleet = -1;            // numero en el parque de 3.500 vehiculos; -1: de servicio o de una mision
   uint8_t mat = GM_ROAD2;
+  mutable uint8_t lod = LOD_NEW, mesh = LOD_NEW;   // con que nivel de detalle y con que malla se dibujo la ultima vez (world/detalle.h)
 
   V3 fwd() const { return {sinF(yaw), 0, cosF(yaw)}; }
   V3 side() const { return {cosF(yaw), 0, -sinF(yaw)}; }  // hacia +X local (izquierda del conductor)
@@ -216,7 +217,7 @@ class Vehicles {
   void drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player);
   void luces(Gfx& g, WorldView& w, const Vehicle& c, const M4& F, const M4& B, float d, float time, bool player) const;
   void drawParked(Gfx& g, WorldView& w);
-  const Mesh* malla(WorldView& w, ModelKind k, float d, bool open, int& nivel);   // la de su modelo; nivel: que detalle ha salido
+  const Mesh* malla(WorldView& w, ModelKind k, float d, bool open, int& nivel, uint8_t& was);   // la de su modelo; nivel: que detalle ha salido; was: el que tocaba en la imagen anterior
   void heridas(Gfx& g, const Vehicle& c, const Mesh& m, const M4& K, const M4* hinge, float d, int boost);   // grietas y aranazos
   const M4* bones(const Vehicle& c, ModelKind mesh);   // puertas abiertas y chapa hundida; nulo si no hace falta
   void golpear(Vehicle& c, V3 at, float dv, bool rasca = false);  // hunde la chapa, marca la pintura y, si es para tanto, rompe faros y saltan piezas

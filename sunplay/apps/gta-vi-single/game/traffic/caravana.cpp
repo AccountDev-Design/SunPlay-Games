@@ -40,7 +40,13 @@ bool Caravana::unseen(const Context& c, V3 p, float r) const {
 void Caravana::place(Coche& q) {
   V3 d;
   const V3 f = q.curve ? q.c.at(q.s, &d) : t_->lanes.at(q.lane, q.s, t_->lanes.offset(q.lane) + q.side, &d);
-  q.p = f - d * q.front, q.yaw = rumbo(d.x, d.z);
+  // La misma cuenta que el trafico completo (Traffic): el eje trasero sigue al delantero. Asi el morro apunta siempre hacia donde avanza, tambien
+  // en las curvas, y al pasar de un nivel a otro no cambia de postura
+  V3 a{f.x - q.rear.x, 0, f.z - q.rear.z};
+  const float l = sqrtf(a.x * a.x + a.z * a.z);
+  if (!q.placed || l < .3f || l > q.base * 2.5f) a = {d.x, 0, d.z}, q.rear = f - d * q.base, q.placed = true;
+  else a = a * (1 / l), q.rear = {f.x - a.x * q.base, q.rear.y + (f.y - q.rear.y) * .5f, f.z - a.z * q.base};
+  q.p = {f.x - a.x * q.front, f.y + (q.rear.y - f.y) * q.front / q.base, f.z - a.z * q.front}, q.yaw = rumbo(a.x, a.z);
   Fleet::Car& k = cars_->fleet.car[q.id];
   k.lane = q.curve ? q.next : q.lane, k.s = q.curve ? 0 : q.s, k.v = q.v > 3 ? q.v : 6, k.x = q.p.x, k.y = q.p.y, k.z = q.p.z;
 }
@@ -292,7 +298,7 @@ void Caravana::park(const Context& c, int tries) {
     F.visit(key, p, yaw, zone, rng_.u());
   }
 }
-bool Caravana::adopt(int id, ModelKind k, Lane l, Lane next, float s, float sp, const Curve* c) {
+bool Caravana::adopt(int id, ModelKind k, Lane l, Lane next, float s, float sp, const Curve* c, const V3* rear) {
   if (!v || !on) return false;
   const int i = free();
   Fleet::Car& f = cars_->fleet.car[id];
@@ -300,7 +306,8 @@ bool Caravana::adopt(int id, ModelKind k, Lane l, Lane next, float s, float sp, 
   Coche& q = v[i];
   q = Coche{};
   const CarDims& D = Vehicles::dims(k);
-  q.id = (int16_t)id, q.kind = k, q.lane = l, q.next = next, q.s = s, q.v = sp, q.len = D.length, q.front = D.frontZ, f.guia = 1;
+  q.id = (int16_t)id, q.kind = k, q.lane = l, q.next = next, q.s = s, q.v = sp, q.len = D.length, q.front = D.frontZ, q.base = fmaxf(D.frontZ - D.rearZ, 1), f.guia = 1;
+  if (rear) q.rear = *rear, q.placed = true;
   q.brio = .82f + .3f * vi::hash01((uint32_t)cars_->fleet.driver(id), 0x7E);
   if (next < 0) choose(q);
   else {
@@ -315,7 +322,9 @@ void Caravana::think() {
   const float dt = fminf(owed_, .12f);
   owed_ = 0;
   index();
-  for (int i = 0; i < kMax; ++i) if (v[i].id >= 0 && ((int)frame_ + i) % v[i].each == 0) step(i, dt * (float)v[i].each, ctx_);
+  dt_ = dt;
+  for (int i = 0; i < kMax; ++i)
+    if (Coche& q = v[i]; q.id >= 0) { if (++q.due >= q.each) { const float n = (float)q.due; q.due = 0, step(i, dt * n, ctx_); } }
 }
 void Caravana::update(float dt, const Context& c) {
   if (!v) return;
@@ -361,16 +370,17 @@ void Caravana::draw(Gfx& g, WorldView& w, Siluetas& s) {
   for (int i = 0; i < kMax; ++i) {
     const Coche& q = v[i];
     if (q.id < 0) continue;
-    const float d2 = flat2(q.p, e);
+    const V3 p = seen(i);
+    const float d2 = flat2(p, e);
     if (d2 > 260 * 260 || d2 < 4) continue;
-    const V3 m{q.p.x, q.p.y + 1, q.p.z};
+    const V3 m{p.x, p.y + 1, p.z};
     if (!g.visible(m, q.len * .55f) || g.covered(m, q.len * .5f, 1.4f, .9f)) continue;
     const float d = sqrtf(d2);
-    s.draw(g, w, q.kind, cars_->fleet.car[q.id].paint, q.p, q.yaw, d), ++stats.drawn;
-    if (night > .2f || (q.brake && d < 90)) {
+    s.draw(g, w, q.kind, cars_->fleet.car[q.id].paint, p, q.yaw, d), ++stats.drawn;
+    if (night > .2f || (q.brake && d < kCarFar)) {
       const V3 f{sinF(q.yaw), 0, cosF(q.yaw)};
-      const bool front = f.x * (e.x - q.p.x) + f.z * (e.z - q.p.z) > 0;
-      if (front ? night > .2f : true) w.halo(q.p + f * (front ? q.len * .5f : -q.len * .5f) + V3{0, .7f, 0}, front ? 1.7f : q.brake ? 1.3f : .9f, front ? .8f * night : q.brake ? .8f : .5f * night, front ? HC_WHITE : HC_RED);
+      const bool front = f.x * (e.x - p.x) + f.z * (e.z - p.z) > 0;
+      if (front ? night > .2f : true) w.halo(p + f * (front ? q.len * .5f : -q.len * .5f) + V3{0, .7f, 0}, front ? 1.7f : q.brake ? 1.3f : .9f, front ? .8f * night : q.brake ? .8f : .5f * night, front ? HC_WHITE : HC_RED);
     }
   }
 }

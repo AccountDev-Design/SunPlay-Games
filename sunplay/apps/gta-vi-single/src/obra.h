@@ -40,6 +40,7 @@ class Obra {
   // huecos son grandes y parte pequenos. Lo que no cabe en uno pequeno queda apuntado y se rehace en uno grande.
   static constexpr int kNearBig = 18, kDetailBig = 8;   // desde ningun punto del mapa hacen falta mas de 18 trozos grandes a la vez
   static constexpr uint32_t kNearBytes = 53 << 10, kNearSmall = 30 << 10, kDetailBytes = 39 << 10, kDetailSmall = 18 << 10;
+  Mesher& table() { return mesher_; }            // solo antes de que la tarea empiece a construir
   bool begin(const Extra* x);                    // reserva todo
   bool far(void (*progress)(int));               // siluetas de los 14 km2: quedan siempre en memoria
   // Hilo principal

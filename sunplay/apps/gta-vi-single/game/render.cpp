@@ -20,10 +20,10 @@ bool Renderer::create(uint32_t maxPal, int maxTris) {
 bool Renderer::attach(const TexBank& bank) {
   const ScreenMode& m = kScreenMode[mode];
   if (!gfx->begin(m.w, m.h, bank, buf)) return false;
-  return gfx->resize(m.w, m.h, m.zoom), true;
+  return gfx->resize(m.w, m.h, m.pairs);
 }
 void Renderer::setMode(int m) {
   if (m == mode || m < 0 || m >= kScreenModes) return;
-  mode = m, gfx->resize(kScreenMode[m].w, kScreenMode[m].h, kScreenMode[m].zoom);
+  if (gfx->resize(kScreenMode[m].w, kScreenMode[m].h, kScreenMode[m].pairs)) mode = m;
 }
 }  // namespace gp4

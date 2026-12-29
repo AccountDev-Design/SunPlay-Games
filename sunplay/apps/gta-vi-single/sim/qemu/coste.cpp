@@ -21,7 +21,11 @@ struct Arg { uint32_t scene, frames, warm, mode, fixed; };  // fixed: sin resolu
 static const Arg& arg = *(const Arg*)0x9FF00000;
 static uint32_t bigUsed = 0, fastUsed = 0;
 namespace gp4 {
-void* bigAlloc(size_t n) { bigUsed += n; char* p = (char*)calloc(1, n + 128); return (void*)(((uintptr_t)p + 127) & ~(uintptr_t)127); }
+void* bigAlloc(size_t n) {
+#ifdef MAPA                                      // quien pide cada bloque: qemu.sh SALIDA memoria
+  printf("MEM;%x;%u\n", (unsigned)(uintptr_t)__builtin_return_address(0), (unsigned)n);
+#endif
+  bigUsed += n; char* p = (char*)calloc(1, n + 128); return (void*)(((uintptr_t)p + 127) & ~(uintptr_t)127); }
 void* fastAlloc(size_t n) {
   alignas(128) static char pool[320 << 10];
   n = (n + 127) & ~(size_t)127;
@@ -96,6 +100,23 @@ static void objects() {
     z[i] = {i, (uint32_t)(instret() - u), o.m ? (int)o.m->nidx / 3 : 0, G.core_[0].st.trisOut, o.m ? (int)o.m->ncl : 0, h}, geo += z[i].in, shut += (uint32_t)(w - u);
   }
   printf("transformar: %u mil instrucciones, de ellas %u mil para saber que esta tapado\n", (unsigned)(geo / 1000), (unsigned)(shut / 1000));
+  {                                              // por clases de objeto: suelo, edificios, personas, vehiculos y ruedas, mobiliario y arboles, imagenes
+    static const char* const N[7] = {"suelo", "edificios", "personas", "vehiculos", "mobiliario", "imagenes", "figuras"};
+    uint32_t gi[7] = {}, ri[7] = {}, tr[7] = {}, ob[7] = {}, px[7] = {};
+    auto clase = [&](const Gfx::Object& o) {
+      if (o.spr) return o.fig ? 6 : 5;
+      if (o.dist > 1e8f) return 0;
+      const uint8_t* v = (const uint8_t*)o.m;
+      const Assets& A = *g.s->common;
+      const bool comun = v >= (const uint8_t*)&A.mesh(0) && v < (const uint8_t*)(&A.mesh(0) + A.meshes());
+      if (!comun) { for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& c = g.s->cars[i]; c.mode != CarMode::None && fabsf(c.p.x - o.world.m[12]) < .5f && fabsf(c.p.z - o.world.m[14]) < .5f) return 3; return o.world.m[13] == 0 ? 1 : 3; }
+      if (o.bones) return 2;
+      return 4;
+    };
+    for (int i = 0; i < G.nobj_; ++i) { const int c = clase(G.obj_[z[i].o]); gi[c] += z[i].in, tr[c] += (uint32_t)z[i].out, ++ob[c]; }
+    for (int i = 0; i < n; ++i) { const int c = clase(G.obj_[r[i].o]); ri[c] += r[i].in, px[c] += (uint32_t)r[i].px; }
+    for (int c = 0; c < 7; ++c) printf("  CLASE %-11s %4u objetos  %5u triangulos  transformar %5u mil  pintar %5u mil  %6u puntos\n", N[c], (unsigned)ob[c], (unsigned)tr[c], (unsigned)(gi[c] / 1000), (unsigned)(ri[c] / 1000), (unsigned)px[c]);
+  }
   for (int k = 0; k < 24; ++k) {
     int best = -1;
     for (int i = 0; i < G.nobj_; ++i) if (z[i].in && (best < 0 || z[i].in > z[best].in)) best = i;
@@ -135,8 +156,12 @@ int main() {
   for (int i = 0; i < 400 && !(g.ready() && g.screen != Screen::Boot); ++i) { plat.us += 33333; g.update(1 / 30.f, in), g.overlay(1 / 30.f); while (g.io()) {} }
   if (!g.ready()) return printf("no carga: %s\n", g.error ? g.error : "?"), 2;
   const Place& q = L[arg.scene];
+#ifdef MAPA
+  return 0;
+#endif
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
-  g.cfg.res = arg.mode ? 2 : 1, g.cfg.pace = arg.mode ? 1 : 0, g.applySettings();
+  g.cfg.res = Renderer::resOf((int)arg.mode), g.cfg.pace = 0, g.applySettings();
+  if (arg.fixed) g.cfg.dynamic = 0;            // para comparar: el mismo detalle en todas
   double sonido = 0, sonidoPeor = 0;
   int voces = 0;
   g.gfx()->onOpen = [] { if (!abre) abre = instret(); };

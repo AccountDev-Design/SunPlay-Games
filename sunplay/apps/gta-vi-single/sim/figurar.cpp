@@ -23,7 +23,7 @@ int main(int n, char** v) {
   static Partida P(v[1]);
   Session& s = P.s;
   Gfx& g = *P.r.gfx;
-  P.r.setMode(1);                                          // 800x480, punto a punto
+  P.r.setMode(kScreenFull);                                // 800x480, punto a punto
   const TexBank& bank = P.A.bank();
   const vi::Extra& X = *(const vi::Extra*)P.A.extra();
   // Luz de estudio: de frente, de arriba y algo de lado
@@ -67,12 +67,13 @@ int main(int n, char** v) {
   const V3 at{2324, 900, 1560};
   std::vector<Subject> sub;
   auto study = [&](Subject& u, auto draw, float d) {       // dos vueltas: que paletas usa, y el retrato de verdad
-    u.S.views = (uint8_t)(u.S.frames > 1 ? 5 : 9), u.S.mips = 3;
+    if (u.S.frames > 1) u.S.views = 9, u.S.quiet = 5, u.S.moving = FP_IDLE; else u.S.views = u.S.quiet = 17, u.S.moving = 1;
+    u.S.mips = 3;
     std::map<uint16_t, long> used;
     lutCode(nullptr);
     for (int f = 0; f < u.S.frames; f += u.S.frames > 1 ? 5 : 1)
-      for (int w = 0; w < u.S.views; w += 2) {
-        const Shot o = shoot(at, PI * (float)w / (float)(u.S.views - 1), u.S.w, u.S.h, d, [&](const Camera& c, const WorldView::Params& p) { draw(c, p, f); });
+      for (int w = 0; w < 5; ++w) {
+        const Shot o = shoot(at, PI * (float)w / 4, u.S.w, u.S.h, d, [&](const Camera& c, const WorldView::Params& p) { draw(c, p, f); });
         for (uint16_t q : o.px) if (q != kKey) ++used[(uint16_t)(q - 1)];
       }
     std::vector<std::pair<long, uint16_t>> by;
@@ -82,8 +83,8 @@ int main(int n, char** v) {
     for (size_t i = 0; i < by.size() && i < 15; ++i) u.regOf[by[i].second] = (int)i, u.S.pal[i] = by[i].second;
     lutCode(&u.regOf);
     for (int f = 0; f < u.S.frames; ++f)
-      for (int w = 0; w < u.S.views; ++w)
-        u.shot.push_back(shoot(at, PI * (float)w / (float)(u.S.views - 1), u.S.w, u.S.h, d, [&](const Camera& c, const WorldView::Params& p) { draw(c, p, f); }));
+      for (int w = 0, n = Figuras::views(u.S, f); w < n; ++w)
+        u.shot.push_back(shoot(at, PI * (float)w / (float)(n - 1), u.S.w, u.S.h, d, [&](const Camera& c, const WorldView::Params& p) { draw(c, p, f); }));
   };
   // ---- Personas ----
   auto stage = [&](const Camera& c, WorldView::Params p, float lod) { p.lod = lod; g.beginFrame(c), s.view.draw(g, c, p), s.people.beginFrame(); };
@@ -244,18 +245,14 @@ int main(int n, char** v) {
           std::nth_element(in[r].begin(), in[r].begin() + (long)in[r].size() / 2, in[r].end());
           px[(size_t)(y * W + x)] = (uint8_t)(index[in[r][in[r].size() / 2].second] * 2);
         }
-        std::vector<uint8_t> c(2 + (size_t)H * 2);
-        c[0] = (uint8_t)W, c[1] = (uint8_t)H;
+        std::vector<uint8_t> c{(uint8_t)W, (uint8_t)H};
         for (int y = 0; y < H; ++y) {
           int a = 0, b = W;
           while (a < W && px[(size_t)(y * W + a)] == kHole) ++a;
           while (b > a && px[(size_t)(y * W + b - 1)] == kHole) --b;
-          const uint16_t at2 = (uint16_t)c.size();
-          memcpy(&c[2 + (size_t)y * 2], &at2, 2);
           c.push_back((uint8_t)a), c.push_back((uint8_t)b);
           for (int x = a; x < b; ++x) c.push_back(px[(size_t)(y * W + x)]);
         }
-        while (c.size() & 1) c.push_back(0);
         ofs.push_back((uint32_t)data.size());
         data.insert(data.end(), c.begin(), c.end());
         bytes[u.S.kind >= 0] += c.size();
@@ -281,7 +278,8 @@ int main(int n, char** v) {
     int X0 = 4, Y0 = 4, rowH = 0;
     auto put = [&](const Cell* c, const uint16_t* lut, bool flip, int z) {
       if (X0 + c->w * z > W) X0 = 4, Y0 += rowH + 4, rowH = 0;
-      for (int y = 0; y < c->h; ++y) { const uint8_t* q = (const uint8_t*)c + c->row[y]; for (int x = q[0]; x < q[1]; ++x) if (const uint8_t i = q[2 + x - q[0]]; i != kHole) for (int a = 0; a < z; ++a) for (int b = 0; b < z; ++b) { const int px = X0 + (flip ? c->w - 1 - x : x) * z + b, py = Y0 + y * z + a; if (py < H) sheet[(size_t)(py * W + px)] = lut[i / 2]; } }
+      const uint8_t* q = c->rows();
+      for (int y = 0; y < c->h; ++y, q = Cell::next(q)) { for (int x = q[0]; x < q[1]; ++x) if (const uint8_t i = q[2 + x - q[0]]; i != kHole) for (int a = 0; a < z; ++a) for (int b = 0; b < z; ++b) { const int px = X0 + (flip ? c->w - 1 - x : x) * z + b, py = Y0 + y * z + a; if (py < H) sheet[(size_t)(py * W + px)] = lut[i / 2]; } }
       X0 += c->w * z + 3, rowH = std::max(rowH, c->h * z);
     };
     for (int i = 0; i < head.npeople; ++i) {

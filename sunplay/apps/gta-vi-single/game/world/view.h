@@ -2,6 +2,7 @@
 // Dibujo del mundo: trozos, edificios, mobiliario, arboles y luces, con su nivel de detalle y sin lo que queda tapado.
 // `lod` lo ajusta el medidor de rendimiento.
 #include "game/world/collision.h"
+#include "game/world/detalle.h"
 #include "game/world/weather.h"
 namespace gp4 {
 constexpr int kMaxSprites = 900;
@@ -29,12 +30,15 @@ class WorldView {
   const vi::Extra& extra() const { return *(const vi::Extra*)common_->extra(); }
   Streamer& stream() const { return *s_; }
   V3 eye() const { return cam_.eye; }
-  float lod() const { return p_.lod; }
+  // Cuanto detalle merece la pena: el ajuste, y lo que de verdad cabe en la pantalla. Con la mitad de puntos o con el angulo muy abierto, una
+  // pieza se ve la mitad de grande y le sobra la mitad de triangulos; con teleobjetivo es al reves
+  float lod() const { return p_.lod * fine_; }
   float focal() const { return focal_; }
   float night() const { return p_.night; }
   struct Stats {
     int buildings = 0, props = 0, sprites = 0, sectors = 0, hidden = 0, details = 0, trees = 0;
   } stats;
+  mutable LodCount lods;        // vehiculos y personas dibujados en esta imagen, por nivel de detalle
   bool hideProp(int index);     // derribado por un coche: deja de dibujarse un rato
   bool hidden(int index) const;
   void clearHidden() { nhide_ = 0; }
@@ -55,7 +59,7 @@ class WorldView {
   Camera cam_;
   Params p_;
   V3 fwd_, look_{0, 0, 1}, right_, up_;
-  float focal_ = 200;
+  float focal_ = 200, fine_ = 1;
   bool high_ = false;                            // la camara va por encima de un tablero
   int cols_ = 80, W_ = 320, H_ = 180;
   const ObjSet *prop_[(int)PropKind::Count] = {}, *pool_ = nullptr, *shTree_ = nullptr;

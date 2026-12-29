@@ -315,6 +315,7 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
     pose_[n_] = solvePose(t);
   } else
     pose_[n_] = solvePose(j);
+  ++w.lods.people[simple || d / w.lod() > set_[l.body]->d1 ? LOD_SIMPLE : LOD_FULL];
   g.draw(set_[l.body]->pick(simple ? fmaxf(d, 9) / w.lod() : d / w.lod()), k, pose_[n_].bone, false, r, n, boost);
   if (d < faceRange) {
     // Sin orden expresa, parpadea y mira alrededor por su cuenta

@@ -1,6 +1,6 @@
 #pragma once
-// Vehiculos de lejos: a partir de unos 45 m se pintan con las figuras de world/figuras, del color y la medida de cada uno. Cuestan
-// diez veces menos que la malla mas sencilla y no hay que cargar nada.
+// Vehiculos de lejos (niveles de detalle 2 y 3): a partir de unos 45 m se pintan con las figuras de world/figuras, del color, la medida y la
+// orientacion de cada uno. Cuestan diez veces menos que la malla mas sencilla y no hay que cargar nada.
 #include "game/vehicles/model.h"
 #include "game/world/figuras.h"
 #include "game/world/view.h"
@@ -13,7 +13,6 @@ class Siluetas {
   // `p`: centro del vehiculo a ras de suelo. false: no tiene figura
   bool draw(const Gfx& g, const WorldView& w, ModelKind k, int paint, V3 p, float yaw, float d);
   int subject(ModelKind k) const { return of_[k.model < kModels ? k.model : kModels + (int)k.k]; }
-  static constexpr float kFrom = 46;             // desde esta distancia, si el detalle esta al maximo
 
  private:
   static constexpr int kSub = 24, kPaint = 17, kLife = 45;
