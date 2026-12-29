@@ -110,6 +110,8 @@ class Session {
   void swapHero(V3 at = {-1, 0, 0}, float yaw = 0);  // pasa al otro: en `at` o donde estuviera
   struct Rider { Look look; Face face; uint8_t seat = 1; } rider[3];  // acompanantes en el coche del jugador
   int nrider = 0, riderCar = -1;                 // y en cual van: el suyo, o el que acaba de dejar por el parabrisas
+  // El coche en el que van ahora. riderCar no se borra al bajarse: ese numero acababa siendo el de otro coche, que ya nadie podia quitar de en medio
+  int conAcompanantes() const { return nrider ? riderCar : -1; }
   int homeStage = 0;                       // decorado de la vivienda: avanza con la historia
   int roomOf(int poi) const;               // interior que corresponde a un local
   float traffic01 = 1, people01 = 1;       // ajustes de densidad

@@ -61,6 +61,9 @@ static int sinSitio(Partida& P, int& all) {
     auto libre = [&] { for (int t = 0; t < 16; ++t) if (s.cars.clearSpot(en(t), half + .5f) && !s.cars.parkedNear(en(t), half + 3)) return true; return false; };
     for (int t = 0; t < 16; ++t) if (s.cars.clearSpot(en(t), 1.5f)) s.cars.spawn(CarKind::Sedan, t, en(t), 0, CarMode::Loose);
     const bool lleno = !libre();
+    // El numero del coche en el que iban antes los acompanantes, que ahora es el de uno que estorba: con eso, La antena no podia empezar
+    s.nrider = 0;
+    for (int i = 0; i < Vehicles::kMax; ++i) if (s.cars[i].mode != CarMode::None && len(s.cars[i].p - en(0)) < 3) s.riderCar = i;
     s.sitio(p, k, true);
     ++all;
     if (!lleno || !libre()) ++bad, printf("  %s, %s: %s\n", kMission[m].title, q->a, lleno ? "sigue sin sitio" : "no se ha podido llenar");

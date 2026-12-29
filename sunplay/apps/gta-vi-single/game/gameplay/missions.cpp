@@ -376,8 +376,9 @@ void Missions::enter() {
       if (e >= 0) {
         const WEdge& E = w.edge[e];
         const float half = Vehicles::dims(k).length * .5f;
-        for (int t = 0; t < 16 && c < 0; ++t) {
-          const float x = clampf(d + (t & 1 ? 1 : -1) * (5 + t / 2 * 4.5f), E.trimA + 9, fmaxf(E.trimA + 9, E.len - E.trimB - 9)), side = lat >= 0 ? 1.f : -1.f;
+        for (int t = 0; t < 32 && c < 0; ++t) {
+          if (t == 16) s.sitio(p, k, true);      // al saltarse la conversacion no ha dado tiempo a despejar, y justo pasaba alguien: ahora si
+          const float x = clampf(d + (t & 1 ? 1 : -1) * (5 + t % 16 / 2 * 4.5f), E.trimA + 9, fmaxf(E.trimA + 9, E.len - E.trimB - 9)), side = lat >= 0 ? 1.f : -1.f;
           V3 dir;
           V3 g = w.along(e, x, side * (E.hw - 1.15f), &dir);
           if (!s.cars.clearSpot(g, half + .5f)) continue;

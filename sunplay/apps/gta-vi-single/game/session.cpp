@@ -254,7 +254,7 @@ void Session::clearRoad(const Crowd::Context& c) {
   // varios en el mismo cruce lo dejaban cerrado. Los del jugador no se pierden: quedan junto a la acera
   for (int i = 0; c.fill && i < Vehicles::kMax; ++i) {
     Vehicle& k = cars[i];
-    if (k.mode != CarMode::Loose || k.driver || k.mate || k.mission || k.police || k.garage >= 0 || k.fleet >= 0 || i == player.car() || i == player.entering() || i == riderCar || i == taxiCar) continue;
+    if (k.mode != CarMode::Loose || k.driver || k.mate || k.mission || k.police || k.garage >= 0 || k.fleet >= 0 || i == player.car() || i == player.entering() || i == conAcompanantes() || i == taxiCar) continue;
     if (flat(k.p, player.pos()) < 9) continue;
     if (V3 at; k.owned) {
       if (float yaw; curb(k.p, Vehicles::dims(k.kind).length * .5f, false, &at, &yaw) && flat(at, k.p) > 1.5f) k.p = at, k.yaw = yaw, k.v = {}, k.n = {0, 1, 0};
@@ -267,7 +267,7 @@ void Session::clearRoad(const Crowd::Context& c) {
     Vehicle& k = cars[i];
     const float was = b;
     b = 0;                                       // si sigue estorbando, volvera a apuntarse
-    if ((k.mode != CarMode::Loose && k.mode != CarMode::Parked) || k.driver || k.mission || i == player.car() || i == player.entering() || i == riderCar) continue;
+    if ((k.mode != CarMode::Loose && k.mode != CarMode::Parked) || k.driver || k.mission || i == player.car() || i == player.entering() || i == conAcompanantes()) continue;
     const float d = flat(k.p, player.pos());
     const bool seen = flat(k.p, c.camera) < 9 || (r->gfx->visible(k.p + V3{0, 1, 0}, 2.6f) && col.ray(c.camera, k.p + V3{0, 1.2f, 0}) > .95f);
     if (seen && was < 55 && !(was > 16 && crowd.fetch(i, c))) continue;
@@ -297,7 +297,7 @@ void Session::sitio(V3 p, ModelKind k, bool ya) {
   const V3 eye = cam.camera().eye;
   auto fuera = [&](int i) {                      // se puede quitar
     const Vehicle& c = cars[i];
-    if (c.police || c.mission || c.owned || c.mate || c.garage >= 0 || i == player.car() || i == player.entering() || i == riderCar || i == taxiCar) return false;
+    if (c.police || c.mission || c.owned || c.mate || c.garage >= 0 || i == player.car() || i == player.entering() || i == conAcompanantes() || i == taxiCar) return false;
     if (c.mode == CarMode::Rail ? !traffic.driver(i).on || traffic.driver(i).job != Job::Wander : c.mode != CarMode::Loose || c.driver) return false;
     return ya || !(flat(c.p, eye) < 9 || (r->gfx->visible(c.p + V3{0, 1, 0}, 2.6f) && col.ray(eye, c.p + V3{0, 1.2f, 0}) > .95f));
   };
