@@ -100,18 +100,7 @@ void Game::actions(float) {
   }
 }
 void Game::subtitles() {
-  if (!cfg.subtitles) return;
-  const Talk* t = nullptr;
-  for (const Talk& k : talk_)
-    if (k.on && k.text && (!t || k.prio > t->prio) && (k.prio > 0 || (k.ped >= 0 && flat(s->crowd.ped[k.ped].p, s->player.pos()) < 9))) t = &k;
-  if (!t) return;
-  const FontId f = cfg.subSize ? F_HEAD : F_TEXT;
-  const float w = 236;
-  const float h = art.wrap(0, 0, w, t->text, White, f, true, 32, true), y = (film.playing() ? 210 : 226) - h;
-  if (cfg.subBack && !film.playing()) art.round(200 - w / 2 - 6, y - 3 - (t->who ? 11 : 0), w + 12, h + 6 + (t->who ? 11 : 0), Night, 13);
-  if (t->who) art.textC(200, y - 11, t->who, t->radio ? Teal : Coral);
-  if (t->radio) art.iconHalf(200 - art.width(t->who ? t->who : "") / 2 - 9, y - 5, I_PHONE, Teal);
-  art.wrap(200 - w / 2 + .9f, y + .9f, w, t->text, 0, f, true), art.wrap(200 - w / 2, y, w, t->text, White, f, true);
+  if (cfg.subtitles) s->dialogo.draw(art, cfg.subSize, cfg.subBack, film.playing());
 }
 // Minimapa: gira con la camara (o con el norte arriba). Sin letras.
 void Game::minimap(float X, float Y, float WW, float HH, float dt) {

@@ -10,6 +10,7 @@
 namespace gp4 {
 class Accidentes;
 class Multitud;
+class Dialogo;
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam,
                              With,                                         // acompana a otro: camina a su lado, lo espera, charla con el
                              Dodge, Flee, Down, Scripted, Aboard,
@@ -52,6 +53,8 @@ struct Ped {
   bool extra = false;       // figurante de una cinematica
   bool told = false;        // ya ha saludado o reprochado en este encuentro
   float mute = 0;           // segundos hasta poder hablar otra vez
+  int16_t vit = -1;         // escaparate que esta mirando
+  float voz = 0;            // esta hablando: segundos que seguira moviendo las manos
   V3 n{0, 1, 0};            // normal del suelo que pisa
   int16_t ride = -1;        // vehiculo al que sube o del que baja; o local por cuya puerta pasa
   uint8_t place = 0;        // asiento
@@ -136,14 +139,12 @@ class Crowd {
   void alzado(int i);        // ya se ha levantado: sigue con lo suyo
   bool sceneOnly = false;    // cinematica: el reparto de la mision no se ve, solo sus figurantes
   int limit = 24;
-  // Frases que alguien quiere decir en este paso; las reparte la voz (game/audio/voice)
-  struct Utter { int16_t ped; const char* text; };
-  Utter utter[8];
-  int nutter = 0;
-  void say(int i, Say s);
+  Dialogo* boca = nullptr;   // por donde habla todo el mundo
+  void say(int i, Say s, float delay = 0);
   void drop(Ped& p);          // deja de tener cuerpo: su ficha lo recuerda todo
   bool incarnate(int i, int who);   // ese cuerpo es ese vecino. false: ya tiene otro
   bool boarding(int car) const;     // viene alguien a subirse de acompanante
+  bool fetch(int car, const Context& c);   // su dueno viene andando a quitarlo de en medio. false: no puede
   void join(int leader, int i);     // desde ahora van juntos
   int party(int i) const;           // cuantos van con el, contandolo
   static constexpr int kInside = 10;
@@ -153,7 +154,7 @@ class Crowd {
   void leaveRoom();
   int hitCount = 0;     // atropellos desde la ultima lectura (los cuenta la partida)
   struct Stats {
-    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, indoors = 0, boarded = 0, drivenOff = 0, dropped = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
+    int active = 0, near = 0, fled = 0, watched = 0, sheltered = 0, cowered = 0, calls = 0, crossings = 0, windows = 0, boarded = 0, drivenOff = 0, dropped = 0, dodges = 0, bothered = 0, helped = 0, greeted = 0, folk = 0;
     int known = 0, joined = 0, waits = 0, arrived = 0, together = 0;   // conocidos que se saludan, grupos formados, esperas, llegadas al destino; acompanados ahora
   } stats;
 
@@ -167,6 +168,7 @@ class Crowd {
   void regroup(int i);        // se ha quedado sin quien guiaba
   void meet(int i, const Context& c);   // mira si hay algun conocido cerca
   void arrive(int i, const Context& c);
+  bool window(Ped& p, int poi);
   int bring(int first, const Context& c, int max);   // hace venir a los suyos junto a quien acaba de aparecer
   void verify();              // repaso por turnos: nadie sigue "al volante" de un coche que ya no lleva
   void step(int i, float dt, const Context& c, bool near);
@@ -194,5 +196,7 @@ class Crowd {
   uint32_t ids_ = 1, parties_ = 0;
   int frame_ = 0, day_ = 1;
   float hour_ = 12;
+  V3 eye_, keep_;
+  float keepR_ = 0;
 };
 }  // namespace gp4

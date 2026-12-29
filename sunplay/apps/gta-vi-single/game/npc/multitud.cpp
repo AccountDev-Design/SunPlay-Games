@@ -490,6 +490,7 @@ void Multitud::update(float dt, const Crowd::Context& c, Crowd& C) {
     (q.st == St::Talk ? S.talking : q.st == St::Sit ? S.sitting : q.st == St::Wait ? S.waiting : q.st == St::Cross ? S.crossing : q.st == St::Roam || q.edge < 0 ? S.roaming : S.walking) += 1;
     if (q.edge < 0) ++haveOpen_;
     else if (const int m = mark_[q.edge]) { uint8_t& h = st_[m - 1].have[q.side > 0]; if (h < 250) ++h; }
+    q.voz = fmaxf(0, q.voz - dt);
     q.each = far < 45 * 45 ? 1 : far < 85 * 85 ? 2 : 4;   // cuanto mas lejos, menos a menudo
   }
   top_ = last, owed_ += dt, ctx_ = c;
@@ -758,7 +759,7 @@ void Multitud::draw(Gfx& G, const WorldView& w, Figurantes& f) {
     else if (q.st == St::Talk) {                 // en un corro habla uno cada vez, y gesticula
       const Gente& o = q.lead >= 0 ? g[q.lead] : q;
       const uint32_t turn = (beat / 9 + (uint32_t)o.folk) % (uint32_t)(o.n ? o.n : 1);
-      frame = turn == q.rank ? FP_TALK + (int)((beat + (uint32_t)i) % 3) : FP_IDLE + (q.folk & 1);
+      frame = q.voz > 0 || (o.voz <= 0 && turn == q.rank) ? FP_TALK + (int)((beat + (uint32_t)i) % 3) : FP_IDLE + (q.folk & 1);
     } else frame = q.st == St::Sit ? FP_SIT : q.st == St::Stand ? q.act : FP_IDLE + (int)((beat / 14 + (uint32_t)q.folk) & 1);
     const FigSubject& S = fig_->subject(q.sub);
     bool flip;

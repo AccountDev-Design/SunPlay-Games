@@ -100,7 +100,7 @@ int main(int argc, char** argv) {
   for (bool b : sector) seen += b;
   arrests = s.crime.stats.arrests;
   CHECK(gUsed == mem, "la memoria crece: %zu y %zu", mem, gUsed);
-  CHECK(!g.unvoiced, "%d frases sin voz: %s", g.unvoiced, g.unvoicedText);
+  CHECK(!g.s->dialogo.sinVoz, "%d frases sin voz: %s", g.s->dialogo.sinVoz, g.s->dialogo.sinVozTexto);
   // Aqui un solo nucleo hace toda la geometria y solo usa su mitad. En la placa se la reparten: se exige que sobre el
   // 30 % del total, por si uno de los dos hace mucho mas que el otro.
   CHECK(tris < GP4_MAX_TRIS * 7 / 10, "una imagen pide %d triangulos de %d", tris, GP4_MAX_TRIS);

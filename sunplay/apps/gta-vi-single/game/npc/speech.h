@@ -1,16 +1,13 @@
 #pragma once
-// Frases de la calle, por situacion. Son modulares: cada vecino dice las suyas segun su voz, su humor y lo que recuerda.
-// herramientas/voces.py las lee con el volcador y graba cada una con las voces que la usan.
+// Situaciones en las que un vecino dice algo por su cuenta. Las frases estan en herramientas/guion y se graban en los bancos de voces:
+// aqui solo se dice a que caso del guion corresponde cada una.
 #include <cstdint>
 namespace gp4 {
 enum class Say : uint8_t {
-  Hello, HelloFriend, Chat, ChatAnswer, Rain, Night, Beach, Woods, Job,     // vida normal
-  Close, Blocked, Followed, Leave, Help, Look,                              // reacciones al protagonista
-  Scared, Hurt, Crash, Honk, Robbed, Grudge, Thanks, Goodbye,
-  Halt, Backup, Calm,                                                       // agentes
+  Hello, HelloFriend, Answer, Chat, Rain, Night, Beach, Woods, Job,         // vida normal
+  Close, Blocked, Followed, Leave, Help, Look, Bump,                        // reacciones al protagonista
+  Scared, Hurt, Crash, Grudge, Thanks, Goodbye, Warn, Window,
   Count
 };
-struct SayGroup { const char* const* line; int n; };
-extern const SayGroup kSay[(int)Say::Count];
-const char* sayLine(Say s, uint32_t dice);
+uint32_t sayCase(Say s);
 }  // namespace gp4

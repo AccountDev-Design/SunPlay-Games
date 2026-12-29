@@ -30,8 +30,7 @@ bool CrimeSystem::refused() {
   if (poi < 0 || !tillOf(s_->poiType(poi)) || !cases.grudge(poi, s_->weather.day())) return false;
   for (int i = 0; i < s_->nroom; ++i)
     if (Session::RoomPed& k = s_->room[i]; k.clerk) k.anim = (int8_t)Anim::Point, k.body.restart(Anim::Point), k.face.eye = 7;
-  static const char* const L[2] = {"A usted no le vendo nada. Váyase de aquí.", "¿Otra vez usted? Ya sé quién es. ¡Fuera!"};
-  refusal_ = L[poi & 1];  // la dice en el proximo paso
+  refusal_ = true;                               // lo dice en el proximo paso
   return true;
 }
 void CrimeSystem::leaveTill() { heist_ = Heist{}; }
@@ -44,7 +43,7 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
   const int poi = S.inside();
   Heist& h = heist_;
   if (h.poi != poi) h = Heist{}, h.poi = poi;
-  if (refusal_) say("Dependiente", refusal_), refusal_ = nullptr;
+  if (refusal_) voz(caso("dependiente.no"), clerk(), "Dependiente"), refusal_ = false;
   int c = -1;
   for (int i = 0; i < S.nroom; ++i) if (S.room[i].clerk && !S.room[i].gone) c = i;
   const bool shop = robbable(poi) && c >= 0;
@@ -81,11 +80,9 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
       {
         const float force = gear == G_NONE ? .42f : gear == G_BATON ? .68f : .92f;
         h.stubborn = (float)(dice & 255) / 255 + brave * .45f > force + .25f;
-        static const char* const Yes[4] = {"¡Tranquilo, tranquilo! ¡Lléveselo todo!", "¡No me haga nada, por favor!", "Está bien, está bien. Le abro la caja.", "¡Ya va, ya va! ¡No se ponga nervioso!"};
-        static const char* const No[3] = {"¡De aquí no se lleva ni un peso!", "¡Fuera de mi negocio! ¡Ya avisé a la policía!", "¿Usted sabe quién es el dueño? ¡Lárguese!"};
         static const char* const Go[2][2] = {{"¡La caja! ¡Rápido!", "Abra la caja y nadie sale mal parado."}, {"Llene la bolsa. Ahora.", "Tranquilo todo el mundo. Solo quiero la caja."}};
         say(S.hero ? "Lucía" : "Jason", Go[S.hero][dice >> 8 & 1]);
-        h.line = h.stubborn ? No[(dice >> 9 & 255) % 3] : Yes[dice >> 9 & 3];
+        h.line = h.stubborn ? caso("dependiente.resiste") : caso("dependiente.cede");
         if (h.stubborn) ring(.4f), k.anim = (int8_t)Anim::Point;
         else if (brave * .7f + T.guard * .6f > (float)(dice >> 16 & 255) / 255) ring(1.5f + 4.f * (float)(dice >> 24 & 63) / 63);  // boton bajo el mostrador
       }
@@ -103,7 +100,7 @@ void CrimeSystem::heist(float dt, const Input& in, bool control) {
       break;
     case Heist::Freeze:
       look(6);
-      if (h.t > 1.1f && h.line) say("Dependiente", h.line), h.line = nullptr;
+      if (h.t > 1.1f && h.line) voz(h.line, S.dialogo.sala(c), "Dependiente"), h.line = 0;
       if (h.t < 1.7f) break;
       if (h.stubborn) {
         k.anim = (int8_t)(fmodf(h.t, 3) < 1.6f ? Anim::Point : Anim::HandsUp);
@@ -208,7 +205,7 @@ void CrimeSystem::enter(float dt) {
       if (h.hold > .7f) {
         arrest = Arrest::Approach, arrestT_ = 0, step_ = 0, h.cuffer = near;
         P.hold(Anim::HandsUp, P.yaw);
-        say("Policía", "Queda bajo arresto. Las manos arriba.");
+        voz(caso("poli.detiene"), S.dialogo.sala(near), "Policía");
       }
     } else
       h.hold = fmaxf(0, h.hold - dt);
@@ -218,7 +215,7 @@ void CrimeSystem::enter(float dt) {
   if (arrest == Arrest::Approach && arrestT_ > 1.2f) arrest = Arrest::Cuff, arrestT_ = 0;
   else if (arrest == Arrest::Cuff) {
     if (!step_ && arrestT_ > .55f) step_ = 1, P.hold(Anim::Cuffed, P.yaw), cue.add(Sfx::Cuffs, P.p, 1);
-    if (arrestT_ > 2.4f) arrest = Arrest::Taken, arrestT_ = 0, ++stats.arrests, say("Policía", "Central, lo tenemos. Vamos para la comisaría.");
+    if (arrestT_ > 2.4f) arrest = Arrest::Taken, arrestT_ = 0, ++stats.arrests, voz(caso("radio.detenido"), S.dialogo.sala(h.cuffer), "Policía"), voz(caso("central.calma"), S.dialogo.radio(15), "Central", 3);
   } else if (arrest == Arrest::Taken && arrestT_ > 2.2f)
     busted = true;
 }
@@ -232,7 +229,7 @@ void CrimeSystem::stormIn() {  // dos agentes cruzan la puerta
     S.room[i].cop = true, S.room[i].anim = (int8_t)Anim::Move, S.room[i].hand = G_BATON;
     ++heist_.officers;
   }
-  if (heist_.officers) say("Policía", "¡Alto a la policía!"), cue.add(Sfx::Whistle, S.player.p, .8f);
+  if (heist_.officers) voz(caso("poli.alto.firme"), S.dialogo.sala(S.nroom - 1), "Policía"), cue.add(Sfx::Whistle, S.player.p, .8f);
 }
 // Al salir a la calle: si alguien dio el aviso ya vienen, o ya estan en la puerta; si no, avisa el dependiente en cuanto puede
 void CrimeSystem::leftShop(int poi) {

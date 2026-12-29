@@ -26,6 +26,7 @@ struct Driver {
   float goalS = -1;                 // detenerse aqui en el ultimo tramo
   bool arrived = false;
   int8_t busLine = -1, stop = -1;
+  uint8_t tries = 0;                // veces seguidas que ha vuelto al carril y lo han vuelto a sacar
   float recover = 0;                // vuelve al carril tras un choque
   float pace = 1;                   // prisa extra que pone una mision (coche al que se sigue)
   uint32_t ticket = 0;              // orden de llegada al cruce
@@ -82,6 +83,7 @@ class Traffic {
   int limit = 26;                   // lo ajusta el medidor de rendimiento
   float ease = 1;                   // menos trafico durante los circuitos
   int guests = 0;                   // patrullas activas: por cada una circulan menos coches normales
+  float blame[Vehicles::kMax] = {};  // coche sin nadie que tiene a otro parado: segundos que lleva estorbando (Session::clearRoad lo quita)
   void detach(int car);             // el coche deja de ser del trafico (lo conduce otro o se queda sin nadie)
   int hire(CarKind k, V3 near, float minD) const { return v_->fleet.find(k, near, minD); }   // un vehiculo de servicio que ya circula: taxi, autobus
   void assume(int car, int id) { embody(car, id); }   // lo mismo, para quien crea el coche por su cuenta (taxi pedido por telefono)
@@ -118,7 +120,7 @@ class Traffic {
   bool request(int i, float dist);
   void release(int i);
   bool exitRoom(int i) const;
-  void recover(int i, float dt);
+  void recover(int i, float dt, const Context& ctx);
   void populate(float dt, const Context& c);
   void buses(float dt, const Context& c);
   bool hiddenFrom(const Context& c, V3 p, float r) const;

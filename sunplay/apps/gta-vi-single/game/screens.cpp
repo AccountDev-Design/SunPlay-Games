@@ -402,7 +402,7 @@ void Game::scrPhone() {
     else if (ui.item("Trabajos", nullptr, free && calm, I_BAG)) page_ = 1;
     else if (ui.item("Mochila", nullptr, true, I_BOX)) page_ = 3;
     else if (ui.item("Expediente", nullptr, true, I_POLICE)) page_ = 5;
-    else if (ui.item(S.hero ? "Cambiar a Jason" : "Cambiar a Lucía", nullptr, swapAllowed() && !S.player.driving(), I_SWAP)) go(Screen::Play), quiet(9), S.swapHero(), swapT_ = 1;
+    else if (ui.item(S.hero ? "Cambiar a Jason" : "Cambiar a Lucía", nullptr, swapAllowed() && !S.player.driving(), I_SWAP)) go(Screen::Play), S.dialogo.calla(Prio::Cine), S.swapHero(), swapT_ = 1;
     else if (ui.item("Tienda", nullptr, !mis->active(), I_CART)) preview_ = -1, open(Screen::Store);
     else if (ui.item("Cámara", nullptr, S.inside() < 0 && !S.moving(), I_CAMERA)) {
       const Camera k = S.cam.camera();

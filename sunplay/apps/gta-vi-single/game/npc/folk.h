@@ -43,7 +43,7 @@ class Folk {
   FolkJob job(int i) const { return (FolkJob)(w_->folk[i].job % (int)FolkJob::Count); }
   const char* name(int i, char (&b)[56]) const;   // nombre y dos apellidos: los hijos llevan los de sus padres
   const char* jobName(int i) const;
-  int voice(int i) const;                         // 0..2 hombre, 3..5 mujer
+  int perfil(int i) const;                        // voz del guion de la calle (herramientas/voces2.py): 0..5 mujer, 6..11 hombre, segun su edad
   float pitch(int i) const { return .95f + .11f * vi::hash01(w_->folk[i].seed, 0x90); }
   float temper(int i, int k) const { return vi::hash01(w_->folk[i].seed, 0xA0u + (uint32_t)k); }  // 0 paciencia, 1 valor, 2 sociable, 3 alegria, 4 paso
   bool has(int i, Habit h) const { return w_->social[i].habits & h; }

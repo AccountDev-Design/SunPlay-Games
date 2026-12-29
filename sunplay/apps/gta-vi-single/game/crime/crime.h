@@ -9,6 +9,7 @@
 #include "game/crime/cases.h"
 #include "game/arsenal/armory.h"
 #include "game/crime/police.h"
+#include "game/npc/dialogo.h"
 namespace gp4 {
 class Session;
 struct Input;
@@ -114,7 +115,10 @@ class CrimeSystem {
     int count[(int)Crime::Count] = {};
   } stats;
   int spree = 0;                                  // infracciones desde la ultima vez en calma
-  void say(const char* w, const char* l) { who = w, line = l; }
+  void say(const char* w, const char* l) { who = w, line = l; }   // solo los protagonistas: lo demas sale del guion de la calle
+  void voz(uint32_t caso, const Emisor& e, const char* who = nullptr, float delay = 0, Prio p = Prio::Suceso);
+  Emisor clerk() const;                           // quien atiende el local
+  bool robado() const { return robo_.car >= 0 && robo_.stage >= 1; }   // conduce un coche que acaba de quitarle a alguien
   void tell(const char* n, bool bad = false) { note = n, alertNote = bad; }
 
  private:
@@ -151,7 +155,7 @@ class CrimeSystem {
     float t = 0, filled = 0, idle = 0, press = 0, home = 0, hold = 0;
     float alarm = -1, since = 0;                  // segundos hasta el aviso (<0: nadie ha avisado) y desde que se dio
     bool stubborn = false, ready = false, taking = false, filed = false;
-    const char* line = nullptr;
+    uint32_t line = 0;                            // lo que va a contestar el dependiente: caso del guion
   } heist_;
   struct Late { V3 at; float t = 0, scale = 1; bool on = false; } late_;  // el aviso del local, ya en la calle
   void heist(float dt, const Input& in, bool control);
@@ -166,11 +170,15 @@ class CrimeSystem {
   void minutes(float dt);                         // pasa el tiempo para los expedientes
   int tab_ = 0, worst_ = 0;                       // multas acumuladas y lo mas grave de esta racha
   float clueT_ = 0, ageT_ = 0;
-  const char* refusal_ = nullptr;
+  bool refusal_ = false;
   float again_[(int)Crime::Count] = {};           // para no contar dos veces lo mismo
   float fresh_[(int)Crime::Count] = {};           // repetir lo mismo enseguida pesa menos
   float cool_ = 0, hitT_ = 0, comboT_ = 0, safe_ = 0, hornT_ = 0, sceneT_ = 0;
   Anim hit_ = Anim::Idle;
+  // Despues de quitarle el coche a alguien: se lo ve sentarse en el, arrancar y marcharse, y no se queda callado
+  struct Robo { int16_t car = -1; Emisor dueno; float t = 0; uint8_t stage = 0; V3 at; } robo_;
+  void stolen(float dt);
+  float jackSay_ = 0, chocaT_ = 0;
   int jackCar_ = -1, pulled_ = -1;               // pulled_: conductor que esta saliendo
   Driver jackHow_ = Driver::Abandon;
   float jackT_ = 0, jackNeed_ = 0;

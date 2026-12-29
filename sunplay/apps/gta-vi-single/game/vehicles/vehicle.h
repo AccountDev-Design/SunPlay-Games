@@ -39,6 +39,7 @@ struct Vehicle {
   float health = 100, fuel = 1;  // 0..1 del deposito
   float slip = 0, impact = 0;    // para sonido y dano: derrape y ultimo golpe (m/s)
   float still = 0;               // segundos detenido
+  float pasa = 0;                // llevaba demasiado parado por un coche sin nadie: durante unos segundos se cuela por su lado sin tocarlo
   uint8_t driver = 0;            // 0 vacio; 1..: aspecto del conductor (persona visible)
   uint8_t police = 0;            // 1 patrulla o moto policial, 2 unidad especial
   float door[4] = {};            // 0 cerrada .. 1 abierta: delanteras (izquierda, derecha) y traseras
@@ -193,6 +194,7 @@ class Vehicles {
   bool quiet(const Vehicle& c) const { return c.mode == CarMode::Parked || (c.mode == CarMode::Loose && c.nivel == Nivel::Dormida); }
   bool matters(const Vehicle& a, const Vehicle& b) const {  // entre dos de carril manda el trafico, y entre dos quietos no pasa nada
     const bool fa = a.mode == CarMode::Loose || a.mode == CarMode::Player, fb = b.mode == CarMode::Loose || b.mode == CarMode::Player;
+    if ((a.pasa > 0 && b.mode == CarMode::Loose && !b.driver) || (b.pasa > 0 && a.mode == CarMode::Loose && !a.driver)) return false;
     return a.mode != CarMode::None && b.mode != CarMode::None && (fa || fb) && !(quiet(a) && quiet(b));
   }
   void shove(Vehicle& c, V3 at, V3 dv);       // golpe en un punto: cabeceo y balanceo de la carroceria

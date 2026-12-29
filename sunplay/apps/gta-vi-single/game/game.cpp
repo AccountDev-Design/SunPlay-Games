@@ -135,6 +135,7 @@ void Game::doLoad(void* g) {
   G.loadPct_ = 60;
   if (!e) e = G.audio.open(&fs, "gp4/audio.gp4");
   if (!e) G.audio.openVoices(&fs, "gp4/voces.bin");  // sin voces se puede jugar: quedan los subtitulos
+  if (!e) G.s->dialogo.bancos.open(&fs);
   G.loadPct_ = 68;
   if (!e) e = G.s->begin(&fs, G.assets_, G.world_, &G.r);
   G.loadPct_ = 100;
@@ -216,7 +217,7 @@ void Game::toMenu() {
   if (film.playing()) film.update(0, *s, true);
   if (mis->active()) mis->abort("");
   mis->giveUp();
-  quiet(9);
+  s->dialogo.calla(Prio::Cine);
   playing = false;
   s->col.setRoom(nullptr);
   s->cars.clear(), s->cars.fleet.reset(), s->crowd.clear();
@@ -296,7 +297,7 @@ void Game::restore(const SaveData& d) {
       }
   };
   mis->reset();
-  quiet(9);
+  s->dialogo.calla(Prio::Cine);
   S.intro = false, S.cam.forced = false, S.weather.frozen = false;
   S.cars.clear(), S.cars.fleet.reset(), S.crowd.clear(), S.crowd.folk.reset();
   S.cars.fleet.restore(d.fleet, d.nfleet < 0 ? 0 : d.nfleet > 90 ? 90 : d.nfleet), S.crowd.folk.restore(d.folk, d.nfolk < 0 ? 0 : d.nfolk > 500 ? 500 : d.nfolk);
@@ -409,81 +410,28 @@ float Game::speechTime(const char* t, int v) const {
   const float k = audio.length(t, v);
   return k > 0 ? k + .2f : 1.2f + .055f * (float)textLen(t);
 }
-void Game::speak(const char* t, const char* who, int voice, float pitch, int ped, int room, bool hero, bool close, bool radio, int prio) {
-  Talk* q = nullptr;
-  for (Talk& k : talk_)  // nadie dice dos cosas a la vez
-    if (k.on && ((ped >= 0 && k.ped == ped) || (room >= 0 && k.room == room) || (hero && k.hero) || (prio >= 2 && k.prio == prio))) {
-      if (k.prio > prio) return;
-      audio.hush(k.voz), q = &k;
-      break;
-    }
-  if (!q) for (Talk& k : talk_) if (!k.on) { q = &k; break; }
-  if (!q) for (Talk& k : talk_) if (k.prio < prio) { audio.hush(k.voz), q = &k; break; }
-  if (!q) return;
-  *q = Talk{};
-  if (audio.length(t, voice) <= 0) ++unvoiced, unvoicedText = t;
-  q->on = q->wait = true, q->text = t, q->who = who, q->voice = voice, q->pitch = pitch, q->ped = ped, q->room = room, q->hero = hero, q->close = close, q->radio = radio, q->prio = prio;
-  q->left = speechTime(t, voice) / pitch;
-}
-void Game::quiet(int prio) {
-  for (Talk& k : talk_) if (k.on && k.prio <= prio) audio.hush(k.voz), k = Talk{};
-}
 void Game::voices(float dt) {
   Session& S = *s;
+  Dialogo& D = S.dialogo;
   const char* me = S.hero ? "Lucía" : "Jason";
+  D.oido(&audio), D.grande = cfg.subSize;
   // La historia
   if (mis->lineNew && mis->line) {
     const Character& c = character(mis->speaker);
     const bool hero = mis->speakerPed < 0 && !strcmp(mis->speaker, me);
-    speak(mis->line, mis->speaker, c.voice, 1, mis->speakerPed, -1, hero, true, mis->speakerPed < 0 && !hero, 3);
+    D.fija(mis->line, mis->speaker, c.voice, hero ? D.heroe() : mis->speakerPed >= 0 ? D.actor(mis->speakerPed) : D.radio(0), Prio::Historia, true, mis->speakerPed < 0 && !hero);
     mis->lineT = speechTime(mis->line, c.voice) + .15f, mis->lineNew = false;
-  } else if (!mis->line && !film.playing()) quiet(3);
+  } else if (!mis->line && !film.playing()) D.solo(Prio::Historia);   // solo la suya: lo que diga la calle sigue
   if (film.playing() && film.lineNew) {
     const Character& c = character(film.who);
-    const bool in = S.inside() >= 0;
-    speak(film.line, film.who, c.voice, 1, in ? -1 : film.speaker, in ? film.speaker : -1, false, true, false, 4);
+    D.fija(film.line, film.who, c.voice, film.speaker < 0 ? D.radio(0) : S.inside() >= 0 ? D.sala(film.speaker) : D.actor(film.speaker), Prio::Cine, true, false);
     film.hold = fmaxf(film.hold, speechTime(film.line, c.voice) + .5f), film.lineNew = false;
   }
-  // La policia, los conductores y la gente
-  if (screen == Screen::Play && S.crime.line && !mis->line) {
-    const bool cop = !strcmp(S.crime.who, "Policía") || !strcmp(S.crime.who, "Unidad especial");
-    const int k = cop ? S.crime.police.nearest(S.player.pos(), 40) : -1;
-    int clerk = -1;
-    for (int i = 0; i < S.nroom && !strcmp(S.crime.who, "Dependiente"); ++i) if (S.room[i].clerk && S.room[i].folk >= 0) clerk = i;
-    if (clerk >= 0) speak(S.crime.line, S.crime.who, S.crowd.folk.voice(S.room[clerk].folk), S.crowd.folk.pitch(S.room[clerk].folk), -1, clerk, false, false, false, 1);
-    else if (!strcmp(S.crime.who, me)) speak(S.crime.line, me, 6 + S.hero, 1, -1, -1, true, true, false, 2);
-    else speak(S.crime.line, S.crime.who, cop ? 1 : (int)(near_++ % 6), cop ? .94f : 1, k, -1, false, false, false, 1);
-  }
-  if (S.inside() < 0)
-    for (int i = 0; i < S.crowd.nutter; ++i) {
-      const Ped& p = S.crowd.ped[S.crowd.utter[i].ped];
-      if (p.folk >= 0 && flat(p.p, S.cam.camera().eye) < 24) speak(S.crowd.utter[i].text, nullptr, S.crowd.folk.voice(p.folk), S.crowd.folk.pitch(p.folk), S.crowd.utter[i].ped, -1, false, false, false, 0);
-    }
-  // Bocas
+  if (screen == Screen::Play && S.crime.line && !mis->line) D.fija(S.crime.line, me, 6 + S.hero, D.heroe(), Prio::Heroe, true, false);   // lo que dice el protagonista en un atraco
   Player& P = S.player;
   const float blink = fmodf(time_ + (float)S.hero * 1.3f, 4.1f);
   P.face.eye = blink < .12f ? 5 : 0, P.face.mouth = 0;
-  for (Talk& t : talk_) {
-    if (!t.on) continue;
-    V3 at = P.p;
-    if (t.ped >= 0) {
-      const Ped& p = S.crowd.ped[t.ped];
-      if (!p.on) { audio.hush(t.voz), t = Talk{}; continue; }
-      at = p.p + V3{0, 1.5f, 0};
-    }
-    if (t.wait) {
-      const int k = audio.say(t.text, t.voice, at, t.close, t.pitch, t.radio, t.prio);
-      if (k >= 0) t.voz = k, t.wait = false;
-      else if (k == -1 || t.left < .5f) t.wait = false;
-    }
-    if (t.voz >= 0) audio.moveVoice(t.voz, at);
-    const uint8_t m = t.voz >= 0 ? audio.mouth(t.voz) : (uint8_t)(1 + (int)(time_ * 9 + (float)t.ped) % 4);
-    if (t.ped >= 0) S.crowd.ped[t.ped].face.mouth = m;
-    else if (t.room >= 0 && t.room < S.nroom) S.room[t.room].face.mouth = m;
-    else if (t.hero) P.face.mouth = m;
-    t.left -= dt;
-    if (t.voz >= 0 ? !audio.saying(t.voz) && t.left < .3f : t.left <= 0) t = Talk{};
-  }
+  D.update(dt, screen == Screen::Play && S.inside() < 0 && !S.moving() && !mis->line && !film.playing());
 }
 // Conversacion con un vecino: lo que dice depende de lo que recuerda, del sitio, de la hora y del tiempo que hace
 void Game::chat(int i) {
@@ -502,10 +450,8 @@ void Game::chat(int i) {
   else if (z == WZ_BEACH && d % 3 == 1) k = Say::Beach;
   else if ((z == WZ_FOREST || z == WZ_MOUNTAIN || z == WZ_PARK) && d % 2) k = Say::Woods;
   else if (F.doing(p.folk, S.weather.hour(), S.weather.day()) == Doing::Commute) k = Say::Job;
-  const char* t = sayLine(k, d >> 8);
-  const int v = F.voice(p.folk);
-  speak(t, F.name(p.folk, neighbour_), v, F.pitch(p.folk), i, -1, false, false, false, 1);   // con nombre y apellidos
-  S.crowd.talkTo(i, S.player.p, speechTime(t, v) + 1.2f);
+  S.dialogo.dice(sayCase(k), S.dialogo.peaton(i), Prio::Heroe, 0, F.name(p.folk, neighbour_));   // con nombre y apellidos
+  S.crowd.talkTo(i, S.player.p, S.dialogo.ultima + 1.2f);
   p.mute = 6;
   F.remember(p.folk, k == Say::Grudge ? Memory::Met : Memory::Talked, S.weather.day());
 }
@@ -572,7 +518,7 @@ void Game::prompts(const Input& in) {
   }
   if (in.hit(A_SWAP) && swapAllowed() && !S.player.driving()) {
     audio.play(Sfx::Ok);
-    quiet(9);
+    s->dialogo.calla(Prio::Cine);
     S.swapHero();
     swapT_ = 1;
     return;
@@ -755,7 +701,8 @@ void Game::sounds(float dt) {
   const bool fight = mis->step() && mis->step()->op == Op::Fight && mis->hasTarget && flat(mis->target, p) < 60;
   audio.music(S.crime.holds() ? Track::None : hot >= 4 ? Track::Chase2 : hot >= 2 ? Track::Chase1 : mis->camCar >= 0 || fight ? Track::Tension : pc >= 0 && radioOn_ && S.player.state != PState::Enter ? radio_ : in && tvOn_ ? Track::Radio2 : Track::None, .8f);
   if (in && tvOn_ && pc < 0) audio.duck(.4f);
-  for (const Talk& t : talk_) if (t.on && t.prio > 0) audio.duck(.35f);
+  if (S.dialogo.hablando(Prio::Heroe)) audio.duck(.35f);
+  else if (S.dialogo.hablando(Prio::Suceso)) audio.duck(.5f);
 }
 
 // Detenido: amanece en la calle, con las armas descargadas y la fianza pagada. Sin rotulos: se nota en el reloj, en el bolsillo y en el sitio.
@@ -778,7 +725,7 @@ void Game::bust() {
   S.weather.setHour(h);
   if (k >= 0) S.go(Session::Go::Place, -1, S.outside(world_->poi[k]) + V3{0, .5f, 0}, world_->poi[k].yaw + PI);
   else S.go(Session::Go::Place, -1, p + V3{0, .5f, 0}, 0);
-  quiet(9);
+  s->dialogo.calla(Prio::Cine);
 }
 void Game::play(float dt, const Input& in) {
   Session& S = *s;
@@ -795,7 +742,7 @@ void Game::play(float dt, const Input& in) {
   }
   const bool talking = mis->talking();
   if (talking) {
-    if (in.hit(A_PAUSE)) mis->skipTalk(), quiet(9);
+    if (in.hit(A_PAUSE)) mis->skipTalk(), s->dialogo.calla(Prio::Cine);
     const uint32_t keep = use.pressed & (1u << A_USE | 1u << A_OK | 1u << A_VEHICLE);
     use = Input{}, use.pressed = keep;
   }
@@ -851,7 +798,7 @@ void Game::play(float dt, const Input& in) {
     if (!S.moving()) autosave(); else saveT_ = .5f;
     if (saveT_ <= 0 && credEnd_ && !(scenesSeen >> 31)) { scenesSeen |= 1u << 31, creditsY_ = 0, open(Screen::Credits); return; }
   }
-  if (mis->failed() && !failedWas_) audio.play(Sfx::Fail, .7f), quiet(9);
+  if (mis->failed() && !failedWas_) audio.play(Sfx::Fail, .7f), s->dialogo.calla(Prio::Cine);
   failedWas_ = mis->failed();
   if (mis->found) audio.play(Sfx::Pickup, .7f, .8f);
   if (S.eco.money != moneyWas_) {
@@ -875,7 +822,7 @@ void Game::play(float dt, const Input& in) {
   flashT_ = fmaxf(0, flashT_ - dt * 2.2f);
   if (in.toggleHud) cfg.hud ^= 1, saveSettings(), audio.play(Sfx::Move, .6f);
   if (mis->scene >= 0 && !S.moving()) {
-    quiet(9);
+    s->dialogo.calla(Prio::Cine);
     film.start(mis->scene, S), scenesSeen |= 1u << mis->scene, sceneNext_ = 0, filmWas_ = -1;
     audio.stopAll();
     go(Screen::Scene);
@@ -929,7 +876,7 @@ void Game::update(float dt, const Input& in) {
       const bool on = film.update(dt, S, skip);
       voices(dt);
       audio.listener(S.cam.camera().eye);
-      if (skip) quiet(9);
+      if (skip) s->dialogo.calla(Prio::Cine);
       if (!on) {
         if (sceneNext_ == 1) {
           cfg.introSeen = 1, saveSettings();

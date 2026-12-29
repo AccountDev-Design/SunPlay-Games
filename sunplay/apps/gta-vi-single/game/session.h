@@ -6,6 +6,7 @@
 #include "game/gameplay/gps.h"
 #include "game/hvde/cinematic.h"
 #include "game/hvde/npc_bridge.h"
+#include "game/npc/dialogo.h"
 #include "game/npc/multitud.h"
 #include "game/traffic/caravana.h"
 #include "game/player/player.h"
@@ -71,6 +72,7 @@ class Session {
   Siluetas siluetas;
   Crowd crowd;
   Multitud multitud;                       // el resto de la gente que se ve: cientos
+  Dialogo dialogo;                         // todo lo que se dice
   Figuras figuras;                         // gente y coches de lejos
   Figurantes figurantes;
   Accidentes accidentes;                   // quien sale despedido o cae: jugador y vecinos, con la misma fisica
@@ -148,6 +150,7 @@ class Session {
   void drivers(Gfx& g);
   void boarders();                         // quien acaba de sentarse en un vehiculo pasa a conducirlo o a acompanar
   void riders(Gfx& g);
+  void clearRoad(const Crowd::Context& c);  // un coche abandonado en la calzada no puede dejar la calle parada para siempre
   void curbside(float dt);                 // un coche para junto a la acera y deja a alguien
   struct { int car = -1, ped = -1; float t = 0, next = 9; } drop_;
   void neighbour();                        // el otro protagonista, si anda cerca

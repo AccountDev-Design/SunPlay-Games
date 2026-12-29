@@ -1,0 +1,182 @@
+@banco 2 charlas
+[charla.familia.calle]
+A calma: ¿Compraste lo que te pidió tu mamá?
+B sorpresa: ¡Uy! Se me olvidó por completo.
+A enojo: ¡Siempre lo mismo contigo!
+B alegre: Ya, ya. Volvemos y listo.
+
+A alegre: ¿Y qué quieren comer hoy?
+B alegre: ¡Pizza! ¡Pizza!
+A duda: ¿Otra vez? Comimos pizza el martes.
+
+A preocupado: Tu hermano no contesta desde anoche.
+B calma: Tranquila, seguro se quedó sin batería.
+A preocupado: Ojalá sea eso.
+
+A calma: Cuando yo tenía tu edad, aquí no había ni edificios.
+B sorpresa: ¿En serio? ¿Y qué había?
+A alegre: Arena, cangrejos y tu abuelo vendiendo coco frío.
+
+A alegre: El domingo comemos todos en la casa.
+B duda: ¿Todos, todos? ¿También mi tío?
+A calma: También tu tío. Y te portas bien.
+
+A enojo: No me gustan esos amigos nuevos que tienes.
+B enojo: ¡Ni los conoces!
+A calma: Por eso mismo. Invítalos a la casa.
+
+[charla.pareja.calle]
+A alegre: ¿Te acuerdas de nuestra primera cita?
+B alegre: Claro. Llegaste una hora tarde.
+A calma: Y tú me esperaste.
+
+A duda: ¿En qué piensas?
+B calma: En nada. En que deberíamos salir más así.
+A alegre: Pues quedémonos hasta la noche.
+
+A enojo: Dijiste que ibas a dejar de trabajar los domingos.
+B preocupado: Lo sé, lo sé. Es la última vez.
+A enojo: Eso dijiste el mes pasado.
+
+A alegre: Vi un apartamento con balcón al mar.
+B sorpresa: ¿Y cuánto piden?
+A calma: Mejor no te digo.
+B alegre: ¡Entonces seguimos soñando!
+
+[charla.amigos.calle]
+A alegre: ¿Viste el partido de anoche?
+B enojo: Ni me hables. Perdimos en el último minuto.
+A alegre: ¡Te dije que apostaras por mí!
+
+A sorpresa: ¡No sabes lo que me pasó!
+B duda: A ver, ¿ahora qué hiciste?
+A nervioso: Le mandé el mensaje a la persona equivocada.
+B alegre: ¡No! ¡Cuéntamelo todo!
+
+A calma: Estoy pensando en renunciar.
+B preocupado: ¿Y de qué vas a vivir?
+A alegre: Voy a poner un puesto de jugos. Lo digo en serio.
+
+A duda: ¿Tú crees que me quede bien el pelo corto?
+B calma: Te conozco. Mañana te arrepientes.
+A alegre: Mañana sí. Hoy ya no puedo.
+
+A alegre: Mi primo toca esta noche en el bar de la esquina.
+B duda: ¿El que canta feo?
+A alegre: Ese mismo. ¡Vamos!
+
+A enojo: Me debes veinte pesos desde marzo.
+B sorpresa: ¿Veinte? ¡Eran diez!
+A alegre: Los intereses, mi amor. Los intereses.
+
+A preocupado: Anoche escuché sirenas hasta las tres.
+B nervioso: Yo también. Dicen que persiguieron a alguien por el puerto.
+A preocupado: Cada vez está más raro todo.
+
+A calma: Mi jefe quiere que trabaje el sábado.
+B enojo: ¿Otra vez? Dile que no.
+A duda: Díselo tú, a ver cómo te va.
+
+A alegre: ¡Adivina quién se compró una moto!
+B miedo: No me digas que fuiste tú.
+A alegre: Usada, pero es una belleza.
+
+A duda: ¿Dónde fue que dejaste el carro?
+B nervioso: Por aquí. Estoy casi seguro.
+A enojo: ¡Llevamos media hora dando vueltas!
+
+[charla.trabajo.calle]
+A calma: ¿Terminaste el informe?
+B nervioso: Casi. Me falta... todo.
+A sorpresa: ¡Es para hoy!
+
+A enojo: Cambiaron el horario sin avisar.
+B calma: Yo ya ni pregunto.
+A enojo: Pues alguien tendría que decir algo.
+
+A alegre: Dicen que este año sí hay aumento.
+B duda: Eso dijeron el año pasado.
+A calma: Déjame tener esperanza.
+
+A duda: ¿Almorzamos donde siempre?
+B calma: Hoy no, traje comida de la casa.
+A alegre: ¿Alcanza para dos?
+
+[charla.todos.calle]
+A duda: Disculpe, ¿el muelle queda lejos?
+B calma: Siga derecho y doble en la segunda. Son diez minutos.
+A alegre: ¡Muchas gracias!
+
+A calma: Qué cantidad de gente hay hoy.
+B calma: Es por la fiesta del centro.
+A sorpresa: ¡Ah, con razón!
+
+A enojo: Este autobús no pasa nunca.
+B calma: Ayer tardó cuarenta minutos.
+A enojo: ¡Una vergüenza!
+
+A duda: ¿Tiene hora?
+B calma: Van a ser las y media.
+A nervioso: ¡Uy, llego tarde!
+
+A preocupado: ¿Usted vio lo del accidente de esta mañana?
+B sorpresa: No, ¿qué pasó?
+A preocupado: Dos carros, ahí mismo, en el cruce.
+
+A alegre: ¡Qué perro tan lindo tenía esa señora!
+B alegre: ¡Yo quiero uno igual!
+A calma: Tú no riegas ni las plantas.
+
+A calma: Dicen que mañana llueve.
+B duda: Siempre dicen eso y nunca llueve.
+A calma: Por si acaso, yo traigo paraguas.
+
+[charla.todos.playa]
+A alegre: ¿Nos metemos al agua?
+B duda: ¿Y si está fría?
+A alegre: ¡El último invita los tacos!
+
+A sorpresa: ¡Mira esa lancha! ¡Va volando!
+B enojo: Un día van a matar a alguien.
+A preocupado: Ni lo digas.
+
+A calma: Me quedaría a vivir en esta arena.
+B alegre: Trae la hamaca y yo pongo los cocos.
+
+[charla.todos.noche]
+A alegre: La noche es joven, ¿a dónde vamos?
+B calma: A mi cama. Mañana trabajo.
+A enojo: ¡Qué aburrido te has vuelto!
+
+A nervioso: ¿No sientes que nos están mirando?
+B calma: Es tu imaginación.
+A nervioso: Igual, camina más rápido.
+
+A alegre: ¡Qué bien suena la música desde aquí!
+B alegre: Bailemos en la acera, ¿qué más da?
+
+[charla.todos.lluvia]
+A enojo: ¡Te dije que trajéramos el paraguas!
+B alegre: Un poco de agua no le hace mal a nadie.
+A enojo: ¡Díselo a mis zapatos!
+
+A preocupado: Si sigue así, se inunda la avenida.
+B calma: Como todos los años.
+
+[charla.todos.parque]
+A calma: ¿Te sientas un rato?
+B calma: Un ratito. Me duelen los pies.
+A alegre: Mira qué tranquilos están todos.
+
+A duda: ¿Tú crees en los fantasmas?
+B sorpresa: ¿Y esa pregunta?
+A nervioso: Es que ese árbol se está moviendo solo.
+
+[charla.todos.tienda]
+A alegre: ¿Entramos a ver?
+B calma: Solo mirar. No hay plata.
+A alegre: Mirar es gratis.
+
+A sorpresa: ¿Viste lo que cuesta esa camisa?
+B enojo: Por ese precio me hago tres.
+A alegre: ¡Pues hazme una a mí!

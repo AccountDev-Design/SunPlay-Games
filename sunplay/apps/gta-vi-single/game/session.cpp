@@ -22,6 +22,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   if (!gps.begin(&traffic)) return "No hay memoria para el GPS";
   if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
   crowd.doors = &doors, crowd.acc = &accidentes;
+  dialogo.begin(this), crowd.boca = &dialogo;
   accidentes.begin(this);
   player.begin(&col, &cars), player.acc = &accidentes;
   view.setSignals(traffic.signals());
@@ -246,6 +247,28 @@ void Session::boarders() {
     if (q.folk >= 0) crowd.folk.vida[q.folk].busy = (uint8_t)Busy::Wheel;
     traffic.join(q.car, Job::Wander);
     if (crowd.boarding(q.car)) traffic.driver(q.car).pause = 7;   // espera a quien viene con el
+  }
+}
+void Session::clearRoad(const Crowd::Context& c) {
+  if (((int)(time * 30) & 15) != 0) return;      // un par de veces por segundo
+  for (int i = 0; i < Vehicles::kMax; ++i) {
+    float& b = traffic.blame[i];
+    if (b <= 0) continue;
+    Vehicle& k = cars[i];
+    const float was = b;
+    b = 0;                                       // si sigue estorbando, volvera a apuntarse
+    if ((k.mode != CarMode::Loose && k.mode != CarMode::Parked) || k.driver || k.mission || i == player.car() || i == player.entering() || i == riderCar) continue;
+    const float d = flat(k.p, player.pos());
+    const bool seen = flat(k.p, c.camera) < 9 || (r->gfx->visible(k.p + V3{0, 1, 0}, 2.6f) && col.ray(c.camera, k.p + V3{0, 1.2f, 0}) > .95f);
+    if (seen && was < 55 && !(was > 16 && crowd.fetch(i, c))) continue;
+    if (seen && was < 55) return;                // ya viene su dueno
+    if (d < 14 || (seen && d < 22)) continue;
+    if (k.owned) {                               // el del jugador no se pierde: la grua lo deja junto a la acera
+      V3 at;
+      float yaw;
+      if (curb(k.p, Vehicles::dims(k.kind).length * .5f, false, &at, &yaw)) k.p = at, k.yaw = yaw, k.v = {}, k.n = {0, 1, 0};
+    } else cars.remove(i);
+    return;
   }
 }
 void Session::curbside(float dt) {
@@ -664,7 +687,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       traffic.limit = cochesMas, crowd.limit = genteMas;
       boarders();
       accidentes.update(dt);
-      if (!intro) curbside(dt);
+      if (!intro) curbside(dt), clearRoad(cc);
       ev.hitPeds = crowd.hitCount;
       crowd.hitCount = 0;
       if (!intro) neighbour();

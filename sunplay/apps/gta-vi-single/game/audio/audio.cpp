@@ -58,7 +58,7 @@ bool Audio::begin() {
     if (m) ch_ = new (m) Channel[kChannels];
   }
   if (!ent_) ent_ = (AudioEntry*)bigAlloc(kEntries);
-  for (Voz& v : voz_) if (!v.buf && !(v.buf = (uint8_t*)bigAlloc(kVoiceBytes))) return false;
+  for (Voz& v : voz_) if (!v.buf && !(v.buf = (uint8_t*)bigAlloc(v.room = &v - voz_ < kLong ? kVoiceBytes : kShortBytes))) return false;
   return ring_ && ch_ && ent_;
 }
 const char* Audio::open(FileSystem* fs, const char* path) {
@@ -140,8 +140,8 @@ void Audio::frame(float dt) {
   const float d = duckNow_.load(std::memory_order_relaxed);
   for (Voz& v : voz_) {
     if (!v.st.load(std::memory_order_acquire)) continue;
-    const float r = v.close ? 0 : len(v.at - ear_), k = clampf(1 - r / 34, 0, 1);
-    v.vol.store(v.close ? 1.15f : 1.2f * k * k, std::memory_order_relaxed);
+    const float r = v.close ? 0 : len(v.at - ear_), k = clampf(1 - r / v.range, 0, 1);
+    v.vol.store((v.close ? 1.15f : 1.35f * k * k) * v.gain, std::memory_order_relaxed);
   }
   duckNow_.store(d + (duck_ - d) * fminf(1, dt * 4), std::memory_order_relaxed);
   duck_ = 1;
@@ -182,19 +182,31 @@ float Audio::length(const char* t, int voice) const {
   const VoiceEntry* e = findVoice(t, voice);
   return e ? (float)e->ms * .001f : 0;
 }
-int Audio::say(const char* t, int voice, V3 at, bool close, float pitch, bool radio, int prio) {
+Pista Audio::track(const char* t, int voice) const {
   const VoiceEntry* e = findVoice(t, voice);
-  if (!e || (!close && len(at - ear_) > 34)) return -1;
+  return e ? Pista{e->ofs, e->bytes, e->ms, e->nvis, 0} : Pista{};
+}
+int Audio::say(const char* t, int voice, V3 at, bool close, float pitch, bool radio, int prio) { return say(track(t, voice), at, close, pitch, radio, prio); }
+int Audio::say(const Pista& p, V3 at, bool close, float pitch, bool radio, int prio, float range, float gain) {
+  if (!ready() || !p.ms || p.bytes > kVoiceBytes || (!close && len(at - ear_) > range)) return -1;
   int k = -1;
-  for (int i = 0; i < kVoices; ++i) if (!voz_[i].st.load(std::memory_order_acquire)) { k = i; break; }
+  for (int i = 0; i < kVoices; ++i) {
+    const Voz& v = voz_[i];
+    if (v.st.load(std::memory_order_acquire) || p.bytes > v.room) continue;
+    k = i;                                       // las cortas, en los huecos cortos: los largos quedan para quien los necesita
+    if (v.full && v.p.file == p.file && v.p.ofs == p.ofs) break;
+  }
   if (k < 0) {
-    if (prio) for (int i = 0; i < kVoices; ++i) if (voz_[i].prio < prio) hush(i);  // la historia tiene preferencia: el hueco queda libre en el siguiente intento
+    int worst = -1;
+    for (int i = 0; i < kVoices; ++i) if (voz_[i].prio < prio && p.bytes <= voz_[i].room && (worst < 0 || voz_[i].prio < voz_[worst].prio)) worst = i;
+    if (worst >= 0) hush(worst);                 // lo importante tiene preferencia: el hueco queda libre en el siguiente intento
     return -2;
   }
   Voz& v = voz_[k];
-  v.e = e, v.pos = 0, v.frac = 0, v.pitch = pitch, v.cur = 0, v.close = close, v.radio = radio, v.prio = prio, v.at = at;
-  v.vol = 0, v.lp = 0, v.s0 = v.s1 = 0;
-  v.st.store(1, std::memory_order_release);
+  const bool same = v.full && v.p.file == p.file && v.p.ofs == p.ofs;
+  v.p = p, v.pos = 0, v.frac = 0, v.pitch = pitch, v.cur = 0, v.close = close, v.radio = radio, v.prio = prio, v.at = at, v.range = range, v.gain = gain;
+  v.vol = 0, v.lp = 0, v.s0 = v.s1 = 0, v.full = same;
+  v.st.store(same ? 2 : 1, std::memory_order_release);
   return k;
 }
 void Audio::hush(int k) {
@@ -208,19 +220,19 @@ uint8_t Audio::mouth(int k) const {
   if (k < 0 || voz_[k].st.load(std::memory_order_acquire) != 2) return 0;
   const Voz& v = voz_[k];
   const uint32_t i = v.pos.load(std::memory_order_relaxed) * 25 / kVoiceRate;
-  return i < v.e->nvis ? v.buf[i] : 0;
+  return i < v.p.nvis ? v.buf[i] : 0;
 }
 float Audio::sayLeft(int k) const {
   if (!saying(k)) return 0;
   const Voz& v = voz_[k];
-  return ((float)v.e->ms * .001f - (float)v.pos.load(std::memory_order_relaxed) / kVoiceRate) / v.pitch;
+  return ((float)v.p.ms * .001f - (float)v.pos.load(std::memory_order_relaxed) / kVoiceRate) / v.pitch;
 }
 void Audio::mixVoices(int32_t* acc, int m) {
   for (Voz& v : voz_) {
     const uint8_t st = v.st.load(std::memory_order_acquire);
     if (st < 2) continue;
-    const uint8_t* p = v.buf + v.e->nvis;
-    const uint32_t samples = (v.e->bytes - v.e->nvis - 4) * 2, step = (uint32_t)(v.pitch * (float)kVoiceRate / kAudioRate * 65536);
+    const uint8_t* p = v.buf + v.p.nvis;
+    const uint32_t samples = (v.p.bytes - v.p.nvis - 4) * 2, step = (uint32_t)(v.pitch * (float)kVoiceRate / kAudioRate * 65536);
     uint32_t pos = v.pos.load(std::memory_order_relaxed);
     if (!pos) v.a.val = (int16_t)(p[0] | p[1] << 8), v.a.idx = p[2];
     const float to = st == 3 ? 0 : v.vol.load(std::memory_order_relaxed) * bus_[(int)Bus::Voice].load(std::memory_order_relaxed), dv = (to - v.cur) / (float)m;
@@ -381,13 +393,20 @@ bool Audio::stream() {
   if (!ready()) return false;
   for (Voz& v : voz_) {  // una frase pedida va antes que la musica: es corta y alguien la espera
     if (v.st.load(std::memory_order_acquire) != 1) continue;
-    if (vfile_ < 0) vfile_ = fs_->open(vpath_, false);
-    bool ok = vfile_ >= 0;
-    for (uint32_t o = 0; ok && o < v.e->bytes; o += 16384) {
-      const uint32_t n = v.e->bytes - o < 16384 ? v.e->bytes - o : 16384;
-      ok = fs_->read(vfile_, v.e->ofs + o, v.buf + o, n) == (int32_t)n;
+    int h = -1;
+    if (!v.p.file) h = vfile_ >= 0 ? vfile_ : (vfile_ = fs_->open(vpath_, false));
+    else {
+      if (bopen_ != v.p.file && bfile_ >= 0) fs_->close(bfile_), bfile_ = -1;
+      if (bfile_ < 0) { char p[32]; Bancos::path(v.p.file - 1, p), bfile_ = fs_->open(p, false), bopen_ = v.p.file; }
+      h = bfile_;
     }
-    if (!ok && vfile_ >= 0) fs_->close(vfile_), vfile_ = -1;
+    bool ok = h >= 0;
+    for (uint32_t o = 0; ok && o < v.p.bytes; o += 16384) {
+      const uint32_t n = v.p.bytes - o < 16384 ? v.p.bytes - o : 16384;
+      ok = fs_->read(h, v.p.ofs + o, v.buf + o, n) == (int32_t)n;
+    }
+    if (!ok && h >= 0) fs_->close(h), (v.p.file ? bfile_ : vfile_) = -1;
+    v.full = ok;
     uint8_t was = 1;
     v.st.compare_exchange_strong(was, ok ? 2 : 0);
     return true;

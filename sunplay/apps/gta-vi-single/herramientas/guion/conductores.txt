@@ -1,0 +1,117 @@
+@banco 3 conductores
+[bocina]
+enojo: ¡Muévete, hombre!
+enojo: ¡Dale, que está en verde!
+enojo: ¡No tengo todo el día!
+grito: ¡Oye! ¿Vas a pasar o qué?
+enojo: ¿Quién te dio la licencia?
+nervioso: Vamos, que no llego...
+[choque]
+grito: ¡Mira lo que hiciste!
+sorpresa: ¡Mi carro! ¡No puede ser!
+enojo: ¿Pero no miras por dónde vas?
+enojo: ¡Esto me lo pagas!
+preocupado: ¿Estás bien? ¿Todos bien?
+nervioso: Ay, ay, el seguro... ¿dónde dejé el seguro?
+[atraviesa]
+grito: ¡Quítate de la calle!
+sorpresa: ¡Casi te mato!
+enojo: ¡La acera está para algo!
+aviso: ¡Cuidado!
+[robo.abre]
+sorpresa: ¡Eh! ¿Qué haces? ¿Quién eres?
+sorpresa: ¡Oye, oye! ¡La puerta!
+miedo: ¡Ay! ¿Qué pasa aquí?
+sorpresa: ¿Pero qué...? ¡Este carro es mío!
+duda: Perdona, creo que te equivocaste de carro.
+grito: ¡No! ¡Suelta eso!
+sorpresa: ¿Me estás tomando el pelo?
+nervioso: Espera, espera, espera...
+[robo.protesta]
+enojo: ¡Suelta la puerta! ¡Es mío!
+enojo: ¡Que no te lo vas a llevar!
+enojo: ¡Que todavía lo estoy pagando!
+grito: ¡Quita las manos de ahí!
+enojo: ¿Tú sabes lo que me costó este carro?
+enojo: ¡Ni se te ocurra!
+[robo.duda]
+duda: ¿Esto es una broma? ¿Dónde está la cámara?
+duda: ¿Cómo que me baje? ¿Yo?
+duda: No entiendo... ¿Es por la multa?
+duda: ¿Pero qué te pasa? ¿Te conozco?
+duda: Un momento, un momento. ¿Me estás robando?
+[robo.nervios]
+nervioso: Ya, ya, ya me bajo. Tranquilo.
+nervioso: Déjame sacar mi bolso, por lo menos.
+nervioso: Las llaves están puestas. No hagas nada raro.
+nervioso: Está bien, está bien. Respira. Yo respiro. Todos respiramos.
+nervioso: No sé soltar el cinturón... ¡espera!
+[robo.miedo]
+miedo: ¡No me hagas nada, por favor!
+miedo: ¡Llévatelo, llévatelo! ¡Quédatelo!
+miedo: ¡Tengo familia, por favor!
+miedo: Está bien, está bien. Es tuyo.
+miedo: ¡No me mires! Yo tampoco te miro.
+[robo.grito]
+grito: ¡Ayuda! ¡Me están robando!
+grito: ¡Policía! ¡Policía!
+grito: ¡Ladrón! ¡Que alguien haga algo!
+grito: ¡Auxilio! ¡Se lleva mi carro!
+[robo.resiste]
+enojo: ¡Ahora vas a ver!
+grito: ¡Te vas a arrepentir!
+enojo: ¡Conmigo te metiste mal!
+enojo: ¡Ni lo sueñes!
+[robo.sube]
+grito: ¡No, no, no! ¡Bájate de ahí!
+enojo: ¡Ese es mi asiento!
+sorpresa: ¡No lo puedo creer! ¡Se subió!
+miedo: ¡Al menos deja mis cosas!
+preocupado: ¡Cuidado con la pintura, por lo que más quieras!
+nervioso: Ay, mi carro... mi carrito...
+[robo.arranca]
+grito: ¡Vuelve acá!
+grito: ¡Mi carro! ¡Se llevan mi carro!
+grito: ¡Paren a ese ladrón!
+enojo: ¡Me quedé con tu cara!
+grito: ¡El freno de mano, animal!
+enojo: ¡Te voy a encontrar!
+preocupado: ¿Y ahora cómo vuelvo a mi casa?
+miedo: No puede ser... no puede ser...
+[robo.despues]
+nervioso: ¿Policía? Me acaban de robar el carro.
+preocupado: Ni siquiera terminé de pagarlo...
+enojo: ¡En esta ciudad ya no se puede ni frenar!
+nervioso: Era azul... no, espera, ¿de qué color era?
+[pasajero.abre]
+miedo: ¡Ay! ¡Acelera, acelera!
+sorpresa: ¿Quién es ese? ¿Lo conoces?
+grito: ¡Cierra la puerta!
+nervioso: Dale lo que quiera, dáselo.
+[pasajero.fuera]
+miedo: ¡Yo me bajo, yo me bajo!
+enojo: ¡Te dije que cerraras los seguros!
+grito: ¡Vámonos, corre!
+nervioso: Mi teléfono... ¡se quedó mi teléfono adentro!
+[pasajero.miedo]
+grito: ¡Déjame bajar!
+miedo: ¡Yo no voy con ustedes, yo solo iba de copiloto!
+miedo: ¡Por favor, para el carro!
+[dependiente.no]
+enojo: A usted no le vendo nada. Váyase de aquí.
+miedo: ¿Otra vez usted? Ya sé quién es. ¡Fuera!
+[dependiente.cede]
+miedo: ¡Tranquilo, tranquilo! ¡Lléveselo todo!
+miedo: ¡No me haga nada, por favor!
+nervioso: Está bien, está bien. Le abro la caja.
+nervioso: ¡Ya va, ya va! ¡No se ponga nervioso!
+[dependiente.resiste]
+enojo: ¡De aquí no se lleva ni un peso!
+grito: ¡Fuera de mi negocio! ¡Ya avisé a la policía!
+enojo: ¿Usted sabe quién es el dueño? ¡Lárguese!
+[pandilla.mira]
+enojo: ¿Se te perdió algo por acá?
+enojo: Esta esquina tiene dueño.
+[pandilla.pelea]
+grito: ¡Ya verás por andar mirando!
+enojo: ¡Te lo advertimos!

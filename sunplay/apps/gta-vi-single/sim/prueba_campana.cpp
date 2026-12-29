@@ -63,7 +63,7 @@ int main(int argc, char** argv) {
             const Driver& d = s.traffic.d_[i];
             printf("       coche %d modo %d en %.1f %.1f guinada %.2f v %.1f salud %.0f ficha %d", i, (int)v.mode, v.p.x, v.p.z, v.yaw, v.speed(), v.health, v.fleet);
             printf(d.on ? "; carril %d sigue %d%s%s espera %.0f trabado %.0f giro %.1f s %.1f\n" : "\n", d.lane, d.next, d.inCurve ? " en el cruce" : "", d.granted ? " con paso" : "", d.wait, d.blocked, d.turn, d.s);
-            if (d.on && v.fleet < 0) {
+            if (d.on && (v.fleet < 0 || d.blocked > 60)) {
               float lv = 0;
               int who = -1;
               const float gap = s.traffic.leaderGap(i, lv, who);
@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
     while (g.screen != Screen::Play && C.frames < 1 << 24) C.tap(A_CANCEL);
     s.crime.clear(), s.player.health = 100, bot.helper = -1;
   }
-  if (g.unvoiced) ++bad, printf("FALLO: %d frases sin voz, la ultima: %s\n", g.unvoiced, g.unvoicedText);
+  if (g.s->dialogo.sinVoz) ++bad, printf("FALLO: %d frases sin voz, la ultima: %s\n", g.s->dialogo.sinVoz, g.s->dialogo.sinVozTexto);
   printf("campana: misiones %x, casa %d, %d imagenes, %.2f ms de media, peor %.1f\n%s\n", m.done, s.homeStage, C.frames, cost / C.frames, worst, bad ? "MAL" : "OK");
   return bad != 0;
 }

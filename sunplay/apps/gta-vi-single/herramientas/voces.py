@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Graba las voces en espanol latino y sus posturas de boca: voces.bin.
+"""Graba las voces de la historia, en espanol latino, y sus posturas de boca: voces.bin. Las de la calle van aparte: voces2.py.
 
     voces.py GUION.tsv SALIDA.bin CARPETA_DE_MODELOS [CARPETA_CACHE]
 
@@ -28,7 +28,7 @@ MODEL = {"mx": "vits-piper-es_MX-claude-high/es_MX-claude-high", "ald": "vits-pi
 # voz: base, tono (1 = tal cual), ritmo. 0-5 vecinos; 6 Jason, 7 Lucia, 8 Teo, 9 Nadia, 10 Aurelio, 11 Marisol, 12 Chispa, 13 Salgado
 VOICE = {0: ("ald", .96, 1.02), 1: ("ald", .87, .98), 2: ("ald", 1.07, 1.05), 3: ("mx", 1.0, 1.03), 4: ("ar", 1.0, 1.0), 5: ("mx", .92, .98),
          6: ("ald", .92, 1.0), 7: ("mx", 1.04, 1.04), 8: ("ald", .80, .93), 9: ("ar", 1.05, 1.05), 10: ("ald", .84, .90), 11: ("mx", .87, .92), 12: ("ald", 1.14, 1.12), 13: ("ar", .90, .97)}
-CRIME = {"crime.cpp": (0, 1, 2, 3, 4, 5), "police.cpp": (1,), "heist.cpp": (0, 1, 2, 3, 4, 5)}
+CRIME = {"heist.cpp": ()}                                       # lo que dicen vecinos, conductores y policias esta en herramientas/guion
 HERO = ("Está bien. Me rindo", "¡La caja! ¡Rápido!", "Abra la caja", "Llene la bolsa", "Tranquilo todo el mundo")   # las dicen los protagonistas
 
 C_ADPCM = r"""
@@ -164,4 +164,5 @@ def main():
     print(f"voces.bin: {len(items)} frases ({len(jobs)} nuevas), {sum(i[1] for i in items) / 60000:.1f} min, {(ofs + len(data)) / 1048576:.1f} MB, la mayor {most // 1024} KB")
 
 
-main()
+if __name__ == "__main__":
+    main()

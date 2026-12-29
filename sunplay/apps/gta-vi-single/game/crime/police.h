@@ -81,7 +81,7 @@ class Police {
   int newOfficer(Role r, V3 p, float yaw, int unit);
   Session* s_ = nullptr;
   CrimeSystem* c_ = nullptr;
-  float seenT_ = 0, sendT_ = 0, angry_ = 0, blockT_ = 0, beatT_ = 2, radioT_ = 0, sayT_ = 0, stillT_ = 0, doorT_ = 0;
+  float seenT_ = 0, sendT_ = 0, angry_ = 0, blockT_ = 0, beatT_ = 2, radioT_ = 0, pitoT_ = 0, stillT_ = 0, doorT_ = 0;
   int turn_ = 0, eye_ = 0, nOut_ = 0;
   V3 trail_[kTrail];                                // por donde ha pasado el coche del jugador
   int ntrail_ = 0;

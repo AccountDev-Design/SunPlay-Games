@@ -1,0 +1,11 @@
+Guion de la calle. Cada archivo .txt de esta carpeta se graba en un banco de voces (gp4/voces_<numero>.voz) que el juego abre al
+arrancar: para anadir frases o voces se edita o se anade un archivo y se lanza herramientas/voces2.sh. No hay que tocar el motor.
+
+  @banco 1 calle                    numero y nombre del banco
+  [caso]                            situacion que hace decir las frases de debajo
+  tono: frase                       tono: calma alegre sorpresa duda preocupado nervioso enojo miedo grito aviso orden radio
+  tono(perfil,perfil): frase        solo con esas voces; si no se dice, la mitad de las voces del banco, por turnos
+  [charla.QUIEN.DONDE]              conversacion entre dos: QUIEN = familia pareja amigos trabajo todos; DONDE = calle playa noche lluvia parque tienda
+  A tono: frase                     una linea por turno, A y B; una linea en blanco separa conversaciones
+
+Los perfiles estan en herramientas/voces2.py.

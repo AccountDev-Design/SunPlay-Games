@@ -1,6 +1,7 @@
 #include "game/npc/crowd.h"
 #include <algorithm>
 #include "game/hvde/npc_bridge.h"
+#include "game/npc/dialogo.h"
 #include "game/npc/multitud.h"
 #include "game/vehicles/boarding.h"
 namespace gp4 {
@@ -26,7 +27,7 @@ void Crowd::clear() {
   if (supplied()) multitud->clear(*this);
   leaveRoom();
   stats = Stats{};
-  hitCount = nrun = ncalled = nutter = 0;
+  hitCount = nrun = ncalled = 0;
 }
 float Crowd::walkLat(int e, float u) const {
   const WEdge& E = w_->edge[e];
@@ -70,11 +71,10 @@ void Crowd::verify() {
     ++i;
   }
 }
-void Crowd::say(int i, Say s) {
+void Crowd::say(int i, Say s, float delay) {
   Ped& p = ped[i];
-  if (nutter >= 8 || p.mute > 0) return;
-  p.mute = 2.5f;
-  utter[nutter++] = {(int16_t)i, sayLine(s, p.id * 7 + (uint32_t)frame_)};
+  if (!boca || p.mute > 0 || flat(p.p, eye_) > 30) return;
+  if (boca->dice(sayCase(s), boca->peaton(i), s == Say::Hello || s == Say::Answer || s == Say::Goodbye ? Prio::Calle : s == Say::Scared || s == Say::Hurt || s == Say::Help ? Prio::Suceso : Prio::Trato, delay)) p.mute = 2.5f;
 }
 int Crowd::alloc(int who) {
   for (int i = 0; i < kMax; ++i)
@@ -130,6 +130,10 @@ void Crowd::social(int i, float dt, const Context& c) {
   const V3 f{sinF(p.yaw), 0, cosF(p.yaw)};
   const float front = r > .01f ? (d.x * f.x + d.z * f.z) / r : 1, pv = sqrtf(c.playerVel.x * c.playerVel.x + c.playerVel.z * c.playerVel.z);
   if (r < 4.2f && front > .1f) p.gaze = fmaxf(p.gaze, .4f);
+  if (r < .66f && pv > 1.7f && p.mute <= 0) {     // se lo ha llevado por delante
+    p.gaze = 1.6f, say(i, Say::Bump);
+    return;
+  }
   if (!p.told && r < 5 && front > .3f && c_->ray(p.p + V3{0, 1.5f, 0}, c.player + V3{0, 1.4f, 0}) > .97f) {
     if (m.mood < 70 || m.fear > 140) {  // se acuerda de lo que paso
       p.told = true, p.gaze = 2;
@@ -286,7 +290,7 @@ void Crowd::atNode(Ped& p) {
   p.goal.y += .14f;
 }
 void Crowd::resume(Ped& p) {  // busca la acera mas cercana y sigue paseando
-  p.gear = 0, p.foe = kNobody;
+  p.gear = 0, p.foe = kNobody, p.vit = -1;
   if (p.lead >= 0 && ped[p.lead].on && ped[p.lead].party == p.party) {   // vuelve con los suyos
     p.st = PedDo::With, p.t = 0;
     return;
@@ -424,12 +428,10 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
           if (const int k = v_->takeOwn(folk.car(p.folk), p.p, 26); k >= 0) p.st = PedDo::ToCar, p.ride = (int16_t)k, p.place = 0, p.t = 24;
         }
         else if (r < pShop)
-          for (int k = 0; k < w_->npoi; ++k) {  // entra en un local cercano
+          for (int k = 0; k < w_->npoi; ++k) {  // se acerca a mirar un escaparate
             const V3 q2{w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
             if (flat(q2, p.p) < 16 && w_->poi[k].interior >= 0) {
-              p.st = PedDo::ToDoor, p.ride = (int16_t)k;
-              p.goal = q2;
-              p.t = 20;
+              window(p, k);
               break;
             }
           }
@@ -510,7 +512,8 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
     case PedDo::Idle:
       p.v = {};
       rest = p.gear == G_PHONE ? Anim::Phone : p.party && turnToTalk(c, i) ? Anim::Talk : Anim::Idle;
-      if ((p.t -= dt) <= 0) resume(p);
+      if (p.vit >= 0) p.yaw = wrap(p.yaw + wrap(w_->poi[p.vit].yaw - p.yaw) * fminf(1, dt * 4));   // mirando adentro
+      if ((p.t -= dt) <= 0) p.vit = -1, resume(p);
       break;
     case PedDo::With:
       follow(i, dt, c, near, rest);
@@ -555,11 +558,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       if (ok && d > 1.3f && d < 4) go(p, to, 1, dt, near);
       else if (d > .1f) p.yaw = wrap(p.yaw + wrap(a - p.yaw) * fminf(1, dt * 5));
       if (ok && d < .8f && d > .01f) p.p = p.p - norm(V3{to.x - p.p.x, 0, to.z - p.p.z}) * (dt * .5f);
-      rest = fmodf(p.t + i * 1.7f, 7) < 3.8f ? Anim::Talk : Anim::Idle;
-      if (ok && near && i < p.mate && c.playerCar < 0 && flat(p.p, c.player) < 13 && (int)(p.t * .2f) != (int)((p.t - dt) * .2f)) {  // charla que se oye al pasar
-        const bool mine = (int)(p.t * .2f) & 1;
-        say(mine ? i : p.mate, mine ? (c.rain > .4f ? Say::Rain : c.hour < 6 || c.hour > 21.5f ? Say::Night : rng_.f() < .25f ? Say::Job : Say::Chat) : Say::ChatAnswer);
-      }
+      rest = p.voz > 0 || (!(ok && o.voz > 0) && fmodf(p.t + i * 1.7f, 7) < 3.8f) ? Anim::Talk : Anim::Idle;   // si uno habla de verdad, el otro escucha
       if ((p.t -= dt) <= 0) {
         p.mate = -1;
         if (p.edge >= 0) p.st = PedDo::Walk; else resume(p);
@@ -620,9 +619,10 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       return;
     case PedDo::ToDoor:
       go(p, p.goal, p.pace * hurry, dt, near);
-      if (flat(p.p, p.goal) < .4f) {  // entra: otro saldra mas tarde
-        ++stats.indoors;
-        p.st = PedDo::Through, p.t = 0;
+      if (flat(p.p, p.goal) < .4f) {  // no entra: se queda delante del escaparate
+        ++stats.windows;
+        p.st = PedDo::Idle, p.t = rng_.r(6, 20), p.v = {}, p.vit = p.ride;
+        if (rng_.f() < .5f) say(i, Say::Window, .8f);
         return;
       }
       if ((p.t -= dt) <= 0) p.p.y = was.y, resume(p);
@@ -709,10 +709,10 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       runFrom(p, dt, near);
       if ((p.t -= dt) <= 0) p.scare = 1, resume(p);
       break;
-    case PedDo::Shelter:  // corre a meterse en un local
+    case PedDo::Shelter:  // corre a ponerse a cubierto junto a una fachada
       go(p, p.goal, 4.4f + p.pace * .4f, dt, near);
       if (flat(p.p, p.goal) < .6f) {
-        p.st = PedDo::Through, p.haste = true, p.t = 0;
+        p.st = PedDo::Cower, p.t = rng_.r(5, 11), ++stats.cowered;
         return;
       }
       if ((p.t -= dt) <= 0) p.st = PedDo::Panic, p.t = 3;
@@ -1010,10 +1010,6 @@ void Crowd::follow(int i, float dt, const Context& c, bool near, Anim& rest) {
   // Lo que le pasa a uno les pasa a todos
   if (o.st == PedDo::Down) return react(i, PedDo::Watch, o.p, .25f + .15f * (float)p.rank);
   if (o.st >= PedDo::Startle && o.st <= PedDo::Shelter) return react(i, o.st == PedDo::Startle ? o.then == PedDo::Call ? PedDo::Watch : o.then : o.st == PedDo::Call ? PedDo::Watch : o.st, o.scene, .06f + .07f * (float)p.rank);
-  if (o.st == PedDo::ToDoor || o.st == PedDo::Through) {
-    p.st = PedDo::ToDoor, p.ride = o.ride, p.goal = o.st == PedDo::ToDoor ? o.goal : V3{w_->poi[o.ride].x, w_->poi[o.ride].y, w_->poi[o.ride].z}, p.t = 20;
-    return;
-  }
   if ((o.st == PedDo::ToCar || (o.st == PedDo::Board && !o.place)) && o.ride >= 0 && p.rank == 1 && !(*v_)[o.ride].mate && (*v_)[o.ride].kind != CarKind::Bus && carTune((*v_)[o.ride].kind).seats + ((*v_)[o.ride].kind == CarKind::Moto) > 1) {
     p.st = PedDo::ToCar, p.ride = o.ride, p.place = 1, p.t = 26;
     return;
@@ -1054,16 +1050,14 @@ void Crowd::follow(int i, float dt, const Context& c, bool near, Anim& rest) {
   }
   if (face && turnToTalk(c, i)) rest = Anim::Talk;
   p.t += dt;
-  if (face && near && c.playerCar < 0 && flat(p.p, c.player) < 13 && (int)(p.t * .2f) != (int)((p.t - dt) * .2f)) {   // y se les oye al pasar
-    const bool mine = (int)(p.t * .2f) & 1;
-    say(mine ? i : p.lead, mine ? (c.rain > .4f ? Say::Rain : c.hour < 6 || c.hour > 21.5f ? Say::Night : Say::Chat) : Say::ChatAnswer);
-  }
 }
 // En un corro habla uno cada vez
 bool Crowd::turnToTalk(const Context& c, int i) const {
   const Ped& p = ped[i];
   const int n = party(i);
   (void)c;
+  if (p.voz > 0) return true;                    // esta hablando de verdad
+  if (p.party) for (const Ped& o : ped) if (o.on && o.party == p.party && o.voz > 0) return false;   // escucha a quien habla
   return n > 1 && (int)((float)frame_ * (1 / 130.f) + (float)(p.party % 7)) % n == p.rank % n;
 }
 // Se cruzan dos que se conocen: se saludan. Si habian quedado, o tienen el rato libre, siguen juntos
@@ -1084,7 +1078,7 @@ void Crowd::meet(int i, const Context& c) {
     act(i, Anim::Wave, 1.15f), act(k, Anim::Wave, 1.15f);
     p.yaw = atan2f(o.p.x - p.p.x, o.p.z - p.p.z);
     if (o.st != PedDo::With) o.yaw = p.yaw + PI;
-    if (c.playerCar < 0 && flat(p.p, c.player) < 16) say(i, b <= Bond::Friend ? Say::HelloFriend : Say::Hello), say(k, Say::Hello);
+    if (c.playerCar < 0 && flat(p.p, c.player) < 20) say(i, b <= Bond::Friend ? Say::HelloFriend : Say::Hello), say(k, Say::Answer, 1.7f);
     const Doing d = (Doing)folk.vida[p.folk].doing, e = (Doing)folk.vida[o.folk].doing;
     const bool libres = d != Doing::Work && d != Doing::Commute && e != Doing::Work && e != Doing::Commute;
     const int a = o.lead >= 0 ? o.lead : k, n = party(i) + party(a);
@@ -1099,6 +1093,23 @@ void Crowd::meet(int i, const Context& c) {
     return;
   }
 }
+// Un sitio en la acera delante de un local, a un lado de la puerta. Nadie entra: la vida de la ciudad esta en la calle
+bool Crowd::window(Ped& p, int k) {
+  const WPoi& o = w_->poi[k];
+  const V3 out{-sinF(o.yaw), 0, -cosF(o.yaw)}, side{-out.z, 0, out.x}, at{o.x, p.p.y, o.z};
+  const float hand = rng_.f() < .5f ? 1.f : -1.f;
+  uint8_t m;
+  for (int j = 0; j < 4; ++j) {
+    const V3 q = at + out * (.9f + .5f * (float)(j >> 1)) + side * ((j & 1 ? -hand : hand) * rng_.r(1.6f, 3.4f));
+    if (!open(q, m) || (keepR_ > 0 && flat(q, keep_) < keepR_)) continue;
+    bool taken = false;                          // cada uno, en su hueco
+    for (const Ped& z : ped) taken |= z.on && &z != &p && flat(z.p, q) < .7f;
+    if (taken) continue;
+    p.st = PedDo::ToDoor, p.ride = (int16_t)k, p.goal = q, p.t = 24;
+    return true;
+  }
+  return false;
+}
 // Ha llegado a donde iba
 void Crowd::arrive(int i, const Context& c) {
   Ped& p = ped[i];
@@ -1111,7 +1122,7 @@ void Crowd::arrive(int i, const Context& c) {
   }
   ++stats.arrived, p.dest = {};
   if (g.id < 0) return;                          // iba a buscar a alguien
-  if (g.type == 1 && w_->poi[g.id].interior >= 0) p.st = PedDo::ToDoor, p.ride = g.id, p.goal = g.p, p.t = 24;
+  if (g.type == 1 && w_->poi[g.id].interior >= 0) window(p, g.id);
   else if (uint8_t m; g.type == 0 && !inKeep && c.rain < .5f)
     for (int k = 0; k < 8; ++k) {                  // un sitio despejado de la plaza o del parque
       const float a = rng_.r(0, 2 * PI), r = rng_.r(2, 14);
@@ -1152,7 +1163,7 @@ void Crowd::react(int i, PedDo how, V3 at, float delay) {
   }
   if (p.st == PedDo::Board) return;
   if (p.st == PedDo::Sit) offSeat(p);
-  p.gear = 0, p.mate = -1;
+  p.gear = 0, p.mate = -1, p.vit = -1;
   p.scene = at, p.then = how, p.t = delay;
   p.st = PedDo::Startle;
   if (how != PedDo::Shelter) return;
@@ -1162,11 +1173,12 @@ void Crowd::react(int i, PedDo how, V3 at, float delay) {
     const V3 q{w_->poi[j].x, w_->poi[j].y, w_->poi[j].z};
     if (const float d = flat(q, p.p); w_->poi[j].interior >= 0 && d < best && flat(q, at) > d * .8f) best = d, k = j;
   }
-  if (k < 0) p.then = PedDo::Panic;
-  else p.ride = (int16_t)k, p.goal = {w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
+  if (k < 0 || !window(p, k)) p.then = PedDo::Panic;
+  p.st = PedDo::Startle, p.t = delay;
 }
 void Crowd::alarm(V3 at, float radius, int except) {
   if (supplied()) multitud->alarm(at, radius);
+  if (boca) boca->suceso(at, radius);
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
     if (i == except || !p.up() || p.role != Role::Civil || !p.calm() || p.st == PedDo::Scripted) continue;
@@ -1176,7 +1188,6 @@ void Crowd::alarm(V3 at, float radius, int except) {
     const float brave = (p.folk >= 0 ? folk.temper(p.folk, 1) : .5f) - (d < 7 ? .25f : 0) + rng_.r(-.12f, .12f);
     const PedDo how = brave > .76f ? PedDo::Watch : brave > .62f ? PedDo::Call : brave > .44f ? PedDo::Shelter : brave > .20f && d < 24 ? PedDo::Cower : PedDo::Panic;
     if (p.folk >= 0) folk.remember(p.folk, Memory::SawCrime, day_);
-    if (d < 16 && rng_.f() < .45f) p.mute = 0, say(i, Say::Scared);
     react(i, how, at, .08f + d * .018f + rng_.r(0, .35f));
   }
 }
@@ -1218,6 +1229,28 @@ bool Crowd::hidden(const Context& c, V3 p) const {
   const float d = flat(c.camera, p);
   if (d < 22) return false;
   return d > 95 || !c.gfx->visible({p.x, p.y + 1, p.z}, 1.5f) || c_->ray(c.camera, {p.x, p.y + 1.2f, p.z}) < .97f;
+}
+bool Crowd::fetch(int car, const Context& c) {
+  const Vehicle& k = (*v_)[car];
+  const int who = k.fleet >= 0 ? v_->fleet.driver(k.fleet) : -1;
+  if (who < 0 || !folk.free(who) || k.dead()) return false;
+  for (int t = 0; t < 8; ++t) {
+    float s, lat;
+    const float a = rng_.r(0, 2 * PI), rd = rng_.r(8, 30);
+    const int e = w_->nearestEdge(k.p.x + cosF(a) * rd, k.p.z + sinF(a) * rd, 22, &s, &lat);
+    if (e < 0 || w_->edge[e].sw <= 0) continue;
+    const WEdge& E = w_->edge[e];
+    V3 q = w_->along(e, clampf(s, E.trimA + 3, fmaxf(E.trimA + 3, E.len - E.trimB - 3)), (lat >= 0 ? 1.f : -1.f) * (E.hw + 1.6f));
+    q.y += .14f;
+    if (!hidden(c, q) || fabsf(q.y - k.p.y) > 2) continue;
+    const int i = alloc(who);
+    if (i < 0) return false;
+    Ped& p = ped[i];
+    p.p = q, p.edge = (int16_t)e, p.s = s, p.side = lat >= 0 ? 1 : -1, p.yaw = atan2f(k.p.x - q.x, k.p.z - q.z);
+    p.st = PedDo::ToCar, p.ride = (int16_t)car, p.place = 0, p.t = 45, p.haste = true, p.pace = fmaxf(p.pace, 1.7f);
+    return true;
+  }
+  return false;
 }
 void Crowd::populate(float dt, const Context& c) {
   int n = 0;
@@ -1463,7 +1496,8 @@ void Crowd::populate(float dt, const Context& c) {
 }
 void Crowd::update(float dt, const Context& c) {
   ++frame_;
-  nrun = ncalled = nutter = nboarded = 0;
+  nrun = ncalled = nboarded = 0;
+  eye_ = c.camera, keep_ = c.keep, keepR_ = c.keepR;
   day_ = c.day, hour_ = c.hour;
   verify();
   if (!supplied()) folk.update(c.hour, c.day, c.focus);   // con multitud, en Session::fondo
@@ -1476,7 +1510,7 @@ void Crowd::update(float dt, const Context& c) {
     stats.near += near;
     Ped& p = ped[i];
     stats.together += p.party != 0;
-    p.seenT = fmaxf(0, p.seenT - dt);
+    p.seenT = fmaxf(0, p.seenT - dt), p.voz = fmaxf(0, p.voz - dt);
     if (near && !c.quiet && (frame_ + i * 7) % 24 == 0) meet(i, c);
     if (c.keepR > 0 && p.role == Role::Civil && p.foe == kNobody && !p.stay && (p.st == PedDo::Idle || p.st == PedDo::Talk || p.st == PedDo::Roam) && flat(p.p, c.keep) < c.keepR) p.t = fminf(p.t, .4f);   // ese sitio es de la mision
     const int each = near ? 1 : d < 80 ? 2 : 3;   // mas lejos: una imagen de cada dos o tres, y sin colisiones

@@ -66,8 +66,6 @@ class Game {
   void bench();                                  // banco de pruebas de conduccion: solo desde el menu, sin partida abierta
   Pasada* pasada = nullptr;                      // memoria grande
   uint32_t scenesSeen = 0;
-  int unvoiced = 0;                              // frases dichas sin grabacion (deberia ser 0) y la ultima de ellas
-  const char* unvoicedText = nullptr;
 
  private:
   friend struct GameTest;
@@ -98,20 +96,8 @@ class Game {
   static void doErase(void* g);
   static void doBench(void* g);
   void setQuality();
-  // Hablar: une la frase con su voz, la boca de quien la dice y el subtitulo
-  struct Talk {
-    int voz = -1, ped = -1, room = -1;           // ped/room: quien mueve la boca; -1 y hero: el protagonista
-    bool hero = false, on = false, wait = false; // wait: el hueco de voz aun estaba ocupado
-    const char *text = nullptr, *who = nullptr;
-    float left = 0;                              // sin grabacion, la frase dura lo que se tarda en leerla
-    int voice = 0, prio = 0;
-    float pitch = 1;
-    bool radio = false, close = false;
-  } talk_[4];
   char neighbour_[56] = "";              // con quien se habla: para el subtitulo
-  void speak(const char* text, const char* who, int voice, float pitch, int ped, int room, bool hero, bool close, bool radio, int prio);
   float speechTime(const char* text, int voice) const;
-  void quiet(int prio);                          // calla lo que tenga esa preferencia o menos
   // Pantallas
   void scrBoot(), scrMain(), scrPause(), scrSlots(), scrSettings(), scrKeys(), scrMap(), scrPhone(), scrShop(), scrStore(), scrHelp(), scrGallery(), scrViewer(), scrPhoto(), scrCredits(), scrConfirm(), scrLost(), scrFatal(), scrBench();
   bool pickImage(Settings& c);
@@ -185,7 +171,6 @@ class Game {
   Bus tvBus_ = Bus::Ambient;
   int lostStep_ = 0;
   Screen lostBack_ = Screen::Main;
-  uint32_t near_ = 0;
   float crowd_ = 1, press_ = 1;                              // recorta el detalle cuando la escena se acerca al tope de triangulos
   float creditsY_ = 0;
   bool credEnd_ = false;

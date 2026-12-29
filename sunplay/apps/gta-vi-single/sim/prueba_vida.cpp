@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
     s.cars.fleet.count();
     const auto& F = s.cars.fleet.stats;
     printf("%-11s coches %d (max %d)  vecinos %d (max %d)  parque: %d circulan, %d cerca, %d aparcados, %d taller | charlas %d saludos %d molestias %d | paso %.2f ms (peor %.1f) tris %d perdidos %d\n", q.name, sumC / n, maxCars, sumP / n, maxPeds, F.light, F.active, F.parked, F.shop,
-           s.crowd.nutter, s.crowd.stats.greeted, s.crowd.stats.bothered, tStep / n, worst, tris, drop);
+           s.dialogo.stats.charlas, s.crowd.stats.greeted, s.crowd.stats.bothered, tStep / n, worst, tris, drop);
     CHECK(F.light + F.active + F.parked + F.shop + F.garage == Fleet::kCars, "el parque no suma 3500");
     int act = 0, folk = 0;
     for (int i = 0; i < Vehicles::kMax; ++i) {

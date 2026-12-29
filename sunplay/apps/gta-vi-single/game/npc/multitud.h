@@ -29,6 +29,7 @@ class Multitud {
     float s = 0, u = .5f, v = 1.3f, t = 0, phase = 0, now = 0;   // now: velocidad de verdad
     V3 p, to, home;
     uint8_t each = 1;                            // cada cuantas imagenes se mueve
+    float voz = 0;                               // esta hablando
     float yaw = 0, d = 1e6f;                     // d: distancia al jugador o a la camara, la menor
   };
   bool begin(const WorldData* w, const Collision* c, Traffic* t, const Figuras* f, const People* people);

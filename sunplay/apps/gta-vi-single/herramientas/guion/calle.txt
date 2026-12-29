@@ -1,0 +1,222 @@
+@banco 1 calle
+[saludo]
+calma: Buenas.
+alegre: ¡Hola, hola!
+calma: Buen día, ¿cómo le va?
+alegre: ¿Qué tal? Todo bien, ¿no?
+alegre: ¡Epa! ¿Cómo va todo?
+calma: Con permiso, buenas.
+alegre: ¡Qué bonito día!
+calma: ¿Todo tranquilo?
+[saludo.amigo]
+alegre: ¡Mira quién anda por acá!
+alegre: ¡Qué gusto verte otra vez!
+sorpresa: ¡No te lo puedo creer! ¿Eres tú?
+alegre: ¡Hola! Justo me estaba acordando de ti.
+alegre: ¡Ey! ¿Cómo está la familia?
+sorpresa: ¡Pero qué sorpresa! Ven, dame un abrazo.
+alegre: ¡Por fin apareces!
+alegre: ¿Dónde te habías metido?
+[saludo.respuesta]
+alegre: ¡Hola! Aquí, dando una vuelta.
+calma: Bien, gracias. ¿Y tú?
+alegre: ¡Qué alegría, de verdad!
+calma: Todo en orden, gracias a Dios.
+alegre: ¡Igualmente! Cuánto tiempo.
+calma: Pues aquí, sobreviviendo.
+[despedida]
+calma: Cuídate mucho, ¿sí?
+alegre: ¡Nos vemos por ahí!
+calma: Que te vaya bien.
+alegre: ¡Saluda a todos de mi parte!
+calma: Bueno, me voy yendo.
+alegre: ¡Luego te llamo!
+[telefono]
+calma: Sí, sí, ya voy llegando. Dame cinco minutos.
+enojo: No, no me digas eso. Te dije que lo pagaras ayer.
+alegre: ¡Te juro que es verdad! Me lo contó mi hermana.
+preocupado: ¿Y qué dijo el doctor? ¿Está bien?
+calma: Estoy en la avenida, frente al edificio azul.
+duda: ¿Cómo que no llegó? Si lo mandé el lunes.
+nervioso: Mira, ahora no puedo hablar, luego te explico.
+alegre: ¡Ay, qué risa! No, no, cuéntame bien.
+calma: Compra pan, leche y lo que veas para la cena.
+enojo: ¡Es la tercera vez que me dejan esperando!
+preocupado: Llámame en cuanto llegues, ¿sí?
+calma: Aló, ¿me escuchas? Aquí hay mucho ruido.
+[escaparate]
+duda: ¿Cuánto costará eso?
+alegre: ¡Ay, mira qué bonito!
+calma: Eso mismo vi ayer más barato.
+sorpresa: ¿Ese precio? ¡Ni que fuera de oro!
+duda: No sé si me quedaría bien.
+alegre: Cuando me paguen, me lo llevo.
+[lluvia]
+enojo: ¡Justo hoy dejé el paraguas en casa!
+preocupado: Esto va para largo.
+calma: Cuando llueve así, la ciudad parece otra.
+nervioso: ¡Corre, que nos empapamos!
+sorpresa: ¡Pero si hace un rato había sol!
+calma: Mejor esperamos aquí a que pase.
+[noche]
+calma: A esta hora solo quedamos los de siempre.
+alegre: La noche está para quedarse en la calle.
+preocupado: No me gusta esta cuadra tan oscura.
+duda: ¿Tú tampoco puedes dormir?
+calma: De noche los letreros hacen compañía.
+nervioso: Vámonos rápido, que ya es tarde.
+[playa]
+alegre: ¡El agua está perfecta!
+calma: Vengo por la playa y me quedo por la brisa.
+nervioso: ¡Ay, ay, cómo quema la arena!
+alegre: Hoy no me sacan de aquí ni con grúa.
+calma: Ponte bloqueador, que luego te quejas.
+sorpresa: ¡Mira, mira! ¿Eso era un delfín?
+[parque]
+calma: Aquí se respira distinto.
+alegre: ¡Qué rico está el fresco!
+calma: Siéntate un rato, no hay apuro.
+duda: ¿Escuchaste ese pájaro?
+[calor]
+enojo: ¡Qué calor, por favor!
+calma: Con este sol, hasta las palmeras buscan sombra.
+preocupado: Necesito agua o me desmayo.
+alegre: Una limonada bien fría y soy feliz.
+[esperar]
+duda: ¿Este semáforo cambia algún día?
+calma: Espera, espera a que se ponga en verde.
+nervioso: Voy a llegar tarde otra vez.
+[esperar.bus]
+enojo: Llevo veinte minutos esperando el autobús.
+calma: Ya viene, creo que ya lo veo.
+duda: Si no viene ahora, me voy caminando.
+[esperar.alguien]
+duda: ¿Dónde se metió? Quedamos hace diez minutos.
+enojo: Siempre me hace lo mismo.
+calma: Tranquilo, ya debe estar por llegar.
+[familia.cuida]
+aviso: ¡No te sueltes de mi mano!
+preocupado: Quédense cerca, por favor.
+aviso: ¡Cuidado con los carros!
+calma: Vamos, que nos están esperando.
+alegre: ¡El que llegue último paga el helado!
+calma: Despacio, que la abuela no puede correr.
+[jugador.cerca]
+calma: Oye, un poco de espacio.
+duda: ¿Se te perdió algo?
+enojo: Ey, ¡muy cerca!
+nervioso: Con permiso, por favor.
+duda: ¿Necesitas algo?
+enojo: ¿Te corres un poco, por favor?
+[jugador.paso]
+calma: ¿Me dejas pasar?
+enojo: Estás en medio del camino.
+calma: Permiso, por favor.
+enojo: ¡Muévete, que la acera es de todos!
+duda: Eh... ¿Vas a pasar o no?
+[jugador.choca]
+enojo: ¡Oye! ¡Fíjate por dónde caminas!
+sorpresa: ¡Ay! ¡Casi me tumbas!
+enojo: ¿Qué te pasa? ¿Estás ciego?
+calma: Tranquilo, no pasó nada.
+nervioso: Perdón, perdón, no te vi.
+[jugador.sigue]
+nervioso: ¿Me estás siguiendo?
+enojo: Llevas rato detrás de mí. ¿Qué quieres?
+miedo: Deja de seguirme, o llamo a alguien.
+nervioso: Oye, me estás poniendo nervioso.
+[jugador.adios]
+nervioso: Mejor me voy.
+calma: No quiero problemas.
+enojo: Hasta aquí. Se acabó.
+nervioso: Bueno, bueno, ya me iba.
+[jugador.ayuda]
+grito: ¡Que alguien me ayude!
+grito: ¡Oigan, me están molestando!
+grito: ¡Ayuda! ¡Aquí, por favor!
+grito: ¡Llamen a la policía!
+[jugador.mira]
+duda: ¿Nos conocemos?
+alegre: Qué bonito día, ¿verdad?
+duda: ¿Sí? ¿Dígame?
+calma: Ah... buenas.
+[rencor]
+enojo: Otra vez tú no, por favor.
+miedo: Me acuerdo de ti. Aléjate.
+enojo: No tengo nada que hablar contigo.
+miedo: No. Contigo no quiero nada.
+[gracias]
+alegre: ¡Gracias, de verdad!
+alegre: ¡Te debo una!
+calma: Qué amable, muchas gracias.
+alegre: ¡Todavía queda gente buena!
+[platica]
+calma: Subieron la renta otra vez. No hay quien aguante.
+alegre: En el Café Colibrí hacen el mejor cortado de la bahía.
+duda: Dicen que van a cerrar el muelle viejo. ¿Será verdad?
+calma: Si vas por la autopista, sal temprano. Después de las cinco no se mueve nadie.
+alegre: ¿Ya probaste los mariscos del Farallón? Hazme caso.
+sorpresa: Ayer vi un pelícano robarse un sándwich entero.
+calma: Estoy ahorrando para una lancha. Voy por el ancla.
+preocupado: Mi prima trabaja en el puerto. Dice que de noche hay barcos raros.
+alegre: Este fin de semana me escapo al mirador, sin teléfono.
+enojo: ¿Viste cómo está el tráfico? Ya mejor me voy caminando.
+[trabajo]
+nervioso: Voy tarde al trabajo, hablamos luego.
+calma: Salgo a las seis, si llego viva la semana.
+enojo: ¡Doble turno otra vez!
+calma: Hoy me toca cerrar a mí.
+[susto]
+miedo: ¡Ay, no, no, no!
+grito: ¡Corran!
+miedo: ¡Vámonos de aquí, rápido!
+grito: ¡Al suelo!
+miedo: ¿Qué fue eso? ¿Qué fue eso?
+grito: ¡Mis hijos, corran!
+miedo: ¡Por Dios, sáquenme de aquí!
+sorpresa: ¡Ay! ¡Qué susto!
+[huida]
+miedo: ¡No, por favor, no me haga nada!
+grito: ¡Auxilio!
+miedo: ¡Yo no vi nada, yo no vi nada!
+grito: ¡Se volvió loco!
+[dolor]
+grito: ¡Ay! ¿Qué te pasa?
+grito: ¡Me lastimaste!
+enojo: ¡Oye! ¡Eso dolió!
+miedo: Ay... mi pierna...
+[aviso]
+aviso: ¡Cuidado!
+aviso: ¡Ojo con ese carro!
+aviso: ¡Quítate de ahí!
+aviso: ¡Mira por dónde vas!
+aviso: ¡Atrás, atrás!
+[testigo]
+sorpresa: ¿Viste eso? ¡Lo vi todo!
+nervioso: Yo mejor no me meto.
+duda: ¿Pero qué pasó aquí?
+nervioso: ¿Alguien más vio eso, o fui yo?
+enojo: ¡En mi barrio! ¡A plena calle!
+[testigo.choque]
+preocupado: ¿Está bien esa persona?
+sorpresa: ¡No puede ser! ¡Qué golpe!
+preocupado: Alguien tendría que llamar a una ambulancia.
+enojo: ¡Así manejan ahora, como salvajes!
+[testigo.robo]
+grito: ¡Se está robando ese carro!
+sorpresa: ¡Mira, mira! ¡Le quitaron el carro!
+preocupado: Pobre, lo dejaron en la calle.
+nervioso: No mires, no mires. Sigue caminando.
+enojo: ¡Oiga, eso no es suyo!
+[llama]
+nervioso: ¿Policía? Sí, vengan rápido, por favor.
+miedo: ¡Hay alguien peligroso aquí afuera!
+nervioso: Lo estoy viendo ahora mismo. Sí, aquí, en la calle.
+preocupado: Manden a alguien, la gente está corriendo.
+[ciudadano.policia]
+calma: Buenas noches, agente. Todo bien por aquí.
+nervioso: Yo no hice nada, solo estoy caminando.
+calma: Claro, claro, ya circulo.
+enojo: ¿Otra vez? Si solo estamos conversando.
+preocupado: Agente, escuché ruidos raros en esa esquina.
+alegre: ¡Gracias por pasar, oficial!

@@ -307,7 +307,7 @@ bool Police::recall(Unit& u, float dt) {
     V3 at;
     const bool there = s_->crowd.atDoor(u.crew[k], u.car, k, &at);
     p.foe = kNobody, p.pose = Anim::Idle;
-    p.goal = s_->cars.around(u.car, p.p, at), p.pace = c_->wanted.stars() ? 5 : 2, p.halt = .12f, p.scene = c.p;
+    p.goal = s_->cars.around(u.car, p.p, at), p.pace = c_->wanted.stars() ? 5 : flat(p.p, at) > 14 ? 3.4f : 2, p.halt = .12f, p.scene = c.p;
     if (flat(p.p, at) < 1.6f) p.pace = fminf(p.pace, 2);
     if (there || (u.back > 6 && flat(p.p, at) < 1.5f)) s_->crowd.board(u.crew[k], u.car, k, c_->wanted.stars() > 0);
   }
@@ -337,10 +337,19 @@ void Police::think(Unit& u, int id) {
   switch (u.st) {
     case Unit::St::Rail: {
       if (!k) return retire(u);
-      if ((flat(c.p, W.phase == Wanted::Phase::Pursuit ? P : W.known) > 240 || d.blocked > 7) && hidden(c.p, 5)) {  // se ha quedado muy atras: sale otra mas cerca
+      // Se ha quedado muy atras, o quien huye ha cambiado de calle y tendria que dar la vuelta a la manzana: sale otra mas cerca
+      const float lejos = flat(c.p, W.phase == Wanted::Phase::Pursuit ? P : W.known);
+      if ((lejos > 240 || d.blocked > 7 || (W.phase == Wanted::Phase::Pursuit && u.t > 13 && lejos > 105)) && hidden(c.p, 5)) {
         S.traffic.detach(u.car), S.cars.remove(u.car);
         u = Unit{};
         return;
+      }
+      const float K = flat(c.p, W.known);
+      u.stuck = fabsf(c.speed()) < 1 && (c.mode == CarMode::Loose || d.blocked > .5f) ? u.stuck + .2f : 0;
+      if (u.stuck > 3.2f && K < 130 && u.seats && nOut_ < kOnFoot[k] + 2) {   // la calle esta tomada, muchas veces por otra patrulla: siguen a pie
+        c.mode = CarMode::Loose, d.job = Job::Police;
+        u.st = Unit::St::Stop, u.look = 1, u.t = u.stuck = 0;
+        break;
       }
       if (c.mode == CarMode::Loose && d.on && c.health > 0 && !(D < 45 && seen())) break;  // volviendo al carril
       if (S.col.loaded(c.p.x, c.p.z) && ((seen() && D < 58) || (u.sees && D < 72) || (D < 75 && d.blocked > 1.2f && W.phase == Wanted::Phase::Pursuit))) {
@@ -350,7 +359,6 @@ void Police::think(Unit& u, int id) {
         ++stats.chases;
         break;
       }
-      const float K = flat(c.p, W.known);
       if (W.phase != Wanted::Phase::Pursuit && K < 26 && u.look < 1 && c.speed() < 9 && nOut_ < kOnFoot[k]) {  // llega al aviso: bajan a mirar
         c.mode = CarMode::Loose, d.job = Job::Police;
         u.st = Unit::St::Stop, u.look = 1, u.t = 0;
@@ -445,7 +453,7 @@ void Police::think(Unit& u, int id) {
         break;
       }
       if (!recall(u, .2f)) {
-        if (u.back > 20) retire(u);
+        if (u.back > 45) retire(u);
         break;
       }
       u.back = 0;
@@ -628,7 +636,7 @@ void Police::orders(float dt) {
     close = foot && o[0].d < 1.6f && p.actT <= 0 && fabsf(p.p.y - P.y) < 1.5f && (p.foe != kPlayer || S.player.health < 36 || st == PState::Down) && c_->provoke < 1.2f;
     if (close) {
       const float rate = st == PState::Down ? 1.2f : S.player.speed() < .8f ? 1.1f : S.player.speed() < 3 ? .75f : .45f;
-      if (c_->grab <= 0 && !c_->minor()) c_->say("Policía", "¡Quieto ahí! ¡Queda arrestado!");
+      if (c_->grab <= 0 && !c_->minor()) c_->voz(caso("poli.manos"), S.dialogo.peaton(o[0].i), "Policía");
       c_->grab = fminf(1, c_->grab + rate * dt);
       if (c_->grab >= 1) c_->minor() ? c_->ticket(o[0].i) : c_->beginArrest(o[0].i);
     }
@@ -650,14 +658,9 @@ void Police::orders(float dt) {
       doorT_ = fmaxf(0, doorT_ - dt * 2);
   }
   if (!close) c_->grab = fmaxf(0, c_->grab - dt * 1.3f);
-  if ((sayT_ -= dt) <= 0 && n && o[0].d < 13 && foot && seen() && !c_->holds()) {
-    static const char* const L[3][3] = {{"¡Alto! Queremos hablar con usted.", "Oiga, espere un momento.", "¡Usted, quieto ahí!"},
-                                        {"¡Alto a la policía!", "¡No corra! ¡Deténgase!", "¡Las manos donde pueda verlas!"},
-                                        {"¡Rodéenlo!", "¡Ríndase! ¡No hay salida!", "¡Por acá! ¡Que no escape!"}};
-    const int k = c_->wanted.stars();
-    c_->say(S.crowd.ped[o[0].i].role == Role::Special ? "Unidad especial" : "Policía", L[k == 1 ? 0 : k < 4 ? 1 : 2][rng_.i(3)]);
-    c_->cue.add(k == 1 ? Sfx::Voice0 : Sfx::Whistle, S.crowd.ped[o[0].i].p, .8f, 1, 45);
-    sayT_ = rng_.r(5, 9);
+  if ((pitoT_ -= dt) <= 0 && n && o[0].d < 13 && foot && seen() && !c_->holds() && c_->wanted.stars() > 1) {  // el silbato; las voces, en npc/dialogo
+    c_->cue.add(Sfx::Whistle, S.crowd.ped[o[0].i].p, .5f, 1, 45);
+    pitoT_ = rng_.r(9, 16);
   }
 }
 // Parejas a pie por el centro. Aparecen fuera de la vista: un vecino que nadie mira pasa a ser agente.
@@ -765,7 +768,7 @@ void Police::recognize(float dt) {
     Ped& p = s_->crowd.ped[who];
     p.yaw = atan2f(at.x - p.p.x, at.z - p.p.z);
     s_->crowd.act(who, Anim::Radio, gestureTime(Anim::Radio));
-    c_->say("Policía", "Central, tengo a alguien que coincide con la descripción.");
+    c_->voz(caso("radio.sospecha"), s_->dialogo.peaton(who), "Policía", 0, Prio::Policia);
     c_->cue.add(Sfx::Radio, p.p, .6f, 1, 40);
   }
   if (susp_ < .2f) radioed_ = false;
@@ -775,7 +778,7 @@ void Police::recognize(float dt) {
   susp_ = 0, radioed_ = false, ++c_->stats.known;
   c_->wanted.set(stars, s_->player.pos());
   c_->worst_ = 58, seenT_ = 1, sendT_ = 1;
-  c_->say("Policía", "¡Usted! ¡Quédese donde está!");
+  c_->voz(caso("poli.alto"), who >= 0 ? s_->dialogo.peaton(who) : s_->dialogo.radio(12), "Policía");
   if (who >= 0) {
     Ped& p = s_->crowd.ped[who];
     p.st = PedDo::Agent, p.goal = p.p, p.gear = stars > 1 ? G_BATON : G_NONE;

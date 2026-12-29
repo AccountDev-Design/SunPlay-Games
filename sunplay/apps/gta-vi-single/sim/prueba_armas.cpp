@@ -394,10 +394,10 @@ static void incident(Banco& B) {
   check(!M.closed() && s.prompt().what == Do::Door, "reabre a las doce horas de juego", "cerrada %.0f, ofrece %.0f, estado %.0f", M.closed(), (int)s.prompt().what, (int)s.player.state);
   B.through(), B.C.wait(.3f);
   s.player.p = {.4f, 0, -1.3f}, B.C.wait(.2f);
-  const int un = B.g.unvoiced;
+  const int un = B.g.s->dialogo.stats.dichas;
   B.C.tap(A_USE), B.C.wait(.5f), B.shot("veto");
   check(s.inside() == M.poi() && B.g.screen == Screen::Play && M.stats.refused == 1, "pero el vendedor se acuerda y no atiende");
-  check(B.g.unvoiced == un, "se lo dice con una frase ya grabada");
+  check(B.g.s->dialogo.stats.dichas > un, "se lo dice de viva voz");
   M.memo.grudge[s.hero] = 0, B.C.wait(2.2f), B.C.tap(A_USE), B.C.wait(.2f);
   check(B.g.screen == Screen::Shop, "pasado el enfado vuelve a vender");
 }

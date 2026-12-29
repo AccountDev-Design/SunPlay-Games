@@ -41,7 +41,11 @@ const char* Folk::jobName(int i) const {
   static const char* const N[(int)FolkJob::Count] = {"trabaja en una oficina", "atiende un comercio", "trabaja en la zona industrial", "trabaja de noche en la playa", "vive de temporada", "ya se jubiló", "estudia", "cuida del monte", "trabaja en el aeropuerto", "tiene dos empleos", "conduce para vivir", "es policía", "va en ambulancia"};
   return N[(int)job(i)];
 }
-int Folk::voice(int i) const { return (int)(w_->folk[i].seed >> 9) % 3 + (female(i) ? 3 : 0); }
+int Folk::perfil(int i) const {
+  const int k = (int)(w_->folk[i].seed >> 9 & 0xFF), y = age(i);
+  if (female(i)) return y < 27 ? (k & 1 ? 0 : 5) : y > 62 ? 4 : 1 + k % 3;
+  return y < 27 ? (k & 1 ? 6 : 11) : y > 62 ? 10 : 7 + k % 3;
+}
 
 // ---- Relaciones ------------------------------------------------------------------------------------------------------------------
 Bond Folk::relation(int a, int b) const {
