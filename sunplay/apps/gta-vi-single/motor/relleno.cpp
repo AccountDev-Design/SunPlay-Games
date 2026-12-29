@@ -595,7 +595,7 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   }
   if ((area < 256 && area > -256) || absF(zx) > 8000.f || absF(zy) > 8000.f) ia = zx = zy = 0;
   const float zmin = minF(z0, minF(z1, z2)), azx = absF(zx) * 1.08f;
-  if (!SIDE && absF(zx) * zs > zmin * zmin * .05f && maxF(z0, maxF(z1, z2)) * 40.f > zs) return fill2<TX, OP, true>(t, T, yTop, yBot);
+  if (!SIDE && absF(zx) * zs > zmin * zmin * .05f && (maxF(z0, maxF(z1, z2)) * 40.f > zs || absF(zx) > zmin * .006f)) return fill2<TX, OP, true>(t, T, yTop, yBot);
   const float k1 = fdy2 * ia, k2 = fdy1 * ia, k3 = fdx1 * ia, k4 = fdx2 * ia;
   const uint32_t dzx = (uint32_t)fix16(zx), dzy = (uint32_t)fix16(zy), skip = (uint32_t)(y - yFirst);
   const float zc = z0 + zx * rx + zy * ry;
