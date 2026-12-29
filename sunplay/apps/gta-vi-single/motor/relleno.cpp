@@ -642,6 +642,9 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   const uint32_t zh = (uint32_t)((int32_t)dzx >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1), dz2 = dzx * 2, dl2 = dlx * 2, duv2 = duvx * 2;
   const float zxs = zx * .5f, uxs = ux * .5f, vxs = vx * .5f, lejos[3] = {azx * 1024, azx * 4096, azx * 16384};
   const bool dePie = dzy + 0x4000u < 0x8000u;   // menos de un cuarto de escalon de profundidad por fila
+  // Muy de canto: de un punto al siguiente la profundidad cambia mas que los tres centimetros que separan una puerta de su pared. Con una por bloque
+  // salian a rayas; estas van enteras punto a punto
+  const bool canto = absF(zx) * T.zScale > zmin * zmin * .05f;
   // Bordes de una fila, y paso a la siguiente
   uint32_t xa = longLeft ? xl : xs, xb = longLeft ? xs : xl, sa = longLeft ? sxl : sxs, sb = longLeft ? sxs : sxl;
   auto spanAt = [&](int& a, int& b) DENTRO {
@@ -733,13 +736,14 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
           while (x < hasta) {
             const uint32_t k = TX == TX_FLAT ? 0 : texel(tv, t0);
             if (OP == OP_SOLID || k != kHole) {
-              const uint32_t za = zz >> 16, zb = (zz + dzy) >> 16;
+              // La profundidad si, la de cada punto: con la del centro, en una junta asomaba la cara de detras, que esta muy de canto
+              const uint32_t z0 = zz - zh, z1 = zz + zh, za = z0 >> 16, zc = z1 >> 16, zb = (z0 + dzy) >> 16, zd = (z1 + dzy) >> 16;
               const uint16_t color = shade(lut, (ll >> 12) & 0xF80, k);
               uint16_t* const d = q + ROW;
               if ((!izq || x >= a0) && (!der || x < a1) && za > q[P]) q[P] = (uint16_t)za, q[0] = color;
-              if ((!izq || x + 1 >= a0) && (!der || x + 1 < a1) && za > q[P + 1]) q[P + 1] = (uint16_t)za, q[1] = color;
+              if ((!izq || x + 1 >= a0) && (!der || x + 1 < a1) && zc > q[P + 1]) q[P + 1] = (uint16_t)zc, q[1] = color;
               if ((!izq || x >= b0) && (!der || x < b1) && zb > d[P]) d[P] = (uint16_t)zb, d[0] = color;
-              if ((!izq || x + 1 >= b0) && (!der || x + 1 < b1) && zb > d[P + 1]) d[P + 1] = (uint16_t)zb, d[1] = color;
+              if ((!izq || x + 1 >= b0) && (!der || x + 1 < b1) && zd > d[P + 1]) d[P + 1] = (uint16_t)zd, d[1] = color;
             }
             avanza(2);
           }
@@ -755,7 +759,7 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
             avanza(n);
           }
         };
-        if (i0 >= i1) borde(x1, true, true);
+        if (i0 >= i1 || canto) borde(x1, true, true);
         else {
           borde(i0, true, false);
           if (!hay) dentro(i1, true);              // lo mas corriente: aqui no habia nada
