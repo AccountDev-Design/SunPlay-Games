@@ -589,33 +589,46 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
   }
 }
 
+// Reloj de ciclos. En el PC no hace falta: alli manda la altura de cada franja
+static inline uint32_t ticks() {
+#ifdef __riscv
+  uint32_t c;
+  asm volatile("csrr %0, mcycle" : "=r"(c));
+  return c;
+#else
+  return 0;
+#endif
+}
 GP4_HOT void Gfx::raster(int core) {
   // Casi todo es macizo: lo demas se apunta una vez y no se vuelve a buscar en cada franja
   uint16_t* const other = (uint16_t*)(buf_.scratch + core * kScratch);
   int nother = 0;
-  for (int i = 0; i < nrun_; ++i) if (run_[i].n && run_[i].flags & (CF_BLEND | CF_SHADOW) && nother < kScratch / 2) other[nother++] = (uint16_t)i;
-  for (;;) {
-    if (taken_.fetch_add(1, std::memory_order_relaxed) >= strips_) return;
-    const int s = core == 0 ? fromTop_.fetch_add(1, std::memory_order_relaxed)
-                            : strips_ - 1 - fromBottom_.fetch_add(1, std::memory_order_relaxed);
-    const int y0 = cut_[s], y1 = cut_[s + 1];
-    uint16_t* const work = buf_.work + (core ? GP4_TILES * ROW : 0) - y0 * ROW;
-    memset(hz_[core], 0, sizeof hz_[core]);
-    auto pass = [&](const Run& r, int want) {
-      if (r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want) rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1, work);
-    };
-    const Run *const cierre0 = run_ + farRun_[0], *const cierre1 = run_ + farRun_[1];
-    for (const Run *r = run_, *const e = run_ + nrun_; r != e; ++r) {
-      if (r == cierre0) closeBlocks(core, y0, y1, work, 40);        // lo cercano ya esta: lo lejano solo se asoma por los huecos
-      else if (r == cierre1) closeBlocks(core, y0, y1, work, 130);
-      if (r->n && r->y0 < y1 && r->y1 > y0 && !(r->flags & (CF_BLEND | CF_SHADOW))) rasterRun(*r, y0, y1, work);
-    }
-    for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_SHADOW);      // sombras pegadas al suelo
-    for (int i = nother - 1; i >= 0; --i) pass(run_[other[i]], CF_BLEND);  // cristales, de lejos a cerca
-    for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_LIGHT);       // charcos de luz y halos
-    if (ndot_) skySprites(y0, y1, work);
-    resolve(y0, y1, work);
+  collect();
+  for (int i = 0; i < nlist_; ++i) if (run_[list_[i]].flags & (CF_BLEND | CF_SHADOW) && nother < kScratch / 2) other[nother++] = list_[i];
+  for (int i; (i = taken_.fetch_add(1, std::memory_order_relaxed)) < strips_;) {
+    const uint32_t t = ticks();
+    strip(core, seq_[i], other, nother);
+    if (const uint32_t d = ticks() - t) cost_[seq_[i]] = d;
   }
+}
+GP4_HOT void Gfx::strip(int core, int s, const uint16_t* other, int nother) {
+  const int y0 = cut_[s], y1 = cut_[s + 1];
+  uint16_t* const work = buf_.work + (core ? GP4_TILES * ROW : 0) - y0 * ROW;
+  memset(hz_[core], 0, sizeof hz_[core]);
+  auto pass = [&](const Run& r, int want) {
+    if (r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want) rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1, work);
+  };
+  for (int i = 0; i < nlist_; ++i) {
+    if (i == farRun_[0]) closeBlocks(core, y0, y1, work, 40);       // lo cercano ya esta: lo lejano solo se asoma por los huecos
+    else if (i == farRun_[1]) closeBlocks(core, y0, y1, work, 130);
+    const Run* const r = run_ + list_[i];
+    if (r->y0 < y1 && r->y1 > y0 && !(r->flags & (CF_BLEND | CF_SHADOW))) rasterRun(*r, y0, y1, work);
+  }
+  for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_SHADOW);      // sombras pegadas al suelo
+  for (int i = nother - 1; i >= 0; --i) pass(run_[other[i]], CF_BLEND);  // cristales, de lejos a cerca
+  for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_LIGHT);       // charcos de luz y halos
+  if (ndot_) skySprites(y0, y1, work);
+  resolve(y0, y1, work);
 }
 
 // Los bloques que muchas piezas pequenas han ido tapando entre todas: aqui se mira la profundidad de verdad, solo donde aun podria verse

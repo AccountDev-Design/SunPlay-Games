@@ -26,6 +26,18 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   player.begin(&col, &cars), player.acc = &accidentes;
   view.setSignals(traffic.signals());
   crime.begin(this);
+  if (const int64_t n = fs->size("gp4/figuras.bin"); n > 0) {
+    uint8_t* m = (uint8_t*)bigAlloc((size_t)n);
+    const int f = fs->open("gp4/figuras.bin", false);
+    bool ok = m && f >= 0;
+    for (int64_t o = 0; ok && o < n; o += 1 << 16) { const uint32_t k = (uint32_t)std::min<int64_t>(n - o, 1 << 16); ok = fs->read(f, (uint32_t)o, m + o, k) == (int32_t)k; }
+    if (f >= 0) fs->close(f);
+    if (!ok) return "No se puede leer figuras.bin";
+    if (const char* e = figuras.open(m, (size_t)n)) return e;
+    if (!figurantes.begin() || !multitud.begin(w, &col, &traffic, &figuras, &people)) return "No hay memoria para la multitud";
+    if (!siluetas.begin(&figuras, &figurantes, &view.extra()) || !caravana.begin(w, &traffic, &cars)) return "No hay memoria para el tráfico lejano";
+    multitud.out = &figurantes, crowd.multitud = &multitud, traffic.caravana = &caravana, cars.siluetas = &siluetas;
+  }
   return nullptr;
 }
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
@@ -119,6 +131,15 @@ float Session::crowdDensity() const {
   static const float Z[WZ_COUNT] = {1.f, .92f, .8f, .5f, .95f, .4f, .14f, .12f, .3f, .3f};
   const float h = weather.hour(), day = h < 6 ? .12f : h < 8 ? .5f : h < 21 ? 1.f : h < 24 ? .6f : .3f;
   return Z[world->zoneAt(p.x, p.z)] * day * (1 - .62f * weather.rain()) * people01;
+}
+void Session::fondo() {
+  if (fondo_ <= 0) return;
+  const float dt = fondo_;
+  fondo_ = 0;
+  light(3);
+  if (!crowd.supplied()) return;
+  multitud.think(), caravana.think();
+  crowd.folk.update(weather.hour(), weather.day(), fondoAt_), cars.fleet.update(dt, weather.hour(), weather.day(), fondoAt_);
 }
 void Session::light(int budget) {
   Gfx& g = *r->gfx;
@@ -523,6 +544,7 @@ bool Session::act(const Prompt& q) {
 
 void Session::step(float dt, const Input& in, bool control, bool live) {
   Gfx& g = *r->gfx;
+  fondo();
   time += dt, this->dt = dt;
   ev = Events{};
   eco.changeT = fmaxf(0, eco.changeT - dt), eco.gotT = fmaxf(0, eco.gotT - dt);
@@ -596,7 +618,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
   if (poi_ < 0) {
     relightT_ -= dt, grace = fmaxf(0, grace - dt), cars.ease = grace > 0 ? .35f : 1;
     if (!g.relighting() && relightT_ <= 0) g.setEnvironment(environment(), 1), relightT_ = 4;
-    light(4);
+    if (!live || (black_ > .98f && atBlack_)) light(4);
   }
   const bool frozen = black_ > .98f && atBlack_;
   const V3 focus = intro ? cam.camera().eye : where();
@@ -609,8 +631,10 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
     }
     if (poi_ < 0) doors.step(dt, player.pos());
     ev.stepped = player.stepped;
+    fondo_ += dt, fondoAt_ = focus;
     if (poi_ < 0) {
       int n = crowd.obstacles(obs_, Crowd::kMax);
+      if (crowd.supplied()) n += multitud.crossing(obs_ + n, 12, focus);
       int pc = player.car();
       if (pc < 0 && !intro) obs_[n++] = {player.p, player.v, .32f, -1, true};
       for (int i = 0; i < Vehicles::kMax; ++i) {
@@ -621,7 +645,11 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const int cochesMas = traffic.limit, genteMas = crowd.limit;
       if (onMission) traffic.limit = std::min(traffic.limit, missionCars), crowd.limit = std::min(crowd.limit, missionPeople);
       Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc, fill || black_ > .75f, weather.day()};
-      { Sonda::Tramo t(Tr::Trafico); traffic.update(dt, tc, obs_, n); }
+      caravana.calm = onMission;
+      { Sonda::Tramo t(Tr::Trafico);
+        traffic.update(dt, tc, obs_, n);
+        if (caravana.v) caravana.update(dt, {focus, tc.camera, tc.vel, &g, tc.hour, tc.night, tc.rain, trafficDensity() * traffic.ease, tc.fill, pc >= 0, keep, keepR});
+      }
       { Sonda::Tramo t(Tr::Coches); cars.step(dt, focus, weather.grip()); }
       if (((int)(time * 2) & 7) == 0) cars.updateParked(focus);
       for (int i = 0; i < cars.nhits; ++i)
@@ -632,7 +660,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
       cc.quiet = onMission, cc.keep = keep, cc.keepR = keepR;
-      { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); }
+      { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); if (crowd.supplied()) multitud.density = people01, multitud.update(dt, cc, crowd); }
       traffic.limit = cochesMas, crowd.limit = genteMas;
       boarders();
       accidentes.update(dt);
@@ -772,9 +800,13 @@ void Session::draw(const Camera& c) {
     if (!heroHidden) player.draw(g, view, people);
   } else {
     if (!intro || heroShown) player.draw(g, view, people);
+    figurantes.clear(), siluetas.frame();
     cars.draw(g, view, time, player.car());
     drivers(g), riders(g);
     crowd.draw(g, view, people);
+    if (caravana.v) caravana.draw(g, view, siluetas);
+    if (crowd.supplied()) multitud.draw(g, view, figurantes);
+    if (figuras.ready()) figurantes.flush(g);
     if (!intro) crime.draw(view, g);
     doors.draw(g, view);
   }

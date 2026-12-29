@@ -94,7 +94,8 @@ void Fleet::home(int i) {
 void Fleet::reset() {
   if (vida) for (int i = 0; i < kCars; ++i) release(i);
   for (int i = 0; i < kCars; ++i) car[i].st = St::Garage, home(i);
-  nnear = nleft_ = 0, at_ = round_ = plan_ = 0, day_ = -1, clock_ = 0, rng_ = Rng(71);
+  lookN_ = 0, lookAt_ = {-1e6f, 0, 0};
+  nnear = nleft_ = nvisit_ = 0, at_ = round_ = plan_ = 0, day_ = -1, clock_ = 0, rng_ = Rng(71);
 }
 void Fleet::settle() {
   if (vida) for (int i = 0; i < kCars; ++i) outing(i, {}, true);
@@ -120,7 +121,7 @@ bool Fleet::outing(int i, V3 focus, bool all) {
     c.health = health, c.fuel = fuel, c.paint = paint;
     return true;
   }
-  if (c.st == St::Light && !v.quiere) {
+  if (c.st == St::Light && !v.quiere && !c.guia) {
     if (!f.moving && !all) { const V3 b = base(i); const float x = b.x - focus.x, z = b.z - focus.z; if (x * x + z * z < 230 * 230) return false; }   // apareceria aparcado delante
     const uint8_t health = c.health, golpes = c.golpes;
     home(i);
@@ -131,7 +132,7 @@ bool Fleet::outing(int i, V3 focus, bool all) {
 }
 void Fleet::toLight(int i, Lane l, float s, float v) {
   Car& c = car[i];
-  c.st = St::Light, c.slot = -1, c.lane = l, c.s = s, c.v = v, c.tick = (uint16_t)(int)(clock_ * 16);
+  c.st = St::Light, c.slot = -1, c.guia = 0, c.lane = l, c.s = s, c.v = v, c.tick = (uint16_t)(int)(clock_ * 16);
   if (vida) vida[driver(i)].busy = (uint8_t)Busy::Wheel;
   const V3 p = l_->at(l, s, l_->offset(l));
   c.x = p.x, c.y = p.y, c.z = p.z;
@@ -139,7 +140,7 @@ void Fleet::toLight(int i, Lane l, float s, float v) {
 void Fleet::leave(int i, V3 p, float yaw, float health, float fuel, uint8_t paint) {
   Car& c = car[i];
   release(i);
-  c.st = St::Left, c.slot = -1, c.x = p.x, c.y = p.y, c.z = p.z, c.yaw = yaw, c.health = (uint8_t)clampf(health, 0, 100), c.fuel = (uint8_t)clampf(fuel * 255, 0, 255), c.paint = paint, c.used = 1;
+  c.guia = 0, c.st = St::Left, c.slot = -1, c.x = p.x, c.y = p.y, c.z = p.z, c.yaw = yaw, c.health = (uint8_t)clampf(health, 0, 100), c.fuel = (uint8_t)clampf(fuel * 255, 0, 255), c.paint = paint, c.used = 1;
   for (int k = 0; k < nleft_; ++k) if (left_[k] == i) return;
   if (nleft_ == kLeft) {                         // la grua se lleva el que mas tiempo hace que esta
     if (car[left_[0]].st == St::Left) home(left_[0]);
@@ -193,7 +194,7 @@ void Fleet::update(float dt, float hour, int day, V3 focus) {
   int n = round_;
   for (int i = at_; i < kCars; i += kTurns, ++n) {
     Car& c = car[i];
-    if (c.st != St::Light) continue;
+    if (c.st != St::Light || c.guia) continue;
     const float x = c.x - focus.x, z = c.z - focus.z;
     if ((n & 3) && x * x + z * z > 900 * 900) continue;   // muy lejos: una de cada cuatro veces, con el tiempo acumulado
     drive(i, fminf((float)(uint16_t)(now - c.tick) * (1 / 16.f), 30) * k), c.tick = now;
@@ -203,6 +204,9 @@ void Fleet::update(float dt, float hour, int day, V3 focus) {
     for (int q = 0; q < 40; ++q) { outing(plan_, focus, false); if (++plan_ >= kCars) plan_ = 0; }
 }
 void Fleet::look(V3 e) {
+  // Los aparcados no se mueven: se repasan una de cada cuatro imagenes, o en cuanto la camara cambia de sitio
+  if (++lookN_ & 3 && nnear && (e.x - lookAt_.x) * (e.x - lookAt_.x) + (e.z - lookAt_.z) * (e.z - lookAt_.z) < 16) return;
+  lookAt_ = e;
   float d[kNear];
   nnear = 0;
   constexpr float R = 150;
@@ -224,15 +228,49 @@ void Fleet::look(V3 e) {
     if (car[left_[k]].st != St::Left) { memmove(left_ + k, left_ + k + 1, (size_t)(--nleft_ - k) * sizeof *left_); continue; }   // ya no esta donde lo dejaron
     see(left_[k++]);
   }
+  for (int k = 0; k < nvisit_; ++k) if (car[visit_[k].id].st == St::Parked) see(visit_[k].id);
+}
+// El encargo reparte por barrios: 0 Downtown, 1 Residential, 2 Suburban, 3 Financial, 4 autopistas, 5 Vice Beach, 6 Industrial, 7 aeropuerto, 8 bosque y sierra, 9 rurales
+static const int8_t kFrom[WZ_COUNT][3] = {{0, 3, 1}, {3, 0, 1}, {1, 2, 0}, {2, 1, 9}, {5, 1, 0}, {6, 7, 1}, {8, 9, 2}, {8, 9, 2}, {5, 9, 6}, {9, 8, 2}};
+bool Fleet::visit(uint32_t key, V3 p, float yaw, int zone, uint32_t dice) {
+  if (nvisit_ == kVisit) return false;
+  for (int k = 0; k < nvisit_; ++k) if (visit_[k].key == key) return false;
+  auto near2 = [&](int i) { const Car& c = car[i]; return (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < 5.7f * 5.7f; };
+  for (int k = 0; k < nnear; ++k) if (car[near[k]].st != St::Active && near2(near[k])) return false;
+  for (int k = 0; k < nvisit_; ++k) if (near2(visit_[k].id)) return false;
+  int best = -1;
+  for (int n = 0, i = (int)(dice % kCars); n < 420; ++n, i = i + 7 < kCars ? i + 7 : i + 7 - kCars) {
+    const Car& c = car[i];
+    if (c.st != St::Garage || c.zone == 4) continue;
+    if (vida && (vida[driver(i)].quiere || vida[driver(i)].busy)) continue;
+    const CarKind k = kind(i).k;
+    if (k == CarKind::Bus || k == CarKind::Truck || k == CarKind::Ambulance || k == CarKind::Police) continue;
+    best = i;
+    if (c.zone == kFrom[zone % WZ_COUNT][0] || c.zone == kFrom[zone % WZ_COUNT][1]) break;
+  }
+  if (best < 0) return false;
+  Car& c = car[best];
+  c.st = St::Parked, c.x = p.x, c.y = p.y, c.z = p.z, c.yaw = yaw;
+  visit_[nvisit_++] = {key, (int16_t)best};
+  return true;
+}
+void Fleet::leaveFar(V3 f, float r) {
+  for (int k = 0; k < nvisit_;) {
+    const Car& c = car[visit_[k].id];
+    const bool here = c.st == St::Parked, far = (c.x - f.x) * (c.x - f.x) + (c.z - f.z) * (c.z - f.z) > r * r;
+    if (here && !far) { ++k; continue; }
+    if (here) home(visit_[k].id);
+    visit_[k] = visit_[--nvisit_];
+  }
 }
 int Fleet::pick(V3 at, int zone, V3 focus, float keep, uint32_t dice) const {
-  // El encargo reparte por barrios: 0 Downtown, 1 Residential, 2 Suburban, 3 Financial, 4 autopistas, 5 Vice Beach, 6 Industrial, 7 aeropuerto, 8 bosque y sierra, 9 rurales
-  static const int8_t Z[WZ_COUNT][3] = {{0, 3, 1}, {3, 0, 1}, {1, 2, 0}, {2, 1, 9}, {5, 1, 0}, {6, 7, 1}, {8, 9, 2}, {8, 9, 2}, {5, 9, 6}, {9, 8, 2}};
+  const auto& Z = kFrom;
   int best = -1;
   float bd = 1e12f;
-  for (int n = 0, i = (int)(dice % kCars); n < kCars; ++n, i = i + 1 < kCars ? i + 1 : 0) {
+  // Uno de cada tres, a partir de cualquiera: entre mil que circulan sobra con mirar trescientos
+  for (int n = 0, i = (int)(dice % kCars); n < kCars / 3 + 1; ++n, i = i + 3 < kCars ? i + 3 : i + 3 - kCars) {
     const Car& c = car[i];
-    if (c.st != St::Light) continue;
+    if (c.st != St::Light || c.guia) continue;
     const float dx = c.x - at.x, dz = c.z - at.z, fx = c.x - focus.x, fz = c.z - focus.z;
     float d = dx * dx + dz * dz;
     if (d > 90 * 90 && fx * fx + fz * fz < keep * keep) continue;  // ya esta por aqui: su turno llegara

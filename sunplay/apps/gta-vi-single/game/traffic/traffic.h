@@ -5,6 +5,7 @@
 #include "game/vehicles/vehicle.h"
 namespace gp4 {
 class Folk;
+class Caravana;
 enum class Temper : uint8_t { Normal, Cautious, Impatient, Distracted, Pro, Count };
 enum class Job : uint8_t { Wander, Bus, Taxi, Goto, Emergency, Police };  // Police: suelto y conducido por game/crime
 struct Driver {
@@ -58,6 +59,7 @@ class Traffic {
     int day = 1;
   };
   void update(float dt, const Context& c, const Obstacle* obs, int nobs);
+  const Fleet& fleet() const { return v_->fleet; }
   const uint8_t* signals() const { return color_; }  // [cruce*8 + brazo]
   bool walk(int node, int arm) const;                // un peaton puede cruzar ese brazo
   bool crossingClear(int node, int arm, V3 a, V3 b) const;  // no viene nadie
@@ -72,6 +74,8 @@ class Traffic {
   int busAt(int stop) const;        // autobus detenido en esa parada, o -1
   // Quien conduce: vecino del padron (o -1 si es de servicio). Su aspecto y su voz son siempre los mismos.
   Folk* folk = nullptr;
+  Caravana* caravana = nullptr;     // el trafico ligero de alrededor: de ahi vienen los coches completos y ahi vuelven
+  bool crossed(int node, const V3* pt, int n, Lane from) const;   // algun coche completo tiene reservado un paso que corta ese recorrido
   int folkOf(int car) const { return (*v_)[car].who >= 0 ? (*v_)[car].who : (*v_)[car].fleet >= 0 ? v_->fleet.driver((*v_)[car].fleet) : -1; }
   Lanes lanes;
   RoutePlanner planner;
@@ -119,6 +123,8 @@ class Traffic {
   void buses(float dt, const Context& c);
   bool hiddenFrom(const Context& c, V3 p, float r) const;
   bool spotFree(Lane l, float s, float len) const;
+  void swap(const Context& c, int active);
+  float reach_ = 48;                // a menos de esto, coche completo
   void letGo(int i);                // deja de tener cuerpo: sigue circulando en el parque
   void embody(int i, int id);       // ese vehiculo es el numero `id` del parque: su conductor, y a veces alguien de los suyos al lado
   int create(ModelKind k, int paint, Lane l, float s, Temper t, Job j);

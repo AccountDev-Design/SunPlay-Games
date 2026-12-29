@@ -1,6 +1,7 @@
 #include "game/npc/crowd.h"
 #include <algorithm>
 #include "game/hvde/npc_bridge.h"
+#include "game/npc/multitud.h"
 #include "game/vehicles/boarding.h"
 namespace gp4 {
 namespace {
@@ -19,8 +20,10 @@ bool Crowd::begin(const WorldData* w, const Collision* c, Vehicles* v, Traffic* 
   ninside = 0, clear();
   return true;
 }
+bool Crowd::supplied() const { return multitud && multitud->on && multitud->g; }
 void Crowd::clear() {
   for (auto& p : ped) drop(p), p = Ped{};
+  if (supplied()) multitud->clear(*this);
   leaveRoom();
   stats = Stats{};
   hitCount = nrun = ncalled = nutter = 0;
@@ -1163,6 +1166,7 @@ void Crowd::react(int i, PedDo how, V3 at, float delay) {
   else p.ride = (int16_t)k, p.goal = {w_->poi[k].x, w_->poi[k].y, w_->poi[k].z};
 }
 void Crowd::alarm(V3 at, float radius, int except) {
+  if (supplied()) multitud->alarm(at, radius);
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
     if (i == except || !p.up() || p.role != Role::Civil || !p.calm() || p.st == PedDo::Scripted) continue;
@@ -1177,10 +1181,20 @@ void Crowd::alarm(V3 at, float radius, int except) {
   }
 }
 int Crowd::evict(V3 from) {
+  auto civil = [&](const Ped& p) { return p.on && p.role == Role::Civil && p.foe == kNobody && !p.riding() && !p.passing() && p.st != PedDo::Scripted && p.st != PedDo::Aboard; };
+  // Con multitud nadie se esfuma: del mas lejano al mas cercano, el primero que pueda sigue su camino sin cuerpo completo, en el mismo sitio
+  if (supplied())
+    for (float top = 1e9f;;) {
+      float far = -1;
+      int i = -1;
+      for (int k = 0; k < kMax; ++k) if (const float d = flat(ped[k].p, from); civil(ped[k]) && d < top && d > far) far = d, i = k;
+      if (i < 0) break;
+      if (multitud->demote(i, *this) && !ped[i].on) return i;
+      top = far;
+    }
   float far = 0;
   int i = -1;
-  for (int k = 0; k < kMax; ++k)
-    if (ped[k].on && ped[k].role == Role::Civil && ped[k].foe == kNobody && !ped[k].riding() && !ped[k].passing() && ped[k].st != PedDo::Scripted && ped[k].st != PedDo::Aboard && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
+  for (int k = 0; k < kMax; ++k) if (civil(ped[k]) && flat(ped[k].p, from) > far) far = flat(ped[k].p, from), i = k;
   if (i >= 0) drop(ped[i]);
   return i;
 }
@@ -1294,7 +1308,7 @@ void Crowd::populate(float dt, const Context& c) {
         }
     }
   }
-  if (n >= want) return;
+  if (n >= want || supplied()) return;            // los paseantes llegan de la multitud
   const float r = rng_.f(), day = c.hour > 7 && c.hour < 22 ? 1.f : .3f;
   auto call = [&](V3 at) { const int who = folk.pick(at, rng_.u(), w_->zoneAt(at.x, at.z)); return who < 0 ? -1 : alloc(who); };
   // Alguien sale de un local
@@ -1452,7 +1466,7 @@ void Crowd::update(float dt, const Context& c) {
   nrun = ncalled = nutter = nboarded = 0;
   day_ = c.day, hour_ = c.hour;
   verify();
-  folk.update(c.hour, c.day, c.focus);
+  if (!supplied()) folk.update(c.hour, c.day, c.focus);   // con multitud, en Session::fondo
   stats.active = stats.near = stats.together = 0;
   for (int i = 0; i < kMax; ++i) {
     if (!ped[i].on || ped[i].st == PedDo::Aboard) continue;
@@ -1491,6 +1505,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
       q.draw(g, w, p.look, a->j, a->m, w.lampBoost(p.p), false, 0, &f), q.shade(g, w, a->p, c_);
       continue;
     }
+    if (supplied() && multitud->sketch(g, w, p, i)) continue;
     q.draw(g, w, p.look, p.body.cur, translate(p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
   }
 }

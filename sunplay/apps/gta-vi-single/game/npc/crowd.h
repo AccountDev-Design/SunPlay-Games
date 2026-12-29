@@ -9,6 +9,7 @@
 #include "game/world/doors.h"
 namespace gp4 {
 class Accidentes;
+class Multitud;
 enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, ToDoor, BusWait, ToBus, FromBus, Roam,
                              With,                                         // acompana a otro: camina a su lado, lo espera, charla con el
                              Dodge, Flee, Down, Scripted, Aboard,
@@ -130,6 +131,8 @@ class Crowd {
   Folk folk;
   Doors* doors = nullptr;    // las de los locales; las mueve la partida
   Accidentes* acc = nullptr; // quien sale despedido o es atropellado
+  Multitud* multitud = nullptr;   // los cientos que no tienen cuerpo completo: de ahi vienen y ahi vuelven
+  bool supplied() const;     // hay multitud: aqui no hace falta crear paseantes
   void alzado(int i);        // ya se ha levantado: sigue con lo suyo
   bool sceneOnly = false;    // cinematica: el reparto de la mision no se ve, solo sus figurantes
   int limit = 24;
@@ -155,6 +158,7 @@ class Crowd {
   } stats;
 
  private:
+  friend class Multitud;
   V3 onPath(const Ped& p, float s) const;
   float walkLat(int e, float u) const;
   void atNode(Ped& p);

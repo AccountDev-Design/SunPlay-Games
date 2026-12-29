@@ -641,6 +641,7 @@ void Player::draw(Gfx& g, WorldView& w, People& q) const {
     j = sacudido(j, alReves(m, (*v_)[car_].inercia), false);
   }
   const uint8_t hand = body.anim == Anim::Cuffed ? (uint8_t)G_CUFFS : state == PState::Foot || state == PState::Down || state == PState::Stoop ? inHand(body, gear) : (uint8_t)0;
+  q.simple = state == PState::Drive && !catalogue.open((*v_)[car_].kind) && (*v_)[car_].cristales < 2;   // tras los cristales no hace falta tanto
   q.draw(g, w, look, j, m, w.lampBoost(p), state != PState::Drive, hand, &face, body.hold.grip, state == PState::Foot || state == PState::Down || state == PState::Stoop ? back : (uint8_t)0);
   if (bag && hand != G_CUFFS && state != PState::Drive && state != PState::Ride) q.held(g, w, G_BAG, w.lampBoost(p));
 }

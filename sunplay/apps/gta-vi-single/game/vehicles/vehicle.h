@@ -143,6 +143,8 @@ class Vehicles {
   V3 around(int i, V3 from, V3 to) const;  // siguiente punto para ir de `from` a `to` sin atravesar el vehiculo
   static V3 seatAt(ModelKind k);  // origen de la persona sentada al volante, en el espacio del vehiculo
   static const CarDims& dims(ModelKind k);
+  static bool ownPaint(CarKind k) { return k != CarKind::Taxi && k != CarKind::Police && k != CarKind::Ambulance; }   // se pinta del color de cada uno
+  class Siluetas* siluetas = nullptr;         // de lejos
   // Referencia para depurar: `bruta` compara todos con todos, como antes; `comprobar` cuenta los contactos que el indice se deja
   bool bruta = false, comprobar = false, sinCache = false, despierto = false;   // despierto: nadie se duerme
   struct Cuenta { uint32_t pares = 0, contactos = 0, perdidos = 0, suelo = 0, sueloVisto = 0, paredes = 0, libres = 0, enteras = 0;
@@ -167,7 +169,6 @@ class Vehicles {
   void show(Gfx& g, WorldView& w, const Vehicle& c) { drawOne(g, w, c, len(c.p - w.eye()), 0, false); }
   int paints(ModelKind k) const;   // colores disponibles
   const char* paintName(ModelKind k, int paint) const;
-  bool ownPaint(CarKind k) const { return k != CarKind::Taxi && k != CarKind::Police && k != CarKind::Ambulance; }
 
  private:
   Solido solido(const Vehicle& c) const;
@@ -208,6 +209,7 @@ class Vehicles {
   Terreno terreno_[kMax];
   Rejilla rejilla_;
   void drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player);
+  void luces(Gfx& g, WorldView& w, const Vehicle& c, const M4& F, const M4& B, float d, float time, bool player) const;
   void drawParked(Gfx& g, WorldView& w);
   const Mesh* malla(WorldView& w, ModelKind k, float d, bool open, int& nivel);   // la de su modelo; nivel: que detalle ha salido
   void heridas(Gfx& g, const Vehicle& c, const Mesh& m, const M4& K, const M4* hinge, float d, int boost);   // grietas y aranazos

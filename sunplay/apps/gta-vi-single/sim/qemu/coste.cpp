@@ -29,7 +29,7 @@ void* fastAlloc(size_t n) {
   return fastUsed += n, pool + fastUsed - n;
 }
 }  // namespace gp4
-static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x95000000}, {"gp4/interfaz.bin", 0x95800000}, {"gp4/audio.gp4", 0x96000000}, {"gp4/voces.bin", 0x97000000}};
+static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x95000000}, {"gp4/interfaz.bin", 0x95800000}, {"gp4/figuras.bin", 0x95C00000}, {"gp4/audio.gp4", 0x96000000}, {"gp4/voces.bin", 0x97000000}};
 struct MemFs : FileSystem {  // antes de cada archivo, su tamano
   int find(const char* p) { for (int i = 0; i < 7; ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
   uint32_t len(int i) { return *(const uint32_t*)(uintptr_t)kFile[i].at; }
@@ -60,32 +60,55 @@ static Game g;
 #ifdef OBJETOS
 static void objects() {
   Gfx& G = *g.gfx();
-  struct Row { int o; uint32_t in; int tris; } r[1500];
+  struct Row { int o; uint32_t in; int tris, px; } r[1500];
   int n = 0;
   uint32_t total = 0;
   for (int i = 0; i < G.nobj_; ++i) {
     const auto& o = G.obj_[G.order_[i]];
     const int a = o.firstRun, b = a + (o.m ? (int)o.m->ncl : 1);
-    int t = 0;
+    int t = 0, px = 0;
     uint32_t c = 0;
     for (int s = 0; s < G.strips_; ++s) {
       const int y0 = G.cut_[s], y1 = G.cut_[s + 1];
       uint16_t* const work = G.buf_.work - y0 * Gfx::kPitch * 2;
+      memset(G.hz_, 0, sizeof G.hz_);
       const uint64_t u = instret();
       for (int k = a; k < b && k < G.nrun_; ++k) if (const auto& q = G.run_[k]; q.n && q.y0 < y1 && q.y1 > y0) G.rasterRun(q, y0, q.y1 < y1 ? q.y1 : y1, work);
       c += (uint32_t)(instret() - u);
+      for (int y = y0; y < y1; ++y) for (int x = 0; x < G.W_; ++x) px += work[y * Gfx::kPitch * 2 + Gfx::kPitch + x] != 0;
       memset(G.buf_.work, 0, Gfx::kPitch * 2 * GP4_TILES * 2);
     }
     for (int k = a; k < b && k < G.nrun_; ++k) t += G.run_[k].n;
-    r[n++] = {G.order_[i], c, t}, total += c;
+    r[n++] = {G.order_[i], c, t, px}, total += c;
   }
   printf("%d objetos, %u mil instrucciones\n", n, (unsigned)(total / 1000));
+  // Y lo que cuesta transformarlos
+  struct Geo { int o; uint32_t in; int in3, out, ncl; bool hid; } z[1500];
+  uint32_t geo = 0, shut = 0;
+  for (int i = 0; i < G.nobj_; ++i) {
+    const auto& o = G.obj_[i];
+    G.triNext_ = 0, G.core_[0].used = G.core_[0].cap = 0, G.core_[0].st = GfxStats{};
+    const uint64_t u = instret();
+    const bool h = !o.spr && G.hidden(o);
+    const uint64_t w = instret();
+    if (o.spr && o.fig) G.processFigures(o, G.core_[0]); else if (o.spr) G.processSprites(o, G.core_[0]); else if (!h) G.processObject(o, G.core_[0], G.buf_.scratch);
+    z[i] = {i, (uint32_t)(instret() - u), o.m ? (int)o.m->nidx / 3 : 0, G.core_[0].st.trisOut, o.m ? (int)o.m->ncl : 0, h}, geo += z[i].in, shut += (uint32_t)(w - u);
+  }
+  printf("transformar: %u mil instrucciones, de ellas %u mil para saber que esta tapado\n", (unsigned)(geo / 1000), (unsigned)(shut / 1000));
+  for (int k = 0; k < 24; ++k) {
+    int best = -1;
+    for (int i = 0; i < G.nobj_; ++i) if (z[i].in && (best < 0 || z[i].in > z[best].in)) best = i;
+    if (best < 0) break;
+    const auto& o = G.obj_[z[best].o];
+    printf("  %5u mil  %4d de %5d tri en %d grupos  a %d m  %s en %.0f %.0f%s\n", (unsigned)(z[best].in / 1000), z[best].out, z[best].in3, z[best].ncl, (int)o.dist, !o.m ? o.fig ? "figuras" : "sprite" : o.bones ? "persona" : "malla", (double)o.world.m[12], (double)o.world.m[14], z[best].hid ? " tapado" : "");
+    z[best].in = 0;
+  }
   for (int k = 0; k < 40; ++k) {
     int best = -1;
     for (int i = 0; i < n; ++i) if (r[i].in && (best < 0 || r[i].in > r[best].in)) best = i;
     if (best < 0) break;
     const auto& o = G.obj_[r[best].o];
-    printf("  %5u mil  %4d tri de %5d  a %4d m  %-14s en %.0f %.0f %.0f\n", (unsigned)(r[best].in / 1000), r[best].tris, o.m ? (int)o.m->nidx / 3 : 0, (int)o.dist, !o.m ? "sprite" : o.bones ? "persona" : "malla", (double)o.world.m[12], (double)o.world.m[13], (double)o.world.m[14]);
+    printf("  %5u mil  %6d puntos (%3u)  %4d tri de %5d  a %4d m  %-14s en %.0f %.0f %.0f\n", (unsigned)(r[best].in / 1000), r[best].px, (unsigned)(r[best].in / (uint32_t)(r[best].px + 1)), r[best].tris, o.m ? (int)o.m->nidx / 3 : 0, (int)o.dist, !o.m ? "sprite" : o.bones ? "persona" : "malla", (double)o.world.m[12], (double)o.world.m[13], (double)o.world.m[14]);
     r[best].in = 0;
   }
 }
@@ -101,6 +124,8 @@ static const Place L[] = {
     {"banco: centro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: residencial", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: trafico elevado", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}}};
+static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
+static double fondo;
 int main() {
   g.instant = L[arg.scene].kind != 3;
   const uint64_t t0 = instret();
@@ -111,6 +136,7 @@ int main() {
   const Place& q = L[arg.scene];
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
   g.cfg.res = arg.mode ? 2 : 1, g.applySettings();
+  g.gfx()->onOpen = [] { if (!abre) abre = instret(); };
   Session& s = *g.s;
   if (q.kind < 2) {
     g.newGame(), g.mis->abort(""), g.mis->giveUp(), g.mis->reset();
@@ -141,6 +167,7 @@ int main() {
     for (int k = 0; k < 6 && g.io(); ++k) {}
     if (f == warm) profStart(), sonda.clear();
     if (on) mark(0);
+    abre = 0;
     const uint64_t a = instret();
     g.update(dt, in);
     const uint64_t b = instret();
@@ -156,11 +183,18 @@ int main() {
       (void)geo;
       if (on) mark(3);
       double at[2] = {0, 0};
-      for (int t = 0, top = 0, low = G.strips_ - 1; t < G.strips_; ++t) {
-        const int core = at[1] <= at[0] ? 1 : 0, k = core ? low-- : top++;
-        G.taken_ = G.strips_ - 1, G.fromTop_ = k;
+      static uint16_t other[4096];
+      int nother = 0;
+      { const uint64_t u = instret();
+        G.collect();
+        for (int i = 0; i < G.nlist_; ++i) if (G.run_[G.list_[i]].flags & (CF_BLEND | CF_SHADOW)) other[nother++] = G.list_[i];
+        at[0] = at[1] = (double)(instret() - u); }
+      for (int i = 0; i < G.strips_; ++i) {      // la siguiente franja, para el que antes quede libre
+        const int core = at[1] <= at[0] ? 1 : 0, k = G.seq_[i];
         const uint64_t u = instret();
-        G.raster(0), at[core] += (double)(instret() - u);
+        G.strip(core, k, other, nother);
+        const double t = (double)(instret() - u);
+        at[core] += t, G.cost_[k] = (uint32_t)t;
       }
       d = instret(), fill = at[0] > at[1] ? at[0] : at[1];
       if (on) idle += fabs(at[0] - at[1]) * 1.7 / 360e3;
@@ -169,8 +203,16 @@ int main() {
     if (on) mark(4);
     g.overlay(dt);
     const uint64_t e = instret();
+    if (on) mark(5);
+    if (g.calm()) g.back();
+    const uint64_t h = instret();
     mark(7);
-    const double z = 1.7 / 360e3, p[5] = {(double)(b - a) * z, (double)(p1 - b) * z, (double)(c - p1) * z / 1.75, fill * z * 2 / 1.75, (double)(e - d) * z};
+    // Dos nucleos a la vez rinden por 1,75. Desde que estan puestos los edificios, uno sigue anadiendo objetos y el otro ya los transforma;
+    // y mientras se pintan los indicadores, el otro hace andar la calle
+    const double z = 1.7 / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
+    const double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1)};
+    (void)b;
+    if (on) fondo += (double)(h - e) * z;
     const double w = p[0] + p[1] + p[2] + p[3] + p[4];
     if (on && w > 33.3) printf("TARDE;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f\n", f - warm, w, p[0], p[1], p[2], p[3], p[4]);   // imagen, total y sus fases
     if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w > 33.3; }
@@ -183,7 +225,7 @@ int main() {
   objects();
 #endif
   hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
-  printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; perdidos %d\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, drop);
+  printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; fondo %.1f ms; perdidos %d; multitud %d (se ven %d), caravana %d (se ven %d); detalle %.2f\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, fondo / n, drop, s.multitud.stats.all, s.multitud.stats.drawn, s.caravana.stats.all, s.caravana.stats.drawn, (double)s.lod);
   printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
   const Sonda::Informe R = sonda.informe();
   printf("TRAMOS;%s;%.2f;%.2f", q.name, (double)R.p95 / 1000, (double)R.p99 / 1000);

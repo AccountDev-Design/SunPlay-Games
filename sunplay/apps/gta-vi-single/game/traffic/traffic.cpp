@@ -1,5 +1,6 @@
 #include <cstdio>
 #include "game/traffic/traffic.h"
+#include "game/traffic/caravana.h"
 #include <algorithm>
 #include <cstring>
 #include "game/npc/folk.h"
@@ -108,10 +109,11 @@ bool Traffic::begin(const WorldData* w, const Collision* c, Vehicles* v, uint32_
   return true;
 }
 void Traffic::reseed(uint32_t seed) {
-  rng_ = Rng(seed), frame_ = 0, spawnT_ = 0, ticket_ = 1;
+  rng_ = Rng(seed), frame_ = 0, spawnT_ = 0, ticket_ = 1, reach_ = 48;
   for (int n = 0; n < w_->nnode; ++n) if (Light& L = light_[n]; L.nphase) L.phase = (uint8_t)(n % L.nphase), L.t = (float)(n * 7 % 11);
 }
 void Traffic::clear() {
+  if (caravana) caravana->clear();
   for (auto& d : d_) d = Driver{};
   for (auto& p : pass_) p = Pass{};
   for (int i = 0; i < kBuses; ++i) bus_[i] = {i % kLines, -1, line_[i % kLines].len * (i / kLines + .5f) / (kBuses / kLines)};
@@ -166,7 +168,7 @@ bool Traffic::crossingClear(int n, int arm, V3 a, V3 b) const {
 
 bool Traffic::spotFree(Lane l, float s, float len) const {
   const V3 p = lanes.at(l, s, lanes.offset(l));
-  if (!v_->clearSpot(p, len * .5f + 5)) return false;
+  if (!v_->clearSpot(p, len * .5f + 5) || (caravana && caravana->close(p, len * .5f + 5))) return false;
   for (int j = 0; j < Vehicles::kMax; ++j) {
     const Driver& d = d_[j];
     if (!d.on || d.inCurve || d.lane != l) continue;
@@ -313,6 +315,10 @@ bool Traffic::exitRoom(int i) const {
     } else if (q.granted && q.next == d.next)
       any = true, need += D.length + 2;
   }
+  if (caravana) {
+    float sp = 0;
+    if (const float g = d.job == Job::Emergency ? 1e9f : caravana->gap(d.next, -.5f, sp) - .5f; g < 1e8f) any = true, first = fminf(first, g + (sp > 3 ? sp * 1.5f : 0));
+  }
   if (room < L + 4) return !any;
   return first > need;
 }
@@ -361,6 +367,7 @@ bool Traffic::request(int i, float dist) {
   };
   for (const Pass& q : pass_)
     if (q.car >= 0 && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r) && !(harto && !estorba(q.car))) return false;
+  if (caravana && !harto && caravana->busy(n, p.pt, 7, p.r, d.lane)) return false;
   const bool ring = k.type == WN_RING, fromRing = lanes.E(d.lane).cls == WC_RING;
   for (int j = 0; j < Vehicles::kMax; ++j) {
     const Driver& q = d_[j];
@@ -392,6 +399,13 @@ bool Traffic::request(int i, float dist) {
       ++stats.passes;
       return true;
     }
+  return false;
+}
+bool Traffic::crossed(int node, const V3* pt, int n, Lane from) const {
+  for (const Pass& q : pass_) {
+    if (q.car < 0 || q.node != node || q.from == from) continue;
+    for (int k = 0; k < 7; ++k) for (int j = 0; j < n; ++j) if (dist2(q.pt[k], pt[j]) < (q.r + 1.3f) * (q.r + 1.3f)) return true;
+  }
   return false;
 }
 void Traffic::release(int i) {
@@ -427,6 +441,12 @@ float Traffic::leaderGap(int i, float& lv, int& who) const {
       else continue;
     }
     if (g < best) best = g, lv = q.v, who = j;
+  }
+  if (caravana && d.next >= 0) {                 // y los del trafico ligero
+    const bool siren = d.job == Job::Emergency;
+    float sp = 0, g = d.inCurve ? caravana->gap(d.next, d.s - d.curve.len, sp, siren) : caravana->gap(d.lane, d.s, sp, siren);
+    if (!d.inCurve && g > 1e8f) g = len - d.s + caravana->gap(d.next, -d.curve.len, sp, siren);
+    if ((g -= front - d.s) < best) best = g, lv = sp, who = -1;
   }
   return best;
 }
@@ -580,9 +600,13 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
       if (r > 0 ? r < L + 3 + fmaxf(0, d.v - q.v) * 2 : -r < L + 4 + fmaxf(0, q.v - d.v) * 2.5f + q.v * .5f) return false;
     }
     const float side = lanes.offset(l) - lanes.offset(d.lane);
-    const V3 at = lanes.at(d.lane, d.s, lanes.offset(l));
-    for (int k = 0; k < nobs; ++k)
-      if (obs[k].car != i && dist2(obs[k].p, at) < 60) return false;
+    V3 way;
+    const V3 at = lanes.at(d.lane, d.s, lanes.offset(l), &way);
+    for (int k = 0; k < nobs; ++k) {
+      const V3 r = obs[k].p - at;
+      // Lo que estorba en el carril que se deja no estorba en el otro: si no, quien tiene un coche abandonado justo delante no se cambia nunca
+      if (obs[k].car != i && dist2(obs[k].p, at) < 60 && fabsf(r.x * way.z - r.z * way.x) < 2.4f) return false;
+    }
     d.lane = l;
     d.dlat -= side;
     d.dlatTo = 0;
@@ -824,6 +848,7 @@ void Traffic::populate(float dt, const Context& c) {
       --active;
     }
   }
+  if (caravana && caravana->on && caravana->v) { swap(c, active); if (!caravana->calm) return; }
   if (spawnT_ > 0 || active >= want) return;
   spawnT_ = .1f;
   const float sp = sqrtf(c.vel.x * c.vel.x + c.vel.z * c.vel.z), lead = sp > 8 ? 2.2f : 0;
@@ -858,6 +883,47 @@ void Traffic::populate(float dt, const Context& c) {
   const int made = create(k, f.paint, l, s, t, Job::Wander);
   if (made < 0) return;
   embody(made, id);
+}
+// Cambio de nivel, en el sitio: el coche ligero que se acerca pasa a tener cuerpo completo, y el completo que se aleja lo deja
+void Traffic::swap(const Context& c, int active) {
+  const float sl = c.vel.x * c.vel.x + c.vel.z * c.vel.z;
+  const V3 sweep = c.playerCar >= 0 && sl > 25 ? c.vel * 1.6f : V3{};
+  const float s2 = fmaxf(1e-3f, sweep.x * sweep.x + sweep.z * sweep.z);
+  auto away = [&](V3 p) {                        // al volante cuenta lo que va a tener delante
+    const V3 r = p - c.focus;
+    const float k = clampf((r.x * sweep.x + r.z * sweep.z) / s2, 0, 1), x = r.x - sweep.x * k, z = r.z - sweep.z * k;
+    return sqrtf(x * x + z * z);
+  };
+  const int most = guests ? std::max(std::min(limit, 6), limit - guests * 2) : limit;
+  reach_ = clampf(reach_ + (active > most ? -.4f : active < most - 3 ? .06f : 0), 26, 48);
+  for (int i = 0, done = 0; i < Vehicles::kMax && done < 2; ++i) {
+    const Driver& d = d_[i];
+    const Vehicle& k = (*v_)[i];
+    if (!d.on || d.job != Job::Wander || k.mode != CarMode::Rail || k.fleet < 0 || k.dead() || !k.driver || k.who != v_->fleet.driver(k.fleet) || d.scare > 0 || d.recover > 0 || d.pause > 0 || fabsf(d.dlat) > .3f || d.next < 0) continue;
+    if (caravana->calm || away(k.p) < reach_ + 14 || !caravana->room()) continue;
+    const int id = k.fleet;
+    const Driver was = d;
+    const ModelKind kind = k.kind;
+    letGo(i);
+    if (caravana->adopt(id, v_->fleet.kind(id), was.lane, was.next, was.s, was.v, was.inCurve ? &was.curve : nullptr)) --active;
+    (void)kind, ++done;
+  }
+  for (int z = 0; z < 2 && active < most + 2; ++z) {
+    int best = -1;
+    float bd = reach_;
+    for (int i = 0; i < Caravana::kMax; ++i) if (const auto& q = caravana->v[i]; q.id >= 0 && !q.curve && q.next >= 0 && q.d < bd) bd = q.d, best = i;
+    if (best < 0) return;
+    const Caravana::Coche q = caravana->v[best];
+    const ModelKind k = v_->fleet.kind(q.id);
+    const float y = vi::hash01((uint32_t)v_->fleet.driver(q.id), 0x7E);
+    Temper t = y < .5f ? Temper::Normal : y < .68f ? Temper::Cautious : y < .84f ? Temper::Impatient : y < .92f ? Temper::Distracted : Temper::Pro;
+    if (k == CarKind::Truck || k == CarKind::Van || k == CarKind::Taxi || k == CarKind::Police || k == CarKind::Ambulance || k == CarKind::Bus) t = Temper::Pro;
+    const int i = create(k, v_->fleet.car[q.id].paint, q.lane, q.s, t, Job::Wander);
+    if (i < 0) return;
+    caravana->v[best].id = -1, ++caravana->stats.promoted;
+    d_[i].v = q.v, d_[i].next = q.next, d_[i].turn = q.turn, d_[i].curve = q.c, d_[i].wait = q.wait;
+    embody(i, q.id), ++active;
+  }
 }
 bool Traffic::busWaits(int i) const {  // tiene parada mas adelante en este mismo carril
   const Driver& d = d_[i];
@@ -1057,7 +1123,7 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
     think(i, h, c, obs, q < 95 ? nobs : 0);
     move(i, h, near);
   }
-  v_->fleet.update(dt, c.hour, c.day, c.focus);
+  if (!caravana) v_->fleet.update(dt, c.hour, c.day, c.focus);   // con caravana, en Session::fondo
   populate(dt, c);
   for (int k = 0; c.fill && k < 16; ++k) spawnT_ = 0, populate(0, c);
   buses(dt, c);

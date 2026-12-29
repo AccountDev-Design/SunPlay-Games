@@ -40,7 +40,8 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   for (int i = 0; i < n_; ++i) ++per[q_[i].mt], order_[i] = (uint16_t)i;
   // Rotulos y luces, delante: a igual profundidad gana lo primero que se dibuja. Los materiales con muchas caras se
   // separan por orientacion: lo que da la espalda se descarta de golpe
-  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)q.mt << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
+  // Los tableros de la autopista, antes que el terreno que tapan: asi no se pinta dos veces
+  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt == MT_HIGHWAY || q.mt == MT_RAMP ? 0 : q.mt + 1) << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
   std::sort(order_, order_ + n_, [&](uint16_t a, uint16_t b) { return key(a) < key(b); });
   V3 lo = q_[0].p[0], hi = lo;
   for (int i = 0; i < n_; ++i)

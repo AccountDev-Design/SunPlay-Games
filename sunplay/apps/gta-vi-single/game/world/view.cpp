@@ -217,8 +217,11 @@ void WorldView::sector(Gfx& g, int s, float d) {
     return;
   }
   ++stats.sectors;
+  // Desde lo alto de la autopista, el tablero tapa la calle de debajo: lo primero que se pinta es lo de encima
+  const bool up = high_ && d < 60;
+  if (up && n->land.ncl) g.draw(n->land, at, nullptr, true);
   if (n->pave.ncl) g.draw(n->pave, at, nullptr, true);
-  if (n->land.ncl) g.draw(n->land, at, nullptr, true);
+  if (!up && n->land.ncl) g.draw(n->land, at, nullptr, true);
   props(g, s, d);
   if (n->ntree) trees(g, s, *n, d);
 }
@@ -371,7 +374,7 @@ void WorldView::building(Gfx& g, int id, const Mesh* close, float dist, int bott
   const bool have = close && close->ncl;
   const Mesh* use = have && (dist < 135 * p_.lod || !far) ? close : far;
   if (have) {
-    const float near = (30 + vi::buildingHeight(b) * .10f) * p_.lod;
+    const float near = (30 + vi::buildingHeight(b) * .10f) * p_.lod * (p_.lod < .42f ? .6f : 1);   // con el detalle al minimo, solo el que se tiene delante
     if (dist < near + 8) if (const Mesh* m = s_->obra.detail(id, dist, dist < near)) use = m, ++stats.details;
   }
   if (use && use->ncl) g.drawAbove(*use, w, dist, bottom);
@@ -387,6 +390,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   if (p.interior) return;
   g.setScroll(fmodf(p.time * .02f, 1.f), fmodf(p.time * .013f, 1.f));
   s_->lod = clampf(p.lod, .7f, 1);
+  high_ = c.eye.y > vi::mundo->terrain(c.eye.x, c.eye.z) + 6.5f;
   const float reach = minF2(c.zFar, p.reach);
   const int si = (int)floorf(c.eye.x / kSectorSize), sj = (int)floorf(c.eye.z / kSectorSize), Q = (int)(reach / kSectorSize) + 1;
   struct Sec { float d; int16_t s; } list[330];
@@ -405,6 +409,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   float dist[330];
   for (int i = 0; i < n; ++i) subs[i] = list[i].s, dist[i] = list[i].d;
   buildings(g, subs, dist, n);                   // primero: lo que tapan decide que suelo se dibuja
+  g.open();
   for (int i = 0; i < n; ++i) sector(g, subs[i], dist[i]);
   if (c.eye.x > kWorldW - reach || c.eye.z > kWorldD - reach || c.eye.x < reach || c.eye.z < reach)   // mar abierto
     g.draw(sea_, translate({floorf(c.eye.x / 23.4f) * 23.4f, vi::kSea - .25f, floorf(c.eye.z / 23.4f) * 23.4f}), nullptr, true);

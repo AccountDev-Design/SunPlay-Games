@@ -137,6 +137,10 @@ class Gfx {
   void figures(const Figure* f, int n, float dist);   // `f` debe vivir hasta terminar geometry()
   const uint16_t* palette(int pal) const { return buf_.lut + lutAt_[pal]; }   // [nivel * kColors + color]; con un solo color, el 0
   static constexpr int kMaxPal = 512;
+  // Arranque anticipado: puestos los edificios (que deciden lo que queda tapado), el otro nucleo ya puede ir transformando objetos mientras
+  // este sigue anadiendo los demas. Quien tenga dos nucleos pone aqui como avisarlo; si no hay nadie, todo se hace despues de endScene()
+  void (*onOpen)() = nullptr;
+  void open() { if (onOpen) onOpen(); }
 #else
   static constexpr int workSize(int h) { return 2 * kPitch * h; }
 #endif
@@ -152,7 +156,7 @@ class Gfx {
   static constexpr int kMaxObjects = GP4_MAX_OBJECTS, kMaxRuns = GP4_MAX_RUNS, kCores = 2;
   static constexpr int kScratch = 256 * 16;
 #ifdef GP4_TILES
-  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 16 + kMaxPal * 4; }
+  static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * (sizeof(Run) + 2) + 16 + kMaxPal * 4; }
 #else
   static constexpr size_t tablesSize() { return kMaxObjects * (sizeof(Object) + 2) + kMaxRuns * sizeof(Run) + 8; }
 #endif
@@ -270,7 +274,18 @@ class Gfx {
   int work_(const uint16_t* w, int y0) const { return w + y0 * 2 * kPitch - buf_.work >= (ptrdiff_t)GP4_TILES * 2 * kPitch; }   // de que nucleo es esa ventana
   uint16_t hz_[kCores][kBlocksX * kBlocksY];   // profundidad ya garantizada en cada bloque de 16x8 de la franja en curso
   uint32_t* lutAt_ = nullptr;                  // donde esta la tabla de luz de cada paleta; las de un solo color van juntas
-  int farRun_[2] = {};                         // primeras tandas de lo que esta a mas de 40 y de 130 m
+  int farRun_[2] = {};                         // donde empieza, en list_, lo que esta a mas de 40 y de 130 m
+  uint16_t* list_ = nullptr;                   // tandas con algo que pintar, de cerca a lejos
+  int nlist_ = 0;
+  void collect();
+  std::atomic<int> ready_{0}, triNext_{0}, listed_{0};   // objetos ya terminados de anadir; triangulos repartidos; lista: 0 sin hacer, 1 haciendose, 2 lista
+  std::atomic<bool> closed_{true};
+  static constexpr int kChunk = 256;           // los triangulos se piden por bloques: cada nucleo gasta los que necesite
+  void room(Core& c, int n) {
+    if (c.cap - c.used >= n) return;
+    const int k = n > kChunk ? n : kChunk, at = triNext_.fetch_add(k, std::memory_order_relaxed), left = buf_.maxTris - at;
+    c.tris = buf_.tris + (left > 0 ? at : 0), c.used = 0, c.cap = left <= 0 ? 0 : left < k ? left : k;
+  }
   void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);
   template <int ZOOM, bool VEIL> void output(int y0, int y1, uint16_t* work);
   int zoom_ = 1, veil_ = 0, veilNext_ = 0;
@@ -278,7 +293,13 @@ class Gfx {
 #endif
   bool hidden(const Object& o) const;
 #ifdef GP4_NEON
+#ifdef GP4_TILES
+ public:
+#endif
   bool covered(V3 c, float r, float up, float half) const;   // cilindro de radio r, que sube `up` y baja `half` desde c
+#ifdef GP4_TILES
+ private:
+#endif
 #endif
   void addOccluder(const Occluder& o);
 #ifdef GP4_TILES
@@ -321,7 +342,14 @@ class Gfx {
   int nobj_ = 0, nrun_ = 0;
   Run* run_ = nullptr;
   Core core_[kCores];
+#ifdef GP4_TILES
+  std::atomic<int> nextObj_{0}, taken_{0};
+  uint8_t seq_[16] = {};                         // en que orden se reparten las franjas
+  uint32_t cost_[16] = {};                       // ciclos que costo cada una en la imagen anterior
+  void strip(int core, int s, const uint16_t* other, int nother);
+#else
   std::atomic<int> nextObj_{0}, taken_{0}, fromTop_{0}, fromBottom_{0};
+#endif
   uint32_t fogMul_[33];
   uint8_t fogTab_[1024];
   int fogMaxZ_ = 0, fogShift_ = 0;

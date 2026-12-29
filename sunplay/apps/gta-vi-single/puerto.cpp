@@ -116,8 +116,10 @@ SunPlayPlatform plat;
 std::atomic<bool> stop{false};
 
 // ---- Segundo nucleo, como en firmware/main/main.cpp ----
-enum Job : int { JOB_GEOMETRY = 1, JOB_RASTER, JOB_END };
+enum Job : int { JOB_GEOMETRY = 1, JOB_RASTER, JOB_BACK, JOB_END };   // JOB_BACK: la vida de la calle, mientras se pintan los indicadores
 std::atomic<int> job{0};
+float backDt = 0;
+bool ahead = false;  // el otro nucleo ya esta con la geometria: ha empezado mientras aun se anadian objetos
 void *go = nullptr, *done = nullptr;
 void helper(void*) {
   for (;;) {
@@ -126,15 +128,20 @@ void helper(void*) {
     const uint64_t t = sonda.on ? A->micros() : 0;
     if (j == JOB_GEOMETRY) game.gfx()->geometry(1);
     if (j == JOB_RASTER) game.gfx()->raster(1);
+    if (j == JOB_BACK) game.back();
     if (t) sonda.ayudante += (uint32_t)(A->micros() - t);
     A->sem_give(done);
     if (j == JOB_END) return;
   }
 }
+void start(Job j) { job = j, A->sem_give(go); }
+void early() { if (!ahead) ahead = true, start(JOB_GEOMETRY); }
 void both(Job j) {
-  job = j, A->sem_give(go);
+  if (j != JOB_GEOMETRY || !ahead) start(j);
+  ahead = false;
   if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
   if (j == JOB_RASTER) game.gfx()->raster(0);
+  if (j == JOB_BACK) game.overlay(backDt);
   const uint64_t t = sonda.on ? A->micros() : 0;
   A->sem_take(done, UINT32_MAX);
   if (t) sonda.esperando += (uint32_t)(A->micros() - t);
@@ -177,7 +184,7 @@ void readInput() {
         case SP_IN_DEVICES: controls.plugged(e[i].down & 1, e[i].down & 2); break;
       }
 }
-// La imagen interna mide lo que pida el juego (320x192, 400x240 o 474x284) y el sistema la amplia a la pantalla
+// La imagen mide siempre 800x480, punto a punto con la pantalla: el sistema no la amplia ni la suaviza
 void videoMode() {
   static int mode = -1, pace = -1;
   const int p = game.cfg.pace ? 3 : 2;  // cada 2 refrescos de 60 Hz, 30 imagenes por segundo; cada 3, 20
@@ -197,6 +204,7 @@ int sp_main(const SpApi* api) {
   if (A->audio_open(kAudioRate) == SP_OK) A->task_start(audioTask, nullptr, "sonido", 4096, SP_PRIO_AUDIO, 1, false);
   if (!A->task_start(storageTask, nullptr, "sectores", 16384, SP_PRIO_IO, 1, true)) return stop = true, both(JOB_END), 4;
 
+  game.gfx()->onOpen = early;
   uint64_t last = A->micros();
   float owed = 0;
   bool saving = false, quit = false, asked = false;
@@ -237,7 +245,7 @@ int sp_main(const SpApi* api) {
     const uint64_t t1 = A->micros();
     perf.add(Phase::Logic, (uint32_t)(t1 - t0));
     uint64_t t4, wait;
-    if (game.scene()) {
+    if (game.scene() || ahead) {
       game.gfx()->endScene();
       const uint64_t t2 = A->micros();
       both(JOB_GEOMETRY);
@@ -251,7 +259,7 @@ int sp_main(const SpApi* api) {
       A->video_wait();
       t4 = A->micros(), wait = t4 - t1;
     }
-    game.overlay(dt);
+    if (game.calm()) backDt = dt, both(JOB_BACK); else game.overlay(dt);
     const uint64_t t5 = A->micros();
     videoMode();
     A->present(game.pixels());  // si se abre el menu rapido, el juego se queda aqui

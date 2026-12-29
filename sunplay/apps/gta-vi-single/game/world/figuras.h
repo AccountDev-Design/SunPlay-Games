@@ -38,4 +38,27 @@ class Figuras {
   const uint32_t* ofs_ = nullptr;
   const uint8_t* data_ = nullptr;
 };
+// Las figuras de una imagen, de cerca a lejos. Cada tramo de distancia se entrega como un solo objeto.
+class Figurantes {
+ public:
+  static constexpr int kMax = 640, kBins = 9;
+  bool begin();
+  void clear() { n_ = lost = 0; }
+  void add(V3 base, float hw, float h, const Cell* c, const uint16_t* lut, bool flip, float d);
+  void flush(Gfx& g);
+  int count() const { return n_; }
+  int lost = 0;                                  // no cabian
+
+ private:
+  Figure *in_ = nullptr, *out_ = nullptr;
+  uint8_t* bin_ = nullptr;
+  int n_ = 0;
+};
+// Angulo sin arcotangentes de precision: a estas figuras les sobra con un grado
+inline float rumbo(float x, float z) {           // atan2(x, z)
+  const float ax = fabsf(x), az = fabsf(z), m = ax > az ? ax : az;
+  if (m < 1e-6f) return 0;
+  const float t = (ax > az ? az : ax) / m, a = t * (.9724f - .1919f * t * t), b = ax > az ? PI / 2 - a : a, c = z < 0 ? PI - b : b;
+  return x < 0 ? -c : c;
+}
 }  // namespace gp4

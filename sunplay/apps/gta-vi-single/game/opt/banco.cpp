@@ -26,6 +26,7 @@ void Escenario::begin(Session& s, int k) {
   // La densidad no depende de los ajustes de cada cual: si no, dos consolas no se podrian comparar
   const bool llano = k >= 3;
   s.traffic01 = llano ? 0 : k == 2 ? 1.6f : 1, s.traffic.limit = k == 2 ? 40 : 22, s.people01 = llano ? 0 : 1, s.crowd.limit = 21;
+  s.fondo(), s.multitud.reseed(23), s.caravana.reseed(41);
   s.cars.clear(), s.cars.fleet.reset(), s.crowd.clear(), s.crowd.folk.reset(), s.traffic.reseed(5), s.crowd.reseed(9), s.time = 0;
   s.start(q.p, q.yaw, q.hour, 5);
   s.weather.setSky(Sky::Clear, 6000), s.weather.snap();

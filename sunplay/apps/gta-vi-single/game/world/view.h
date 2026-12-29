@@ -30,6 +30,7 @@ class WorldView {
   Streamer& stream() const { return *s_; }
   V3 eye() const { return cam_.eye; }
   float lod() const { return p_.lod; }
+  float focal() const { return focal_; }
   float night() const { return p_.night; }
   struct Stats {
     int buildings = 0, props = 0, sprites = 0, sectors = 0, hidden = 0, details = 0, trees = 0;
@@ -55,6 +56,7 @@ class WorldView {
   Params p_;
   V3 fwd_, look_{0, 0, 1}, right_, up_;
   float focal_ = 200;
+  bool high_ = false;                            // la camara va por encima de un tablero
   int cols_ = 80, W_ = 320, H_ = 180;
   const ObjSet *prop_[(int)PropKind::Count] = {}, *pool_ = nullptr, *shTree_ = nullptr;
   struct Batch {  // sprites con una misma imagen

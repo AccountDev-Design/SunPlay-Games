@@ -44,6 +44,8 @@ struct WorldData {
     if ((unsigned)x >= (unsigned)kMapW || (unsigned)y >= (unsigned)kMapH) return mapPal[0];
     return mapPal[map[(y * kMapW + x) >> 1] >> (x & 1 ? 4 : 0) & 15];
   }
+  // Lo mismo, para leer una fila entera: los indices ya van dentro
+  uint16_t mapIn(uint32_t x, uint32_t y) const { const uint32_t k = y * (uint32_t)kMapW + x; return mapPal[map[k >> 1] >> ((k & 1) << 2) & 15]; }
   static int sectorAt(float x, float z) {
     const int i = (int)(x / kSectorSize), j = (int)(z / kSectorSize);
     return x < 0 || z < 0 || i >= kSectorsX || j >= kSectorsZ ? -1 : j * kSectorsX + i;
@@ -54,6 +56,11 @@ struct WorldData {
   // Tramo mas cercano. Con `y` se distingue la autopista de la calle que pasa debajo; sin ella, solo calles a ras de suelo.
   static constexpr float kAnyY = -9999;
   int nearestEdge(float x, float z, float maxD, float* s = nullptr, float* lat = nullptr, float y = kAnyY) const;
+  template <class F>
+  void edgesIn(float x0, float z0, float x1, float z1, F f) const {   // tramos que pueden pasar por ahi; alguno, repetido
+    const int i0 = (int)fmaxf(0, floorf(x0 / kBin)), i1 = (int)fminf(kBins - 1, floorf(x1 / kBin)), j0 = (int)fmaxf(0, floorf(z0 / kBin)), j1 = (int)fminf(kBins - 1, floorf(z1 / kBin));
+    for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) for (uint32_t k = binOf_[j * kBins + i]; k < binOf_[j * kBins + i + 1]; ++k) f((int)bin_[k]);
+  }
   int findPoi(const char* type, V3 near, int skip = -1) const;  // el mas cercano de ese tipo
   int poiNamed(const char* name) const;
   int placeNamed(const char* name) const;

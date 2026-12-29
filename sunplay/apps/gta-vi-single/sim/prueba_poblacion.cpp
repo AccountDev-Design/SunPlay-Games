@@ -233,7 +233,18 @@ static bool sane(Session& s, bool say) {
     }
   }
   int slots = 0, bodies = 0;
-  for (int i = 0; i < Folk::kPeople; ++i) slots += K.memo[i].slot >= 0, bodies += K.vida[i].cuerpo;
+  for (int i = 0; i < Folk::kPeople; ++i) slots += K.memo[i].slot >= 0, bodies += K.vida[i].cuerpo != 0;
+  const Multitud& M = s.multitud;                  // y los que van en la multitud: figura, pero persona del padron como los demas
+  for (int i = 0; i < Multitud::kMax; ++i) {
+    const auto& q = M.g[i];
+    if (q.folk < 0) continue;
+    ++slots, ++at[q.folk], ++T.walkers;
+    if (K.vida[q.folk].cuerpo != 2) no("el vecino %d va en la multitud y su ficha dice %d", q.folk, K.vida[q.folk].cuerpo);
+    if (q.lead >= 0 || q.n > 1) ++T.groups;
+    if (getenv("VER") && q.lead >= 0 && M.g[q.lead].folk >= 0 && K.relation(q.folk, M.g[q.lead].folk) == Bond::None) printf("       %d va con %d (al reves: %s); estado %d y %d, puesto %d de %d\n", q.folk, M.g[q.lead].folk, Folk::bondName(K.relation(M.g[q.lead].folk, q.folk)), (int)q.st, (int)M.g[q.lead].st, q.rank, M.g[q.lead].n);
+    if (q.lead >= 0 && M.g[q.lead].folk >= 0) T.related += K.relation(q.folk, M.g[q.lead].folk) != Bond::None, ++T.seen;
+  }
+  for (int i = 0; i < Caravana::kMax; ++i) if (const auto& q = s.caravana.v[i]; q.id >= 0 && (F.car[q.id].st != Fleet::St::Light || !F.car[q.id].guia)) no("el coche %d va en la caravana y su ficha dice %d", q.id, (int)F.car[q.id].st);
   if (slots != bodies) no("%d fichas con cuerpo y %d marcas", slots, bodies);
   for (auto& [who, n] : at) if (n > 1) no("el vecino %d esta en %d sitios a la vez", who, n), ++T.ghosts;
   if (say) for (auto& [who, n] : at) if (n > 1) {
@@ -263,13 +274,14 @@ static void running(Partida& P, int secs, const char* out) {
     Suma was = T;
     T = {};
     const auto st0 = s.crowd.stats;
+    const auto m0 = s.multitud.stats;
     double cars = 0, peds = 0;
     int n = 0;
     for (int f = 0; f < secs * 30; ++f) {
       Input in;
       in.held = f % 300 < 150 ? 1u << A_FORWARD : 0, in.lookX = f % 200 < 60 ? .02f : 0;
       P.frame(in, 1 / 30.f, f % 6 == 0);
-      cars += s.traffic.stats.active + 0., peds += s.crowd.stats.active, ++n;
+      cars += s.traffic.stats.active + 0., peds += s.crowd.stats.active + s.multitud.stats.all, ++n;
       if (f % 15 == 0) clean &= sane(s, clean);
       if (f % 30 == 0) for (const Ped& p : s.crowd.ped) if (p.on && p.folk >= 0 && p.role == Role::Civil) {
         const auto it = face.find(p.folk);
@@ -282,11 +294,13 @@ static void running(Partida& P, int secs, const char* out) {
     sum &= F.light + F.active + F.parked + F.shop + F.garage == Fleet::kCars;
     int near = 0;
     for (int i = 0; i < Vehicles::kMax; ++i) near += s.traffic.driver(i).on;
+    near += s.caravana.stats.all;
     most = std::max(most, near);
-    traf[k] = T.cars / (n / 15.), folk[k] = peds / n;
+    traf[k] = T.cars / (n / 15.) + s.caravana.stats.all, folk[k] = peds / n;
     const auto& C = s.crowd.stats;
     printf("  %-18s %4.1f coches con conductor a su alrededor (%d con acompanante), %4.1f vecinos (%d %% en grupo) | circulan %d de 3500, aparcados %d, en garaje %d | se reconocen %d, esperan %d, llegan %d, cogen su coche %d\n", q.name, traf[k], T.pass / std::max(1, n / 15), folk[k], 100 * T.groups / std::max(1, T.walkers), F.light + F.active, F.parked, F.garage, C.known - st0.known,
            C.waits - st0.waits, C.arrived - st0.arrived, C.drivenOff - st0.drivenOff);
+    known += s.multitud.stats.met - m0.met, came += s.multitud.stats.arrived - m0.arrived;
     known += C.known - st0.known, waits += C.waits - st0.waits, came += C.arrived - st0.arrived, drove += C.drivenOff - st0.drivenOff;
     printf("       piezas de coche en memoria %d (%u KB de %u), sin sitio %u; leido %u KB\n", s.stream.carPieces(), (unsigned)(s.stream.carBytes() >> 10), (unsigned)(Streamer::kCarBytes >> 10), (unsigned)s.stream.stats.denied, (unsigned)(s.stream.stats.bytes >> 10));
     if (out) { char b[200]; s.drawPlay(); Gfx& g = *P.r.gfx; g.endScene(), g.geometry(0), g.geometry(1), g.raster(0), g.raster(1); snprintf(b, sizeof b, "%s/p%d.ppm", out, k), P.shot(b); }
@@ -329,7 +343,9 @@ static void round(Partida& P) {
   for (int i : parked) same += back.count(i) > 0, away += s.cars.fleet.car[i].st != Fleet::St::Parked;
   for (int i = 0; i < Fleet::kCars; ++i) {
     const auto &c = s.cars.fleet.car[i];
-    if (c.st == Fleet::St::Parked) ++plaza, home += fabsf(c.x - s.world->spot[s.world->fleet[i].at].x) < .01f;
+    bool visita = false;                           // los de visita no estan en la suya, pero si en una de verdad
+    for (int k = 0; k < s.cars.fleet.nvisit_; ++k) visita |= s.cars.fleet.visit_[k].id == i;
+    if (c.st == Fleet::St::Parked && !visita) ++plaza, home += fabsf(c.x - s.world->spot[s.world->fleet[i].at].x) < .01f;
   }
   check(same + away == (int)parked.size() && same > 0, "los aparcados del centro son los mismos al volver, o han salido con su dueno", "%.0f de %.0f, y %.0f circulando", same, (double)parked.size(), away);
   check(home == plaza, "cada aparcado esta en su plaza", "%.0f", plaza);

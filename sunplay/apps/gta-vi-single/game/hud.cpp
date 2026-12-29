@@ -133,10 +133,13 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
     uint32_t* o = (uint32_t*)(h_.px + (y0 + j) * h_.w + (x0 & ~1));
     const int cut = j < 2 || j > h - 4 ? 1 : 0;  // esquinas suaves
     mx += dxx * 2 * cut, mz += dxz * 2 * cut;
-    for (int i = cut; i < w / 2 - cut; ++i, mx += dxx * 2, mz += dxz * 2) {
-      const uint32_t c = world_->mapAt(mx >> 16, mz >> 16), d = c | c << 16;
-      o[i] = d;
-      if (j + 1 < h) o[i + h_.w / 2] = d;
+    const int n = w / 2 - cut * 2, mx1 = (mx + dxx * 2 * (n - 1)) >> 16, mz1 = (mz + dxz * 2 * (n - 1)) >> 16;
+    const bool in = kMapW % 2 == 0 && mx >= 0 && mz >= 0 && mx1 >= 0 && mz1 >= 0 && mx >> 16 < kMapW && mx1 < kMapW && mz >> 16 < kMapH && mz1 < kMapH;
+    uint32_t *q = o + cut, *const qe = q + n;
+    const int down = j + 1 < h ? h_.w / 2 : 0;
+    for (; q != qe; ++q, mx += dxx * 2, mz += dxz * 2) {
+      const uint32_t c = in ? world_->mapIn((uint32_t)mx >> 16, (uint32_t)mz >> 16) : world_->mapAt(mx >> 16, mz >> 16), d = c | c << 16;
+      q[0] = d, q[down] = d;
     }
   }
   auto put = [&](float wx, float wz, float& sx, float& sy) {
@@ -241,11 +244,17 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
   h_.fill(x0 + 2, y0, w - 4, 1, edge), h_.fill(x0 + 2, y0 + h - 1, w - 4, 1, edge), h_.fill(x0, y0 + 2, 1, h - 4, edge), h_.fill(x0 + w - 1, y0 + 2, 1, h - 4, edge);
   h_.fill(x0 + 1, y0 + 1, 1, 1, edge), h_.fill(x0 + w - 2, y0 + 1, 1, 1, edge), h_.fill(x0 + 1, y0 + h - 2, 1, 1, edge), h_.fill(x0 + w - 2, y0 + h - 2, 1, 1, edge);
 }
+bool Game::cinema() const { return mis->talking() || s->cam.mode == CamMode::Cinema || s->cam.cine.peso > .02f; }
+bool Game::mapBox(float& x, float& y, float& W, float& H) const {
+  static const float MW[3] = {62, 80, 104}, MH[3] = {42, 54, 70};
+  W = MW[cfg.mapSize % 3], H = MH[cfg.mapSize % 3], x = 6, y = 240 - 12 - H;
+  return !cinema() && !s->moving() && cfg.minimap && s->inside() < 0;
+}
 void Game::hud(float dt) {
   Session& S = *s;
   const Player& P = S.player;
   char b[64];
-  const bool cine = mis->talking() || S.cam.mode == CamMode::Cinema || S.cam.cine.peso > .02f;
+  const bool cine = cinema();
   // Golpe recibido: los bordes se enrojecen un instante. Poca salud: tambien se nota
   const float hurt = fmaxf(S.crime.flash, P.health < 30 ? .35f + .15f * sinF(time_ * 5) : 0);
   if (hurt > .05f)
@@ -256,10 +265,10 @@ void Game::hud(float dt) {
     }
   if (const int bar = (int)((float)h_.h * (mis->talking() ? 26.f : 20 * S.cam.cine.peso) / 240); bar > 0) h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
   // Minimapa e indicadores pegados a el
-  static const float MW[3] = {62, 80, 104}, MH[3] = {42, 54, 70};
-  const float W = MW[cfg.mapSize % 3], H = MH[cfg.mapSize % 3], x = 6, y = 240 - 12 - H;
+  float x, y, W, H;
+  const bool map = mapBox(x, y, W, H);
   if (!cine && !S.moving()) {
-    if (cfg.minimap && S.inside() < 0) minimap(x, y, W, H, dt);
+    if (map) minimap(x, y, W, H, dt);
     const float by = 240 - 9;
     ui.bar(x, by, W * .62f, 2.4f, P.health / 100, P.health < 30 ? Red : Green);
     if (P.car() >= 0) {

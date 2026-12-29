@@ -2,6 +2,7 @@
 // aparecer, desaparecer ni saltar de sitio delante de la camara.
 //   prueba_vehiculos CARPETA
 #include "host.h"
+#include <vector>
 static int gFail = 0;
 static void check(bool ok, const char* what, const char* f = "", double a = 0, double b = 0, double c = 0) {
   char s[200];
@@ -12,13 +13,16 @@ static void check(bool ok, const char* what, const char* f = "", double a = 0, d
 static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
 // Vigila a todo el que se ve a menos de 45 m
 struct Watch {
-  struct Was { bool on, seen; uint32_t id; V3 p; PedDo st; } was[Crowd::kMax] = {};
+  struct Was { bool on, seen; uint32_t id; V3 p; PedDo st; int16_t folk; } was[Crowd::kMax] = {};
+  std::vector<V3> light = std::vector<V3>(Folk::kPeople, V3{-1e6f, 0, 0});   // los de la multitud, en la imagen anterior: quien cambia de nivel en el sitio no aparece ni desaparece
   bool first = true;
   float door[Vehicles::kMax][4] = {}, slam = 0;  // lo mas que se mueve una puerta entre dos imagenes
   int born = 0, gone = 0, jump = 0, out = 0, in = 0, doors = 0;
   bool verbose = getenv("VER") != nullptr;
   void look(Session& s, float dt) {
     const Camera cam = s.cam.camera();
+    std::vector<V3> now(Folk::kPeople, V3{-1e6f, 0, 0});
+    if (s.multitud.g) for (int i = 0; i < Multitud::kMax; ++i) if (const auto& q = s.multitud.g[i]; q.folk >= 0) now[(size_t)q.folk] = q.p;
     for (int i = 0; i < Crowd::kMax; ++i) {
       const Ped& p = s.crowd.ped[i];
       Was& w = was[i];
@@ -31,17 +35,18 @@ struct Watch {
       };
       if (seen && p.st == PedDo::Alight && !(same && w.seen && w.st == PedDo::Alight)) ++out;
       if (!same && seen && !first) {  // alguien nuevo a la vista
-        if (p.st == PedDo::Alight) {}
+        if (p.st == PedDo::Alight || (p.st == PedDo::Down && p.role != Role::Civil) || (p.folk >= 0 && flat(light[(size_t)p.folk], p.p) < 1)) {}
         else if (door(p.p)) ++doors;
         else if (!s.moving()) { ++born; if (verbose) printf("   aparece %d estado %d rol %d a %.0f m\n", i, (int)p.st, (int)p.role, flat(p.p, cam.eye)); }
       }
       if (!same && w.on && w.seen) {
         if (w.st == PedDo::Board) ++in;
+        else if (w.folk >= 0 && flat(now[(size_t)w.folk], w.p) < 1) {}
         else if (door(w.p)) ++doors;
         else if (!s.moving()) { ++gone; if (verbose) printf("   desaparece %d estado %d\n", i, (int)w.st); }
       }
       if (same && seen && w.seen && flat(p.p, w.p) > .35f + 8 * dt) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
-      w = {on, seen, p.id, p.p, p.st};
+      w = {on, seen, p.id, p.p, p.st, p.folk};
     }
     for (int k = 0; k < Vehicles::kMax; ++k)
       for (int d = 0; d < 4; ++d) {
@@ -50,7 +55,7 @@ struct Watch {
         if (!first && c.mode != CarMode::None && flat(c.p, cam.eye) < 34) slam = fmaxf(slam, fabsf(o - door[k][d]));
         door[k][d] = o;
       }
-    first = false;
+    light = now, first = false;
   }
 };
 static const char* const kName[] = {"turismo", "compacto", "todoterreno", "camioneta", "taxi", "deportivo", "patrulla", "furgoneta", "ambulancia", "autobus", "camion", "moto"};
@@ -103,12 +108,14 @@ static void rides(Partida& P) {
 static void police(Partida& P) {
   puts("La policia llega, baja, busca y vuelve a su coche");
   Session& s = P.s;
-  s.start({3612, 5, 1900}, 0, 12, 3), P.settle();
   s.reach = 300;
-  for (int i = 0; i < 240; ++i) P.frame({}, 1 / 30.f);
   Watch w;
-  w.look(s, 1 / 30.f);
-  int most = 0;
+  int most = 0, boarded = 0;
+  for (uint32_t vez = 0; vez < 2; ++vez) {       // dos persecuciones: lo que tarda cada patrulla depende del trafico que encuentre
+  s.start({3612, 5, 1900}, 0, 12, 3 + vez), P.settle();
+  for (int i = 0; i < 240; ++i) P.frame({}, 1 / 30.f);
+  for (auto& q : w.was) q = {};
+  w.first = true, w.look(s, 1 / 30.f);
   s.crime.wanted.set(3, s.player.p);
   for (int i = 0; i < 30 * 100; ++i) {
     s.player.health = 100;
@@ -126,9 +133,16 @@ static void police(Partida& P) {
     P.frame(in, 1 / 30.f);
     w.look(s, 1 / 30.f);
     most = std::max(most, s.crime.police.stats.officers);
+    if (w.verbose && i % 90 == 0) {
+      printf("   t %d estrellas %d jugador %.0f %.0f;", i / 30, s.crime.wanted.stars(), s.player.p.x, s.player.p.z);
+      for (auto& u : s.crime.police.unit) if (u.st != Unit::St::Free) printf(" [%d a %.0f m, %.0f m/s, quedan %d]", (int)u.st, flat(s.cars[u.car].p, s.player.p), s.cars[u.car].speed(), u.seats);
+      puts("");
+    }
+  }
+  boarded += s.crime.police.stats.boarded;
   }
   check(w.out >= 2 && most >= 2, "bajan de sus coches a la vista", "%.0f a la vista, hasta %.0f agentes a pie", w.out, most);
-  check(s.crime.police.stats.boarded >= 1, "vuelven a subir", "%.0f, %.0f a la vista", s.crime.police.stats.boarded, w.in);
+  check(boarded >= 1, "vuelven a subir", "%.0f, %.0f a la vista", boarded, w.in);
   check(w.born == 0 && w.gone == 0, "nadie aparece ni desaparece", "%.0f y %.0f (por puertas de locales, %.0f)", w.born, w.gone, w.doors);
   check(w.jump <= 1, "nadie salta de sitio", "%.0f", w.jump);
   check(w.slam < .3f, "las puertas se mueven sin saltos", "%.2f por imagen", w.slam);

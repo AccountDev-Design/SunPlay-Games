@@ -26,6 +26,8 @@ class Game {
   bool begin(Platform* p);                       // memoria del motor y pantalla: antes de nada
   void update(float dt, const Input& in);
   bool scene() const { return scene_; }          // hay una escena 3D preparada en esta imagen
+  bool calm() const { return screen == Screen::Play && loaded_ && scene_; }   // los indicadores solo miran: mientras, el otro nucleo puede hacer back()
+  void back() { s->fondo(); }
   void overlay(float dt);
   uint16_t* pixels() const { return r.gfx->pixels(); }
   Gfx* gfx() const { return r.gfx; }
@@ -117,6 +119,8 @@ class Game {
   void hud(float dt);
   void actions(float dt);
   void subtitles();
+  bool cinema() const;                           // la camara manda: sin indicadores
+  bool mapBox(float& x, float& y, float& w, float& h) const;   // donde va el minimapa; false: no se ve
   void minimap(float x, float y, float w, float h, float dt);
   void mapIcon(float x, float y, Icon i, uint16_t c, float size = 1) const;
   void perfPanel();
@@ -182,7 +186,7 @@ class Game {
   int lostStep_ = 0;
   Screen lostBack_ = Screen::Main;
   uint32_t near_ = 0;
-  float crowd_ = 1;                              // recorta el detalle cuando la escena se acerca al tope de triangulos
+  float crowd_ = 1, press_ = 1;                              // recorta el detalle cuando la escena se acerca al tope de triangulos
   float creditsY_ = 0;
   bool credEnd_ = false;
   // foto

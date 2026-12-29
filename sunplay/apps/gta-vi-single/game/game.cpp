@@ -87,6 +87,8 @@ void Game::setQuality() {
   s->cars.govern(perf.work > budget(), (float)s->cars.ciclos / (sonda.mhz > 0 ? sonda.mhz : 360));
   s->lod = fminf(lod.value, 1.12f) * Fix[cfg.lod % 3];
   s->stream.lod = s->lod;
+  // Si con el detalle al minimo aun no llega, se simplifica antes lo que no se mira: nunca se quita gente ni se toca la resolucion
+  if (cfg.dynamic) press_ = clampf(press_ + (lod.value <= .52f && perf.work > budget() * 24 / 25 ? -.02f : lod.value > .6f || perf.work < budget() * 4 / 5 ? .005f : 0), .66f, 1), s->lod *= press_;
   // Un atasco con gente y puertas abiertas junta demasiados triangulos: se recorta enseguida y se recupera despacio
   constexpr float kMany = 5600;
   const GfxStats g = r.gfx->stats();

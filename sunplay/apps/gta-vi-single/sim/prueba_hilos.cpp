@@ -2,6 +2,7 @@
 // robot cruza la ciudad a toda prisa para que se carguen y se suelten sectores sin parar. Con TSAN=1 delata las carreras.
 //   prueba_hilos RAIZ [SEGUNDOS_REALES] [SEMILLA]
 #include <atomic>
+#include <functional>
 #include <semaphore>
 #include <thread>
 #include "bot.h"
@@ -15,16 +16,19 @@ int main(int argc, char** argv) {
   std::atomic<bool> stop{false};
   std::atomic<int> job{0};
   std::binary_semaphore go{0}, done{0};
-  std::thread helper([&] { for (;;) { go.acquire(); const int j = job; if (j == 1) g.gfx()->geometry(1); if (j == 2) g.gfx()->raster(1); done.release(); if (j == 3) return; } });
+  std::thread helper([&] { for (;;) { go.acquire(); const int j = job; if (j == 1) g.gfx()->geometry(1); if (j == 2) g.gfx()->raster(1); if (j == 4) g.back(); done.release(); if (j == 3) return; } });
   std::thread files([&] { while (!stop) if (!g.io()) std::this_thread::sleep_for(std::chrono::microseconds(300)); });
   std::thread sound([&] { int16_t b[128]; while (!stop) g.audio.mix(b, 128), std::this_thread::sleep_for(std::chrono::milliseconds(3)); });
-  auto both = [&](int j) { job = j, go.release(); if (j == 1) g.gfx()->geometry(0); if (j == 2) g.gfx()->raster(0); done.acquire(); };
+  static bool ahead = false;
+  static std::function<void(int)> start = [&](int j) { job = j, go.release(); };
+  g.gfx()->onOpen = [] { if (!ahead) ahead = true, start(1); };   // como en puerto.cpp: la geometria empieza antes de acabar de anadir
+  auto both = [&](int j) { if (j != 1 || !ahead) start(j); ahead = false; if (j == 1) g.gfx()->geometry(0); if (j == 2) g.gfx()->raster(0); if (j == 4) g.overlay(1 / 30.f); done.acquire(); };
   auto frame = [&](const Input& in) {
     C.us += 33333, ++C.frames;
     g.perf.endFrame(20000, g.budget());
     g.update(1 / 30.f, in);
-    if (g.scene()) g.gfx()->endScene(), both(1), both(2);
-    g.overlay(1 / 30.f);
+    if (g.scene() || ahead) g.gfx()->endScene(), both(1), both(2);
+    if (g.calm()) both(4); else g.overlay(1 / 30.f);
   };
   const double t0 = now();
   while (!(g.ready() && g.screen != Screen::Boot) && now() - t0 < 60000) frame({}), std::this_thread::sleep_for(std::chrono::milliseconds(2));

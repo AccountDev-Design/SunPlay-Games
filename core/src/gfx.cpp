@@ -307,18 +307,16 @@ static void makeTone() {
   }
 }
 #ifdef GP4_TILES
-// Franjas: todo lo altas que cabe en los extremos, donde cada nucleo empieza, y la mitad en el centro, donde se encuentran. Todas empiezan
-// en multiplo de 4 desde el borde de la suya, asi que los bloques de 8 filas casi siempre salen enteros
+// Franjas: todo lo altas que cabe en el centro, donde esta el horizonte y mas trabajo hay, y mas bajas en los extremos
 void Gfx::cut() {
   const int half = H_ / 2;
-  int n = 0, y = 0;
-  while (half - y > GP4_TILES * 3 / 2) cut_[n++] = (int16_t)y, y += GP4_TILES;
-  cut_[n++] = (int16_t)y;
-  const int rest = half - y;
-  if (rest > GP4_TILES * 2 / 3) y += (rest * 5 / 8 + 7) & ~7, cut_[n++] = (int16_t)y;
-  for (int i = 0; i <= n; ++i) cut_[2 * n - i] = (int16_t)(H_ - (i == n ? half : cut_[i]));
+  int h[8], n = 0, left = half;
+  while (left >= GP4_TILES * 7 / 3 || (left > GP4_TILES * 4 / 3 && n < 2)) h[n++] = GP4_TILES, left -= GP4_TILES;
+  while (left > 0) { const int k = left <= 16 ? left : (left * 3 / 7 + 3) & ~3; h[n++] = k, left -= k; }
   cut_[n] = (int16_t)half;
+  for (int i = 0; i < n; ++i) cut_[n - i - 1] = (int16_t)(cut_[n - i] - h[i]), cut_[n + i + 1] = (int16_t)(cut_[n + i] + h[i]);
   strips_ = 2 * n;
+  for (int i = 0; i < strips_; ++i) seq_[i] = (uint8_t)i, cost_[i] = (uint32_t)(cut_[i + 1] - cut_[i]);
 }
 void Gfx::resize(int w, int h, int zoom) {
   W_ = w > kMaxW ? kMaxW : w & ~1, H_ = h > kMaxH ? kMaxH : h & ~1, zoom_ = zoom;
@@ -349,7 +347,8 @@ bool Gfx::begin(int w, int h, const TexBank& bank, const GfxBuffers& b, int stri
   order_ = (uint16_t*)(run_ + kMaxRuns);
 #ifdef GP4_TILES
   // Las paletas de un solo color no necesitan una tabla entera: van sesenta y cuatro en el sitio de una
-  lutAt_ = (uint32_t*)(((uintptr_t)(order_ + kMaxObjects) + 3) & ~(uintptr_t)3);
+  list_ = order_ + kMaxObjects;
+  lutAt_ = (uint32_t*)(((uintptr_t)(list_ + kMaxRuns) + 3) & ~(uintptr_t)3);
   if (bank.npal > kMaxPal) return false;
   uint32_t full = 0, flat = 0;
   for (uint32_t i = 0; i < bank.npal; ++i) full += bank.pal[i].used != 1;
@@ -472,6 +471,8 @@ void Gfx::beginFrame(const Camera& c) {
   total_ = GfxStats{};
 #ifdef GP4_TILES
   veil_ = veilNext_, veilNow_ = veilColor_, veilNext_ = 0;
+  nextObj_ = 0, triNext_ = 0, listed_ = 0, ready_ = 0, closed_.store(false, std::memory_order_release);
+  for (auto& k : core_) k.used = k.cap = 0, k.st = GfxStats{};
 #endif
   const float ty = tanf(c.fovY * PI / 360);
   halfW_ = W_ * .5f;
@@ -596,8 +597,14 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
   o.bottom = 16000;
 #endif
   order_[nobj_] = (uint16_t)nobj_;
+#ifdef GP4_TILES
+  o.firstRun = (uint16_t)nrun_;
+#endif
   ++nobj_;
   nrun_ += m.ncl;
+#ifdef GP4_TILES
+  ready_.store(nobj_, std::memory_order_release);
+#endif
 }
 
 #ifdef GP4_NEON
@@ -635,8 +642,14 @@ void Gfx::sprites(const Sprite* s, int n, int tex, int pal, uint8_t flags, float
   o.flags = flags;
   o.dist = dist;
   order_[nobj_] = (uint16_t)nobj_;
+#ifdef GP4_TILES
+  o.firstRun = (uint16_t)nrun_;
+#endif
   ++nobj_;
   ++nrun_;
+#ifdef GP4_TILES
+  ready_.store(nobj_, std::memory_order_release);
+#endif
 }
 
 #ifdef GP4_TILES
@@ -652,11 +665,14 @@ void Gfx::figures(const Figure* f, int n, float dist) {
   o.nspr = (uint16_t)n;
   o.dist = dist;
   order_[nobj_] = (uint16_t)nobj_;
+  o.firstRun = (uint16_t)nrun_;
   ++nobj_, ++nrun_;
+  ready_.store(nobj_, std::memory_order_release);
 }
 GP4_HOT void Gfx::processFigures(const Object& o, Core& core) {
   Run& run = run_[o.firstRun];
   run.n = 0;
+  room(core, o.nspr + 2);
   Stamp *const first = (Stamp*)(((uintptr_t)(core.tris + core.used) + 7) & ~(uintptr_t)7), *t = first, *const end = (Stamp*)(core.tris + core.cap) - 1;
   const float zn = maxF(cam_.zNear, 1.f), scale = focal_ * 16;
   int ymin = 32767, ymax = 0;
@@ -812,6 +828,51 @@ bool Gfx::covered(V3 c, float r, float up, float down) const {
   return true;
 }
 #endif
+#ifdef GP4_TILES
+void Gfx::endScene() {                           // los que esten detras de un edificio los descarta geometry()
+  closed_.store(true, std::memory_order_release);
+  std::sort(order_, order_ + nobj_, [this](uint16_t a, uint16_t b) { return obj_[a].dist != obj_[b].dist ? obj_[a].dist < obj_[b].dist : a < b; });
+  // De la mas cara a la mas barata, segun costaron en la imagen anterior: lo ultimo que se reparte es poca cosa y ningun nucleo espera al otro
+  std::sort(seq_, seq_ + strips_, [this](uint8_t a, uint8_t b) { return cost_[a] != cost_[b] ? cost_[a] > cost_[b] : a < b; });
+  taken_ = 0;
+}
+void Gfx::geometry(int core) {
+  Core& c = core_[core];
+  uint8_t* scratch = buf_.scratch + core * kScratch;
+  const bool shut = nocc_ || nshade_;
+  for (;;) {
+    const int i = nextObj_.fetch_add(1, std::memory_order_relaxed);
+    while (i >= ready_.load(std::memory_order_acquire)) {
+      if (!closed_.load(std::memory_order_acquire)) continue;      // aun puede haber mas
+      if (i >= ready_.load(std::memory_order_acquire)) return;
+    }
+    const Object& o = obj_[i];
+    if (!o.spr && shut && hidden(o)) {
+      for (Run *r = run_ + o.firstRun, *const e = r + o.m->ncl; r != e; ++r) r->n = 0;
+      ++c.st.occluded;
+    } else if (o.spr && o.fig) processFigures(o, c);
+    else if (o.spr) processSprites(o, c);
+    else processObject(o, c, scratch);
+  }
+}
+void Gfx::collect() {                            // el primero que llega la hace; el otro espera unos microsegundos
+  int was = 0;
+  if (!listed_.compare_exchange_strong(was, 1, std::memory_order_acquire)) {
+    while (listed_.load(std::memory_order_acquire) != 2) {}
+    return;
+  }
+  int n = 0;
+  farRun_[0] = farRun_[1] = -1;
+  for (int i = 0; i < nobj_; ++i) {
+    const Object& o = obj_[order_[i]];
+    if (farRun_[0] < 0 && o.dist > 40) farRun_[0] = n;
+    if (farRun_[1] < 0 && o.dist > 130 && o.dist < 1e8f) farRun_[1] = n;
+    for (int r = o.firstRun, e = r + (o.spr ? 1 : (int)o.m->ncl); r < e; ++r) if (run_[r].n) list_[n++] = (uint16_t)r;
+  }
+  nlist_ = n;
+  listed_.store(2, std::memory_order_release);
+}
+#else
 void Gfx::endScene() {
 #ifdef GP4_NEON
   if (nocc_ || nshade_) {
@@ -873,9 +934,13 @@ void Gfx::geometry(int core) {
   }
 }
 
+#endif
 GP4_HOT void Gfx::processSprites(const Object& o, Core& core) {
   Run& run = run_[o.firstRun];
   run.n = 0;
+#ifdef GP4_TILES
+  room(core, o.nspr * 2 + 2);
+#endif
   const Tex8* tx = o.tex >= 0 ? bank_.tex + o.tex : nullptr;
   STri *t = core.tris + core.used, *const first = t, *const end = core.tris + core.cap;
   const float zn = maxF(cam_.zNear, .6f), scale = focal_ * 16;
@@ -1056,6 +1121,9 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
       }
     }
 
+#ifdef GP4_TILES
+    room(core, in ? c.nt : c.nt + c.nt / 2 + 8);
+#endif
     Emitter e;
     e.out = core.tris + core.used;
     e.end = core.tris + core.cap;
@@ -1146,6 +1214,9 @@ GfxStats Gfx::stats() const {
     s.trisIn += c.st.trisIn;
     s.trisOut += c.st.trisOut;
     s.trisDropped += c.st.trisDropped;
+#ifdef GP4_TILES
+    s.occluded += c.st.occluded;
+#endif
 #ifdef GP4_TILES
     s.figures += c.st.figures;
 #endif

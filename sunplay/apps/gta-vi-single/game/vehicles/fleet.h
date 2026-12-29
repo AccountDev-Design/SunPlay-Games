@@ -30,6 +30,7 @@ class Fleet {
     St st;
     uint8_t days, zone;
     uint8_t golpes;               // chapa hundida, dos bits por lado (guardarChapa)
+    uint8_t guia;                 // Light: lo lleva la caravana (game/traffic/caravana), a la vista
     uint16_t tick;                // Light: cuando se movio por ultima vez, en 1/16 s
   };
   bool begin(const WorldData* w, const Lanes* l);
@@ -44,13 +45,18 @@ class Fleet {
   Vida* vida = nullptr;                          // agenda del padron
   // Vehiculos aparcados cerca de un punto, del mas cercano al mas lejano. Se recalcula una vez por imagen.
   void look(V3 eye);
-  static constexpr int kNear = 96;
+  static constexpr int kNear = 144;
   int16_t near[kNear];
   int nnear = 0;
   // Uno que circula, para darle cuerpo cerca de `at`: el que ya anda por ahi. Si no hay ninguno, uno del mismo barrio de los que no se ven.
   int pick(V3 at, int zone, V3 focus, float keep, uint32_t dice) const;
+  // Aparcados de visita: junto a la acera se ven tambien coches que duermen en un garaje. Son los de siempre, con su dueno, y se pueden coger
+  static constexpr int kVisit = 130;
+  bool visit(uint32_t key, V3 p, float yaw, int zone, uint32_t dice);   // false: esa plaza ya la tiene alguien o no queda nadie que venga
+  void leaveFar(V3 focus, float r);              // los que quedan lejos vuelven a su garaje
+  int visits() const { return nvisit_; }
   int find(CarKind k, V3 at, float minD) const;  // el mas cercano de esa clase que circula a mas de minD; si no hay, uno de la cochera; o -1
-  void activate(int i, int slot) { car[i].st = St::Active, car[i].slot = (int16_t)slot; }
+  void activate(int i, int slot) { car[i].st = St::Active, car[i].slot = (int16_t)slot, car[i].guia = 0; }
   void toLight(int i, Lane l, float s, float v); // con su conductor al volante
   void leave(int i, V3 p, float yaw, float health, float fuel, uint8_t paint);
   void wreck(int i) { release(i), car[i].st = St::Workshop, car[i].days = 2; }
@@ -79,5 +85,9 @@ class Fleet {
   static constexpr int kLeft = 160;
   int16_t left_[kLeft];                          // los que alguien dejo por ahi
   int nleft_ = 0;
+  struct Visit { uint32_t key; int16_t id; } visit_[kVisit];
+  int nvisit_ = 0;
+  V3 lookAt_{-1e6f, 0, 0};
+  uint32_t lookN_ = 0;
 };
 }  // namespace gp4

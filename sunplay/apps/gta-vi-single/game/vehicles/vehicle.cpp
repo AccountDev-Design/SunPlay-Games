@@ -1,3 +1,4 @@
+#include "game/vehicles/siluetas.h"
 #include "game/vehicles/boarding.h"
 #include "game/vehicles/goma.h"
 #include <algorithm>
@@ -287,6 +288,11 @@ const M4* Vehicles::bones(const Vehicle& c, ModelKind mesh) {  // giro de cada p
 }
 void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float time, bool player) {
   const CarDims& D = dims(c.kind);
+  // Lejos y entero, su figura: ni malla, ni ruedas, ni sombra
+  if (siluetas && !player && d > Siluetas::kFrom * w.lod() && c.health > 0 && c.n.y > .93f && (c.mode == CarMode::Rail || c.mode == CarMode::Parked) && siluetas->draw(g, w, c.kind, c.paint, c.p, c.yaw, d)) {
+    if (c.lights || c.health < 40) { const M4 F = c.frame(); luces(g, w, c, F, F * translate({0, c.bodyY, 0}), d, time, false); }
+    return;
+  }
   // De cada modelo solo se pide el detalle que toca. Mientras llega vale otro suyo, y si no hay ninguno, el generico de su clase
   const bool abierto = d < 34 && (c.door[0] + c.door[1] + c.door[2] + c.door[3] > .001f || (c.roto & 15 && d < 14));
   int nivel = 3;
@@ -337,7 +343,10 @@ void Vehicles::drawOne(Gfx& g, WorldView& w, const Vehicle& c, float d, float ti
       g.draw(wheel_->pick(d / w.lod()), m, nullptr, false, nullptr, 0, boost);
     }
   }
-  // Luces
+  luces(g, w, c, F, B, d, time, player);
+}
+void Vehicles::luces(Gfx& g, WorldView& w, const Vehicle& c, const M4& F, const M4& B, float d, float time, bool player) const {
+  const CarDims& D = dims(c.kind);
   const float night = w.night(), h = D.wheelR + .32f, hl = D.length / 2, hw = c.kind == CarKind::Moto ? 0 : D.width * .36f;
   if (d < 220) {
     const float base = c.kind == CarKind::Truck || c.kind == CarKind::Bus ? .15f : 0;
@@ -435,7 +444,7 @@ bool Vehicles::dentro(const Vehicle& c, V3 p, float aire) const {
 }
 void Vehicles::drawParked(Gfx& g, WorldView& w) {
   const V3 e = w.eye();
-  const float R = fminf(150, 118 * w.lod());
+  const float R = siluetas ? 150 : fminf(150, 118 * w.lod());   // de lejos son figuras: no hay que ahorrar
   Vehicle t;
   for (int k = 0; k < fleet.nnear; ++k) {
     const int id = fleet.near[k];
@@ -443,7 +452,7 @@ void Vehicles::drawParked(Gfx& g, WorldView& w) {
     const float dx = P.x - e.x, dz = P.z - e.z, d2 = dx * dx + dz * dz;
     if (P.st == Fleet::St::Active || d2 > R * R) continue;
     t.kind = fleet.kind(id);
-    if (!g.visible({P.x, P.y + 1, P.z}, dims(t.kind).length * .6f)) continue;
+    if (!g.visible({P.x, P.y + 1, P.z}, dims(t.kind).length * .6f) || (d2 > 400 && g.covered({P.x, P.y + 1, P.z}, dims(t.kind).length * .5f, 1.4f, .9f))) continue;
     t = Vehicle{}, t.kind = fleet.kind(id), t.paint = P.paint, t.health = P.health, t.driver = (uint8_t)id, t.yaw = P.yaw, t.p = {P.x, P.y, P.z}, t.n = {0, 1, 0};
     const float d = sqrtf(d2);
     GroundHit h;
@@ -461,6 +470,7 @@ void Vehicles::draw(Gfx& g, WorldView& w, float time, int player) {
     const CarDims& D = dims(c.kind);
     const float d = len(c.p - e);
     if (d > 260 || !g.visible({c.p.x, c.p.y + D.height / 2, c.p.z}, D.length * .62f + (w.night() > .3f ? 5 : 0))) continue;
+    if (d > 24 && i != player && g.covered({c.p.x, c.p.y + 1, c.p.z}, D.length * .5f, D.height, .9f)) continue;   // detras de un edificio
     if (d < D.length && dentro(c, e, .22f)) continue;   // pasa por encima de la camara: por dentro no hay nada que ver
     drawOne(g, w, c, d, time, i == player);
   }

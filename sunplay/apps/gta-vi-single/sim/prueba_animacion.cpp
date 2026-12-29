@@ -151,7 +151,8 @@ static void world(Partida& P) {
     if (i > 30 && s.player.ground) me.add(s.player.body.cur, s.player.p, s.player.yaw, dt), most = fmaxf(most, jerk(was, s.player.body.cur));
     for (int k = 0; k < Crowd::kMax; ++k) {
       const Ped& p = s.crowd.ped[k];
-      const bool ok = p.on && Slide::flatD(p.p, s.player.p) < 40 && (p.body.anim == Anim::Move || p.body.anim == Anim::Idle || p.body.anim == Anim::Talk);
+      // En cuesta no vale esta medida: el suelo no esta a la altura del cuerpo, y un pie en el aire pasa por apoyado
+      const bool ok = p.on && p.n.y > .9985f && Slide::flatD(p.p, s.player.p) < 40 && (p.body.anim == Anim::Move || p.body.anim == Anim::Idle || p.body.anim == Anim::Talk);
       if (!ok || p.id != id[k]) {
         slip += ped[k].slip, way += ped[k].way;
         ped[k] = Slide{}, id[k] = p.on ? p.id : 0;

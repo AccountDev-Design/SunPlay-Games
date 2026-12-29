@@ -20,7 +20,7 @@ F="-fno-access-control -DQEMU $(lista OPC) -march=rv32imafc_zicsr_zifencei -mabi
 make -s -j"$(nproc)" -f "$D/Makefile"
 python3 - "$U" "$O" <<'Y'
 import pathlib, struct, sys
-for n in ("mundo.bin", "comun.gp4", "coches.bin", "interiores.bin", "interfaz.bin", "audio.gp4", "voces.bin"):
+for n in ("mundo.bin", "comun.gp4", "coches.bin", "interiores.bin", "interfaz.bin", "figuras.bin", "audio.gp4", "voces.bin"):
     d = (pathlib.Path(sys.argv[1]) / n).read_bytes()
     (pathlib.Path(sys.argv[2]) / (n + ".q")).write_bytes(struct.pack("<4I", len(d), 0, 0, 0) + d)
 Y
@@ -38,7 +38,7 @@ corre() ( # escena nombre
   mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-0}" 0
   L="-device loader,force-raw=on,file=$O"
   timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/comun.gp4.q,addr=0x91000000 $L/coches.bin.q,addr=0x92000000 \
-    $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
+    $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/figuras.bin.q,addr=0x95C00000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
 export -f corre; export O D
 H="situacion;imagen;media ms;peor;lentas;logica;preparar;geometria;relleno;interfaz;triangulos;detalle"
 T="situacion;p95;p99;trafico us;max;coches;max;dinamica;max;suelo;max;paredes;max;contactos;max;vecinos;max;efectos;max;completa;simple;dormidos"

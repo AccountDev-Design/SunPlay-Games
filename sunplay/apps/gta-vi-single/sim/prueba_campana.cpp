@@ -7,6 +7,8 @@ int main(int argc, char** argv) {
   Game& g = C.g;
   const int first = argc > 2 ? atoi(argv[2]) : 0, last = argc > 3 ? atoi(argv[3]) : kMissions - 1;
   if (!C.begin()) return puts(g.error ? g.error : "no arranca"), 1;
+  // Para averiguar quien estorba: SIN=gente,trafico,visitas quita esa parte de la vida de la calle
+  if (const char* sin = getenv("SIN")) g.s->multitud.on = !strstr(sin, "gente"), g.s->caravana.on = !strstr(sin, "trafico"), g.s->caravana.visits = !strstr(sin, "visitas");
   g.newGame();
   Session& s = *g.s;
   Missions& m = *g.mis;

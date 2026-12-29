@@ -293,6 +293,8 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
   drawn_ = false;
   const V3 p = m.pos();
   const float d = len(p - w.eye());
+  const bool simple = this->simple;
+  this->simple = false;
   if (d > 135 || !g.visible(m.point({0, .9f, 0}), 1.2f)) return;   // el centro del cuerpo, tambien si va dando vueltas
   if (n_ == kPool) return;
   const PackSet& ps = *set_[l.body]->info;
@@ -313,7 +315,7 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
     pose_[n_] = solvePose(t);
   } else
     pose_[n_] = solvePose(j);
-  g.draw(set_[l.body]->pick(d / w.lod()), k, pose_[n_].bone, false, r, n, boost);
+  g.draw(set_[l.body]->pick(simple ? fmaxf(d, 9) / w.lod() : d / w.lod()), k, pose_[n_].bone, false, r, n, boost);
   if (d < faceRange) {
     // Sin orden expresa, parpadea y mira alrededor por su cuenta
     static const Face none;

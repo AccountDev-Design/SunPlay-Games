@@ -64,7 +64,7 @@ class Folk {
   struct Goal { V3 p; int8_t type = -1; int16_t id = -1; };   // type: 0 lugar, 1 local, 2 casa o trabajo; -1, a ninguna parte en concreto
   Goal goal(int i, float hour, int day) const;    // adonde va si esta en la calle
   Vida* vida = nullptr;                           // agenda en marcha: tambien la lee el parque de vehiculos
-  bool free(int i) const { return vida[i].busy == (uint8_t)Busy::Free && memo[i].slot < 0; }
+  bool free(int i) const { return vida[i].busy == (uint8_t)Busy::Free && !vida[i].cuerpo && memo[i].slot < 0; }
   void remember(int i, Memory m, int day);
   // Vecinos que ahora mismo estarian en la calle cerca del jugador
   struct Near { int16_t id; float x, z; };

@@ -79,6 +79,7 @@ class People {
   void held(Gfx& g, const WorldView& w, uint8_t gear, int boost);  // otro objeto en las manos de la ultima persona dibujada
   struct Tonos { uint16_t piel0, piel, camisa0, camisa; };   // colores de base de esas dos piezas y los de esta persona
   Tonos tonos(const Look& l) const;
+  bool simple = false;                                      // el siguiente draw(), con menos detalle
   void palettes(const Look& l, uint16_t pals[8]) const;     // las de esa persona, por FigPart (game/world/figuras.h)
   float faceRange = 9;       // hasta donde se dibujan ojos y boca (ajustes)
   void beginFrame() { n_ = 0, forge.frame(); }

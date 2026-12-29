@@ -6,7 +6,8 @@
 #include "game/gameplay/gps.h"
 #include "game/hvde/cinematic.h"
 #include "game/hvde/npc_bridge.h"
-#include "game/npc/crowd.h"
+#include "game/npc/multitud.h"
+#include "game/traffic/caravana.h"
 #include "game/player/player.h"
 #include "game/render.h"
 #include "gp4/hud.h"
@@ -26,6 +27,9 @@ class Session {
   void draw(const Camera& c);              // prepara el frame: despues, endScene/geometry/raster
   void drawPlay() { draw(cam.camera()); }
   void overlay(const Hud& h, float dt);    // lluvia, relampagos y fundido
+  void fondo();                            // lo que no corre prisa: la multitud da su paso, la caravana conduce, el padron repasa agendas y la
+                                           // luz se recalcula. La placa lo hace en el otro nucleo mientras se pintan los indicadores; si nadie
+                                           // lo llama, lo hace el siguiente step()
   int addRoom(const Look& l, V3 p, float yaw, bool sit, const char* name);  // alguien dentro del local actual
   Prompt prompt() const { return prompt_; }
   bool act(const Prompt& p);               // ejecuta lo propio de la partida; false = lo resuelve Game (tiendas...)
@@ -63,7 +67,12 @@ class Session {
   Weather weather;
   Vehicles cars;
   Traffic traffic;
+  Caravana caravana;                       // el resto del trafico que se ve
+  Siluetas siluetas;
   Crowd crowd;
+  Multitud multitud;                       // el resto de la gente que se ve: cientos
+  Figuras figuras;                         // gente y coches de lejos
+  Figurantes figurantes;
   Accidentes accidentes;                   // quien sale despedido o cae: jugador y vecinos, con la misma fisica
   Doors doors;
   People people;
@@ -155,9 +164,10 @@ class Session {
   float goYaw_ = 0, goHours_ = 0, black_ = 1, wait_ = 0;
   bool wantBlack_ = false, atBlack_ = false;
   float stuck_ = 0, flipT_ = 0;
-  Obstacle obs_[Vehicles::kMax + Crowd::kMax + 2];
+  Obstacle obs_[Vehicles::kMax + Crowd::kMax + 14];
   Rng rng_{3};
-  float relightT_ = 0, far_ = 1;
+  float relightT_ = 0, far_ = 1, fondo_ = 0;
+  V3 fondoAt_;
   bool lampOn_ = false;
   V3 rain_[110];
   bool rainInit_ = false;
