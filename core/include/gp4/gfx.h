@@ -298,6 +298,7 @@ class Gfx {
   void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);
   template <int OUT, bool VEIL> void output(int y0, int y1, uint16_t* work);
   void enlarge(int y0, int y1, uint16_t* work);
+  void resolveVeil(int y0, int y1, uint16_t* work);
   const Scale* scale_ = kScale + 2;
   bool pairs_ = false;
   int veil_ = 0, veilNext_ = 0;

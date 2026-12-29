@@ -145,7 +145,8 @@ static const Place L[] = {
     // El banco de conduccion (game/opt/banco): sitios 12 a 18
     {"banco: centro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: residencial", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: trafico elevado", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}},
-    {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}}};
+    {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}},
+    {"paseo de la playa, multitud", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {
@@ -162,7 +163,7 @@ int main() {
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
   g.cfg.res = Renderer::resOf((int)arg.mode), g.cfg.pace = 0, g.applySettings();
   if (arg.fixed) g.cfg.dynamic = 0;            // para comparar: el mismo detalle en todas
-  double sonido = 0, sonidoPeor = 0;
+  double sonido = 0, sonidoPeor = 0, carga = 0, cargaPeor = 0;
   int voces = 0;
   g.gfx()->onOpen = [] { if (!abre) abre = instret(); };
   Session& s = *g.s;
@@ -192,7 +193,9 @@ int main() {
     }
     if (q.kind == 6) banco.drive(s, in, dt);
     plat.us += 33333;
+    const uint64_t io0 = instret();
     for (int k = 0; k < 6 && g.io(); ++k) {}
+    if (on) { const double t = (double)(instret() - io0) * 1.7 / 360e3; carga += t, cargaPeor = t > cargaPeor ? t : cargaPeor; }
     if (f == warm) profStart(), sonda.clear();
     if (on) mark(0);
     abre = 0;
@@ -265,6 +268,8 @@ int main() {
   printf("sonido: %.2f ms por imagen de un nucleo, peor %.2f, hasta %d voces a la vez; %d frases dichas\n", sonido / n, sonidoPeor, voces, s.dialogo.stats.dichas);
   printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; fondo %.1f ms; perdidos %d; multitud %d (se ven %d), caravana %d (se ven %d); detalle %.2f\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, fondo / n, drop, s.multitud.stats.all, s.multitud.stats.drawn, s.caravana.stats.all, s.caravana.stats.drawn, (double)s.lod);
   printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  printf("dibujados: vehiculos %d %d %d %d, personas %d %d %d %d\n", s.view.lods.cars[0], s.view.lods.cars[1], s.view.lods.cars[2], s.view.lods.cars[3], s.view.lods.people[0], s.view.lods.people[1], s.view.lods.people[2], s.view.lods.people[3]);
+  printf("carga de sectores, en su tarea: %.2f ms por imagen de un nucleo, peor %.2f\n", carga / n, cargaPeor);
   const Sonda::Informe R = sonda.informe();
   printf("TRAMOS;%s;%.2f;%.2f", q.name, (double)R.p95 / 1000, (double)R.p99 / 1000);
   for (int i = 0; i < Sonda::kTramos; ++i) printf(";%.0f;%.0f", (double)R.tramo[i], (double)R.tramoMax[i]);

@@ -166,6 +166,87 @@ static void personas(Partida& P) {
   check(malos == 0, "ninguna figura mira al lado contrario", "%.0f de %.0f al reves", malos, vistos);
   check(igual < espejo, "se parecen mas a su malla que al espejo", "%.1f frente a %.1f", igual / casos / kAng, espejo / casos / kAng);
 }
+// ---- Los cuatro niveles --------------------------------------------------------------------------------------
+struct Bulto { int x0 = 9999, x1 = -1, y0 = 9999, y1 = -1, n = 0; float ancho() const { return (float)(x1 - x0 + 1); } float alto() const { return (float)(y1 - y0 + 1); } };
+static void niveles(Partida& P) {
+  puts("Niveles de detalle: alejandose y acercandose, sin saltos de medida ni parpadeos");
+  Session& s = P.s;
+  Gfx& g = *P.r.gfx;
+  P.r.setMode(kScreenFull);                      // a 800x480 es donde mas se notaria
+  s.start({2324, 30, 1560}, 0, 12, 7), P.settle();
+  const V3 at{2324, 900, 1560};
+  auto draw = [&](float d, float a, auto pinta) {
+    Camera cam;
+    cam.at = at + V3{0, .8f, 0}, cam.eye = cam.at + V3{sinF(a) * d, d * .05f, cosF(a) * d}, cam.fovY = 56, cam.zNear = .4f, cam.zFar = 900;
+    WorldView::Params p;
+    p.lod = 1, p.interior = true;
+    g.env_.fogStart = 800, g.env_.fogEnd = 900, g.env_.stars = 0, g.env_.discR = 0;
+    g.beginFrame(cam), s.view.draw(g, cam, p), s.people.beginFrame(), s.figurantes.clear(), s.siluetas.frame();
+    pinta(d);
+    s.figurantes.flush(g), s.view.flush(g);
+    for (uint16_t& q : g.skyLut_) q = kKey;
+    g.endScene(), g.geometry(0), g.geometry(1), g.raster(0), g.raster(1);
+    Bulto c;
+    for (int y = 0; y < 480; ++y) for (int x = 0; x < 800; ++x) if (g.pixels()[y * 800 + x] != kKey) c.x0 = std::min(c.x0, x), c.x1 = std::max(c.x1, x), c.y0 = std::min(c.y0, y), c.y1 = std::max(c.y1, y), ++c.n;
+    return c;
+  };
+  // Un coche de cada tamano y una persona, de lado y en tres cuartos
+  int cambios = 0, vaiven = 0, vistos[2][LOD_COUNT] = {};
+  double peorAlto = 0, peorAncho = 0;
+  int m = 0;
+  while (catalogue.kind(m).k != CarKind::Sedan) ++m;
+  const ModelKind kind = catalogue.kind(m);
+  s.cars.clear();
+  const int id = s.cars.spawn(kind, 0, at, 0, CarMode::Parked);
+  Ped ped{};
+  ped.on = true, ped.role = Role::Civil, ped.look = folkLook(977, false), ped.p = at, ped.v = V3{0, 0, 1.35f}, ped.id = 77;
+  ped.body.style = styleOf(ped.look, false), ped.body.seed = 3;
+  float z = 0;
+  for (int f = 0; f < 700; ++f) z += 1.35f / 120, ped.body.track({0, 0, z}, 0, 1 / 120.f), ped.body.set(Anim::Move), ped.body.update(1 / 120.f, 1.35f);
+  s.multitud.out = &s.figurantes, s.multitud.on = true, s.multitud.cerca = kManFigure;
+  for (int que = 0; que < 2; ++que) {
+    auto pinta = [&](float) {
+      if (que) { if (!s.multitud.sketch(g, s.view, ped, 0)) s.people.draw(g, s.view, ped.look, ped.body.cur, translate(at), 0, false, 0); return; }
+      Vehicle& c = s.cars[id];
+      c.p = at, c.n = {0, 1, 0}, c.yaw = 0, c.driver = 0, c.lights = 0;
+      s.cars.nhinge_ = s.cars.nsin_ = s.cars.ngente_ = 0;
+      s.cars.drawOne(g, s.view, c, len(s.view.eye() - at), 0, false);
+    };
+    auto nivel = [&] { const uint16_t* q = que ? s.view.lods.people : s.view.lods.cars; for (int k = 0; k < LOD_COUNT; ++k) if (q[k]) return k; return -1; };
+    for (float a : {PI / 2, .8f}) {
+      if (!que) for (int r = 0; r < 40; ++r) { s.stream.update({2324, 30, 1560}, {}, {0, 0, 1}, g, 0); for (int k = 0; k < 8 && s.stream.step(); ++k) {} for (float d : {6.f, 20.f, 40.f}) draw(d, a, pinta); if (s.stream.loaded(m, 0) && s.stream.loaded(m, 1) && s.stream.loaded(m, 2)) break; }
+      Bulto was;
+      int before = -1;
+      float dw = 0;
+      const float far = que ? 90.f : 140.f;
+      for (int ida = 0; ida < 2; ++ida)
+        for (float t = 0; t <= 1; t += .004f) {
+          const float d = ida ? far * powf(5 / far, t) : 5 * powf(far / 5, t);
+          const Bulto c = draw(d, a, pinta);
+          const int n = nivel();
+          if (n >= 0) ++vistos[que][n];
+          if (before >= 0 && n >= 0 && n != before) {       // justo al cambiar: la misma medida, descontando lo que se ha movido la camara
+            ++cambios;
+            const double k = dw / d, h = c.alto() / (was.alto() * k), w = c.ancho() / (was.ancho() * k), one = 1.5 / c.alto(), onw = 1.5 / c.ancho();
+            peorAlto = std::max(peorAlto, fabs(h - 1) - one), peorAncho = std::max(peorAncho, fabs(w - 1) - onw);
+            printf("     %s %s a %5.1f m, del nivel %d al %d: de alto %+.0f %%, de ancho %+.0f %%\n", que ? "persona" : "coche  ", ida ? "acercandose" : "alejandose ", d, before, n, (h - 1) * 100, (w - 1) * 100);
+          }
+          if (n >= 0) before = n, was = c, dw = d;
+        }
+      // En la frontera, temblando un 3 %: un cambio como mucho
+      for (float edge : {que ? kManFigure : kCarFull, que ? 21.f : kCarFigure, que ? kManFar : kCarFar}) {
+        int last = -1, k = 0;
+        for (int f = 0; f < 60; ++f) { draw(edge * (1 + .03f * sinF((float)f * 1.7f)), a, pinta); const int n = nivel(); k += last >= 0 && n != last; last = n; }
+        vaiven = std::max(vaiven, edge == kManFar || edge == kCarFar ? 0 : k);
+      }
+    }
+  }
+  s.cars.clear();
+  check(cambios >= 16, "se pasa por los cuatro", "%.0f cambios de nivel", cambios);
+  check(vistos[0][0] && vistos[0][1] && vistos[0][2] && vistos[0][3] && vistos[1][0] && vistos[1][1] && vistos[1][2] && vistos[1][3], "coches y personas, en los cuatro niveles");
+  check(peorAlto < .10 && peorAncho < .14, "la medida no salta al cambiar", "%.0f %% de alto y %.0f %% de ancho, lo peor", peorAlto * 100, peorAncho * 100);
+  check(vaiven <= 1, "en la frontera no se va y viene", "%.0f", vaiven);
+}
 // ---- En la ciudad: hacia donde avanza y hacia donde mira --------------------------------------------------------
 struct Rastro { V3 p; float yaw = 0; bool on = false; };
 struct Marcha {                                  // de un grupo de gente o de vehiculos
@@ -247,6 +328,7 @@ int main(int n, char** v) {
   if (part < 0 || part == 0) vehiculos(P);
   if (part < 0 || part == 1) personas(P);
   if (part < 0 || part == 2) ciudad(P);
+  if (part < 0 || part == 3) niveles(P);
   puts(gFail ? "MAL" : "Orientacion: bien");
   return gFail != 0;
 }

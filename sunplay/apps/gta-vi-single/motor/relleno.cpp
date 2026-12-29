@@ -1045,10 +1045,16 @@ void Gfx::enlarge(int y0, int y1, uint16_t* work) {
     default: return grow<4, 5, T45>(buf_.color, y0, y1, W_, work);
   }
 }
+// Con un velo por encima (menus y fundidos) va desde la memoria grande: la interna es para lo que se usa jugando
+void Gfx::resolveVeil(int y0, int y1, uint16_t* work) {
+  if (scale_->to == 1) return output<1, true>(y0, y1, work);
+  if (scale_->from == 1) return output<2, true>(y0, y1, work);
+  output<0, true>(y0, y1, work), enlarge(y0, y1, work);
+}
 GP4_HOT void Gfx::resolve(int y0, int y1, uint16_t* work) {
-  if (scale_->to == 1) return veil_ ? output<1, true>(y0, y1, work) : output<1, false>(y0, y1, work);
-  if (scale_->from == 1) return veil_ ? output<2, true>(y0, y1, work) : output<2, false>(y0, y1, work);
-  veil_ ? output<0, true>(y0, y1, work) : output<0, false>(y0, y1, work);
-  enlarge(y0, y1, work);
+  if (veil_) return resolveVeil(y0, y1, work);
+  if (scale_->to == 1) return output<1, false>(y0, y1, work);
+  if (scale_->from == 1) return output<2, false>(y0, y1, work);
+  output<0, false>(y0, y1, work), enlarge(y0, y1, work);
 }
 }  // namespace gp4

@@ -52,9 +52,8 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   if (!first) return nullptr;
   box_ = (float(*)[4])bigAlloc((size_t)nedge * 16);
   binOf_ = (uint32_t*)bigAlloc((kBins * kBins + 1) * 4);
-  uint32_t* pos = (uint32_t*)bigAlloc(kBins * kBins * 4);
   vi::mundo = new (bigAlloc(sizeof(vi::Mundo))) vi::Mundo;
-  if (!box_ || !binOf_ || !pos || !vi::mundo || !vi::mundo->prepare(hdr)) return "Falta memoria para el mundo";
+  if (!box_ || !binOf_ || !vi::mundo || !vi::mundo->prepare(hdr)) return "Falta memoria para el mundo";
   for (int e = 0; e < nedge; ++e) {
     float* b = box_[e];
     b[0] = b[1] = 1e9f, b[2] = b[3] = -1e9f;
@@ -68,13 +67,16 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
       const float* b = box_[e];
       for (int j = (int)fmaxf(b[1], 0) / kBin; j <= (int)b[3] / kBin && j < kBins; ++j)
         for (int i = (int)fmaxf(b[0], 0) / kBin; i <= (int)b[2] / kBin && i < kBins; ++i) {
-          if (pass) bin_[pos[j * kBins + i]++] = (uint16_t)e;
+          if (pass) bin_[binOf_[j * kBins + i]++] = (uint16_t)e;
           else ++binOf_[j * kBins + i + 1];
         }
     }
-    if (pass) break;
+    if (pass) {                                  // al repartir, cada principio ha quedado en el del siguiente: se devuelven a su sitio
+      for (int k = kBins * kBins; k > 0; --k) binOf_[k] = binOf_[k - 1];
+      binOf_[0] = 0;
+      break;
+    }
     for (int k = 0; k < kBins * kBins; ++k) binOf_[k + 1] += binOf_[k];
-    memcpy(pos, binOf_, kBins * kBins * 4);
     if (!(bin_ = (uint16_t*)bigAlloc(binOf_[kBins * kBins] * 2 + 2))) return "Falta memoria para el mundo";
   }
   return nullptr;

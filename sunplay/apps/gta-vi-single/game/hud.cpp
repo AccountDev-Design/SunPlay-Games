@@ -515,13 +515,17 @@ void Game::perfPanel() {
     snprintf(b, sizeof b, "interna pico %u K  libre %u K", (unsigned)(q.internaPico >> 10), (unsigned)(q.internaLibre >> 10)), row(Sand, b);
     return;
   }
-  art.round(2, 2, 176, 150, Night, 26);
+  art.round(2, 2, 186, 172, Night, 26);
   float y = 4;
   auto line = [&](uint16_t c, const char* t) { art.text(7, y, t, c), y += 11; };
   snprintf(b, sizeof b, "%.1f IPS   tarde %u de %u", P.fps, (unsigned)P.lost, (unsigned)P.frames), line(Green, b);
   for (int i = 0; i < (int)Phase::Count; ++i) snprintf(b, sizeof b, "%s  %.1f  (máx %.1f) ms", N[i], (float)P.avg[i] / 1000, (float)P.peak[i] / 1000), line(i == (int)Phase::Total ? White : Dim, b);
   const GfxStats g = r.gfx->stats();
-  snprintf(b, sizeof b, "%dx%d  tri %d  obj %d  det %.2f", h_.w, h_.h, g.trisOut, g.objects, lod.value), line(Sand, b);
+  snprintf(b, sizeof b, "mundo %dx%d  tri %d  obj %d  det %.2f", r.gfx->width(), r.gfx->height(), g.trisOut, g.objects, lod.value), line(Sand, b);
+  if (loaded_) {                                  // lo que se esta dibujando, por nivel de detalle: del completo al mas lejano
+    const LodCount& q = s->view.lods;
+    snprintf(b, sizeof b, "vehículos %d %d %d %d  personas %d %d %d %d", q.cars[0], q.cars[1], q.cars[2], q.cars[3], q.people[0], q.people[1], q.people[2], q.people[3]), line(Sand, b);
+  }
   if (loaded_) snprintf(b, sizeof b, "sect %d +%d  leído %u MB  mallas +%d", s->stream.stats.ready, s->stream.stats.pending, (unsigned)(s->stream.stats.bytes >> 20), s->stream.obra.pending.load()), line(Sand, b);
   if (loaded_) {
     if (!(P.frames & 31)) s->cars.fleet.count();   // recorre el parque entero: una vez por segundo

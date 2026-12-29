@@ -58,7 +58,7 @@ class Figurantes {
   int lost = 0;                                  // no cabian
 
  private:
-  Figure *in_ = nullptr, *out_ = nullptr;
+  Figure* in_ = nullptr;
   uint8_t* bin_ = nullptr;
   int n_ = 0;
 };

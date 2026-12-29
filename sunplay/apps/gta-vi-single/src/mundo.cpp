@@ -120,21 +120,22 @@ bool Mundo::prepare(const WHeader* h) {
   for (int i = 0; i < nbld; ++i) memcpy(box_ + boxOf_[i], t, (size_t)layout(bld[i], t) * sizeof(Box));
   auto fill = [&](int count, auto extent, uint32_t*& of, uint16_t*& list) {
     if (!(of = bigNew<uint32_t>(kBins * kBins + 1))) return false;
-    uint32_t* at = bigNew<uint32_t>(kBins * kBins);
-    if (!at) return false;
     for (int pass = 0; pass < 2; ++pass) {
       for (int i = 0; i < count; ++i) {
         float x0, z0, x1, z1;
         extent(i, x0, z0, x1, z1);
         for (int z = (int)maxF2(z0, 0) / kBin; z <= (int)z1 / kBin && z < kBins; ++z)
           for (int x = (int)maxF2(x0, 0) / kBin; x <= (int)x1 / kBin && x < kBins; ++x) {
-            if (pass) list[at[z * kBins + x]++] = (uint16_t)i;
+            if (pass) list[of[z * kBins + x]++] = (uint16_t)i;
             else ++of[z * kBins + x + 1];
           }
       }
-      if (pass) break;
+      if (pass) {                                // al repartir, cada principio ha quedado en el del siguiente: se devuelven a su sitio
+        for (int k = kBins * kBins; k > 0; --k) of[k] = of[k - 1];
+        of[0] = 0;
+        break;
+      }
       for (int k = 0; k < kBins * kBins; ++k) of[k + 1] += of[k];
-      memcpy(at, of, kBins * kBins * 4);
       if (!(list = bigNew<uint16_t>(of[kBins * kBins] + 1u))) return false;
     }
     bytes += of[kBins * kBins] * 2 + kBins * kBins * 8;

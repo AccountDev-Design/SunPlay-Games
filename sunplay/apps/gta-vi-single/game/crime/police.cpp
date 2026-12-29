@@ -672,22 +672,23 @@ void Police::orders(float dt) {
 // Parejas a pie por el centro. Aparecen fuera de la vista: un vecino que nadie mira pasa a ser agente.
 void Police::beat(float dt) {
   if ((beatT_ -= dt) > 0) return;
-  beatT_ = 4;
   Session& S = *s_;
+  beatT_ = S.onMission ? .5f : 4;
   const V3 P = S.player.pos();
   int n = 0, pick = -1;
   for (int i = 0; i < Crowd::kMax; ++i) {
     Ped& p = S.crowd.ped[i];
     if (!p.up()) continue;
     if (officer(i)) {
-      if (p.st != PedDo::Agent && p.unit < 0 && flat(p.p, P) > 90 && hidden(p.p, 1)) S.crowd.drop(p);   // ha seguido su ronda por otro barrio
+      // Ha seguido su ronda por otro barrio. Y durante una mision no hay ronda: la historia esta medida sin agentes que pasaban por ahi
+      if (p.st != PedDo::Agent && p.unit < 0 && (S.onMission ? flat(p.p, P) > 20 : flat(p.p, P) > 90) && hidden(p.p, 1)) S.crowd.drop(p);
       else ++n;
     } else if (p.role == Role::Civil && p.st == PedDo::Walk && flat(p.p, P) > 32 && hidden(p.p, 1)) pick = i;
   }
   const int z = S.world->zoneAt(P.x, P.z), station = S.world->findPoi("police", P);
   const bool post = station >= 0 && flat({S.world->poi[station].x, 0, S.world->poi[station].z}, P) < 130;
-  if (n >= (post || z <= WZ_FINANCIAL || z == WZ_BEACH ? 2 : 0) || c_->wanted.stars()) return;
-  if (S.onMission) return;                       // en plena mision, los que haya
+  if (n >= (post ? 2 : z <= WZ_FINANCIAL || z == WZ_BEACH ? 1 : 0) || c_->wanted.stars()) return;
+  if (S.onMission) return;
   if (pick < 0 && S.crowd.supplied()) {          // con multitud, los de lejos no tienen cuerpo completo: el agente ocupa el sitio de uno de ellos
     float bd = 80;
     for (int i = 0; i < Multitud::kMax; ++i)
@@ -763,7 +764,7 @@ void Police::walkie(float vol, float pitch) {
 void Police::perceive(float dt) {
   for (float& t : pie_) t = fmaxf(0, t - dt);
   for (float& t : patrulla_) t = fmaxf(0, t - dt);
-  if (s_->inside() >= 0) return;
+  if (s_->inside() >= 0 || !c_->wanted.stars()) return;   // en calma no se ensena nada
   const V3 e = s_->cam.camera().eye;
   auto sees = [&](V3 p, float r) { return flat(e, p) < 110 && s_->r->gfx->visible(p, r) && s_->col.ray(e, p) > .97f; };
   constexpr int all = Crowd::kMax + kUnits;

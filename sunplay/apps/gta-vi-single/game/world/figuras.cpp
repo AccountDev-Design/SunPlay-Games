@@ -1,5 +1,6 @@
 #include "game/world/figuras.h"
 #include <cstring>
+#include <utility>
 namespace gp4 {
 const char* Figuras::open(const uint8_t* b, size_t size) {
   const Head* h = (const Head*)b;
@@ -37,8 +38,8 @@ void Figuras::colors(const Gfx& g, int sub, const uint16_t* pals, int boost, uin
   }
 }
 bool Figurantes::begin() {
-  in_ = (Figure*)bigAlloc(sizeof(Figure) * kMax), out_ = (Figure*)bigAlloc(sizeof(Figure) * kMax), bin_ = (uint8_t*)bigAlloc(kMax);
-  return in_ && out_ && bin_;
+  in_ = (Figure*)bigAlloc(sizeof(Figure) * kMax), bin_ = (uint8_t*)bigAlloc(kMax);
+  return in_ && bin_;
 }
 static constexpr float kEdge[Figurantes::kBins] = {0, 10, 16, 24, 36, 52, 75, 105, 150};
 void Figurantes::add(V3 base, float hw, float h, const Cell* c, const uint16_t* lut, bool flip, float d) {
@@ -51,9 +52,16 @@ void Figurantes::flush(Gfx& g) {
   int at[kBins + 1] = {};
   for (int i = 0; i < n_; ++i) ++at[bin_[i] + 1];
   for (int b = 0; b < kBins; ++b) at[b + 1] += at[b];
+  // Cada una a su tramo, en el sitio: sin una segunda tabla del mismo tamano
   int to[kBins];
   for (int b = 0; b < kBins; ++b) to[b] = at[b];
-  for (int i = 0; i < n_; ++i) out_[to[bin_[i]]++] = in_[i];
-  for (int b = 0; b < kBins; ++b) g.figures(out_ + at[b], at[b + 1] - at[b], kEdge[b] + 2);
+  for (int b = 0; b < kBins; ++b)
+    while (to[b] < at[b + 1]) {
+      const int i = to[b], k = bin_[i];
+      if (k == b) { ++to[b]; continue; }
+      const int j = to[k]++;
+      std::swap(in_[i], in_[j]), std::swap(bin_[i], bin_[j]);
+    }
+  for (int b = 0; b < kBins; ++b) g.figures(in_ + at[b], at[b + 1] - at[b], kEdge[b] + 2);
 }
 }  // namespace gp4
