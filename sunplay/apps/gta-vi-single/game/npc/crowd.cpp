@@ -161,6 +161,7 @@ void Crowd::social(int i, float dt, const Context& c) {
   if (p.stage >= 2 && p.block > 0) p.u = clampf(p.u + (p.u < .5f ? dt : -dt) * .7f, 0, 1);
   if (to <= p.stage) return;
   p.stage = to, p.gaze = 2.2f;
+  if (to == 2 && p.id % 3) say(i, Say::Look);    // se ha dado cuenta de que lo miran
   if (to == 3) {
     ++stats.bothered;
     say(i, p.tail > p.close && p.tail > p.block ? Say::Followed : p.block > p.close ? Say::Blocked : Say::Close);
@@ -245,26 +246,27 @@ void Crowd::atNode(Ped& p) {
   const WNode& N = w_->node[n];
   const int arm = t_->lanes.armOf(n, p.edge, end);
   const int out = end ? -p.side : p.side;  // lado visto saliendo del cruce
+  const int m = t_->lanes.around(n, arm, out);   // la calle de al lado: se llega sin pisar la calzada
   bool cross = rng_.f() < .45f;
   if (p.dest.type >= 0 && N.narms > 1) {
     // Con un destino, elige la calle que mas lo acerca. Cada uno tiene sus manias: dos personas no van siempre por el mismo sitio
     int want = -1;
     float bd = 1e12f;
-    for (int m = 0; m < N.narms; ++m) {
-      const int ar = w_->arm[N.firstArm + m], e2 = ar >> 1;
+    for (int z = 0; z < N.narms; ++z) {
+      const int ar = w_->arm[N.firstArm + z], e2 = ar >> 1;
       const WEdge& F = w_->edge[e2];
       if (F.sw <= 0) continue;
       const WNode& q = w_->node[ar & 1 ? F.a : F.b];
-      const float dx = q.x - p.dest.p.x, dz = q.z - p.dest.p.z, d = (sqrtf(dx * dx + dz * dz) + .35f * F.len + 20) * (.86f + .28f * vi::hash01(p.id >> 6, (uint32_t)(n * 8 + m))) * (e2 == p.edge ? 1.4f : 1);
-      if (d < bd) bd = d, want = m;
+      const float dx = q.x - p.dest.p.x, dz = q.z - p.dest.p.z, d = (sqrtf(dx * dx + dz * dz) + .35f * F.len + 20) * (.86f + .28f * vi::hash01(p.id >> 6, (uint32_t)(n * 8 + z))) * (e2 == p.edge ? 1.4f : 1);
+      if (d < bd) bd = d, want = z;
     }
     if (want == arm && p.hops < 2) {
       p.dir = (int8_t)-p.dir, p.st = PedDo::Walk, ++p.hops;
       return;
     }
-    cross = want >= 0 && want != (arm + out + N.narms) % N.narms && p.hops < 3;
+    cross = want >= 0 && want != m && p.hops < 3;
   }
-  if (N.narms >= 3 && (N.type == WN_SIGNAL || N.type == WN_STOP) && E.sw > 0 && cross) {
+  if (N.narms >= 3 && (N.type == WN_SIGNAL || N.type == WN_STOP) && E.sw > 0 && cross && !(quiet_ && supplied() && (p.id + p.hops) % 5)) {   // en mision cruzan tantos como en la 1.4.0, no cinco veces mas: si no, los coches se paran a cada paso
     ++p.hops;
     p.st = PedDo::WaitCross;  // cruza este mismo brazo
     p.next = (int16_t)n, p.nside = (int8_t)arm;
@@ -274,7 +276,6 @@ void Crowd::atNode(Ped& p) {
     p.goal.y += .14f;
     return;
   }
-  const int m = N.narms > 1 ? (arm + out + N.narms) % N.narms : arm;
   const int ar = w_->arm[N.firstArm + m], e2 = ar >> 1, end2 = ar & 1;
   if (N.narms <= 1 || w_->edge[e2].sw <= 0) {  // la acera se acaba
     p.dir = (int8_t)-p.dir;
@@ -351,6 +352,7 @@ void Crowd::danger(int i, float dt, const Context& c) {
         p.kick = s * (lat >= 0 ? 5.5f : -5.5f);
         return;
       }
+      if (p.id & 1) say(i, Say::Warn);
       p.home = p.p, p.gear = 0;
       p.st = PedDo::Dodge;
       p.t = 1.1f;
@@ -499,6 +501,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
     case PedDo::Cross:
       p.t += dt;
       go(p, p.goal, fmaxf(1.45f, p.pace) * hurry, dt, near);
+      if (c.playerCar >= 0 && !p.told && p.t > .8f && flat(p.p, c.player) < 9 && fabsf((*v_)[c.playerCar].speed()) < .7f) p.told = true, say(i, Say::Thanks);   // le ha cedido el paso
       if (flat(p.p, p.goal) < .4f || p.t > 25) {
         p.side = (int8_t)-p.side;
         const WEdge& E = w_->edge[p.edge];
@@ -563,6 +566,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       if (ok && d < .8f && d > .01f) p.p = p.p - norm(V3{to.x - p.p.x, 0, to.z - p.p.z}) * (dt * .5f);
       rest = p.voz > 0 || (!(ok && o.voz > 0) && fmodf(p.t + i * 1.7f, 7) < 3.8f) ? Anim::Talk : Anim::Idle;   // si uno habla de verdad, el otro escucha
       if ((p.t -= dt) <= 0) {
+        if (i > p.mate) p.mute = 0, say(i, Say::Goodbye);   // uno de los dos, o quien hablaba con el jugador, se despide
         p.mate = -1;
         if (p.edge >= 0) p.st = PedDo::Walk; else resume(p);
       }
@@ -1346,7 +1350,7 @@ void Crowd::populate(float dt, const Context& c) {
         }
     }
   }
-  if (n >= want || supplied()) return;            // los paseantes llegan de la multitud
+  if (n >= want || (supplied() && !c.huida)) return;   // los paseantes llegan de la multitud; en la huida de una mision, como en la 1.4.0
   const float r = rng_.f(), day = c.hour > 7 && c.hour < 22 ? 1.f : .3f;
   auto call = [&](V3 at) { const int who = folk.pick(at, rng_.u(), w_->zoneAt(at.x, at.z)); return who < 0 ? -1 : alloc(who); };
   // Alguien sale de un local
@@ -1502,7 +1506,7 @@ void Crowd::populate(float dt, const Context& c) {
 void Crowd::update(float dt, const Context& c) {
   ++frame_;
   nrun = ncalled = nboarded = 0;
-  eye_ = c.camera, keep_ = c.keep, keepR_ = c.keepR;
+  quiet_ = c.quiet, eye_ = c.camera, keep_ = c.keep, keepR_ = c.keepR;
   day_ = c.day, hour_ = c.hour;
   verify();
   if (!supplied()) folk.update(c.hour, c.day, c.focus);   // con multitud, en Session::fondo
@@ -1544,6 +1548,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
       q.draw(g, w, p.look, a->j, a->m, w.lampBoost(p.p), false, 0, &f), q.shade(g, w, a->p, c_);
       continue;
     }
+    if (p.role == Role::Civil && p.st != PedDo::Scripted && p.foe == kNobody && len(p.p + V3{0, 1.5f, 0} - w.eye()) < 2.1f) continue;   // pasa pegado a la camara: no tapa la vista
     if (supplied() && multitud->sketch(g, w, p, i)) continue;
     q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
   }

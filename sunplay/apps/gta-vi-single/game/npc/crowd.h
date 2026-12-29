@@ -96,6 +96,7 @@ class Crowd {
     float playerYaw = 0;
     bool threat = false; // el jugador va armado o acaba de pegar
     bool quiet = false;  // en plena mision: la calle, como antes de haber grupos
+    bool huida = false;                          // en mision y con la policia detras: la gente se quita de en medio
     V3 keep;             // sitio de un objetivo de la mision: aqui nadie se queda parado ni aparece
     float keepR = 0;
   };
@@ -199,5 +200,6 @@ class Crowd {
   float hour_ = 12;
   V3 eye_, keep_;
   float keepR_ = 0;
+  bool quiet_ = false;
 };
 }  // namespace gp4

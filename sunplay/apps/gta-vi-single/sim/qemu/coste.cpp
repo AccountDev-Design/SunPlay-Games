@@ -30,7 +30,7 @@ void* fastAlloc(size_t n) {
 }
 }  // namespace gp4
 static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/comun.gp4", 0x91000000}, {"gp4/coches.bin", 0x92000000}, {"gp4/interiores.bin", 0x95000000}, {"gp4/interfaz.bin", 0x95800000}, {"gp4/figuras.bin", 0x95C00000}, {"gp4/audio.gp4", 0x96000000}, {"gp4/voces.bin", 0x97000000},
-  {"gp4/voces_1.voz", 0x98000000}, {"gp4/voces_2.voz", 0x99200000}, {"gp4/voces_3.voz", 0x9A000000}, {"gp4/voces_4.voz", 0x9AA00000}};
+  {"gp4/voces_1.voz", 0x98000000}, {"gp4/voces_2.voz", 0x99400000}, {"gp4/voces_3.voz", 0x9A200000}, {"gp4/voces_4.voz", 0x9AC00000}};
 struct MemFs : FileSystem {  // antes de cada archivo, su tamano
   int find(const char* p) { for (int i = 0; i < (int)(sizeof kFile / sizeof *kFile); ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
   uint32_t len(int i) { return *(const uint32_t*)(uintptr_t)kFile[i].at; }

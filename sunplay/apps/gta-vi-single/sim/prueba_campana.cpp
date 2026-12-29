@@ -2,6 +2,18 @@
 //   prueba_campana RAIZ [PRIMERA] [ULTIMA] [DECISION 1|2] [SEMILLA]
 #include "bot.h"
 #include "consola.h"
+// DELITOS=1: como han sido las persecuciones, para comparar versiones: segundos, agentes, patrullas, parte a pie, parte parado, cuerpos y
+// coches a menos de 25 m; y cuantos delitos de cada clase
+static double H[7];
+static void mira(Session& s) {
+  if (!s.crime.wanted.stars()) return;
+  H[0] += 1;
+  for (int i = 0; i < Crowd::kMax; ++i) H[1] += s.crime.police.officer(i), H[5] += s.crowd.ped[i].on;
+  for (const Unit& u : s.crime.police.unit) H[2] += u.st != Unit::St::Free;
+  const int c = s.player.car();
+  H[3] += c < 0, H[4] += c >= 0 && fabsf(s.cars[c].speed()) < 1;
+  for (int i = 0; i < Vehicles::kMax; ++i) H[6] += i != c && s.cars[i].mode != CarMode::None && Bot::flat(s.cars[i].p, s.player.pos()) < 25;
+}
 int main(int argc, char** argv) {
   static Consola C(argv[1]);
   Game& g = C.g;
@@ -46,7 +58,7 @@ int main(int argc, char** argv) {
       Input now_ = in;
       now_.held |= bot.taps, now_.pressed = bot.taps;
       const double t0 = now();
-      C.frame(now_, C.frames % 6 == 0);
+      C.frame(now_, C.frames % 6 == 0), mira(s);
       const double dt = now() - t0;
       cost += dt, worst = fmax(worst, dt);
       reach = fmaxf(reach, m.timer);
@@ -56,6 +68,14 @@ int main(int argc, char** argv) {
         const int c = s.player.car();
         const int e = s.world->nearestEdge(p.x, p.z, 60, nullptr, nullptr, p.y);
         printf("  t %4d paso %2d (%.0f %.1f %.0f) %s v %.1f salud %.0f/%.0f gps %.0f m tramo %d cls %d estr %d atasco %.0f\n", (C.frames - f0) / 30, m.step() ? (int)m.step()->op : -1, p.x, p.y, p.z, s.inside() >= 0 ? "dentro" : c >= 0 ? "coche" : "a pie", s.player.speed(), c >= 0 ? s.cars[c].health : 0, s.player.health, s.gps.on ? s.gps.meters : -1, e, e >= 0 ? s.world->edge[e].cls : -1, s.crime.wanted.stars(), bot.ap.stuck);
+        if (getenv("CERCA") && c >= 0)
+          for (const Ped& q : s.crowd.ped) {
+            const V3 o = q.p - p;
+            const Vehicle& v = s.cars[c];
+            float a2, lat;
+            const int e = s.world->nearestEdge(q.p.x, q.p.z, 30, &a2, &lat);
+            if (q.on && Bot::flat(q.p, p) < 14) printf("       peaton %d a %.1f m: delante %.1f, al lado %.1f; estado %d, vel %.1f, a %.1f m del eje (calzada %.1f)\n", (int)(&q - s.crowd.ped), Bot::flat(q.p, p), dot(o, v.fwd()), dot(o, v.side()), (int)q.st, len(q.v), e >= 0 ? fabsf(lat) : -1, e >= 0 ? s.world->edge[e].hw : 0);
+          }
         if (getenv("CERCA") && c >= 0)  // quien esta alrededor
           for (int i = 0; i < Vehicles::kMax; ++i) {
             const Vehicle& v = s.cars[i];
@@ -81,6 +101,11 @@ int main(int argc, char** argv) {
       if (m.failed()) {
         why = m.why ? m.why : "?";
         if (++fails > 3) break;
+        if (getenv("SITIO") && !strncmp(why, "No hab", 6)) {   // quien ocupa el sitio del vehiculo de la mision
+          int n = 0;
+          for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& v = s.cars[i]; v.mode != CarMode::None) ++n, printf("       coche %d modo %d ficha %d conductor %d policia %d mision %d suyo %d en %.0f %.0f\n", i, (int)v.mode, v.fleet, v.driver, v.police, v.mission, v.owned, v.p.x, v.p.z);
+          printf("       %d de %d huecos; jugador en %.0f %.0f\n", n, Vehicles::kMax, s.player.pos().x, s.player.pos().z);
+        }
         printf("     repite %s: %s\n", kMission[m.index < 0 ? k : m.index].title, why);
         C.tap(A_USE), C.settle(), bot.helper = -1, bot.wait = 1;
       }
@@ -102,6 +127,12 @@ int main(int argc, char** argv) {
     s.crime.clear(), s.player.health = 100, bot.helper = -1;
   }
   if (g.s->dialogo.sinVoz) ++bad, printf("FALLO: %d frases sin voz, la ultima: %s\n", g.s->dialogo.sinVoz, g.s->dialogo.sinVozTexto);
+  if (getenv("DELITOS")) {
+    printf("huida: %.0f %.2f %.2f %.2f %.2f %.2f %.2f\n", H[0] / 30, H[1] / H[0], H[2] / H[0], H[3] / H[0], H[4] / H[0], H[5] / H[0], H[6] / H[0]);
+    printf("delitos:");
+    for (int i = 0; i < (int)Crime::Count; ++i) printf(" %d", (int)s.crime.stats.count[i]);
+    printf(" | avisos %d vistos %d patrullas %d agentes %d mejor %d\n", (int)s.crime.stats.reported, (int)s.crime.stats.seen, (int)s.crime.police.stats.dispatched, (int)s.crime.police.stats.adopted, (int)s.crime.stats.best);
+  }
   printf("campana: misiones %x, casa %d, %d imagenes, %.2f ms de media, peor %.1f\n%s\n", m.done, s.homeStage, C.frames, cost / C.frames, worst, bad ? "MAL" : "OK");
   return bad != 0;
 }

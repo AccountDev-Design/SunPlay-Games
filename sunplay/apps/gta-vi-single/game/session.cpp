@@ -678,7 +678,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const int cochesMas = traffic.limit, genteMas = crowd.limit;
       if (onMission) traffic.limit = std::min(traffic.limit, missionCars), crowd.limit = std::min(crowd.limit, missionPeople);
       Traffic::Context tc{focus, cam.camera().eye, pc >= 0 ? cars[pc].v : V3{}, &g, weather.hour(), weather.wet(), weather.rain(), weather.night(), trafficDensity(), pc, fill || black_ > .75f, weather.day()};
-      caravana.calm = onMission;
+      caravana.calm = traffic.mision = onMission;
       { Sonda::Tramo t(Tr::Trafico);
         traffic.update(dt, tc, obs_, n);
         if (caravana.v) caravana.update(dt, {focus, tc.camera, tc.vel, &g, tc.hour, tc.night, tc.rain, trafficDensity() * traffic.ease, tc.fill, pc >= 0, keep, keepR});
@@ -692,7 +692,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       const bool horn = pc >= 0 && cars[pc].horn;
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
-      cc.quiet = onMission, cc.keep = keep, cc.keepR = keepR;
+      cc.quiet = onMission, cc.huida = onMission && crime.wanted.stars() > 0, cc.keep = keep, cc.keepR = keepR;
       { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); if (crowd.supplied()) multitud.density = people01, multitud.update(dt, cc, crowd); }
       traffic.limit = cochesMas, crowd.limit = genteMas;
       boarders();

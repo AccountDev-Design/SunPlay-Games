@@ -58,9 +58,13 @@ GTA VI The Single Edition (sunplay/apps/gta-vi-single/)
   "Grand Theft Auto" y "GTA" son marcas de Take-Two Interactive.
   Letra: Figtree, de Erik Kennedy, SIL Open Font License 1.1
     (sunplay/assets/fonts/OFL.txt).
-  Voces: grabaciones generadas en el PC con sherpa-onnx (Apache-2.0,
-  https://github.com/k2-fsa/sherpa-onnx) y estos modelos de Piper, con tono y
-  ritmo cambiados. Los modelos no se incluyen. Ninguna voz imita a un actor.
+  Voces: grabaciones generadas por ordenador, en el PC, con sherpa-onnx
+  (Apache-2.0, https://github.com/k2-fsa/sherpa-onnx). Los modelos no se
+  incluyen. Ninguna voz imita a un actor.
+  La calle (gp4/voces_N.voz): Supertonic 2, de Supertone Inc. (codigo MIT,
+    modelo OpenRAIL-M) y Kokoro 1.0, de hexgrad (Apache-2.0).
+  La historia (gp4/voces.bin): estos modelos de Piper, con tono y ritmo
+  cambiados.
     es_MX "ald" (medium), de rmcpantoja: dominio publico (Unlicense).
     es_MX "claude" (high), de HirCoir: Apache-2.0.
     es_AR "daniela" (high), de larcanio, a partir de OpenSLR 61 (Google):

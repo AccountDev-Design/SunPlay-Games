@@ -589,7 +589,7 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
   stats.maxWait = std::max(stats.maxWait, (int)d.blocked);
   if (why == OBST && hit >= 0 && obs[hit].car >= 0 && d.blocked > 8 && !(*v_)[obs[hit].car].driver) {
     blame[obs[hit].car] = fmaxf(blame[obs[hit].car], d.blocked);
-    if (d.blocked > 14 && (*v_)[obs[hit].car].mode == CarMode::Loose) c.pasa = 4.5f;   // no viene nadie a quitarlo: se cuela por el lado
+    if (d.blocked > 14 && (*v_)[obs[hit].car].mode == CarMode::Loose && !(mision && c.police)) c.pasa = 4.5f;   // no viene nadie a quitarlo: se cuela por el lado
   }
   if (d.v > 6) d.tries = 0;
   d.honk -= dt;
@@ -611,7 +611,7 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
     for (int k = 0; k < nobs; ++k) {
       const V3 r = obs[k].p - at;
       // Lo que estorba en el carril que se deja no estorba en el otro: si no, quien tiene un coche abandonado justo delante no se cambia nunca
-      if (obs[k].car != i && dist2(obs[k].p, at) < 60 && fabsf(r.x * way.z - r.z * way.x) < 2.4f) return false;
+      if (obs[k].car != i && dist2(obs[k].p, at) < 60 && ((mision && c.police) || fabsf(r.x * way.z - r.z * way.x) < 2.4f)) return false;
     }
     d.lane = l;
     d.dlat -= side;
@@ -766,8 +766,8 @@ void Traffic::recover(int i, float dt, const Context& ctx) {
   }
   // Lleva un buen rato maniobrando, casi siempre porque los demas no le dejan sitio: si nadie lo ve, aparece ya colocado un poco mas alla;
   // si lo ven, se conforma con estar mas o menos encarado. Si no, la calle entera se queda parada detras de el
-  const bool late = d.recover > 16;
-  if (d.recover > 9 && (int)(d.recover * 2) != (int)((d.recover - dt) * 2) && hiddenFrom(ctx, c.p, 5))
+  const bool antes = mision && c.police, late = d.recover > 16 && !antes;   // en mision, las patrullas maniobran como siempre
+  if (!antes && d.recover > 9 && (int)(d.recover * 2) != (int)((d.recover - dt) * 2) && hiddenFrom(ctx, c.p, 5))
     for (float k = 0; k < 60; k += 8) for (float q : {s + k, s - k}) {
       if (q < 6 || q > lanes.stopAt(l) - 9) continue;
       const V3 at = lanes.at(l, q, lanes.offset(l), &dir);
@@ -788,7 +788,7 @@ void Traffic::recover(int i, float dt, const Context& ctx) {
     d.recover = d.blocked = d.wait = 0;
     c.mode = CarMode::Rail;
     c.slip = 0;
-    if (d.tries < 200 && ++d.tries > 2) c.pasa = 5;
+    if (d.tries < 200 && ++d.tries > 2 && !antes) c.pasa = 5;
     const bool ok = d.job == Job::Wander;
     enterLane(i, l, s);
     if (!ok) {  // recalcula su ruta desde aqui
@@ -1070,7 +1070,7 @@ bool Traffic::route(int i, V3 to) {
   const WEdge& E = lanes.E(t);
   const float along = Lanes::dir(t) ? E.len - E.trimB - ts : E.trimA + ts;
   float m;
-  int n = planner.find(d.lane, d.s + 4, Lanes::edge(t), along, false, d.path, RoutePlanner::kMaxPath, &m, E.oneway || d.job == Job::Emergency ? -1 : Lanes::dir(t));   // con prisa, por el lado de la calle que sea
+  int n = planner.find(d.lane, d.s + 4, Lanes::edge(t), along, false, d.path, RoutePlanner::kMaxPath, &m, E.oneway || (d.job == Job::Emergency && !mision) ? -1 : Lanes::dir(t));   // con prisa, por el lado de la calle que sea
   if (!n) n = planner.find(d.lane, d.s + 4, Lanes::edge(t), along, false, d.path, RoutePlanner::kMaxPath, &m);
   if (!n) return false;
   d.npath = (int16_t)n, d.ipath = 0;

@@ -49,7 +49,8 @@ static File app[] = {{"ciudad.bin", (uint8_t*)0x90000000, NEON_A}, {"comun.gp4",
 constexpr uint32_t kRoom = 1 << 20;
 #elif defined(VI)  // apps/gta-vi-single/sim/spx.sh
 static File app[] = {{"gp4/mundo.bin", (uint8_t*)0x90000000, VI_1}, {"gp4/comun.gp4", (uint8_t*)0x91000000, VI_2}, {"gp4/coches.bin", (uint8_t*)0x92000000, VI_3}, {"gp4/interiores.bin", (uint8_t*)0x95000000, VI_4},
-                     {"gp4/interfaz.bin", (uint8_t*)0x95800000, VI_5}, {"gp4/audio.gp4", (uint8_t*)0x96000000, VI_6}, {"gp4/voces.bin", (uint8_t*)0x97000000, VI_7}};
+                     {"gp4/interfaz.bin", (uint8_t*)0x95800000, VI_5}, {"gp4/audio.gp4", (uint8_t*)0x96000000, VI_6}, {"gp4/voces.bin", (uint8_t*)0x97000000, VI_7},
+                     {"gp4/figuras.bin", (uint8_t*)0x95C00000, VI_8}, {"gp4/voces_1.voz", (uint8_t*)0x98000000, VI_9}, {"gp4/voces_2.voz", (uint8_t*)0x99400000, VI_10}, {"gp4/voces_3.voz", (uint8_t*)0x9A200000, VI_11}, {"gp4/voces_4.voz", (uint8_t*)0x9AC00000, VI_12}};
 constexpr uint32_t kRoom = 1 << 20;
 #else
 constexpr uint32_t kRoom = 65536;

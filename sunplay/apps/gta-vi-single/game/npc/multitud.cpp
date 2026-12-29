@@ -166,7 +166,7 @@ void Multitud::streets(const Crowd::Context& c) {
   const int zone = w_->zoneAt(x, z);
   const float open = share_ * PI * R * R * .001f * kOpenD[zone % WZ_COUNT] * hourly(zone, c.hour) * (1 - .85f * c.rain) * density;
   all += open;
-  const float top = (float)std::min(limit, kMax - 12) * (c.quiet ? .62f : 1.f), k = all > top ? top / all : 1;   // en mision, menos bulto
+  const float top = (float)std::min(limit, kMax - 12) * (c.huida ? .10f : c.quiet ? .60f : 1.f), k = all > top ? top / all : 1;   // en mision, menos bulto
   for (int i = 0; i < nst_; ++i) for (float& q : st_[i].want) q *= k;
   wantOpen_ = open * k, stats.want = all * k;
 }
@@ -388,13 +388,13 @@ void Multitud::corner(Gente& q) {
   const int end = q.dir > 0 ? 1 : 0, n = end ? E.b : E.a;
   const WNode& N = w_->node[n];
   const int arm = t_->lanes.armOf(n, q.edge, end), out = end ? -q.side : q.side;
-  if (N.narms >= 3 && (N.type == WN_SIGNAL || (N.type == WN_STOP && !ctx_.quiet)) && q.st != St::Run && !q.crossed && rng_.f() < .5f) {
+  if (N.narms >= 3 && (N.type == WN_SIGNAL || (N.type == WN_STOP && !ctx_.quiet)) && q.st != St::Run && !q.crossed && !ctx_.quiet && rng_.f() < .5f) {
     q.st = St::Wait, q.next = (int16_t)n, q.nside = (int8_t)arm, q.t = 0;
     q.to = w_->along(q.edge, end ? E.len - E.trimB - 3 : E.trimA + 3, (float)q.side * (E.hw + .55f + 1.1f * q.u * rng_.f())), q.to.y += .14f;
     return;
   }
   q.crossed = false;
-  const int m = N.narms > 1 ? (arm + out + N.narms) % N.narms : arm, ar = w_->arm[N.firstArm + m], e2 = ar >> 1, end2 = ar & 1;
+  const int m = t_->lanes.around(n, arm, out), ar = w_->arm[N.firstArm + m], e2 = ar >> 1, end2 = ar & 1;
   if (N.narms <= 1 || w_->edge[e2].sw <= 0) { q.dir = (int8_t)-q.dir, q.u = 1 - q.u; return; }
   if (q.st != St::Run) q.st = St::Corner;
   q.next = (int16_t)e2, q.ndir = end2 ? -1 : 1, q.nside = (int8_t)(end2 ? out : -out);
@@ -610,7 +610,7 @@ void Multitud::update(float dt, const Crowd::Context& c, Crowd& C) {
   }
   top_ = last, owed_ += dt, ctx_ = c;
   // Donde sobra gente (se ha hecho de noche, llueve), se va quien no se ve
-  if (top_ && S.all > stats.want + 14) if (const int i = (int)(rng_.u() % (uint32_t)top_); g[i].folk >= 0 && g[i].lead < 0 && unseen(c, g[i].p)) drop(i, C);
+  for (int n = c.huida ? 6 : 1; n > 0 && top_ && S.all > stats.want + 14; --n) if (const int i = (int)(rng_.u() % (uint32_t)top_); g[i].folk >= 0 && g[i].lead < 0 && unseen(c, g[i].p)) drop(i, C);
   exchange(c, C);
   populate(c, C, c.fill ? 90 : S.all < stats.want - 40 ? 5 : 3);
 }

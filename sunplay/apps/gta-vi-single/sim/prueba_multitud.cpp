@@ -14,6 +14,32 @@ static float plano(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z -
 struct Sitio { const char* name; float x, z, hour; int least; };   // least: gente a la vista, de media
 static const Sitio kSitio[] = {{"centro, mediodia", 3612, 1900, 12, 25}, {"centro, tarde", 3300, 1900, 18, 12}, {"financiero, mediodia", 2700, 1500, 13, 18}, {"paseo de la playa", 3560, 2250, 16, 15}, {"residencial", 3000, 2600, 17, 8},
                                {"industrial, manana", 1500, 2500, 10, 1}, {"suburbio", 1700, 3300, 11, 1}, {"centro, madrugada", 3612, 1900, 3.5f, 0}};
+// Se admite una, la del nodo 379 en los dos sentidos: un cruce muy oblicuo. Esquinas en las que, al pasar de una acera a la de la calle siguiente, se pisa la calzada de cualquiera de las dos
+static int invaden(const WorldData& w, const Lanes& L, int& all) {
+  int bad = 0;
+  auto lejos = [&](int e, V3 p) {                // distancia al eje de la calle
+    float d = 1e9f;
+    for (float s = 0; s <= w.edge[e].len; s += 1) d = fminf(d, plano(w.along(e, s, 0), p));
+    return d;
+  };
+  for (int e = 0; e < w.nedge; ++e) for (int k = 0; k < 4; ++k) {
+    const WEdge& E = w.edge[e];
+    const int end = k & 1, side = k & 2 ? 1 : -1, n = end ? E.b : E.a, arm = L.armOf(n, e, end), out = end ? -side : side;
+    const WNode& N = w.node[n];
+    if (E.sw <= 0 || N.narms < 3) continue;
+    const int ar = w.arm[N.firstArm + L.around(n, arm, out)], e2 = ar >> 1, end2 = ar & 1;
+    const WEdge& F = w.edge[e2];
+    if (F.sw <= 0) continue;
+    const V3 a = w.along(e, end ? E.len - E.trimB - 3 : E.trimA + 3, side * (E.hw + 1.2f)), b = w.along(e2, end2 ? F.len - F.trimB - 3 : F.trimA + 3, (end2 ? out : -out) * (F.hw + 1.2f));
+    float in = 0;
+    for (int j = 0; j <= 12; ++j) {
+      const V3 p = a + (b - a) * (j / 12.f);
+      in = fmaxf(in, fmaxf(E.hw - lejos(e, p), F.hw - lejos(e2, p)));
+    }
+    ++all, bad += in > 1.2f;
+  }
+  return bad;
+}
 int main(int n, char** v) {
   if (n < 2) return puts("prueba_multitud RAIZ [CARPETA]"), 1;
   static Partida P(v[1]);
@@ -110,6 +136,9 @@ int main(int n, char** v) {
   puts("Que hacen");
   check(filas >= 5 && artistas >= 1 && publico >= 4 && suelo >= 3, "filas, artistas, publico y gente sentada en el suelo", "%.0f, %.0f, %.0f y %.0f", filas, artistas, publico, suelo);
   check(!dentro, "nadie entra en un edificio", "%.0f", dentro);
+  int esquinas = 0;
+  const int mal = invaden(P.w, s.traffic.lanes, esquinas);
+  check(esquinas > 4000 && mal <= 2, "nadie dobla la esquina por la calzada", "%.0f de %.0f esquinas", mal, esquinas);
   check(!M.stats.seen, "nadie aparece a la vista", "%.0f", M.stats.seen);
   check(gemelos <= 2, "no hay dos iguales uno al lado del otro", "%.0f", gemelos);
   puts(gFail ? "MAL" : "Multitud: bien");

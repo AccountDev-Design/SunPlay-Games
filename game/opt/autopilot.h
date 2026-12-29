@@ -88,6 +88,13 @@ struct Autopilot {
       if (!q.on) continue;
       const V3 o = q.p - p;
       const float al = dot(o, c.fwd()), lt = fabsf(dot(o, c.side()));
+#ifdef GP4_VI
+      if (al > 0 && al < 6 + v * 1.4f && lt < 1.7f) {   // quien esta en la acera no obliga a parar: solo quien pisa la calzada
+        float at, side;
+        const int e = s.world->nearestEdge(q.p.x, q.p.z, 30, &at, &side);
+        if (e >= 0 && s.world->edge[e].sw > 0 && fabsf(side) > s.world->edge[e].hw + .1f) continue;
+      }
+#endif
       if (al > 0 && al < 6 + v * 1.4f && lt < 1.7f) want = fminf(want, fmaxf(0, (al - 5) * .6f));
     }
     bool waiting = false;

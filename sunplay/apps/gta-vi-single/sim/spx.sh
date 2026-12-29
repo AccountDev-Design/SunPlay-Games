@@ -4,7 +4,7 @@
 set -e; T=$(realpath -m "${1:-/tmp/vi_spx}"); cd "$(dirname "$0")/../../.."; mkdir -p "$T"
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf-}; P=$(realpath ../build/apps/gta-vi-single/paquete)
 DEF="-DVI"; CARGA=""; i=1
-for f in mundo.bin:0x90000000 comun.gp4:0x91000000 coches.bin:0x92000000 interiores.bin:0x95000000 interfaz.bin:0x95800000 audio.gp4:0x96000000 voces.bin:0x97000000; do
+for f in mundo.bin:0x90000000 comun.gp4:0x91000000 coches.bin:0x92000000 interiores.bin:0x95000000 interfaz.bin:0x95800000 audio.gp4:0x96000000 voces.bin:0x97000000 figuras.bin:0x95C00000 voces_1.voz:0x98000000 voces_2.voz:0x99400000 voces_3.voz:0x9A200000 voces_4.voz:0x9AC00000; do
   DEF="$DEF -DVI_$i=$(stat -Lc %s "$P/gp4/${f%:*}")"; CARGA="$CARGA -device loader,force-raw=on,file=$P/gp4/${f%:*},addr=${f#*:}"; i=$((i + 1))
 done
 F="-march=rv32imafc_zicsr_zifencei -mabi=ilp32f -std=gnu++2b -O2 -fno-rtti -fno-exceptions -fno-threadsafe-statics -I. -Isdk/include $DEF"

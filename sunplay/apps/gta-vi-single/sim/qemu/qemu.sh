@@ -39,7 +39,7 @@ corre() ( # escena nombre
   L="-device loader,force-raw=on,file=$O"
   timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/comun.gp4.q,addr=0x91000000 $L/coches.bin.q,addr=0x92000000 \
     $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/figuras.bin.q,addr=0x95C00000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 \
-    $L/voces_1.voz.q,addr=0x98000000 $L/voces_2.voz.q,addr=0x99200000 $L/voces_3.voz.q,addr=0x9A000000 $L/voces_4.voz.q,addr=0x9AA00000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
+    $L/voces_1.voz.q,addr=0x98000000 $L/voces_2.voz.q,addr=0x99400000 $L/voces_3.voz.q,addr=0x9A200000 $L/voces_4.voz.q,addr=0x9AC00000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
 export -f corre; export O D
 H="situacion;imagen;media ms;peor;lentas;logica;preparar;geometria;relleno;interfaz;triangulos;detalle"
 T="situacion;p95;p99;trafico us;max;coches;max;dinamica;max;suelo;max;paredes;max;contactos;max;vecinos;max;efectos;max;completa;simple;dormidos"

@@ -1017,7 +1017,7 @@ void Game::scrBench() {
 void Game::scrCredits() {
   static const char* const T[] = {
       "*GTA VI", "*The Single Edition", "", "Edición para un jugador", "SunPlay Games", "", "#Historia, mundo, motor, arte y música", "Hechos para esta edición", "", "#Con", "Jason y Lucía", "Teo Varela", "Marisol", "Nadia Roldán", "Chispa", "Inspectora Salgado", "Aurelio Montt", "y los 6.000 vecinos de la bahía", "",
-      "#Voces", "Generadas por ordenador con Piper", "«claude» (es_MX), HirCoir, Apache-2.0", "«ald» (es_MX), rmcpantoja, dominio público", "«daniela» (es_AR), larcanio, CC BY-SA 4.0", "sobre OpenSLR 61, de Google", "Ninguna imita a un actor real", "", "#Letra", "Figtree, de Erik Kennedy, SIL OFL 1.1", "", "#Motor",
+      "#Voces", "Generadas por ordenador", "La calle: Supertonic 2, de Supertone (OpenRAIL-M),", "y Kokoro, de hexgrad (Apache-2.0)", "La historia, con Piper:", "«claude» (es_MX), HirCoir, Apache-2.0", "«ald» (es_MX), rmcpantoja, dominio público", "«daniela» (es_AR), larcanio, CC BY-SA 4.0", "sobre OpenSLR 61, de Google", "Ninguna imita a un actor real", "", "#Letra", "Figtree, de Erik Kennedy, SIL OFL 1.1", "", "#Motor",
       "gp4, con ideas de a3d (Apache-2.0)", "Corre en ESP32-P4 sobre SunPlay OS", "", "#Aviso", "Proyecto personal de aficionado.", "Historia, ciudad, misiones y diálogos", "originales. Lo que aquí se cuenta de Jason", "y Lucía es interpretación de esta edición.", "«Grand Theft Auto» y «GTA» son marcas de", "Take-Two Interactive. Este juego no está", "afiliado a Rockstar Games ni a Take-Two,", "ni cuenta con su respaldo, y no usa", "ningún material suyo.", "", "", "Gracias por jugar."};
   constexpr int N = (int)(sizeof T / sizeof *T);
   ui.backdrop(20);

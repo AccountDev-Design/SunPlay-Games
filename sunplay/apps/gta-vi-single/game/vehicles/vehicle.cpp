@@ -54,6 +54,7 @@ int Vehicles::spawn(ModelKind k, int paint, V3 p, float yaw, CarMode m) {
       v_[i].paint = (uint8_t)(paint & (vi::kPaints - 1));
       GroundHit h;
       if (c_->ground(p.x, p.z, p.y + 2, h)) v_[i].p.y = h.y, v_[i].n = h.n, v_[i].mat = h.mat;
+      if (m == CarMode::Loose) fleet.makeRoom(p, dims(k).length * .5f + 3);
       return i;
     }
   return -1;
@@ -86,10 +87,10 @@ int Vehicles::bring(int id, V3 p, float yaw, CarMode m) {
   fleet.activate(id, i);
   return i;
 }
-bool Vehicles::parkedNear(V3 p, float r) const {
+bool Vehicles::parkedNear(V3 p, float r, bool todos) const {
   for (int k = 0; k < fleet.nnear; ++k) {
     const Fleet::Car& f = fleet.car[fleet.near[k]];
-    if ((f.st == Fleet::St::Parked || f.st == Fleet::St::Left) && (f.x - p.x) * (f.x - p.x) + (f.z - p.z) * (f.z - p.z) < r * r && fabsf(f.y - p.y) < 3) return true;
+    if ((f.st == Fleet::St::Parked || f.st == Fleet::St::Left) && (f.x - p.x) * (f.x - p.x) + (f.z - p.z) * (f.z - p.z) < r * r && fabsf(f.y - p.y) < 3 && (todos || !fleet.visiting(fleet.near[k]))) return true;
   }
   return false;
 }

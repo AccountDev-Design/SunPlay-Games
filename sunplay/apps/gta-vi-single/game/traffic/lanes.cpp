@@ -58,6 +58,27 @@ void Lanes::curve(Lane a, Lane b, Curve& c) const {
   const V3 p = at(a, length(a), offset(a), &da), q = at(b, 0, offset(b), &db);
   c.set(p, da, q, db);
 }
+int Lanes::around(int n, int arm, int out) const {
+  const WNode& N = w->node[n];
+  if (N.narms < 2) return arm;
+  auto dir = [&](int m) {                        // hacia donde sale ese brazo, un poco mas alla del cruce
+    const int ar = w->arm[N.firstArm + m], e = ar >> 1;
+    const float s = fminf(9, w->edge[e].len * .5f);
+    const V3 p = w->along(e, ar & 1 ? w->edge[e].len - s : s, 0);
+    return atan2f(p.z - N.z, p.x - N.x);
+  };
+  const float a = dir(arm);
+  int best = arm;
+  float bd = 1e9f;
+  for (int m = 0; m < N.narms; ++m) {
+    if (m == arm) continue;
+    float d = (dir(m) - a) * (float)out;
+    while (d <= 0) d += 2 * PI;
+    while (d > 2 * PI) d -= 2 * PI;
+    if (d < bd) bd = d, best = m;
+  }
+  return best;
+}
 int Lanes::armOf(int n, int e, int end) const {
   const WNode& k = w->node[n];
   for (int i = 0; i < k.narms; ++i)

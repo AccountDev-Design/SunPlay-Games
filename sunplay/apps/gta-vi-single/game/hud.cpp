@@ -66,7 +66,7 @@ void Game::actions(float) {
       bool car = prompt_.what == Do::EnterCar || prompt_.what == Do::Jack;
       if (!car) {
         const int c = S.cars.nearest(P.p, 2.4f);
-        car = (c >= 0 && S.cars[c].mode != CarMode::Rail && !S.cars[c].driver) || S.cars.parkedNear(P.p, 2.6f);
+        car = (c >= 0 && S.cars[c].mode != CarMode::Rail && !S.cars[c].driver) || S.cars.parkedNear(P.p, 2.6f, true);
       }
       if (car) add(I_CAR, A_VEHICLE);
     }

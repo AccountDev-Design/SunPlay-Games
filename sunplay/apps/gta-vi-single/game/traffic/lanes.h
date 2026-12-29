@@ -27,6 +27,9 @@ class Lanes {
   V3 at(Lane l, float s, float lat, V3* dir = nullptr) const;  // s desde el inicio del carril
   void curve(Lane from, Lane to, Curve& c) const;
   int armOf(int node, int e, int end) const;       // posicion del tramo entre los brazos del cruce
+  // La calle que sigue doblando la esquina por ese lado, sin pisar la calzada. `out`: 1 o -1, lado de la acera visto saliendo del cruce.
+  // Los brazos de un cruce no estan guardados en orden de giro: hay que mirar hacia donde sale cada uno
+  int around(int node, int arm, int out) const;
   int outgoing(Lane l, Lane* out, int max) const;  // carriles a los que se puede seguir
   float turn(Lane from, Lane to) const;            // giro en radianes: + izquierda, - derecha
   // Punto mas cercano de la red. Devuelve el carril de ese lado, o -1. La altura decide entre la autopista y la calle de debajo.

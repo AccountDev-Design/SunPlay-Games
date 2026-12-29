@@ -83,6 +83,7 @@ class Traffic {
   int limit = 26;                   // lo ajusta el medidor de rendimiento
   float ease = 1;                   // menos trafico durante los circuitos
   int guests = 0;                   // patrullas activas: por cada una circulan menos coches normales
+  bool mision = false;               // en plena mision las patrullas conducen como en la 1.4.0: la dificultad no cambia
   float blame[Vehicles::kMax] = {};  // coche sin nadie que tiene a otro parado: segundos que lleva estorbando (Session::clearRoad lo quita)
   void detach(int car);             // el coche deja de ser del trafico (lo conduce otro o se queda sin nadie)
   int hire(CarKind k, V3 near, float minD) const { return v_->fleet.find(k, near, minD); }   // un vehiculo de servicio que ya circula: taxi, autobus

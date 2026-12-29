@@ -12,7 +12,10 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.4.0:** 3.500 vehículos distintos, cada uno con quien lo conduce, y 6.000 vecinos con familia, amigos, trabajo y
+**Novedades de la 1.5.0:** aceras y calzadas con cientos de personas y coches alrededor, voces nuevas con conversaciones y
+reacciones, subtítulos que se pueden leer y una resolución que no cambia sola ([19](19_gta_vi_calle.md)).
+
+**De la 1.4.0:** 3.500 vehículos distintos, cada uno con quien lo conduce, y 6.000 vecinos con familia, amigos, trabajo y
 horario ([18](18_gta_vi_poblacion.md)).
 
 **De la 1.3.0:** vehículos que vuelan, caen y vuelcan, personas que salen despedidas y se levantan, cámara lenta en los
@@ -28,15 +31,15 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.4.0.spg` (62 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.5.0.spg` (@MB@ MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
-No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa 71 MB, así que no cabe en
+No hace falta ningún otro archivo, Internet ni volver a grabar la consola. Instalado ocupa @INST@ MB, así que no cabe en
 el almacenamiento interno: se juega desde la memoria USB y tiene que seguir puesta. Las partidas se guardan donde
 diga la configuración de SunPlay OS.
 
-Con un concentrador la memoria va a 1 MB/s. A esa velocidad, la instalación tardaría unos dos minutos y
+Con un concentrador la memoria va a 1 MB/s. A esa velocidad, la instalación tardaría unos tres minutos y
 la carga del juego, unos 8 segundos (cálculo, no medida).
 
 | Tecla | A pie | En vehículo |
@@ -89,7 +92,7 @@ Todo se cambia en *Configuración*, y se recuerda.
 | Menús, 109 ajustes, 18 locales, fotos y galería | Sí | No |
 | Partidas con cortes de corriente y archivos dañados | Sí, 351 cortes y 4.000 daños | No |
 | Tareas en paralelo, sin carreras | Sí, con detector | No |
-| Resolución y detalle automáticos | Sí, con una carga fingida | No |
+| Resolución fija y detalle automático | Sí, con una carga fingida | No |
 | Sonido y voces | Que cada frase tiene grabación. **Nadie las ha escuchado en la consola** | No |
 | 30 fotogramas por segundo | Solo estimado | No |
 
@@ -106,12 +109,12 @@ Resultados de la última pasada:
 
 ## Rendimiento estimado
 
-La imagen interna es de 400 × 240 y sube a 474 × 284 en *Alto*; si algo no llega a tiempo, primero baja el detalle
-y la distancia, y después la resolución, hasta 320 × 192. Siempre llena los 800 × 480. No es 480 × 288 exactos
-porque el amplificador del P4 solo admite pasos de 1/16.
+La salida es siempre de 800 × 480, punto a punto. En *Fluida*, la de fábrica, el mundo se calcula a 400 × 240 y cada punto
+ocupa cuatro iguales; en *Nítida*, a 800 × 480 y hasta 20 imágenes por segundo. **La resolución no cambia sola**: si algo no
+llega a tiempo, baja el detalle de lo lejano.
 
-Código máquina del P4 en QEMU, con dos modelos. El *simple* cuenta 1,7 ciclos por instrucción; el *de cachés*, además,
-lo que se espera a la PSRAM. **Ninguno es una medida.** El presupuesto es 33,3 ms.
+Código máquina del P4 en QEMU, contando 1,7 ciclos por instrucción. **No es una medida.** El presupuesto es 33,3 ms en *Fluida*
+y 50 en *Nítida*.
 
 | Escena | Simple: media · peor | De cachés: media · pesimista |
 |---|---|---|
@@ -162,11 +165,11 @@ los tres juntos no está medido. Los detalles del concentrador están en [09](09
 
 | Pedido | Qué hay |
 |---|---|
-| 480 × 288 | 474 × 284, por el amplificador; por defecto, 400 × 240 |
+| 800 × 480 a 30 imágenes por segundo | Una cosa o la otra: *Fluida*, con el mundo a 400 × 240, o *Nítida*, hasta 20 por segundo |
 | Lista cerrada de superficies por zona | Diferencias de hasta 0,4 km²: más agua y menos parques |
-| Vecinos y coches a la vista | De fábrica, unos 26 vecinos y 28 coches con cuerpo; el resto sigue su vida sin dibujarse |
+| Vecinos y coches a la vista | De 15 a 60 personas y de 7 a 30 vehículos a la vista en la ciudad, según el sitio ([19](19_gta_vi_calle.md)); el resto sigue su vida sin dibujarse |
 | Reflejos | Agua, cristales y suelo mojado con un reflejo aproximado, no de la escena real |
-| Voz de cada vecino | Seis voces con tono y ritmo variados, más ocho de personajes |
+| Voz de cada vecino | Dieciséis voces con tono variado, más ocho de personajes |
 | Tienda en línea | No: la tienda es del juego, con dinero del juego |
 
 **Pendiente:** todo lo de la placa; escuchar las voces y ajustar volúmenes; y comprobar que la historia engancha
@@ -203,8 +206,8 @@ medía 2 km² y cargaba ciudad ya dibujada: a 14 km² no cabía, y por eso el mu
 | Consola | `puerto.cpp` | Lo único que conoce SunPlay OS |
 | Pruebas | `sim/` | Simulador, robot, detectores y QEMU |
 
-El motor `core/` tiene opciones nuevas que solo se activan con `GP4_VI`: relleno por ventanas, para que 474 × 284
-quepan en los 225 KB internos que ya había; carrocerías con variantes; y bruma que se acerca si falta tiempo.
+El motor `core/` tiene opciones nuevas que solo se activan con `GP4_VI`: relleno por ventanas de 36 líneas, para que
+800 × 480 quepan en los 225 KB internos que ya había; carrocerías con variantes; y bruma que se acerca si falta tiempo.
 
 **Dos cosas que no se ven en el PC.** En la PSRAM del P4 no funcionan las operaciones atómicas compuestas (`++`,
 `exchange`): lo que las use va en memoria interna. Y la tarea que construye la ciudad lee sectores que el juego pone y
@@ -213,8 +216,9 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.4.0.spg
-sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos: graba las voces en el PC
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.5.0.spg
+sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos de la historia
+sunplay/apps/gta-vi-single/herramientas/voces2.sh # solo si cambian las frases de la calle: graba las nuevas
 ```
 
 Hacen falta Python 3 con numpy, scipy, pillow, shapely 2.1 y fonttools; g++; y el compilador de ESP-IDF 5.5. Las voces
@@ -236,6 +240,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 | `prueba_fisica` · `prueba_banco` | Lo de [16](16_gta_vi_fisica.md) |
 | `prueba_accidentes` | Los 16 escenarios de [17](17_gta_vi_accidentes.md), y lo que nunca debe pasar |
 | `prueba_poblacion` | Lo de [18](18_gta_vi_poblacion.md): el padrón dato a dato y la ciudad en marcha |
+| `prueba_multitud` · `prueba_dialogos` | Lo de [19](19_gta_vi_calle.md): gente y vehículos a la vista, conversaciones, voces y subtítulos |
 | `prueba_larga` · `prueba_hilos` | Horas seguidas · las cuatro tareas a la vez |
 | `consola/probar.sh` | El paquete dentro de SunPlay OS, con memoria, teclado y ratón |
 | `spx.sh` · `qemu/qemu.sh` | El módulo real del P4 · coste, perfil y atómicas en PSRAM |
@@ -244,6 +249,7 @@ build/sim_vi/prueba_campana RAIZ 0 22 1          # RAIZ/gp4 contiene los recurso
 
 ## Licencias
 
-Letra Figtree (SIL OFL 1.1). Voces generadas en el PC con modelos de Piper: `ald` (es_MX, dominio público), `claude`
+Letra Figtree (SIL OFL 1.1). Voces de la calle: Supertonic 2 (OpenRAIL-M) y Kokoro (Apache-2.0). Voces de la historia, de
+Piper: `ald` (es_MX, dominio público), `claude`
 (es_MX, Apache-2.0) y `daniela` (es_AR, CC BY-SA 4.0). No imitan a ningún actor. La lista completa está en
 [NOTICE](../NOTICE) y en los créditos del juego.

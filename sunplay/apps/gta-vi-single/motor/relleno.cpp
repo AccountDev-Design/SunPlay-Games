@@ -472,8 +472,9 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
 
 // A 800x480, lo macizo de cierto tamano: dos filas de una vez. Por dentro, bloques de 2x2 con una sola lectura de textura; en los bordes,
 // punto a punto. Los contornos salen a la resolucion completa de la pantalla y cuesta la mitad que pintar cada punto
+// (Va en la memoria grande, con la cache delante: la interna es de lo que usa el modo de 30 imagenes por segundo.)
 template <int TX, int OP>
-GP4_HOT void fill2(const STri& t, const Target& T, int yTop, int yBot) {
+void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
   int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
@@ -879,7 +880,7 @@ GP4_HOT void Gfx::closeBlocks(int core, int y0, int y1, const uint16_t* work, fl
 // Copia la franja a la imagen final: cielo donde no hay geometria, niebla donde esta lejos. A la vez deja la profundidad a cero para la
 // siguiente. Con zoom 2 cada punto sale como un cuadrado de 2x2.
 template <int ZOOM, bool VEIL>
-GP4_HOT void Gfx::output(int y0, int y1, uint16_t* work) {
+GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
   const uint32_t fogMax = (uint32_t)fogMaxZ_, clear = fogMax << 16;
   const int fs = fogShift_, w2 = W_ >> 1, next = W_;   // en palabras: una fila de la salida, con zoom 2, mide W_
   const uint8_t* const ft = fogTab_;

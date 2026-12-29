@@ -4,7 +4,7 @@
     voces2.py CARPETA_DEL_GUION SALIDA CARPETA_DE_MODELOS CARPETA_CACHE [banco...]
 
 Cada archivo de herramientas/guion da un banco, SALIDA/voces_N.voz, que el juego abre solo: anadir frases o voces no toca el motor. Los
-modelos (Supertonic 2, MIT; Kokoro 1.0, Apache 2.0) se ejecutan aqui, en el PC; en la consola solo se reproduce el resultado. Ninguna voz
+modelos (Supertonic 2, codigo MIT y modelo OpenRAIL-M; Kokoro 1.0, Apache 2.0) se ejecutan aqui, en el PC; en la consola solo se reproduce el resultado. Ninguna voz
 imita a nadie. Cada toma se escucha con un reconocedor de voz y, si no se entiende, se repite.
 
 Banco: cabecera "VOZ2" (64 bytes), perfiles (24 bytes), frases (32 bytes) ordenadas por caso y perfil, textos y sonido. Cada pieza de

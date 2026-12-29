@@ -55,6 +55,8 @@ class Fleet {
   bool visit(uint32_t key, V3 p, float yaw, int zone, uint32_t dice);   // false: esa plaza ya la tiene alguien o no queda nadie que venga
   void leaveFar(V3 focus, float r);              // los que quedan lejos vuelven a su garaje
   int visits() const { return nvisit_; }
+  bool visiting(int i) const { for (int k = 0; k < nvisit_; ++k) if (visit_[k].id == i) return car[i].st == St::Parked; return false; }   // aparcado de paso
+  void makeRoom(V3 p, float r) { for (int k = 0; k < nvisit_; ++k) if (Car& c = car[visit_[k].id]; c.st == St::Parked && (c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < r * r) home(visit_[k].id); }
   int find(CarKind k, V3 at, float minD) const;  // el mas cercano de esa clase que circula a mas de minD; si no hay, uno de la cochera; o -1
   void activate(int i, int slot) { car[i].st = St::Active, car[i].slot = (int16_t)slot, car[i].guia = 0; }
   void toLight(int i, Lane l, float s, float v); // con su conductor al volante

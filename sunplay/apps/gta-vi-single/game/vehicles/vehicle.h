@@ -132,7 +132,8 @@ class Vehicles {
   int takeParked(V3 p, float maxD);           // convierte un aparcado del mapa en vehiculo
   int takeOwn(int id, V3 p, float maxD);      // lo mismo con uno concreto: el de quien va a cogerlo
   void updateParked(V3 focus);                // los que se quedan lejos vuelven a su ficha
-  bool parkedNear(V3 p, float r) const;       // hay un aparcado sin cuerpo a menos de r
+  // Hay un aparcado sin cuerpo a menos de r. Los que estan de paso no cuentan si no se piden: dejan sitio a quien lo necesite (spawn)
+  bool parkedNear(V3 p, float r, bool todos = false) const;
   Fleet fleet;
   Destrozos destrozos;                        // piezas sueltas, humo y chispas
   // Hueco libre para aparecer: sin otros coches a menos de `r`.
