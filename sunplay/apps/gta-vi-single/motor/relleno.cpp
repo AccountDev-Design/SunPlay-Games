@@ -86,34 +86,35 @@ GP4_INLINE void cover(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, u
 }
 // Tramo de bloques de 2x2, a 800x480: una lectura de textura para los cuatro puntos. `c` apunta a la fila de arriba; n, bloques.
 // La profundidad si es la de cada fila (dzr: de una a la siguiente): con una para las dos, en el suelo las sombras salian a rayas.
-// SAME: en lo que esta de pie apenas cambia de una fila a la otra, y ahi basta con una
-template <bool TEX, int OP, bool PLAIN, bool SAME>
+// SAME: en lo que esta de pie apenas cambia de una fila a la otra, y ahi basta con una. SIDE: muy de canto, cada punto lleva la suya
+template <bool TEX, int OP, bool PLAIN, bool SAME, bool SIDE>
 GP4_INLINE void quads(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr, uint32_t l, uint32_t dl, uint32_t uv, uint32_t duv, const TexView tv, const uint8_t* lut) {
   const uint8_t* row = lut + ((l >> 12) & 0xF80);
   const uint16_t flat = PLAIN && !TEX ? *(const uint16_t*)row : 0;
   KEEP(row);
   uint16_t *d = c + ROW, *const e = c + n * 2;
   do {
-    const uint32_t zi = z >> 16, zj = SAME ? zi : (z + dzr) >> 16;
+    const uint32_t zl = SIDE ? z - (uint32_t)((int32_t)dz >> 2) : z, zr = SIDE ? zl + (uint32_t)((int32_t)dz >> 1) : z;   // dz: de un bloque al siguiente
+    const uint32_t zi = zl >> 16, zj = SAME ? zi : (zl + dzr) >> 16, zk = SIDE ? zr >> 16 : zi, zm = SIDE ? (zr + dzr) >> 16 : zj;
     auto color = [&]() DENTRO { return !TEX && PLAIN ? 0 : TEX ? texel(tv, uv) : 0; };
     auto tono = [&](uint32_t x) DENTRO -> uint32_t { return !PLAIN ? shade(lut, (l >> 12) & 0xF80, x) : TEX ? *(const uint16_t*)(row + x) : flat; };
-    if (zi > c[P] && zj > d[P] && zi > c[P + 1] && zj > d[P + 1]) {
+    if (zi > c[P] && zj > d[P] && zk > c[P + 1] && zm > d[P + 1]) {
       HERE;
       const uint32_t x = color();
       if (OP == OP_SOLID || x != kHole) {
         uint32_t k = tono(x);
         k |= k << 16;
-        c[P] = (uint16_t)zi, c[P + 1] = (uint16_t)zi, d[P] = (uint16_t)zj, d[P + 1] = (uint16_t)zj;
+        c[P] = (uint16_t)zi, c[P + 1] = (uint16_t)zk, d[P] = (uint16_t)zj, d[P + 1] = (uint16_t)zm;
         *(uint32_t*)c = k, *(uint32_t*)d = k;
       }
-    } else if (zi > c[P] || zj > d[P] || zi > c[P + 1] || zj > d[P + 1]) {   // un contorno de algo mas cercano
+    } else if (zi > c[P] || zj > d[P] || zk > c[P + 1] || zm > d[P + 1]) {   // un contorno de algo mas cercano
       const uint32_t x = color();
       if (OP == OP_SOLID || x != kHole) {
         const uint16_t k = (uint16_t)tono(x);
         if (zi > c[P]) c[P] = (uint16_t)zi, c[0] = k;
-        if (zi > c[P + 1]) c[P + 1] = (uint16_t)zi, c[1] = k;
+        if (zk > c[P + 1]) c[P + 1] = (uint16_t)zk, c[1] = k;
         if (zj > d[P]) d[P] = (uint16_t)zj, d[0] = k;
-        if (zj > d[P + 1]) d[P + 1] = (uint16_t)zj, d[1] = k;
+        if (zm > d[P + 1]) d[P + 1] = (uint16_t)zm, d[1] = k;
       }
     }
     z += dz, d += 2;
@@ -122,7 +123,7 @@ GP4_INLINE void quads(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
   } while ((c += 2) != e);
 }
 // Lo mismo donde aun no hay nada pintado, que a 800x480 es casi toda la pantalla: ni se lee ni se compara lo que habia. Un solo nivel de luz.
-// STEP: cada cuantos bloques se vuelve a calcular la profundidad. 0, nunca: no cambia en todo el tramo; 4, si en ese trozo no llega a un escalon
+// STEP: cada cuantos bloques se vuelve a calcular la profundidad. 4, si en ese trozo no llega a un escalon; 1, en cada uno; 0, muy de canto: en cada punto
 template <bool TEX, int OP, int STEP>
 GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr, uint32_t l, uint32_t uv, uint32_t duv, const TexView tv, const uint8_t* lut) {
   const uint8_t* row = lut + ((l >> 12) & 0xF80);
@@ -130,7 +131,11 @@ GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
   KEEP(row);
   uint16_t *d = c + ROW, *const e = c + n * 2;
   uint32_t za = 0, zb = 0;
-  auto depth = [&]() DENTRO { za = z >> 16, zb = (z + dzr) >> 16, za |= za << 16, zb |= zb << 16; };
+  auto depth = [&]() DENTRO {
+    if (STEP) { za = z >> 16, zb = (z + dzr) >> 16, za |= za << 16, zb |= zb << 16; return; }
+    const uint32_t l = z - (uint32_t)((int32_t)dz >> 2), r = l + (uint32_t)((int32_t)dz >> 1);
+    za = l >> 16 | (r & 0xFFFF0000u), zb = (l + dzr) >> 16 | ((r + dzr) & 0xFFFF0000u);
+  };
   auto one = [&](int i) DENTRO {
     uint32_t k = flat;
     const uint32_t x = TEX ? texel(tv, uv) : 0;
@@ -146,7 +151,7 @@ GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
     if (c == e) return;
     depth();
   }
-  if (STEP == 1) {
+  if (STEP <= 1) {
     if (n & 1) depth(), z += dz, one(0), c += 2, d += 2;
     for (; c != e; c += 4, d += 4) {
       depth(), z += dz, one(0);
@@ -154,7 +159,6 @@ GP4_INLINE void fresh(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t dzr,
     }
     return;
   }
-  if (STEP == 0) depth();
   if ((e - c) & 2) one(0), c += 2, d += 2;
   for (; c != e; c += 4, d += 4) one(0), one(2);
 }
@@ -569,7 +573,9 @@ GP4_HOT bool tiny(const STri& t, const Target& T, int yTop, int yBot) {
 // A 800x480, lo macizo de cierto tamano: dos filas de una vez. Por dentro, bloques de 2x2 con una sola lectura de textura; en los bordes,
 // punto a punto. Los contornos salen a la resolucion completa de la pantalla y cuesta la mitad que pintar cada punto
 // (Va en la memoria grande, con la cache delante: la interna es de lo que usa el modo de 30 imagenes por segundo.)
-template <int TX, int OP>
+// SIDE: caras muy de canto. De un punto al siguiente la profundidad cambia mas que los tres centimetros que separan una puerta de su pared; con una
+// por bloque salian a rayas, y aqui cada punto lleva la suya. Funcion aparte: juntas no caben en los registros y las demas pagaban un milisegundo
+template <int TX, int OP, bool SIDE = false>
 void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
@@ -588,6 +594,8 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
     zx = (d1 * fdy2 - d2 * fdy1) * ia, zy = (d2 * fdx1 - d1 * fdx2) * ia;
   }
   if ((area < 256 && area > -256) || absF(zx) > 8000.f || absF(zy) > 8000.f) ia = zx = zy = 0;
+  const float zmin = minF(z0, minF(z1, z2)), azx = absF(zx) * 1.08f;
+  if (!SIDE && absF(zx) * zs > zmin * zmin * .05f && maxF(z0, maxF(z1, z2)) * 40.f > zs) return fill2<TX, OP, true>(t, T, yTop, yBot);
   const float k1 = fdy2 * ia, k2 = fdy1 * ia, k3 = fdx1 * ia, k4 = fdx2 * ia;
   const uint32_t dzx = (uint32_t)fix16(zx), dzy = (uint32_t)fix16(zy), skip = (uint32_t)(y - yFirst);
   const float zc = z0 + zx * rx + zy * ry;
@@ -598,7 +606,6 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   TexView tv{nullptr, 0, 0, 0};
   uint32_t uv = 0, duvx = 0, duvy = 0;
   float ur = 0, vr = 0, ux = 0, uy = 0, vx = 0, vy = 0;
-  const float zmin = minF(z0, minF(z1, z2)), azx = absF(zx) * 1.08f;
   if (TX != TX_FLAT) {
     const int lv = t.info & 7;
     int wl = T.tex->wlog - lv, hl = T.tex->hlog - lv;
@@ -642,9 +649,6 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
   const uint32_t zh = (uint32_t)((int32_t)dzx >> 1), lh = (uint32_t)((int32_t)(dlx + dly) >> 1), dz2 = dzx * 2, dl2 = dlx * 2, duv2 = duvx * 2;
   const float zxs = zx * .5f, uxs = ux * .5f, vxs = vx * .5f, lejos[3] = {azx * 1024, azx * 4096, azx * 16384};
   const bool dePie = dzy + 0x4000u < 0x8000u;   // menos de un cuarto de escalon de profundidad por fila
-  // Muy de canto: de un punto al siguiente la profundidad cambia mas que los tres centimetros que separan una puerta de su pared. Con una por bloque
-  // salian a rayas; estas van enteras punto a punto
-  const bool canto = absF(zx) * T.zScale > zmin * zmin * .05f;
   // Bordes de una fila, y paso a la siguiente
   uint32_t xa = longLeft ? xl : xs, xb = longLeft ? xs : xl, sa = longLeft ? sxl : sxs, sb = longLeft ? sxs : sxl;
   auto spanAt = [&](int& a, int& b) DENTRO {
@@ -736,14 +740,13 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
           while (x < hasta) {
             const uint32_t k = TX == TX_FLAT ? 0 : texel(tv, t0);
             if (OP == OP_SOLID || k != kHole) {
-              // La profundidad si, la de cada punto: con la del centro, en una junta asomaba la cara de detras, que esta muy de canto
-              const uint32_t z0 = zz - zh, z1 = zz + zh, za = z0 >> 16, zc = z1 >> 16, zb = (z0 + dzy) >> 16, zd = (z1 + dzy) >> 16;
+              const uint32_t zi = SIDE ? zz - zh : zz, zd = zz + zh, za = zi >> 16, zb = (zi + dzy) >> 16, ze = SIDE ? zd >> 16 : za, zf = SIDE ? (zd + dzy) >> 16 : zb;
               const uint16_t color = shade(lut, (ll >> 12) & 0xF80, k);
               uint16_t* const d = q + ROW;
               if ((!izq || x >= a0) && (!der || x < a1) && za > q[P]) q[P] = (uint16_t)za, q[0] = color;
-              if ((!izq || x + 1 >= a0) && (!der || x + 1 < a1) && zc > q[P + 1]) q[P + 1] = (uint16_t)zc, q[1] = color;
+              if ((!izq || x + 1 >= a0) && (!der || x + 1 < a1) && ze > q[P + 1]) q[P + 1] = (uint16_t)ze, q[1] = color;
               if ((!izq || x >= b0) && (!der || x < b1) && zb > d[P]) d[P] = (uint16_t)zb, d[0] = color;
-              if ((!izq || x + 1 >= b0) && (!der || x + 1 < b1) && zd > d[P + 1]) d[P + 1] = (uint16_t)zd, d[1] = color;
+              if ((!izq || x + 1 >= b0) && (!der || x + 1 < b1) && zf > d[P + 1]) d[P + 1] = (uint16_t)zf, d[1] = color;
             }
             avanza(2);
           }
@@ -752,14 +755,15 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
           while (x < hasta) {
             const int n = (hasta < se ? hasta : se) - x, m = n >> 1;
             if (!(((ll + dl2 * (uint32_t)(m - 1)) ^ ll) >> 19)) {
-              if (nada) dz2 + 0x4000u < 0x8000u ? fresh<TX != TX_FLAT, OP, 4>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, 1>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
-              else if (dePie) quads<TX != TX_FLAT, OP, true, true>(q, m, zz, dz2, 0, ll, 0, t0, dt, tv, lut);
-              else quads<TX != TX_FLAT, OP, true, false>(q, m, zz, dz2, dzy, ll, 0, t0, dt, tv, lut);
-            } else quads<TX != TX_FLAT, OP, false, false>(q, m, zz, dz2, dzy, ll, dl2, t0, dt, tv, lut);
+              if (nada && SIDE) fresh<TX != TX_FLAT, OP, 0>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
+              else if (nada) dz2 + 0x4000u < 0x8000u ? fresh<TX != TX_FLAT, OP, 4>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut) : fresh<TX != TX_FLAT, OP, 1>(q, m, zz, dz2, dzy, ll, t0, dt, tv, lut);
+              else if (!SIDE && dePie) quads<TX != TX_FLAT, OP, true, true, false>(q, m, zz, dz2, 0, ll, 0, t0, dt, tv, lut);
+              else quads<TX != TX_FLAT, OP, true, false, SIDE>(q, m, zz, dz2, dzy, ll, 0, t0, dt, tv, lut);
+            } else quads<TX != TX_FLAT, OP, false, false, SIDE>(q, m, zz, dz2, dzy, ll, dl2, t0, dt, tv, lut);
             avanza(n);
           }
         };
-        if (i0 >= i1 || canto) borde(x1, true, true);
+        if (i0 >= i1) borde(x1, true, true);
         else {
           borde(i0, true, false);
           if (!hay) dentro(i1, true);              // lo mas corriente: aqui no habia nada
