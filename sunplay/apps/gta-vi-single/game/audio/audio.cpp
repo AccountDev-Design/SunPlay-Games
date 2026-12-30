@@ -18,14 +18,15 @@ float weight(Sfx s) {
     case Sfx::Crash: case Sfx::Win: case Sfx::Fail: case Sfx::Thunder: case Sfx::Ok: case Sfx::Move: case Sfx::Back: case Sfx::Cuffs: case Sfx::StarUp: case Sfx::StarDown: return 3;
     case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Rain: case Sfx::Siren: case Sfx::Yelp: case Sfx::Hit: case Sfx::Pulse: return 2;
     case Sfx::Step: case Sfx::StepSoft: return .5f;
-    case Sfx::Scrape: return 1.6f;
+    case Sfx::Scrape: case Sfx::Turbina: case Sfx::Cuerda: return 1.6f;
+    case Sfx::Rotor: case Sfx::SirenaAlta: return 2;
     default: return s >= Sfx::ImpMetal && s < Sfx::Scrape ? 2.4f : 1;
   }
 }
 }  // namespace
 Bus busOf(Sfx s) {
   switch (s) {
-    case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Horn: case Sfx::HornBig: case Sfx::CarDoor: case Sfx::Siren: case Sfx::Yelp: case Sfx::Alarm: return Bus::Car;
+    case Sfx::EngineCar: case Sfx::EngineHeavy: case Sfx::EngineMoto: case Sfx::Skid: case Sfx::Horn: case Sfx::HornBig: case Sfx::CarDoor: case Sfx::Rotor: case Sfx::Turbina: case Sfx::SirenaAlta: case Sfx::Siren: case Sfx::Yelp: case Sfx::Alarm: return Bus::Car;
     case Sfx::Rain: case Sfx::Thunder: case Sfx::Wind: return Bus::Weather;
     case Sfx::City: case Sfx::Sea: case Sfx::Night: return Bus::Ambient;
     case Sfx::Move: case Sfx::Ok: case Sfx::Back: case Sfx::Cash: case Sfx::Beep: case Sfx::Photo: return Bus::Ui;

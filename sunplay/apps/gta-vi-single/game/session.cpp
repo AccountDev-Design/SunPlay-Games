@@ -856,6 +856,7 @@ void Session::draw(const Camera& c) {
   if (!p.interior) cars.fleet.look(c.eye);
   view.draw(g, c, p);
   people.beginFrame();
+  if (!p.interior && !intro) crime.alumbra(view, g);
   if (p.interior) {
     const Assets* a = stream.interior(roomOf(poi_));
     if (a)

@@ -377,6 +377,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
   const V3 was = p.p;
   if (near) social(i, dt, c), faces(i, dt, c);
   if (!p.on) return;
+  if (p.st == PedDo::Rope) return;               // cuelga del helicoptero
   if (p.st == PedDo::Board || p.st == PedDo::Alight) return ride(p, dt);
   if (p.st == PedDo::Through || p.st == PedDo::Emerge) return pass(p, dt);
   const float hurry = 1 + .45f * c.rain + .8f * p.scare;
@@ -701,7 +702,7 @@ void Crowd::step(int i, float dt, const Context& c, bool near) {
       p.body.update(dt, 0);
       return;
     }
-    case PedDo::Aboard: case PedDo::Board: case PedDo::Alight: case PedDo::Through: case PedDo::Emerge: return;
+    case PedDo::Aboard: case PedDo::Board: case PedDo::Alight: case PedDo::Through: case PedDo::Emerge: case PedDo::Rope: return;
     case PedDo::Startle: {  // un instante de sorpresa, mirando que pasa
       p.v = {};
       const float a = atan2f(p.scene.x - p.p.x, p.scene.z - p.p.z);
@@ -950,7 +951,7 @@ void Crowd::ride(Ped& p, float dt) {
     return;
   }
   GroundHit g;
-  if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y = g.y, p.n = g.n;
+  if (c_->ground(p.p.x, p.p.z, p.p.y + .8f, g)) p.p.y = p.role != Role::Civil && !p.stay ? fmaxf(g.y, p.p.y - .5f) : g.y, p.n = g.n;   // si el coche estaba en alto, un agente baja lo que falte sin saltar de sitio
   p.ride = -1, p.body.settle();
   p.goal = p.p, p.scene = c.p, p.t = 0;
   if (p.stay) {
@@ -1273,7 +1274,7 @@ void Crowd::populate(float dt, const Context& c) {
   for (int i = 0; i < kMax; ++i) {
     Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Scripted || p.st == PedDo::Aboard) continue;
-    if (p.st == PedDo::Agent || p.riding() || p.passing() || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
+    if (p.st == PedDo::Agent || p.st == PedDo::Rope || p.riding() || p.passing() || (p.st == PedDo::Down && p.role != Role::Civil)) {  // los dirige game/crime, pero ocupan sitio: el total no crece
       ++n;
       continue;
     }
@@ -1566,14 +1567,15 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
     }
     if (p.role == Role::Civil && p.st != PedDo::Scripted && p.foe == kNobody && len(p.p + V3{0, 1.5f, 0} - w.eye()) < 2.1f) continue;   // pasa pegado a la camara: no tapa la vista
     if (supplied() && multitud->sketch(g, w, p, i)) continue;
-    q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip);
+    q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.st != PedDo::Rope && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip,
+           p.gear != p.funda ? p.funda : p.larga);
   }
 }
 int Crowd::obstacles(Obstacle* o, int max) const {
   int n = 0;
   for (int i = 0; i < kMax && n < max; ++i) {
     const Ped& p = ped[i];
-    if (!p.on || p.st == PedDo::Sit || p.st == PedDo::Aboard) continue;
+    if (!p.on || p.st == PedDo::Sit || p.st == PedDo::Aboard || p.st == PedDo::Rope) continue;
     const bool road = p.st == PedDo::Cross || p.st == PedDo::Down || p.st == PedDo::Dodge || p.st == PedDo::Flee || p.st == PedDo::ToBus || p.st == PedDo::Scripted || (p.st >= PedDo::Startle && p.st != PedDo::Watch && p.st != PedDo::Call);
     if (road) o[n++] = {p.p, p.v, .3f, -1, true};
   }

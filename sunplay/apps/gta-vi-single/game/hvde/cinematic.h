@@ -25,6 +25,10 @@ class CinematicController {
   } ajustes;
   void update(float real, Session& s);            // una vez por imagen, antes de avanzar la partida
   void corta();                                   // todo a lo normal ahora mismo
+  // Un vistazo a algo que pasa cerca (llega gente por el aire). No frena el tiempo ni quita el mando: la camara gira hacia alli un momento, desde donde
+  // ya esta, y vuelve. No sale si hay otra secuencia, si se esta apuntando o conduciendo deprisa, ni dos veces en un minuto y medio
+  void vista(Session& s, V3 a, float dura);
+  bool mirando() const { return vistaT_ > 0; }
   void salta() { if (activa() && fase < Fase::Fin) pasa(Fase::Fin); }   // el jugador no quiere verla
   bool activa() const { return fase != Fase::Nada; }
   float escala() const { return escala_; }        // por cuanto hay que multiplicar el tiempo de la partida
@@ -44,5 +48,7 @@ class CinematicController {
   float lado_ = 1, giro_ = 0, dist_ = 6, sube_ = 1.4f, fov_ = 50, peso_ = 0, esquiva_ = 0;
   V3 foco_, vFoco_, ojo_, vOjo_, rumbo_{0, 0, 1};
   int coche_ = -1;
+  V3 vista_;
+  float vistaT_ = 0, vistaDe_ = 1, vistaCalma_ = 0;
 };
 }  // namespace gp4

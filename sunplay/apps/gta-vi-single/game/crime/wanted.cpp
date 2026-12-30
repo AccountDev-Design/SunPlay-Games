@@ -1,10 +1,13 @@
 #include "game/crime/wanted.h"
 namespace gp4 {
+// La unica clasificacion de delitos del juego: nombre, gravedad para las estrellas, estrellas minimas, multa y con que fuerza se responde.
+// Leve: se arregla hablando o sujetandolo. Grave: bastones. Extrema: puede acabar a tiros y con unidades especiales.
+constexpr Delito LEVE = Delito::Leve, GRAVE = Delito::Grave, EXTREMO = Delito::Extremo;
 const CrimeInfo kCrime[(int)Crime::Count] = {
-    {"Alteración del orden", 11, 1, 40}, {"Choque", 5, 0, 60},          {"Daños a un vehículo", 12, 1, 80}, {"Robo de coche aparcado", 14, 1, 200}, {"Atropello", 16, 1, 220},
-    {"Agresión", 16, 1, 120},            {"Disparos", 26, 1, 180},      {"Robo con conductor", 32, 1, 320}, {"Dejar a alguien fuera de combate", 18, 1, 160},
-    {"Quitarle sus cosas a alguien", 15, 1, 90}, {"Robo de un local", 58, 2, 420},
-    {"Embestir a la policía", 30, 2, 260}, {"Agredir a un agente", 45, 2, 300}, {"Derribar a un agente", 38, 3, 340}};
+    {"Alteración del orden", 11, 1, 40, LEVE}, {"Choque", 5, 0, 60, LEVE}, {"Daños a un vehículo", 12, 1, 80, LEVE}, {"Robo de coche aparcado", 14, 1, 200, LEVE}, {"Atropello", 16, 1, 220, GRAVE},
+    {"Agresión", 16, 1, 120, LEVE}, {"Disparos", 26, 1, 180, EXTREMO}, {"Robo con conductor", 32, 1, 320, GRAVE}, {"Dejar a alguien fuera de combate", 18, 1, 160, GRAVE},
+    {"Quitarle sus cosas a alguien", 15, 1, 90, LEVE}, {"Robo de un local", 58, 2, 420, GRAVE},
+    {"Embestir a la policía", 30, 2, 260, GRAVE}, {"Agredir a un agente", 45, 2, 300, GRAVE}, {"Derribar a un agente", 38, 3, 340, EXTREMO}};
 static constexpr float kFrom[Wanted::kMax + 1] = {0, 10, 42, 95, 165, 250}, kTop = 300;
 static constexpr float kHide[Wanted::kMax + 1] = {1, 14, 18, 22, 26, 30};
 

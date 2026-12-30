@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Anade a audio.gp4 los sonidos de los accidentes. Uso: impactos.py BASE.gp4 SALIDA.gp4 [CARPETA_WAV]
+"""Anade a audio.gp4 los sonidos de los accidentes y los del helicoptero y la sirena de dos tonos. Uso: impactos.py BASE.gp4 SALIDA.gp4 [CARPETA_WAV]
 
 BASE es lo que genera tools/audio/make_audio.py, que comparte GTA Retro P4 y aqui no se toca. Nueve categorias con tres variantes cada una y
 el roce de la chapa contra el suelo, en el orden de `enum class Sfx` (game/audio/audio.h). Todo sale de formulas: no hay muestras de terceros.
@@ -120,6 +120,48 @@ def scrape():
     return x * (.72 + .28 * np.sin(2 * np.pi * 7 * p) * np.sin(2 * np.pi * 3 * p + 1)) * .8
 
 
+def rotor():
+    """Cuatro palas a 5 vueltas por segundo: veinte golpes de aire por segundo, uno de cada cuatro algo distinto. Exactamente cinco vueltas: el bucle no se nota."""
+    n = SR & ~1
+    p = np.arange(n) / n
+    air = loop_noise(1.0, lambda f: np.exp(-((f - 260) / 240) ** 2) + .5 * np.exp(-((f - 700) / 420) ** 2) + .10 * np.exp(-((f - 2300) / 1500) ** 2))[:n]
+    q = (p * 20) % 1
+    chop = np.exp(-((q - .22) / .13) ** 2) + .16
+    lop = 1 + .16 * np.cos(2 * np.pi * 5 * p) + .07 * np.cos(2 * np.pi * 10 * p + 1)
+    body = sum(np.sin(2 * np.pi * 20 * k * p + .7 * k) / k ** .8 for k in range(8, 17)) * .20
+    x = (air / np.abs(air).max() * 1.1 + body) * chop * lop
+    return np.tanh(x * 1.5) * .85
+
+
+def turbina():
+    n = int(.4 * SR) & ~1
+    p = np.arange(n) / n
+    k = [round(f * .4) for f in (1180, 2360, 3170, 4720)]
+    x = sum(a * np.sin(2 * np.pi * c * p + .02 * a * np.sin(2 * np.pi * 4 * p)) for c, a in zip(k, (.30, .16, .20, .08)))
+    return x + loop_noise(.4, lambda f: np.exp(-((f - 2600) / 1500) ** 2) * .6 + .2 / (1 + (f / 500) ** 2))[:n] * .22
+
+
+def sirena():
+    """Dos tonos alternos, cuatro decimas cada uno, con la fase seguida para que el cambio no chasquee."""
+    n = int(.84 * SR) & ~1
+    f = np.where(np.arange(n) < n // 2, 660., 880.)
+    f = np.convolve(np.concatenate([f[-300:], f, f[:300]]), np.ones(301) / 301, "same")[300:-300]
+    ph = np.cumsum(f) / SR
+    ph *= round(ph[-1]) / ph[-1]
+    x = np.sin(2 * np.pi * ph) + .42 * np.sin(6 * np.pi * ph + .4) + .20 * np.sin(10 * np.pi * ph)
+    return np.tanh(x * 1.2) * .62
+
+
+def cuerda():
+    t = tm(.42)
+    return hp(lp(noise(len(t)), 4200), 700) * np.sin(np.pi * np.clip(t / .42, 0, 1)) ** 1.3 * (1 + .5 * np.sin(2 * np.pi * (38 * t + 40 * t * t))) * 1.4
+
+
+def funda():
+    t = tm(.26)   # roce del cuero y chasquido del cierre
+    return hp(noise(len(t)), 1500) * np.exp(-((t - .06) / .035) ** 2) * .5 + bits(t, 5, .16, 1700, 4200, 90, .5) + thump(np.clip(t - .15, 0, None), 420, 40, 60) * (t > .15) * .5
+
+
 LOOPS = (4, 5, 6, 7)                                              # Wind, Rain, City, Sea: el orden de Sfx. Los grillos de la noche se quedan como estan: ahi si se notaria
 KINDS = [metal, body, glass, concrete, asphalt, vehicle, rollover, landing, debris]
 
@@ -159,6 +201,7 @@ def main():
         packed += x + b"\0" * (-len(x) & 3)
     bank = packed
     waves = [(f.__name__ + str(k), pcm(f(k)), 0) for f in KINDS for k in range(3)] + [("scrape", np.round(scrape() * 32767).astype("<i2"), 1)]
+    waves += [(f.__name__, np.round(f() * 32767).astype("<i2"), 1) for f in (rotor, turbina, sirena)] + [(f.__name__, pcm(f()), 0) for f in (cuerda, funda)]
     new = []
     for _, x, loop in waves:
         data, n = pack(x)
@@ -172,7 +215,7 @@ def main():
         for e in entries[:nsfx] + new + tracks:
             f.write(struct.pack("<3I2H", *e))
         f.write(bank + music)
-    print(f"{out}: {len(new)} sonidos de accidentes, {(len(bank) - size) / 1024:.0f} KB mas")
+    print(f"{out}: {len(new)} sonidos de accidentes y de la policia, {(len(bank) - size) / 1024:.0f} KB mas")
     if len(sys.argv) > 3:
         os.makedirs(sys.argv[3], exist_ok=True)
         for n, x, _ in waves:

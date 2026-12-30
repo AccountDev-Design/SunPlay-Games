@@ -76,6 +76,7 @@ pantalla.
 | [18 GTA VI: población](docs/18_gta_vi_poblacion.md) | Los 3.500 vehículos y los 6.000 vecinos |
 | [19 GTA VI: la calle](docs/19_gta_vi_calle.md) | Multitud a la vista, voces, subtítulos, resolución fija y pruebas |
 | [20 GTA VI: lo lejano y la resolución](docs/20_gta_vi_lejos_y_resolucion.md) | Orientación y detalle de lo lejano, siete resoluciones, conversaciones privadas y red de la policía |
+| [21 GTA VI: policía](docs/21_gta_vi_policia.md) | Qué fuerza usan, pistola, estados de los agentes, helicópteros y descenso con cuerdas |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

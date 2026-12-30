@@ -521,7 +521,7 @@ void Game::scrShop() {
     S.cam.forced = true;
     S.cam.manual = Camera{c + b * k, c + norm(V3{b.z, 0, -b.x}) * -1.5f, 54, .1f, 300};
   } else if (is("armeria")) {
-    if (!page_ || page_ > (int)Family::Count) S.cam.forced = false;  // en una familia manda el escaparate
+    if (!page_ || page_ > kShopFamilies) S.cam.forced = false;  // en una familia manda el escaparate
   } else if (is("clothes") || (home && page_ == 1)) {
     const V3 c = P.p + V3{0, 1.f, 0}, eye = c + f * 2.9f + V3{0, .35f, 0};
     const float k = fmaxf(S.col.ray(c, eye, .1f), .5f);
@@ -636,7 +636,7 @@ void Game::scrShop() {
     if (S.crime.armory.busy()) return ui.endList(), leaveShop();
     if (page_ > 0) {
       const int f = page_ - 1;
-      if (f < (int)Family::Count) {
+      if (f < kShopFamilies) {
         int row = 0;
         for (int k = 0; k < 10; ++k) {
           const int id = armId((Family)f, k);
@@ -655,10 +655,10 @@ void Game::scrShop() {
       if (ui.item("Volver") || ui.back()) page_ = 0;
       return ui.endList();
     }
-    for (int f = 0; f < (int)Family::Count; ++f) if (ui.item(kFamily[f], ">")) page_ = f + 1;
+    for (int f = 0; f < kShopFamilies; ++f) if (ui.item(kFamily[f], ">")) page_ = f + 1;
     const int fill = A.refillCost();
     if (ui.item("Cargas para todo", fill ? cash(fill, v) : "llenas", fill > 0) && buy(fill)) A.refill();
-    if (ui.item("Vender", ">", A.bag.count() > 0)) page_ = (int)Family::Count + 1;
+    if (ui.item("Vender", ">", A.bag.count() > 0)) page_ = kShopFamilies + 1;
   } else if (is("hospital")) {
     snprintf(m, sizeof m, "Salud: %d %%", (int)P.health);
     ui.label(m, P.health < 50 ? Coral : Green);

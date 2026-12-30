@@ -12,6 +12,8 @@ enum class Anim : uint8_t {
   Pay, Give, Bag, Threat, Write, Radio, Point, Beckon,       // mostrador, atraco y policia
   Board,                                            // subir o bajar de un vehiculo: la postura la pone game/vehicles/boarding
   Shove, Push, Stumble,                             // empujon; llevar a alguien a empellones; trastabillar de espaldas
+  Halt, Draw, Holster, Scan, Tackle,                // policia: alto con la palma; sacar y enfundar; otear; echarse encima
+  AimLow,                                           // apuntar rodilla en tierra
   Count_
 };
 float gestureTime(Anim a);                          // duracion natural; 0 = postura que se mantiene

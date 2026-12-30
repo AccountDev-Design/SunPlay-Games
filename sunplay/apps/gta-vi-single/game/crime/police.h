@@ -5,7 +5,12 @@
 // solo al llegar pasan a la fisica completa, conducidas con los mismos mandos que tiene el jugador.
 // Los agentes son peatones dirigidos (PedDo::Agent). Todo se decide por turnos: en cada paso piensan
 // uno o dos, nunca todos a la vez.
+//
+// Que puede usar cada uno no lo decide el: lo decide Amenaza, para todos a la vez, y tools() lo convierte en lo que lleva en la mano.
+// Todos llevan pistola, enfundada. Lo que hace cada agente tiene nombre (Deber): sale de una sola funcion, officerThink().
+#include "game/crime/amenaza.h"
 #include "game/crime/fx.h"
+#include "game/crime/helicoptero.h"
 #include "game/crime/radio.h"
 #include "game/crime/wanted.h"
 namespace gp4 {
@@ -31,6 +36,8 @@ struct Unit {
   int8_t post = -1;        // expediente que investiga en el lugar de los hechos; -1: patrulla normal
   V3 aim;
 };
+// Lo que esta haciendo un agente a pie
+enum class Deber : uint8_t { Patrulla, Investiga, Advierte, Persigue, Arresta, Inmoviliza, Refuerzos, Flanquea, Registra, Combate, Vigila, Vuelve, Count };
 class Police {
  public:
   static constexpr int kUnits = 6, kOfficers = 8, kTrail = 48;
@@ -43,6 +50,17 @@ class Police {
   bool officer(int ped) const;
   void provoked(V3 at);                             // han agredido a un agente: refuerzos y respuesta
   bool hostile() const { return angry_ > 0; }
+  // ---- Equipo y comportamiento ----
+  static constexpr int kAire = 2;                   // helicopteros: uno con cuatro estrellas, otro con cinco
+  Helicoptero aire[kAire];
+  int enAire() const { int n = 0; for (const Helicoptero& h : aire) n += h.on(); return n; }
+  Deber deber(int ped) const { return ped >= 0 && ped < 40 && officer(ped) ? mente_[ped].d : Deber::Patrulla; }
+  static const char* nombre(Deber d);
+  uint8_t tool(const Ped& p) const;                 // lo que toca llevar en la mano ahora: nada, baston, pistola o arma larga
+  void outfit(Ped& p);                              // su equipo completo, al empezar el turno
+  int leave(Ped& p);                                // lo que deja en el suelo al caer: numero de arma, o 0. Solo una vez
+  int land(Role r, uint32_t badge, V3 p, float yaw, int heli);   // un agente que baja del helicoptero: aun colgado de la cuerda
+  bool room() const { return nOut_ < kOfficers; }
   void hurry() { sendT_ = 0; }                      // sale ya la siguiente patrulla
   void await(int poi, int cars);                    // ya estaban en la puerta cuando ha salido
   float closest() const;                            // distancia del agente o patrulla que esta mas cerca
@@ -54,13 +72,20 @@ class Police {
   // Lo que el jugador puede percibir: un agente o una patrulla a la vista, o una sirena que se oye. Es lo unico que ensena el minimapa
   bool percibido(int ped) const { return ped >= 0 && ped < 40 && pie_[ped] > 0; }
   bool percibida(int u) const { return patrulla_[u] > 0; }
-  bool cerca() const { for (float t : pie_) if (t > 0) return true; for (float t : patrulla_) if (t > 0) return true; return false; }
+  bool percibidoAire(int h) const { return aire[h].on() && aire[h].percibido > 0; }
+  bool cerca() const { for (float t : pie_) if (t > 0) return true; for (float t : patrulla_) if (t > 0) return true; for (int h = 0; h < kAire; ++h) if (percibidoAire(h)) return true; return false; }
   struct Stats {
     int units = 0, officers = 0, dispatched = 0, adopted = 0, blocks = 0, boarded = 0, chases = 0, radios = 0, looks = 0;
+    int flights = 0, roped = 0, tackles = 0, warnings = 0, dropped = 0, deber[(int)Deber::Count] = {};   // salidas de helicoptero, agentes bajados por cuerda, placajes, avisos, pistolas en el suelo y cambios de estado
   } stats;
 
  private:
   friend class CrimeSystem;
+  friend class Helicoptero;
+  void sky(float dt);                               // cuando sale y cuando vuelve cada helicoptero
+  void tools(float dt);                             // sacan, cambian y enfundan: todos segun Amenaza, cada uno a su tiempo
+  void pasa(int i, Deber d);
+  bool gesto(int i, std::initializer_list<Anim> de);   // uno que ni el ni el de al lado acaben de hacer
   void dispatch(int want);
   bool send(Unit::Kind k);
   bool adopt();
@@ -80,8 +105,16 @@ class Police {
   int park(V3 near, float reach);                   // patrulla vacia junto a la acera, o -1
   void perceive(float dt);
   void walkie(float vol, float pitch);              // el chasquido de la emisora de quien este al lado; si no hay nadie, no se oye nada
+  struct Mente {                                    // lo que cada agente recuerda de lo que esta haciendo
+    Deber d = Deber::Patrulla;
+    Anim ultimo = Anim::Idle;                       // el ultimo gesto: no lo repite
+    float t = 0, pausa = 0, saca = 0, cansa = 0;    // en este estado; hasta el siguiente gesto; hasta cambiar de arma; hasta otro placaje
+    uint32_t id = 0;
+  } mente_[40];
+  float cielo_[kAire] = {}, radioN_ = 0, tapa_ = 0;   // tapa_: segundos que un agente lleva cortandole el paso hacia su coche            // hasta que pueda salir cada helicoptero; hasta que otro agente pida refuerzos
   float pie_[40] = {}, patrulla_[kUnits] = {};      // segundos que el jugador lo recuerda desde que lo vio u oyo
   int mira_ = 0;
+  int16_t cual_[kUnits] = {-1, -1, -1, -1, -1, -1};  // de que coche es ese recuerdo
   bool buscan_ = false;
   float susp_ = 0, suspT_ = 0, sceneT_ = 3;
   bool radioed_ = false;

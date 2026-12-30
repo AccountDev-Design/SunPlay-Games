@@ -12,7 +12,7 @@
 #include <chrono>
 #endif
 namespace gp4 {
-enum class Tr : uint8_t { Trafico, Coches, Dinamica, Suelo, Paredes, Contactos, Vecinos, Efectos, Solidos, Cuerpos, Count };   // Solidos y Cuerpos: game/hvde
+enum class Tr : uint8_t { Trafico, Coches, Dinamica, Suelo, Paredes, Contactos, Vecinos, Efectos, Solidos, Cuerpos, Aire, Count };   // Solidos y Cuerpos: game/hvde. Aire: helicopteros
 class Sonda {
  public:
   static constexpr int kTramos = (int)Tr::Count, kCubos = 160;      // cubos de medio milisegundo: hasta 80 ms

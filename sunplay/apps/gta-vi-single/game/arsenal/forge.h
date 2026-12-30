@@ -13,7 +13,7 @@ class Forge {
   static constexpr int kKeep = 12;
 
  private:
-  static constexpr int kVerts = 700, kIndex = 1400, kGroups = 20;
+  static constexpr int kVerts = 612, kIndex = 1400, kGroups = 20;
   struct Kept {
     int16_t gear;
     bool far;

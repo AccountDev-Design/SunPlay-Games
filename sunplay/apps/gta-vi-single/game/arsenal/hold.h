@@ -6,7 +6,7 @@
 namespace gp4 {
 constexpr float kSwapTime = .62f, kSwapAt = .28f;  // cambiar de arma: la mano llega a la espalda en kSwapAt
 struct Hold {
-  uint8_t kind = 0;        // 0 nada; 1 arma larga; 2 corta
+  uint8_t kind = 0;        // 0 nada; 1 arma larga; 2 compacta; 3 pistola, con las dos manos juntas
   float reach = 0;         // 0..1: la mano derecha busca el arma a la espalda
   float grip = 0;          // 0..1, resultado: cuanto la sujetan las dos manos
   float kick = 0;          // retroceso, se apaga solo
@@ -15,5 +15,7 @@ struct Hold {
 // Donde va el arma. `right`, `left`: palmas; `hand`: hueso de la mano derecha, para cuando cuelga del brazo
 M4 armInHands(const M4& hand, V3 right, V3 left, float grip);
 M4 armOnBack(const M4& chest);
+M4 pistolInHand(const M4& hand, V3 right, float grip);
+M4 pistolOnHip(const M4& pelvis);          // en su funda, en la cadera derecha
 constexpr V3 kPalm{-.226f, .845f, .02f};   // palma derecha en reposo
 }  // namespace gp4

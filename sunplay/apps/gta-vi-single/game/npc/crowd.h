@@ -18,7 +18,8 @@ enum class PedDo : uint8_t { Walk, Corner, WaitCross, Cross, Idle, Talk, Sit, To
                              Agent,                                        // lo dirige game/crime: policias y quien pelea
                              ToSeat, Perch, ToCar,                         // va a un banco; se sienta o se levanta; va a su coche
                              Board, Alight,                                // sube a un vehiculo; se baja de el
-                             Through, Emerge };                            // cruza la puerta de un local: entra; sale
+                             Through, Emerge,                              // cruza la puerta de un local: entra; sale
+                             Rope };                                       // colgado de la cuerda de un helicoptero: lo mueve game/crime/helicoptero
 enum class Role : uint8_t { Civil, Police, Special, Crew };  // Crew: pandilla que no quiere visitas
 constexpr int16_t kNobody = -1, kPlayer = -2;                // contra quien va: nadie, el jugador o el numero de un peaton
 struct Ped {
@@ -35,6 +36,7 @@ struct Ped {
   // Incidentes y peleas
   Role role = Role::Civil;
   uint8_t gear = 0;         // lo que lleva en la mano (Gear)
+  uint8_t funda = 0, larga = 0, cargas = 0;   // equipo de un agente: pistola enfundada (0: ya no la tiene), arma larga de las unidades especiales y cargas que le quedan
   int16_t foe = kNobody, unit = -1;  // unit: patrulla a la que pertenece
   float hp = 60;            // a cero queda aturdido un rato; nadie muere
   V3 scene;                 // de donde huye o adonde mira

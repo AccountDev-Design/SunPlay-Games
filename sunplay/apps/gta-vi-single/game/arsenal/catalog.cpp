@@ -1,17 +1,17 @@
 #include "game/arsenal/catalog.h"
 namespace gp4 {
-const char* const kFamily[(int)Family::Count] = {"Fusiles", "Subfusiles", "Escopetas", "Proyectores"};
+const char* const kFamily[(int)Family::Count] = {"Fusiles", "Subfusiles", "Escopetas", "Proyectores", "Pistolas"};
 const uint8_t kArmColor[16][3] = {{40, 44, 54}, {228, 232, 238}, {150, 154, 160}, {96, 100, 108}, {112, 74, 48}, {170, 112, 66}, {80, 86, 66}, {190, 40, 44}, {40, 104, 160}, {226, 178, 82}, {214, 132, 142},
                                   {70, 230, 240}, {255, 150, 60}, {255, 90, 190}, {120, 250, 170}, {255, 236, 140}};
 namespace {
 enum { DARK, SHELL, STEEL, GREY, WOOD, OAK, OLIVE, RED, BLUE, SAND, PINK, CYAN, HOT, ROSE, MINT, GOLD };
-enum Body : uint8_t { SLAB, ROUND, STEP, RIBS, FRAME, EGG };                      // cuerpo
+enum Body : uint8_t { SLAB, ROUND, STEP, RIBS, FRAME, EGG, CORTA };                 // cuerpo
 enum Barrel : uint8_t { THIN, JACKET, PAIR, TRIO, HORN, FAT, FINS, STACK };       // canon
 enum Mag : uint8_t { NOMAG, CURVE, STICK, DRUM, PLATE, UNDER, CELL, REAR };       // cargador
 enum Stock : uint8_t { NOSTOCK, SOLID, WIRE, STUB, BONE, THUMB, BARREL };         // culata
 enum Top : uint8_t { BARE, POSTS, RAIL, HANDLE, SCOPE, ORB, FIN };
 enum Glow : uint8_t { TIP, STRIP, DOTS, COIL, CAP };
-constexpr From S = From::Shop, E = From::Stash, G = From::Gift;
+constexpr From S = From::Shop, E = From::Stash, G = From::Gift, P = From::Police;
 }  // namespace
 const ArmDef kArm[kArms] = {
     // ---- Fusiles: cuerpos largos, madera y cargadores curvos ----
@@ -57,7 +57,9 @@ const ArmDef kArm[kArms] = {
     {"Volcán", 5600, S, 58, .95f, 1, .010f, 10, false, true, RIBS, FAT, DRUM, SOLID, SCOPE, COIL, 30, 10, 30, 10, 20, 22, RED, DARK, GREY, HOT},
     {"Cometa", 6500, G, 24, .20f, 1, .004f, 45, true, false, FRAME, FINS, REAR, BONE, FIN, STRIP, 40, 8, 38, 5, 12, 20, SHELL, BLUE, GREY, CYAN},
     {"Órbita", 6200, E, 48, .55f, 1, .006f, 20, false, false, EGG, JACKET, PLATE, BARREL, ORB, COIL, 28, 9, 24, 8, 24, 18, GREY, BLUE, SHELL, MINT},
-    {"Tiburón", 4300, S, 21, .24f, 2, .030f, 40, true, false, SLAB, STACK, STICK, THUMB, FIN, DOTS, 38, 10, 20, 4, 13, 20, STEEL, BLUE, DARK, CYAN}};
+    {"Tiburón", 4300, S, 21, .24f, 2, .030f, 40, true, false, SLAB, STACK, STICK, THUMB, FIN, DOTS, 38, 10, 20, 4, 13, 20, STEEL, BLUE, DARK, CYAN},
+    // ---- La de los agentes: corta, enfundada en la cadera. Solo sale de la policia ----
+    {"Reglamentaria", 260, P, 15, .30f, 1, .014f, 15, false, false, CORTA, THIN, NOMAG, NOSTOCK, POSTS, TIP, 18, 3, 1, 2, 0, 0, DARK, GREY, STEEL, CYAN}};
 
 float armReach(const ArmDef& d) { return (d.len * .62f + d.out) * .01f; }
 int buildArm(const ArmDef& d, Prim* o) {
@@ -66,6 +68,14 @@ int buildArm(const ArmDef& d, Prim* o) {
   auto put = [&](Bit k, int c, float x, float y, float z, float sx, float sy, float sz, float tilt = 0, bool small = false) {
     if (n < kMaxPrims) o[n++] = {k, (uint8_t)c, small, V3{x, y, z} * K, V3{sx, sy, sz} * K, tilt};
   };
+  if (d.body == CORTA) {
+    put(Bit::Box, d.c1, -1.2f, -1.5f, 0, 4.2f, 9.5f, 3, -.22f), put(Bit::Box, d.c2, -2.4f, -6.4f, 0, 4.6f, 1, 3.3f, -.22f, true);   // empunadura
+    put(Bit::Box, d.c0, 4.5f, 3.6f, 0, 15, 2.2f, 2.9f), put(Bit::Box, d.c0, 4.6f, .5f, 0, 5.4f, .8f, 1), put(Bit::Box, d.c0, 7.1f, 1.8f, 0, .8f, 2.6f, 1, 0, true);
+    put(Bit::Box, d.c2, 4.6f, 6, 0, 18, 3, 3.2f), put(Bit::Tube, d.c0, 14, 6, 0, 1.4f, 1.7f, 1.7f);   // corredera y boca
+    put(Bit::Tube, d.c2, 10.4f, 3, 0, 5.2f, 2, 2.3f), put(Bit::Tube, d.c3, 13.3f, 3, 0, .6f, 1.9f, 1.9f), put(Bit::Box, d.c3, .4f, 6.2f, 0, 3.4f, .8f, 3.5f, 0, true);   // luz
+    put(Bit::Box, d.c0, -3.5f, 7.9f, 0, 1.4f, .9f, 1.8f, 0, true), put(Bit::Box, d.c0, 12.4f, 7.8f, 0, 1, .8f, .7f, 0, true);
+    return n;
+  }
   const float L = d.len, H = d.tall, back = -L * .38f, front = L * .62f, mid = (back + front) / 2, y = 3 + H * .5f, B = d.bore, axis = y + H * .12f, tip = front + d.out;
   // Empunadura
   put(Bit::Box, d.c1, -1.5f, -2.5f, 0, 4.2f, 10, 3.2f, -.26f);

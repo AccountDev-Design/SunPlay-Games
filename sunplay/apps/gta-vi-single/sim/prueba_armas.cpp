@@ -41,7 +41,7 @@ static const V3 kPlaza{3612, 5, 1900};
 
 static void catalog(Banco& B) {
   puts("Catalogo");
-  int per[4] = {}, from[3] = {}, most = 0;
+  int per[5] = {}, from[4] = {}, most = 0;
   bool names = true, sane = true;
   for (int i = 0; i < kArms; ++i) {
     const ArmDef& a = kArm[i];
@@ -49,10 +49,10 @@ static void catalog(Banco& B) {
     Prim p[kMaxPrims];
     most = std::max(most, buildArm(a, p));
     for (int j = 0; j < i; ++j) names &= strcmp(a.name, kArm[j].name) != 0;
-    sane &= a.gap >= .1f && a.shots >= 1 && a.shots <= 8 && a.pack > 0 && a.price >= 300;
+    sane &= a.gap >= .1f && a.shots >= 1 && a.shots <= 8 && a.pack > 0 && a.price >= 260;
   }
-  check(per[0] == 10 && per[1] == 10 && per[2] == 10 && per[3] == 10 && names && sane, "cuatro familias de diez, sin nombres repetidos");
-  check(from[0] >= 24 && from[1] == Arsenal::kStashes && from[2] == 6, "se consiguen de tres maneras", "%.0f en venta, %.0f escondidas, %.0f de contactos", from[0], from[1], from[2]);
+  check(per[0] == 10 && per[1] == 10 && per[2] == 10 && per[3] == 10 && per[4] == 1 && names && sane, "cuatro familias de diez y la pistola de los agentes, sin nombres repetidos");
+  check(from[0] >= 24 && from[1] == Arsenal::kStashes && from[2] == 6 && from[3] == 1, "se consiguen de tres maneras, y la pistola solo de un agente", "%.0f en venta, %.0f escondidas, %.0f de contactos", from[0], from[1], from[2]);
   check(most < kMaxPrims, "las recetas caben", "%.0f piezas como mucho", most);
   // Siluetas distintas: no son cambios de color
   constexpr int W = 150, H = 66;
@@ -95,7 +95,7 @@ static void catalog(Banco& B) {
         for (uint32_t t = 0; t < k.nt * 3u; ++t) good &= q->idx[k.iofs + t] < k.nv;
       }
     }
-  check(!nulls && good && F.stats.built - was == 80, "la consola construye las 40, de cerca y de lejos", "%.0f vertices la mayor; memoria fija de %.0f KB", verts, F.stats.bytes / 1024);
+  check(!nulls && good && F.stats.built - was == 2 * kArms, "la consola construye las 41, de cerca y de lejos", "%.0f vertices la mayor; memoria fija de %.0f KB", verts, F.stats.bytes / 1024);
   const double t0 = now();
   for (int r = 0; r < 50; ++r) for (int i = 0; i < kArms; ++i) F.build(F.kept_[0], kFirstArm + i, false);
   printf("       construir una: %.1f us en este PC\n", (now() - t0) * 1000 / (50 * kArms));
@@ -165,7 +165,7 @@ static void inventory(Banco& B) {
     if (s.crime.ammo >= a0 || s.crowd.ped[k].hp >= 200) printf("       %s: cargas %d -> %d, aguante %.0f\n", armName(id), a0, s.crime.ammo, s.crowd.ped[k].hp);
   }
   s.people01 = s.traffic01 = 1;
-  check(fired == kArms && hit == kArms, "las 40 disparan y alcanzan a quien se apunta", "%.0f y %.0f", fired, hit);
+  check(fired == kArms && hit == kArms, "las 41 disparan y alcanzan a quien se apunta", "%.0f y %.0f", fired, hit);
 }
 
 static void pickups(Banco& B) {
@@ -183,7 +183,7 @@ static void pickups(Banco& B) {
     const bool cop = i & 1;
     const int k = cop ? K.police.newOfficer(i & 2 ? Role::Special : Role::Police, s.player.p + V3{1, 0, 8}, PI, -1) : s.crowd.agent(Role::Crew, randomLook(i), s.player.p + V3{1, 0, 8}, PI);
     if (k < 0) continue;
-    if (!cop) s.crowd.ped[k].gear = issued(G_PULSE, i, true); else if (!(i & 2)) s.crowd.ped[k].gear = G_PULSE;
+    if (!cop) s.crowd.ped[k].gear = issued(G_PULSE, i, true); else K.wanted.set(3, s.player.p), K.sabe(Crime::Shots), K.amenaza.update(1, {3, true}), s.crowd.ped[k].gear = K.police.tool(s.crowd.ped[k]);   // con permiso para disparar: pistola, o arma larga las unidades especiales
     K.wanted.set(3, s.player.p), B.C.frame({}, false);
     const int had = s.crowd.ped[k].gear;
     same += isArm(had);

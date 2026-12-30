@@ -11,8 +11,9 @@ void CinematicController::corta() {
   if (activa()) ++stats.cortadas;
   const Ajustes a = ajustes;
   const auto s = stats;
+  const float c = vistaCalma_;
   *this = CinematicController{};
-  ajustes = a, stats = s;
+  ajustes = a, stats = s, vistaCalma_ = c;
 }
 bool CinematicController::objetivo(Session& s, V3& at, V3& v, float& alto) const {
   if (const Accidentado* a = s.accidentes.de(hueco)) {
@@ -46,7 +47,15 @@ void CinematicController::empieza(Session& s, int h, bool jug, float fuerza) {
   if (libre(lado_) < .75f && libre(-lado_) > libre(lado_) + .1f) lado_ = -lado_;
   giro_ = 0, dist_ = h < 0 ? 8.5f : 5.6f, sube_ = 1.25f;
 }
+void CinematicController::vista(Session& s, V3 a, float dura) {
+  if (activa() || !ajustes.camara || vistaCalma_ > 0 || vistaT_ > 0 || s.intro || s.cam.forced || s.inside() >= 0 || s.moving() || s.crime.holds() || s.player.guard || s.player.state == PState::Down) return;
+  if (s.player.car() >= 0 && fabsf(s.player.speed()) > 9) return;
+  const V3 ojo = s.cam.camera().eye;
+  if (s.col.ray(ojo, a, .1f) < .97f) return;       // tapado: no hay nada que ensenar
+  vista_ = a, vistaT_ = vistaDe_ = dura, vistaCalma_ = 90;
+}
 void CinematicController::update(float real, Session& s) {
+  vistaCalma_ = fmaxf(0, vistaCalma_ - real);
   const Accidentes::Aviso& a = s.accidentes.aviso;
   calma_ = fmaxf(0, calma_ - real);
   const bool puede = !s.intro && !s.cam.forced && s.inside() < 0 && !s.arriving();
@@ -61,7 +70,17 @@ void CinematicController::update(float real, Session& s) {
       if (q && pc >= 0 && dot(d, d) < 18 * 18 && s.cars[pc].sucesoT > 0 && q->suceso == s.cars[pc].suceso) empieza(s, a.hueco, false, a.fuerza), calma_ = ajustes.descanso;
     }
   }
-  if (!activa()) { escala_ = 1, apaga_ = 0; s.cam.cine.peso = 0; return; }
+  if (!activa()) {
+    escala_ = 1, apaga_ = 0, s.cam.cine.peso = 0;
+    if (vistaT_ <= 0) return;
+    vistaT_ -= real;
+    if (!puede || s.player.guard || s.crime.holds()) { vistaT_ = 0; return; }
+    const Camera k = s.cam.camera();               // el ojo de siempre, y la mirada hacia arriba
+    s.cam.cine.eye = k.eye + V3{0, .35f, 0}, s.cam.cine.at = vista_, s.cam.cine.fov = 50;
+    s.cam.cine.peso = .86f * smooth(0, .55f, vistaDe_ - vistaT_) * smooth(0, .65f, vistaT_);
+    return;
+  }
+  vistaT_ = 0;
   t_ += real, total += real;
   const Accidentado* q = s.accidentes.de(hueco);
   const bool suelo = coche_ >= 0 ? s.cars[coche_].mode == CarMode::None || (s.cars[coche_].toca && t_ > .5f) || !s.cars[coche_].libre : !q || q->haCaido();
@@ -92,9 +111,9 @@ void CinematicController::update(float real, Session& s) {
     ++stats.acabadas, stats.larga = fmaxf(stats.larga, total);
     const Ajustes g = ajustes;
     const auto k = stats;
-    const float calma = calma_;
+    const float calma = calma_, c = vistaCalma_;
     *this = CinematicController{};
-    ajustes = g, stats = k, calma_ = calma;
+    ajustes = g, stats = k, calma_ = calma, vistaCalma_ = c;
   }
 }
 void CinematicController::camara(float real, Session& s) {

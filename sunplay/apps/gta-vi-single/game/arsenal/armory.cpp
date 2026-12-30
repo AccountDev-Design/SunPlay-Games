@@ -69,7 +69,7 @@ void Armory::report(Crime k, float scale) {  // la alarma del local: no hace fal
   V3 out;
   const V3 at = door(&out);
   const int was = c_->wanted.stars();
-  c_->wanted.commit(k, at, false, scale);
+  c_->wanted.commit(k, at, false, scale), c_->sabe(k);
   // El local tiene camara: queda un expediente con la ropa que llevaba, como en cualquier otro
   if (k >= Crime::Theft) c_->cases.report(k, at.x, at.z, -1, c_->appearance(), CLUE_CLOTHES | CLUE_CAMERA, clock(), fminf(scale, 1));
   c_->tab_ += (int)((float)kCrime[(int)k].fine * scale), c_->worst_ = std::max(c_->worst_, (int)kCrime[(int)k].heat);

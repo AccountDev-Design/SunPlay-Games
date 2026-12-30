@@ -76,6 +76,11 @@ Emisor Dialogo::central() const {
   e.perfil = 15;
   return e;
 }
+Emisor Dialogo::aire(int h) const {
+  Emisor e;
+  if (s_->crime.police.aire[h].on()) e.k = Emisor::Aire, e.id = (int16_t)h, e.perfil = (int8_t)(12 + h * 2), e.tono = 1.02f - .05f * (float)h;
+  return e;
+}
 Emisor Dialogo::actor(int i) const { return i >= 0 && s_->crowd.ped[i].on ? peaton(i) : radio(0); }
 bool Dialogo::resuelve(Emisor& e, V3& at) {
   Crowd& C = s_->crowd;
@@ -106,6 +111,7 @@ bool Dialogo::resuelve(Emisor& e, V3& at) {
       case Emisor::Heroe: return at = s_->player.p + V3{0, 1.5f, 0}, true;
       case Emisor::Lejos: return at = s_->cam.camera().eye, true;
       case Emisor::Emisora: { const Ped& p = C.ped[e.id]; return at = p.p + V3{0, 1.2f, 0}, p.on && p.id == e.uid; }   // si quien lleva el aparato se va, con el
+      case Emisor::Aire: { const Helicoptero& a = s_->crime.police.aire[e.id & 1]; return at = a.p, a.on(); }
       case Emisor::EmisoraCoche: { const Vehicle& c = s_->cars[e.id]; return at = c.p + V3{0, 1.1f, 0}, c.mode != CarMode::None && c.police; }
     }
   return false;

@@ -182,15 +182,46 @@ const Key kStumble[] = {  // de espaldas y sin equilibrio: los brazos buscan don
     {54, -5, -3, -12, 10, 12, -6, 100, -50, 122, 28, 100, 40, 152, 4, 0},
     {74, -9, -5, -19, -8, 16, 6, 100, -42, 148, 8, 100, 48, 122, 26, 0},
     {94, -5, -3, -13, 6, 12, 0, 100, -46, 128, 22, 100, 40, 150, 6, 0}};
+const Key kHalt[] = {  // la palma por delante y la otra mano cerca de la cadera
+    {0, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0},
+    {20, -2, 2, 3, 12, -2, -6, 100, -19, 143, 47, 60, 24, 98, 2, 0},
+    {55, -2, 3, 5, 12, -3, -6, 100, -18, 141, 50, 60, 24, 98, 2, 0},
+    {90, -2, 2, 3, 10, -1, -5, 100, -20, 145, 47, 60, 25, 99, 3, 0},
+    {125, -2, 3, 5, 13, -3, -7, 100, -18, 140, 50, 60, 24, 98, 2, 0},
+    {160, -2, 2, 3, 12, -2, -6, 100, -19, 143, 47, 60, 24, 98, 2, 0}};
+const Key kDraw[] = {  // a la cadera, y al frente con las dos manos
+    {0, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0},
+    {13, -3, 0, 3, -8, 8, 0, 100, -25, 99, -2, 60, 14, 112, 18, 0},
+    {24, -4, 0, 4, -4, 4, 0, 100, -21, 108, 15, 90, 6, 114, 26, 0},
+    {38, -4, 2, 5, 2, 0, 0, 100, -7, 131, 42, 100, 2, 129, 41, 0},
+    {46, -4, 2, 5, 2, 0, 0, 100, -6, 134, 44, 100, 2, 132, 42, 0}};
+const Key kHolster[] = {
+    {0, -4, 2, 5, 2, 0, 0, 100, -6, 134, 44, 100, 2, 132, 42, 0},
+    {18, -2, 0, 4, -4, 10, -8, 100, -21, 108, 14, 40, 14, 108, 20, 0},
+    {34, -1, 0, 3, -8, 16, -14, 100, -25, 98, -2, 0, 22, 92, 6, 0},
+    {52, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0}};
+const Key kScan[] = {  // otea con la mano de visera
+    {0, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0},
+    {30, 0, 0, 2, -16, 2, -22, 0, -22, 92, 6, 100, 10, 168, 16, 0},
+    {85, 0, 0, 3, -20, 4, -34, 0, -22, 92, 6, 100, 9, 168, 17, 0},
+    {140, 0, 0, 2, 18, 3, 32, 0, -22, 92, 6, 100, 12, 168, 16, 0},
+    {190, 0, 0, 3, 22, 1, 38, 0, -22, 92, 6, 100, 12, 168, 16, 0},
+    {225, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0}};
+const Key kTackle[] = {  // se lanza con los brazos por delante y lo sujeta
+    {0, -3, 0, 8, 0, 0, 0, 100, -16, 112, 26, 100, 16, 112, 26, 0},
+    {14, -14, 6, 30, 0, -16, 0, 100, -20, 108, 50, 100, 20, 108, 50, 0},
+    {30, -18, 12, 38, 6, -20, 0, 100, -12, 112, 58, 100, 12, 112, 58, 20},
+    {52, -12, 8, 24, 0, -10, 0, 100, -8, 118, 44, 100, 8, 118, 44, 0},
+    {80, 0, 0, 0, 0, 0, 0, 0, -22, 92, 6, 0, 22, 92, 6, 0}};
 #define CLIP(a, loop) {a, (int)(sizeof a / sizeof a[0]), loop}
 const Clip* clip(Anim a) {
   static const Clip c[] = {CLIP(kPickUp, false), CLIP(kCheck, false), CLIP(kDoorPull, false), CLIP(kDoorPush, false), CLIP(kFridge, false), CLIP(kDrink, false), CLIP(kEat, false), CLIP(kRemote, false),
                            CLIP(kWardrobe, false), CLIP(kRummage, false), CLIP(kPin, false), CLIP(kWash, false), CLIP(kPay, false), CLIP(kGive, false), CLIP(kBag, true), CLIP(kThreat, true),
                            CLIP(kWrite, true), CLIP(kRadio, false), CLIP(kPoint, false), CLIP(kBeckon, false)};
   static const Clip use = CLIP(kUse, false);
-  static const Clip shove[3] = {CLIP(kShove, false), CLIP(kPush, true), CLIP(kStumble, true)};
+  static const Clip shove[8] = {CLIP(kShove, false), CLIP(kPush, true), CLIP(kStumble, true), CLIP(kHalt, true), CLIP(kDraw, false), CLIP(kHolster, false), CLIP(kScan, false), CLIP(kTackle, false)};
   if (a == Anim::Use) return &use;
-  if (a >= Anim::Shove && a <= Anim::Stumble) return &shove[(int)a - (int)Anim::Shove];
+  if (a >= Anim::Shove && a <= Anim::Tackle) return &shove[(int)a - (int)Anim::Shove];
   return a >= Anim::PickUp && a <= Anim::Beckon ? &c[(int)a - (int)Anim::PickUp] : nullptr;
 }
 #undef CLIP

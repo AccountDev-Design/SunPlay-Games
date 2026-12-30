@@ -68,6 +68,11 @@ int main(int argc, char** argv) {
         const int c = s.player.car();
         const int e = s.world->nearestEdge(p.x, p.z, 60, nullptr, nullptr, p.y);
         printf("  t %4d paso %2d (%.0f %.1f %.0f) %s v %.1f salud %.0f/%.0f gps %.0f m tramo %d cls %d estr %d atasco %.0f\n", (C.frames - f0) / 30, m.step() ? (int)m.step()->op : -1, p.x, p.y, p.z, s.inside() >= 0 ? "dentro" : c >= 0 ? "coche" : "a pie", s.player.speed(), c >= 0 ? s.cars[c].health : 0, s.player.health, s.gps.on ? s.gps.meters : -1, e, e >= 0 ? s.world->edge[e].cls : -1, s.crime.wanted.stars(), bot.ap.stuck);
+        if (getenv("AGENTES")) {                 // que hace la policia que tiene cerca
+          printf("       agarre %.2f detencion %d puerta %.1f fuerza %s estado %d menor %d gracia %.0f provoca %.1f\n", s.crime.grab, (int)s.crime.arrest, s.crime.police.doorT_, Amenaza::nombre(s.crime.amenaza.fuerza()), (int)s.player.state, s.crime.minor(), s.grace, s.crime.provoke);
+          for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& q = s.crowd.ped[i]; s.crime.police.officer(i) && Bot::flat(q.p, p) < 40) printf("       agente %d a %.1f m, estado %d, %s, gesto %.1f (%d), unidad %d, ritmo %.1f, meta a %.1f, contra %d\n", i, Bot::flat(q.p, p), (int)q.st, Police::nombre(s.crime.police.deber(i)), q.actT, (int)q.act, q.unit, q.pace, Bot::flat(q.goal, p), q.foe);
+          for (int i = 0; i < Police::kUnits; ++i) if (const Unit& u = s.crime.police.unit[i]; u.st != Unit::St::Free && u.car >= 0) printf("       patrulla %d estado %d a %.1f m, dentro %d, recoge %.1f\n", i, (int)u.st, Bot::flat(s.cars[u.car].p, p), u.seats, u.back);
+        }
         if (getenv("CERCA") && c >= 0)
           for (const Ped& q : s.crowd.ped) {
             const V3 o = q.p - p;

@@ -14,6 +14,7 @@
 #include "gp4/world_format.h"
 #include "armas.h"
 #include "compactar.h"
+#include "helicoptero.h"
 #include "interiores.h"
 #include "personas.h"
 #include "texturas.h"
@@ -253,6 +254,10 @@ int main(int argc, char** argv) {
   // ---- Armas (game/arsenal) y persiana de la armeria. Al final: todos sus colores salen de paletas que ya existen ----
   loose = false;
   add("colores", {colorModel()}, 0, 0, false), add("persiana", {shutterModel()}, 0, 0, false);
+  // ---- Helicoptero de la policia (game/crime/helicoptero) ----
+  add("heli", lods(3, [](int l) { return buildHeli(l); }), 34, 90), add("heli_puerta", {buildHeliDoor()}, 0, 0, false), add("heli_rotor", lods(2, [](int l) { return buildHeliRotor(l); }), 40, 0, false);
+  add("heli_disco", {buildHeliDisc()}, 0, 0, false), add("heli_cola", {buildHeliTail()}, 0, 0, false), add("heli_faro", {buildHeliLamp()}, 0, 0, false), add("heli_cuerda", {buildRope()}, 0, 0, false);
+  add("sh_heli", {buildShadow(1.3f, 3.4f, .42f)}, 0, 0, false);
   loose = true;
   // ---- Catalogo de coches ----
   std::ifstream cat(D + "coches.txt");

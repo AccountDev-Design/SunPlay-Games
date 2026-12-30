@@ -13,6 +13,8 @@ enum class Sfx : uint8_t {  // el orden es el de audio.gp4 (tools/audio/make_aud
   // Accidentes (herramientas/impactos.py): tres variantes de cada uno, seguidas; los elige game/hvde/impact_audio. Scrape, en bucle
   ImpMetal, ImpBody = ImpMetal + 3, ImpGlass = ImpBody + 3, ImpConcrete = ImpGlass + 3, ImpAsphalt = ImpConcrete + 3, ImpVehicle = ImpAsphalt + 3, ImpRollover = ImpVehicle + 3, ImpLanding = ImpRollover + 3,
   ImpDebris = ImpLanding + 3, Scrape = ImpDebris + 3,
+  // Policia (herramientas/impactos.py): palas y turbina del helicoptero y sirena de dos tonos, en bucle; roce de la cuerda, pistola que sale de la funda
+  Rotor, Turbina, SirenaAlta, Cuerda, Funda,
   Count
 };
 enum class Track : uint8_t { None, Intro, Menu, Radio1, Radio2, Radio3, Tension, Chase1, Chase2, Count };

@@ -4,11 +4,13 @@
 #include "gp4/math.h"
 namespace gp4 {
 enum class Crime : uint8_t { Disorder, Crash, VehicleHit, Theft, RunOver, Assault, Shots, Carjack, KnockOut, Loot, Robbery, RamPolice, AssaultCop, KnockOutCop, Count };
+enum class Delito : uint8_t { Leve, Grave, Extremo };   // de aqui sale con que fuerza responden (game/crime/amenaza)
 struct CrimeInfo {
   const char* name;
   float heat;     // gravedad
   uint8_t floor;  // estrellas minimas en cuanto la policia lo sabe
   int16_t fine;   // multa si se le puede atribuir
+  Delito grave = Delito::Leve;
 };
 extern const CrimeInfo kCrime[(int)Crime::Count];
 

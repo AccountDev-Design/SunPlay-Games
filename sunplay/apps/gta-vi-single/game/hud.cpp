@@ -202,6 +202,15 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
       if (C.police.officer(i) && C.police.percibido(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 2, 2, f ? c565(60, 110, 255) : White);
     }
   }
+  if (C.wanted.stars())
+    for (int k = 0; k < Police::kAire; ++k) {     // helicoptero: un aspa que gira, si se ve o se oye
+      float sx, sy;
+      if (!C.police.percibidoAire(k) || !put(C.police.aire[k].p.x, C.police.aire[k].p.z, sx, sy)) continue;
+      const int X = x0 + (int)sx, Y = y0 + (int)sy, r = (int)(3 * art.k()) / 2 + 1;
+      const bool f = fmodf(time_, .24f) < .12f;
+      for (int q = -r; q <= r; ++q) h_.fill(X + q, Y + (f ? q : 0), 1, 1, White), h_.fill(X + (f ? -q : 0), Y + q, 1, 1, White);
+      h_.fill(X - 1, Y - 1, 2, 2, c565(60, 110, 255));
+    }
   for (int f : {0, 1, 2, 3, 4, 5, 6, 7}) {  // rivales en pie
     float sx, sy;
     if (const int k = mis->foe(f); k >= 0 && put(s->crowd.ped[k].p.x, s->crowd.ped[k].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 3, 3, Red);

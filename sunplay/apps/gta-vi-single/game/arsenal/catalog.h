@@ -1,5 +1,5 @@
 #pragma once
-// Catalogo de armas: 40 modelos inventados, cuatro familias de diez. Formas de juguete, sin mecanismos: cada modelo es una receta
+// Catalogo de armas: 40 modelos inventados, cuatro familias de diez, y la pistola reglamentaria de los agentes, que no se vende. Formas de juguete, sin mecanismos: cada modelo es una receta
 // de piezas sencillas. Con la misma receta la herramienta del PC hace la malla y la consola dibuja la silueta de la interfaz.
 //
 // El numero de un arma prolonga el de Gear (game/player/people.h): 1..3 es el equipo de siempre, luego vienen los objetos de cada
@@ -8,9 +8,10 @@
 #include <initializer_list>
 #include "gp4/math.h"
 namespace gp4 {
-constexpr int kFirstArm = 64, kArms = 40, kGearEnd = kFirstArm + kArms;
-enum class Family : uint8_t { Rifle, Smg, Shotgun, Projector, Count };
-enum class From : uint8_t { Shop, Stash, Gift };   // armeria, escondite del mundo o regalo de un contacto
+constexpr int kFirstArm = 64, kArms = 41, kGearEnd = kFirstArm + kArms, kPistola = kFirstArm + 40;   // kPistola: la que lleva todo agente
+enum class Family : uint8_t { Rifle, Smg, Shotgun, Projector, Pistol, Count };   // las cuatro primeras, en la armeria
+constexpr int kShopFamilies = 4;
+enum class From : uint8_t { Shop, Stash, Gift, Police };   // armeria, escondite del mundo, regalo de un contacto o caida a un agente
 
 struct ArmDef {
   const char* name;

@@ -198,6 +198,7 @@ void Body::update(float dt, float speed, float steer) {
     case Anim::Swing: g = jointsSwing(t / .45f), split(.13f, .22f, -.22f); break;
     case Anim::Hurt: g = jointsHurt(t / .38f), split(.13f, .10f, -.22f); break;
     case Anim::Aim: g = jointsAim(clampf(1 - t / .22f, 0, 1)), split(.13f, .16f, -.18f); break;
+    case Anim::AimLow: g = jointsAim(clampf(1 - t / .22f, 0, 1)), kneel = .9f, g.move.y -= .40f, split(.13f, .26f, -.24f, .10f, -.12f); break;   // rodilla en tierra
     case Anim::Pull: g = jointsPull(t / .8f), split(.14f, .20f, -.18f); break;
     case Anim::HandsUp: g = jointsHandsUp(t); break;
     case Anim::Cuffed: g = jointsCuffed(t); break;
@@ -324,10 +325,11 @@ void People::draw(Gfx& g, const WorldView& w, const Look& l, const Joints& j, co
     g.draw(*eye_[f.eye & 7]->lod[0], k * pose_[n_].bone[B_HEAD], nullptr, false, nullptr, 0, boost);
     g.draw(*mouth_[f.mouth & 7]->lod[0], k * pose_[n_].bone[B_HEAD], nullptr, false, nullptr, 0, boost);
   }
-  if (const Mesh* m2 = d < 30 ? weapon(back, d) : nullptr) g.draw(*m2, k * armOnBack(pose_[n_].bone[B_CHEST]), nullptr, false, nullptr, 0, boost);
+  const bool funda = back == kPistola;
+  if (const Mesh* m2 = d < (funda ? 16 : 30) ? weapon(back, d) : nullptr) g.draw(*m2, k * (funda ? pistolOnHip(pose_[n_].bone[B_PELVIS]) : armOnBack(pose_[n_].bone[B_CHEST])), nullptr, false, nullptr, 0, boost);
   if (isArm(gear) && d < 48) {
     const M4 &r = pose_[n_].bone[B_HAND_R], &l = pose_[n_].bone[B_HAND_L];
-    if (const Mesh* m2 = weapon(gear, d)) g.draw(*m2, k * armInHands(r, r.point(kPalm), l.point({-kPalm.x, kPalm.y, kPalm.z}), grip), nullptr, false, nullptr, 0, boost);
+    if (const Mesh* m2 = weapon(gear, d)) g.draw(*m2, k * (gear == kPistola ? pistolInHand(r, r.point(kPalm), grip) : armInHands(r, r.point(kPalm), l.point({-kPalm.x, kPalm.y, kPalm.z}), grip)), nullptr, false, nullptr, 0, boost);
   } else if (gear && gear < G_COUNT && d < 48) {
     const M4* bone = pose_[n_].bone;
     if (gear == G_CUFFS) {  // entre las dos munecas

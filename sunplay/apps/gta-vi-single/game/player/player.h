@@ -17,6 +17,7 @@ class Player {
   void tryJack(int car);
   bool jacking() const { return state == PState::Enter && jack_; }
   bool atDoor() const { return jacking() && door_; }
+  bool walkingToCar() const { return state == PState::Enter && !door_; }   // aun no ha llegado a la puerta
   void finishJack() { jack_ = door_ = false, jackDone_ = true, step_ = 2, t_ = .42f, a_ = p, ya_ = yaw; }  // el sitio esta libre: entra
   void cancelEnter() { state = PState::Foot, car_ = -1, jack_ = door_ = jackDone_ = false, body.settle(); }
   bool hurry = false;                            // lo persiguen: sube y baja deprisa y no se entretiene en cerrar

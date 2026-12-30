@@ -186,7 +186,7 @@ void Arsenal::update(float dt, const Input& in, bool control) {
   if (P.state != PState::Stoop) fresh_ = false;
   P.gear = P.state == PState::Stoop && !fresh_ ? (uint8_t)0 : c_->gear;
   P.back = back();
-  P.body.hold.kind = P.state == PState::Foot && isArm(P.gear) && !P.bag ? (familyOf(P.gear) == Family::Smg || arm(P.gear).stock == 0 ? 2 : 1) : 0;
+  P.body.hold.kind = P.state == PState::Foot && isArm(P.gear) && !P.bag ? (P.gear == kPistola ? 3 : familyOf(P.gear) == Family::Smg || arm(P.gear).stock == 0 ? 2 : 1) : 0;
   // Mandos de siempre: las flechas, que en el coche cambian la emisora, a pie cambian de arma. 1..8: esa; abajo: guardar o sacar
   if (!control || P.state != PState::Foot || !bag.count()) return;
   if (in.hit(A_MRIGHT) && !in.on(A_RIGHT)) cycle(1);

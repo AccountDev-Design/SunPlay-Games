@@ -11,7 +11,7 @@
 namespace gp4 {
 struct Parte {                                   // un mensaje
   enum Que : uint8_t { Nada, Aviso, Visto, Perdido, Apoyo, Sospecha, Registrado, Detenido, Count } que = Nada;
-  int16_t de = -1;                               // quien lo da: agente a pie (su hueco en Crowd), patrulla (kPatrulla + numero) o -1, la central
+  int16_t de = -1;                               // quien lo da: agente a pie (su hueco en Crowd), patrulla (kPatrulla + numero), helicoptero (kAire + numero) o -1, la central
   V3 at, v;                                      // donde y hacia donde
   float t = 0;                                   // lo que falta para que llegue
   bool coche = false;                            // va en un vehiculo
@@ -19,7 +19,7 @@ struct Parte {                                   // un mensaje
 };
 class RedPolicial {
  public:
-  static constexpr int kPies = 48, kPatrulla = kPies, kTodos = kPies + 6, kCola = 12, kSectores = 8;
+  static constexpr int kPies = 48, kPatrulla = kPies, kAire = kPies + 6, kTodos = kPies + 8, kCola = 12, kSectores = 8;
   struct Sabe { V3 at, v; float edad = 1e6f, propio = 1e6f; bool coche = false; };   // edad: desde la ultima noticia; propio: desde que lo vio con sus ojos
   void clear() { *this = RedPolicial{}; }
   void update(float dt);                         // envejece lo que se sabe y reparte lo que llega

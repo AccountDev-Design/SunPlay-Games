@@ -146,7 +146,9 @@ static const Place L[] = {
     {"banco: centro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: residencial", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: trafico elevado", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: choques en cadena", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: muchos vehiculos", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: efectos de dano", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}},
-    {"paseo de la playa, multitud", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}};
+    {"paseo de la playa, multitud", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}},
+    // Con la policia detras, cinco estrellas: a pie de dia, a pie de noche y al volante
+    {"cinco estrellas, a pie", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}, {"cinco estrellas, a pie y de noche", {2324, 30, 1560}, 0, 22, 25, 0, Sky::Clear, {}}, {"cinco estrellas, al volante", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {
@@ -192,6 +194,11 @@ int main() {
       else { if (!s.gps.on) s.gps.set(q.to, "prueba"); ap.drive(s, in, dt, 5, 19); }
     }
     if (q.kind == 6) banco.drive(s, in, dt);
+    if (arg.scene >= 20 && s.ready()) {          // que no baje la busqueda ni acabe en detencion: se mide lo peor
+      if (s.crime.wanted.stars() < 5) s.crime.wanted.set(5, s.player.pos());
+      s.crime.wanted.lost = 0, s.player.health = 100, s.crime.grab = 0;
+      if (s.crime.holds()) s.crime.arrest = CrimeSystem::Arrest::None, s.player.release();
+    }
     plat.us += 33333;
     const uint64_t io0 = instret();
     for (int k = 0; k < 6 && g.io(); ++k) {}

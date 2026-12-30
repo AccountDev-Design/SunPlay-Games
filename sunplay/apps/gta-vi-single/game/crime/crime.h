@@ -22,11 +22,14 @@ class CrimeSystem {
   void outsideCall() { ring(4); }                 // un cliente ha escapado y avisa desde la calle
   void leftShop(int poi);                         // y acaba de salir
   void draw(WorldView& w, Gfx& g) const;
+  void alumbra(WorldView& w, Gfx& g) const { for (int h = 0; h < Police::kAire; ++h) police.aire[h].alumbra(w, g, h && police.aire[0].faro() && len(police.aire[0].haz - police.aire[h].haz) < 7); }   // antes que la gente
 
   // ---- Infracciones ----
   void commit(Crime c, V3 at, int victim = kNobody, float scale = 1);
   Wanted wanted;
+  Amenaza amenaza;                                // con que fuerza se le responde: una decision para toda la policia
   Police police;
+  void sabe(Crime c) { amenaza.sabe(c); }         // la policia se ha enterado de ese delito
   bool on = true;                                 // apagado en la intro y en la medicion
 
   // ---- Combate ----
@@ -71,6 +74,8 @@ class CrimeSystem {
   void collect(int k);                            // se agacha a por el equipo de esa caja
   void take(int k);
   void drop(uint8_t gear, V3 p, int ammo = -1, float time = 70);
+  static constexpr int kPistolas = 4;             // de los agentes, en el suelo a la vez: la mas vieja se retira
+  void soltarPistola(V3 p, int cargas);
   uint8_t gear = 0;                               // en la mano; lo demas que lleva, en arsenal
   int ammo = 0;
   static const char* gearName(int g);

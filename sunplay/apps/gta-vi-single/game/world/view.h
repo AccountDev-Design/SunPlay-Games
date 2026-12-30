@@ -24,6 +24,7 @@ class WorldView {
   void lightPool(Gfx& g, V3 p, V3 n, float r);           // charco de luz en el suelo
   void shadow(Gfx& g, const ObjSet& s, V3 p, V3 n, float yaw, float scale = 1) const;
   void flush(Gfx& g);                                    // entrega los lotes de sprites
+  void lampara(V3 p) { if (nearLamps_ < 24) lamp_[nearLamps_++] = p; else lamp_[23] = p; }   // otra luz que cuenta como farola en esta imagen: el foco de un helicoptero
   int lampBoost(V3 p) const;                             // luz de las farolas cercanas (0..80)
   void setSignals(const uint8_t* s) { signal_ = s; }     // color por brazo (0 rojo, 1 ambar, 2 verde), [cruce*8+brazo]
   const ObjSet* set(const char* n) const { return common_->find(n); }

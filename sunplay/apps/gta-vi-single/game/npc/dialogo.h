@@ -16,7 +16,7 @@ namespace gp4 {
 class Session;
 class Art;
 struct Emisor {                                  // quien habla
-  enum K : uint8_t { Nadie, Peaton, Multitud, Sala, Coche, Copiloto, Heroe, Lejos, Emisora, EmisoraCoche } k = Nadie;   // Lejos: por telefono, solo en la historia; Emisora: la central, por el aparato de un agente o de una patrulla
+  enum K : uint8_t { Nadie, Peaton, Multitud, Sala, Coche, Copiloto, Heroe, Lejos, Emisora, EmisoraCoche, Aire } k = Nadie;   // Lejos: por telefono, solo en la historia; Emisora: la central, por el aparato de un agente o de una patrulla; Aire: el altavoz o la radio de un helicoptero
   int16_t id = -1, folk = -1;
   uint32_t uid = 0;                              // peaton: para no confundirlo con otro que ocupe su hueco
   int8_t perfil = 0;
@@ -47,6 +47,7 @@ class Dialogo {
   Emisor actor(int ped) const;                   // peaton de una escena
   Emisor radio(int perfil) const { Emisor e; e.k = Emisor::Lejos, e.perfil = (int8_t)perfil; return e; }
   Emisor central() const;                        // la central, por el aparato del agente o la patrulla mas cercanos; Nadie si no hay ninguno al lado
+  Emisor aire(int h) const;                      // un helicoptero; Nadie si no esta
   Emisor heroe() const { Emisor e; e.k = Emisor::Heroe; return e; }
   // ---- Decir algo ----
   // Una frase del guion para esa situacion. `delay`: segundos hasta empezar. false: no hay sitio o ya habla de algo mas importante

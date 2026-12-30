@@ -627,6 +627,15 @@ void Game::crimeSounds(V3 ear) {
   Session& S = *s;
   const Cues& q = S.crime.cue;
   for (int i = 0; i < q.n; ++i) audio.playAt(q.q[i].s, q.q[i].at, q.q[i].vol, q.q[i].pitch, q.q[i].range);
+  // Helicopteros: las palas se oyen desde lejos y graves; la turbina, solo cerca. Al acercarse sube el tono y al irse baja. Dentro de un local, apagado
+  for (int h = 0; h < Police::kAire; ++h) {
+    const Helicoptero& H = S.crime.police.aire[h];
+    if (!H.on()) continue;
+    const V3 d = H.p - ear;
+    const float r = len(d), viene = -dot(H.v, d) / fmaxf(r, 1), k = clampf(1 - r / 280, 0, 1), dentro = S.inside() >= 0 ? .28f : 1;
+    audio.loop(Sfx::Rotor, 1110 + h, .85f * k * k * dentro, clampf(1 + viene / 340, .85f, 1.15f) * (h ? .95f : 1));
+    if (r < 90) audio.loop(Sfx::Turbina, 1112 + h, .30f * (1 - r / 90) * (1 - r / 90) * dentro, clampf(1 + viene / 340, .85f, 1.15f));
+  }
   if (S.inside() >= 0) return;
   int a = -1, b = -1, al = -1;
   float da = 135, db = 135, dl = 60;
@@ -639,9 +648,13 @@ void Game::crimeSounds(V3 ear) {
     if (d < da) db = da, b = a, da = d, a = i;
     else db = d, b = i;
   }
-  const Sfx siren = S.crime.wanted.stars() >= 3 ? Sfx::Yelp : Sfx::Siren;
-  if (a >= 0) audio.loop(siren, 1100, .60f * (1 - da / 135) * (1 - da / 135), 1);
-  if (b >= 0) audio.loop(Sfx::Siren, 1101, .40f * (1 - db / 135) * (1 - db / 135), 1.06f);
+  // Cada patrulla alterna entre tres sirenas, a su ritmo; cuanto mas grave, mas insistente
+  auto tono = [&](int i) {
+    const int k = ((int)(time_ / 6.5f + (float)(i % 7) * .37f) + i) % 4, stars = S.crime.wanted.stars();
+    return k == 3 ? Sfx::SirenaAlta : stars >= 3 && k != 1 ? Sfx::Yelp : Sfx::Siren;
+  };
+  if (a >= 0) audio.loop(tono(a), 1100, .60f * (1 - da / 135) * (1 - da / 135), 1);
+  if (b >= 0) audio.loop(tono(b), 1101, .40f * (1 - db / 135) * (1 - db / 135), 1.06f);
   if (al >= 0) audio.loop(Sfx::Alarm, 1102, .40f * (1 - dl / 60) * (1 - dl / 60), 1);
   const int run = S.crime.police.nearest(S.player.pos(), 16);  // pasos del agente que viene detras
   if (run >= 0) {
