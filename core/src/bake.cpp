@@ -1,4 +1,6 @@
 #ifdef GP4_VI
+#define GP4_COCINA
+#define cuadra cuadraMejor                      // la version sin prisa: que no se confunda con la del juego
 #include "gp4/cuadra.h"
 #endif
 #include "gp4/bake.h"

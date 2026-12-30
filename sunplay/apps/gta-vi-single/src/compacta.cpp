@@ -1,5 +1,4 @@
 #include "compacta.h"
-#include "gp4/cuadra.h"
 #include <cstring>
 #include <new>
 #include "game/platform.h"
@@ -72,11 +71,11 @@ bool CarCodec::decode(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap,
     for (uint32_t c = 0; c < nc; ++c) {
       Cluster& k = C[c];
       memset((void*)&k, 0, sizeof k);
-      k.flags = (uint8_t)byte(), k.alpha = (uint8_t)byte(), k.tex = (int16_t)word(), k.pal = (uint16_t)word(), k.nv = (uint16_t)byte(), k.nt = (uint16_t)byte();
+      k.flags = (uint8_t)byte(), k.alpha = (uint8_t)byte(), k.tex = (int16_t)word(), k.pal = (uint16_t)word(), k.nv = (uint16_t)byte(), k.nt = (uint16_t)byte(), k.flags2 = (uint16_t)(byte() << 8);
       k.cx = len(), k.cy = len(), k.cz = len(), k.r = len();
       k.ax = (int8_t)byte(), k.ay = (int8_t)byte(), k.az = (int8_t)byte(), k.coneSin = (uint8_t)byte();
       k.vofs = v, k.iofs = i;
-      if (b.bad || !k.nv || v + k.nv > nv || i + k.nt * 3u > nt * 3 || k.pal >= npal || (k.tex >= 0 && (uint32_t)k.tex >= ntex)) return false;
+      if (b.bad || !k.nv || v + k.nv > nv || i + k.nt * 3u > nt * 3 || (k.flags2 >> 8) * 2 > k.nt || k.pal >= npal || (k.tex >= 0 && (uint32_t)k.tex >= ntex)) return false;
       const bool uv = k.tex >= 0 && !(k.flags & CF_MATCAP);
       uint32_t seen = 0;
       for (uint32_t e = i + k.nt * 3u; i < e; ++i) {
@@ -112,7 +111,6 @@ bool CarCodec::decode(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap,
         ++v;
       }
       if (seen != k.nv || b.bad) return false;
-      cuadra(k, V + k.vofs, I + k.iofs, kCarUnit, 1);   // ya vienen seguidas: solo hay que contarlas
     }
     if (v != nv || i != nt * 3) return false;
   }

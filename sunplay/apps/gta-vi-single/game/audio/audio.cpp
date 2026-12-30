@@ -68,6 +68,52 @@ struct Onda {
     return val;
   }
 };
+// Mezclar un sonido son dos vueltas cortas en vez de una larga: primero se descomprime de un tiron lo que hara falta, y luego se lee a la velocidad que
+// toque. Cada una cabe entera en los registros, y lo que no va comprimido se salta la primera
+constexpr int kBloque = 512;
+int16_t gMuestras[kBloque * 4 + 4];              // la velocidad no pasa de 4. Solo mezcla una tarea
+template <bool PCM>
+int saca(const uint8_t* p, uint32_t samples, bool loop, uint32_t& pos, Onda& w, int16_t* o, int k) {   // devuelve cuantas habia
+  int n = 0;
+  while (n < k) {
+    if (pos >= samples) {
+      if (!loop) break;
+      pos = 0;
+    }
+    const uint32_t q = samples - pos < (uint32_t)(k - n) ? samples - pos : (uint32_t)(k - n);
+    int16_t *d = o + n, *const z = d + q;
+    if (PCM) memcpy(d, p + pos * 2, q * 2);
+    else {
+      if (!pos) w = Onda(*(const int16_t*)p, p[2]);
+      const uint8_t* b = p + 4 + (pos >> 1);
+      Onda v = w;
+      if (pos & 1) *d++ = (int16_t)v.next(*b++ >> 4);
+      while (z - d >= 2) { const uint32_t u = *b++; d[0] = (int16_t)v.next(u), d[1] = (int16_t)v.next(u >> 4), d += 2; }
+      if (d != z) *d = (int16_t)v.next(*b);
+      w = v;
+    }
+    pos += q, n += (int)q;
+  }
+  return n;
+}
+// t[0] y t[1], las dos ultimas del bloque anterior; gf, el volumen por 2^20
+void suma(int32_t* a, int n, const int16_t* t, uint32_t frac, uint32_t st, int32_t gf, int32_t dg) {
+  int32_t* const z = a + n;
+  if (st == 65536 && frac < 4) {                 // a su velocidad: no hay nada que interpolar
+    for (++t; a != z; ++a, ++t, gf += dg) *a += *t * (gf >> 8) >> 12;
+    return;
+  }
+  for (; a != z; ++a, gf += dg) {
+    frac += st, t += frac >> 16, frac &= 0xFFFF;
+    const int32_t s0 = t[0];
+    *a += (s0 + (((t[1] - s0) * (int32_t)(frac >> 2)) >> 14)) * (gf >> 8) >> 12;
+  }
+}
+// Cuantas salidas dan `hay` muestras nuevas, como mucho m
+int alcanza(uint32_t frac, uint32_t st, int hay, int m) {
+  const uint32_t n = ((uint32_t)(hay + 1) * 65536u - 1 - frac) / st;
+  return n < (uint32_t)m ? (int)n : m;
+}
 }  // namespace
 bool Audio::begin() {
   if (!ring_) ring_ = (uint8_t*)bigAlloc(kRing);
@@ -254,25 +300,26 @@ void Audio::mixVoices(int32_t* acc, int m) {
     uint32_t pos = v.pos.load(std::memory_order_relaxed);
     if (!pos) v.a.val = (int16_t)(p[0] | p[1] << 8), v.a.idx = p[2];
     const float to = st == 3 ? 0 : v.vol.load(std::memory_order_relaxed) * bus_[(int)Bus::Voice].load(std::memory_order_relaxed), dv = (to - v.cur) / (float)m;
-    float g = v.cur, lp = v.lp;
-    bool end = false;
     Onda w(v.a.val, v.a.idx);
+    int16_t* const s = gMuestras;
+    s[0] = (int16_t)v.s0, s[1] = (int16_t)v.s1;
     uint32_t frac = v.frac;
-    int32_t s0 = v.s0, s1 = v.s1;
-    const bool radio = v.radio;
-    for (int i = 0; i < m && !end; ++i, g += dv) {
-      frac += step;
-      while (frac >= 65536) {
-        frac -= 65536;
-        if (pos >= samples) { end = true; break; }
-        const uint32_t b = p[4 + (pos >> 1)];
-        s0 = s1, s1 = w.next(pos & 1 ? b >> 4 : b), ++pos;
+    const uint32_t fin = frac + step * (uint32_t)m;
+    const int k = (int)(fin >> 16), hay = saca<false>(p, samples, false, pos, w, s + 2, k), n = hay == k ? m : alcanza(frac, step, hay, m);
+    const bool end = hay != k;
+    if (v.radio) {                               // telefono: sin graves y algo saturado
+      float g = v.cur, lp = v.lp;
+      const int16_t* q = s;
+      for (int i = 0; i < n; ++i, g += dv) {
+        frac += step, q += frac >> 16, frac &= 0xFFFF;
+        const float x = (float)q[0] + (float)(q[1] - q[0]) * (float)frac * (1 / 65536.f);
+        lp += (x - lp) * .16f;
+        acc[i] += (int32_t)(clampf((x - lp) * 2.2f, -9000, 9000) * g);
       }
-      float x = (float)s0 + (float)(s1 - s0) * (float)frac * (1 / 65536.f);
-      if (radio) lp += (x - lp) * .16f, x = clampf((x - lp) * 2.2f, -9000, 9000);  // telefono: sin graves y algo saturado
-      acc[i] += (int32_t)(x * g);
-    }
-    v.frac = frac, v.s0 = (int16_t)s0, v.s1 = (int16_t)s1, v.a.val = w.val, v.a.idx = w.idx(), v.lp = lp;
+      v.lp = lp;
+    } else
+      suma(acc, n, s, frac, step, (int32_t)(v.cur * 1048576), (int32_t)(dv * 1048576));
+    v.frac = fin & 0xFFFF, v.s0 = s[hay], v.s1 = s[hay + 1], v.a.val = w.val, v.a.idx = w.idx();
     v.cur = to;
     v.pos.store(pos, std::memory_order_relaxed);
     if (end || (st == 3 && to <= 0)) v.st.store(0, std::memory_order_release);
@@ -289,33 +336,17 @@ template <bool PCM>
 __attribute__((always_inline)) inline bool Audio::tira(Channel& c, const AudioEntry& e, int32_t* acc, int m, uint32_t st, int32_t gf, int32_t dg) {
   const uint8_t* const p = bank_ + e.ofs;
   const uint32_t samples = e.samples;
-  uint32_t pos = c.pos, frac = c.frac;
-  int32_t s0 = c.s0, s1 = c.s1;
+  uint32_t pos = c.pos;
+  const uint32_t frac = c.frac;
+  const int32_t s0 = c.s0, s1 = c.s1;
   Onda w(c.a.val, c.a.idx);
-  bool on = true;
-  for (int32_t *a = acc, *const z = acc + m; a != z; ++a) {
-    frac += st;
-    while (frac >= 65536) {
-      frac -= 65536;
-      if (pos >= samples) {
-        if (!e.loop) { on = false; goto fin; }
-        pos = 0;
-      }
-      s0 = s1;
-      if (PCM) s1 = ((const int16_t*)p)[pos];
-      else {
-        if (!pos) w = Onda(*(const int16_t*)p, p[2]);
-        const uint32_t b = p[4 + (pos >> 1)];
-        s1 = w.next(pos & 1 ? b >> 4 : b);
-      }
-      ++pos;
-    }
-    *a += (s0 + (((s1 - s0) * (int32_t)(frac >> 2)) >> 14)) * (gf >> 8) >> 12;
-    gf += dg;
-  }
-fin:
-  c.pos = pos, c.frac = frac, c.s0 = (int16_t)s0, c.s1 = (int16_t)s1, c.a.val = w.val, c.a.idx = w.idx();
-  return on;
+  int16_t* const s = gMuestras;
+  s[0] = (int16_t)s0, s[1] = (int16_t)s1;
+  const uint32_t fin = frac + st * (uint32_t)m;
+  const int k = (int)(fin >> 16), hay = saca<PCM>(p, samples, e.loop, pos, w, s + 2, k);
+  suma(acc, hay == k ? m : alcanza(frac, st, hay, m), s, frac, st, gf, dg);
+  c.pos = pos, c.frac = fin & 0xFFFF, c.s0 = s[hay], c.s1 = s[hay + 1], c.a.val = w.val, c.a.idx = w.idx();
+  return hay == k;
 }
 void Audio::mix(int16_t* out, int n) {
   static int32_t acc[512];

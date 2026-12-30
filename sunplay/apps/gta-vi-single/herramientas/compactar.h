@@ -43,7 +43,7 @@ struct CarWriter {
       uint32_t bone = 0;
       int ao = 31;
       for (const Cluster& k : m->cl) {
-        byte(k.flags), byte(k.alpha), word((uint16_t)k.tex), word(k.pal), byte(k.nv), byte(k.nt);
+        byte(k.flags), byte(k.alpha), word((uint16_t)k.tex), word(k.pal), byte(k.nv), byte(k.nt), byte(k.flags2 >> 8);
         if (k.nv > 200 || k.nt > 255 || k.flags2 & 255) fprintf(stderr, "compactar: grupo de %d vertices y %d triangulos\n", k.nv, k.nt), exit(1);
         len(k.cx), len(k.cy), len(k.cz), len(k.r, true), byte((uint8_t)k.ax), byte((uint8_t)k.ay), byte((uint8_t)k.az), byte(k.coneSin);
         const bool uv = k.tex >= 0 && !(k.flags & CF_MATCAP);
