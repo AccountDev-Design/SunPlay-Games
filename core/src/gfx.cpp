@@ -225,10 +225,11 @@ struct Emitter {  // salida de triangulos de un grupo
     if (y1 > ymax) ymax = y1;
     int info = kCuatro;
     if (texArea > 0) {
-      int uvc = (c->u - a->u) * (d->v - b->v) - (d->u - b->u) * (c->v - a->v), area = t1 + t2;
-      if (uvc < 0) uvc = -uvc;
+      // En coma flotante: en una fachada o un campo enteros, el producto no cabe en 32 bits
+      const float uvc = absF(asFloat(c->u - a->u) * asFloat(d->v - b->v) - asFloat(d->u - b->u) * asFloat(c->v - a->v));
+      int area = t1 + t2;
       if (area < 0) area = -area;
-      const int lv = (floatBits(asFloat(uvc) * texArea) - floatBits(asFloat(area)) + ((1 + gfxMipBias) << 23)) >> 24;
+      const int lv = (floatBits(uvc * texArea) - floatBits(asFloat(area)) + ((1 + gfxMipBias) << 23)) >> 24;
       info |= lv < 0 ? 0 : lv > maxLevel ? maxLevel : lv;
       const int ext = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0;
       if ((hi - lo) * asFloat(ext) > lo * 48.f) info |= 8;
@@ -721,7 +722,9 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
 #ifdef GP4_NEON
 // Primera y ultima columna con algo pintado en cada fila de cada celda del atlas: las esquinas de humo y halos estan vacias
 void Gfx::trim(int tex, int cells, uint8_t* mem) {
+#ifdef GP4_VI
   if (!bank_.texels) return;                     // aun no hay texturas: se vuelve a llamar cuando las haya
+#endif
   trim_ = mem, trimTex_ = bank_.tex + tex, trimCells_ = cells;
   const Tex8& t = *trimTex_;
   for (int lv = 0; lv < t.levels && lv < 5; ++lv) {
@@ -935,14 +938,23 @@ bool Gfx::covered(V3 c, float r, float up, float down) const {
   const int top = floorI(halfH_ + minF(t0, t1)) - 1;
   int8_t back[kMaxOcc];
   for (int i = 0; i < nshade_; ++i) back[i] = -1;
+#ifdef GP4_VI
+  int ultima = -1;                                 // casi siempre, la que tapaba la columna de al lado
+#endif
   for (int k = c0; k <= c1; ++k) {
     int i = 0;
+#ifdef GP4_VI
+    if (ultima >= 0 && shade_[ultima]->top[k] < top) continue;
+#endif
     for (; i < nshade_; ++i) {
       if (shade_[i]->top[k] >= top) continue;
       if (back[i] < 0) back[i] = shade_[i]->behind(c.x, c.z, r, r);
       if (back[i]) break;
     }
     if (i == nshade_) return false;
+#ifdef GP4_VI
+    ultima = i;
+#endif
   }
   return true;
 }
@@ -1258,10 +1270,16 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     const Tex8* tx = c.tex < 0 ? nullptr : ownTex ? m.local->tex + (c.tex - kLocalTex) : bank_.tex + c.tex;
     e.texArea = tx ? (float)(1 << (tx->wlog + tx->hlog)) * (256.f / (kUvOne * kUvOne)) : 0.f;
     e.maxLevel = tx ? tx->levels - 1 : 0;
+#if defined(GP4_VI) && defined(GP4_TILES)
+#define SIGUE return
     auto triangulo = [&](const uint8_t* id) {
+#else
+#define SIGUE continue
+    for (const uint8_t* end = id + c.nt * 3; id != end; id += 3) {
+#endif
       const TVert *A = tv + id[0], *B = tv + id[1], *C = tv + id[2];
       if (!in) {
-        if (A->oc & B->oc & C->oc) return;
+        if (A->oc & B->oc & C->oc) SIGUE;
         if ((A->oc | B->oc | C->oc) & (OC_NEAR | OC_GUARD)) {
           CVert cv[3];
           for (int k = 0; k < 3; ++k) {
@@ -1295,15 +1313,16 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
                                             : lightOf(p, o.bones ? bx[p.bones >> 4] : x, two);
           }
           clipAndEmit(cv, e, zn, two);
-          return;
+          SIGUE;
         }
       }
       const int area = (B->x - A->x) * (C->y - A->y) - (C->x - A->x) * (B->y - A->y);
-      if (area >= 0 && (!two || area == 0)) return;
+      if (area >= 0 && (!two || area == 0)) SIGUE;
       e.emit(A, B, C, area);
+#undef SIGUE
+#if defined(GP4_VI) && defined(GP4_TILES)
     };
     const uint8_t* const end = id + c.nt * 3;
-#if defined(GP4_VI) && defined(GP4_TILES)
     // Primero las caras de cuatro lados. A 800x480 se pinta por bloques, de otra manera, y van como dos triangulos
     const uint8_t* const q4 = pairs_ ? id : id + cuatros(c) * 6;
     for (const uint8_t* q = id; q != end; q += 3) {
@@ -1317,7 +1336,7 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
       triangulo(q);
     }
 #else
-    for (; id != end; id += 3) triangulo(id);
+    }
 #endif
     const int n = (int)(e.out - first);
     core.st.trisDropped += e.dropped;

@@ -17,7 +17,7 @@ fotogramas por segundo son una estimación, no una medida.
 > `sunplay/bin/neon-requiem-1.1.1.spg` a una memoria USB e instálalo desde SunPlay OS. Probado solo en simulación.
 >
 > **Tercer juego:** [GTA VI The Single Edition](docs/13_gta_vi_single_edition.md), mundo abierto de 14 km² con campaña y
-> voces. Copia `sunplay/bin/gta-vi-single-edition-1.6.0.spg` a una memoria USB. Probado solo en simulación.
+> voces. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` a una memoria USB. Probado solo en simulación.
 
 ## Llevarlo a la placa
 
@@ -78,6 +78,7 @@ pantalla.
 | [20 GTA VI: lo lejano y la resolución](docs/20_gta_vi_lejos_y_resolucion.md) | Orientación y detalle de lo lejano, siete resoluciones, conversaciones privadas y red de la policía |
 | [21 GTA VI: policía](docs/21_gta_vi_policia.md) | Qué fuerza usan, pistola, estados de los agentes, helicópteros y descenso con cuerdas |
 | [22 GTA VI: resolución global](docs/22_gta_vi_resolucion_global.md) | Una sola resolución para todo, cuánto cuesta cada una, qué frena y pruebas físicas |
+| [23 GTA VI: hacia los 30 estables](docs/23_gta_vi_30_fps.md) | Qué frenaba el motor, qué se ha cambiado, tiempos de antes y después y qué falta |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

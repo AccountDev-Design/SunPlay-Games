@@ -3,6 +3,8 @@
 Fase 2 de la versión 1.6.0: un solo ajuste manda sobre todo lo que se ve, y 400 × 240 cuesta menos. La fase 1, la policía, está en
 [21](21_gta_vi_policia.md). La historia, las misiones y los diálogos no se tocan.
 
+> **Rendimiento:** los tiempos de esta página son de la 1.6.0. Los de ahora están en [23](23_gta_vi_30_fps.md).
+
 **Nada de esto se ha probado en la placa.** Las imágenes son del simulador, y los tiempos salen de QEMU: son estimaciones.
 
 ![Una misión, el menú, el selector y el mapa a 320 × 192, 400 × 240 y 800 × 480](img/gta_vi_resolucion_global.jpg)

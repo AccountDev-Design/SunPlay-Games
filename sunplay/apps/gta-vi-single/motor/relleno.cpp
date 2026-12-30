@@ -363,7 +363,7 @@ GP4_INLINE bool asoma(const uint16_t* row, int& x0, int& x1, uint32_t z, uint32_
 }
 // Los lados de un cuadrilatero, de arriba abajo por cada costado. Cada uno sale de su vertice de arriba, con la misma cuenta que el del vecino
 struct Lados {
-  uint32_t a, b, sa, sb;                         // los dos bordes de la fila en curso y lo que cambian en la siguiente
+  uint32_t a = 0, b = 0, sa = 0, sb = 0;         // los dos bordes de la fila en curso y lo que cambian en la siguiente
   int cambio;                                    // en que fila se acaba uno de los dos
   int d = 0, i = 4, fd, fi, primera;
   GP4_INLINE void baja(const SQuad& q, int de, int al, int y, uint32_t& x, uint32_t& s) {
@@ -377,8 +377,8 @@ struct Lados {
     cambio = fd < fi ? fd : fi;
   }
 };
-template <int TX, int OP, bool Q = false>
-GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
+template <int TX, int OP, bool Q>
+GP4_INLINE void rellena(const STri& t, const Target& T, int yTop, int yBot) {
   const SQuad& c4 = (const SQuad&)t;             // Q: es un cuadrilatero. Los gradientes salen de sus dos diagonales; de los lados, uno de tres
   const int X0 = Q ? c4.x[0] : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
@@ -584,6 +584,11 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   }
 }
 
+// Lo macizo y los cristales, en la memoria interna; lo que casi no se usa (huecos en perspectiva, y luces y sombras pegadas a la camara), en la grande
+template <int TX, int OP, bool Q = false>
+GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) { rellena<TX, OP, Q>(t, T, yTop, yBot); }
+template <int TX, int OP>
+__attribute__((noinline)) void raro(const STri& t, const Target& T, int yTop, int yBot) { rellena<TX, OP, false>(t, T, yTop, yBot); }
 // Luz sin textura: charcos de farolas y faros, y el foco del helicoptero. Son degradados suaves, asi que van por bloques de 2x2: un tono y una
 // profundidad para los cuatro puntos. El recorte con lo que hay delante si es punto a punto. Los bordes se miran en la raya que separa las dos
 // filas y se redondean a bloques enteros: dos triangulos vecinos encajan igual, sin rendijas ni puntos sumados dos veces
@@ -1016,10 +1021,10 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
 typedef void (*FillFn)(const STri&, const Target&, int, int);
 const FillFn kFill2[2][3] = {{fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_SOLID>, fill2<TX_PERSP, OP_SOLID>}, {fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_HOLES>, fill2<TX_PERSP, OP_HOLES>}};
 const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
-                            {fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_HOLES>, fill<TX_PERSP, OP_HOLES>},
-                            {fill<TX_FLAT, OP_BLEND>, fill<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
-                            {fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>, fill<TX_FLAT, OP_SHADOW>},
-                            {fill<TX_FLAT, OP_LIGHT>, fill<TX_AFFINE, OP_LIGHT>, fill<TX_PERSP, OP_LIGHT>}};
+                            {fill<TX_FLAT, OP_SOLID>, raro<TX_AFFINE, OP_HOLES>, raro<TX_PERSP, OP_HOLES>},
+                            {raro<TX_FLAT, OP_BLEND>, raro<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
+                            {raro<TX_FLAT, OP_SHADOW>, raro<TX_FLAT, OP_SHADOW>, raro<TX_FLAT, OP_SHADOW>},
+                            {raro<TX_FLAT, OP_LIGHT>, raro<TX_AFFINE, OP_LIGHT>, raro<TX_PERSP, OP_LIGHT>}};
 
 // Halos, fogonazos y destellos: tambien son manchas suaves, asi que van por bloques de 2x2. Contra el cielo, punto a punto y poniendolo debajo
 GP4_HOT __attribute__((noinline)) void halo(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32_t u0, uint32_t du, uint32_t v, uint32_t dv, const uint8_t* texels, int wl, uint32_t um, uint32_t vm, const uint8_t* lut, const uint16_t* sky, int skyStride) {

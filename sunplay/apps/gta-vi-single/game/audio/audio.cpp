@@ -71,7 +71,7 @@ struct Onda {
 // Mezclar un sonido son dos vueltas cortas en vez de una larga: primero se descomprime de un tiron lo que hara falta, y luego se lee a la velocidad que
 // toque. Cada una cabe entera en los registros, y lo que no va comprimido se salta la primera
 constexpr int kBloque = 512;
-int16_t gMuestras[kBloque * 4 + 4];              // la velocidad no pasa de 4. Solo mezcla una tarea
+int16_t* gMuestras = nullptr;                    // la velocidad no pasa de 4. Solo mezcla una tarea
 template <bool PCM>
 int saca(const uint8_t* p, uint32_t samples, bool loop, uint32_t& pos, Onda& w, int16_t* o, int k) {   // devuelve cuantas habia
   int n = 0;
@@ -84,7 +84,7 @@ int saca(const uint8_t* p, uint32_t samples, bool loop, uint32_t& pos, Onda& w, 
     int16_t *d = o + n, *const z = d + q;
     if (PCM) memcpy(d, p + pos * 2, q * 2);
     else {
-      if (!pos) w = Onda(*(const int16_t*)p, p[2]);
+      if (!pos) w = Onda((int16_t)(p[0] | p[1] << 8), p[2]);   // una frase puede empezar en direccion impar
       const uint8_t* b = p + 4 + (pos >> 1);
       Onda v = w;
       if (pos & 1) *d++ = (int16_t)v.next(*b++ >> 4);
@@ -117,6 +117,7 @@ int alcanza(uint32_t frac, uint32_t st, int hay, int m) {
 }  // namespace
 bool Audio::begin() {
   if (!ring_) ring_ = (uint8_t*)bigAlloc(kRing);
+  if (!gMuestras && !(gMuestras = (int16_t*)bigAlloc(sizeof(int16_t) * (kBloque * 4 + 4)))) return false;
   if (!ch_) {
     void* m = fastAlloc(sizeof(Channel) * kChannels);
     if (m) ch_ = new (m) Channel[kChannels];

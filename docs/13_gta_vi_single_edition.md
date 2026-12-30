@@ -12,7 +12,10 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
-**Novedades de la 1.6.0:** una policía que mide la fuerza, con pistola reglamentaria, helicópteros y descenso con cuerdas
+**Novedades de la 1.7.0:** el motor reorganizado para sostener 30 imágenes por segundo a 400 × 240. Según la estimación llega en todo menos en las
+persecuciones más llenas ([23](23_gta_vi_30_fps.md)).
+
+**De la 1.6.0:** una policía que mide la fuerza, con pistola reglamentaria, helicópteros y descenso con cuerdas
 ([21](21_gta_vi_policia.md)); y una sola resolución para todo, letra y menús incluidos, con 400 × 240 más rápida ([22](22_gta_vi_resolucion_global.md)).
 
 **De la 1.5.2:** 800 × 480 cuesta un 28 % menos y llega a 30 imágenes por segundo en la mitad de las escenas, según la estimación; y el
@@ -40,7 +43,7 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.6.0.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
@@ -94,7 +97,7 @@ Todo se cambia en *Configuración*, y se recuerda.
 
 | Sistema | En simulación | En la placa |
 |---|---|---|
-| Un solo `.spg`: detección, instalación, biblioteca y ejecución desde la memoria | Sí, en la consola simulada con la 1.5.0. De la 1.6.0, la instalación y el `.spx` real, en QEMU | No |
+| Un solo `.spg`: detección, instalación, biblioteca y ejecución desde la memoria | Sí, en la consola simulada con la 1.5.0. De la 1.7.0, la instalación y el `.spx` real, en QEMU | No |
 | Memoria USB, teclado y ratón a la vez, y sacar la memoria jugando | Sí, con aparatos simulados | No |
 | Los 64 sectores y las calles, sin huecos, agua ni obstáculos | Sí, 90.700 puntos de las calles y el suelo de los 1.024 trozos | No |
 | Campaña entera, las dos decisiones | Sí, jugada por un robot con las mismas teclas | No |
@@ -109,7 +112,7 @@ Resultados de la última pasada:
 
 | Prueba | Resultado |
 |---|---|
-| Campaña completa sin nadie a los mandos | Terminada en 18 de 28 partidas, con las dos decisiones; 20 de 28 con la 1.5.2. Las demás acaban en detenciones o atascos del robot ([22](22_gta_vi_resolucion_global.md)) |
+| Campaña completa sin nadie a los mandos | Terminada en 21 de 28 partidas, con las dos decisiones; 18 de 28 con la 1.6.0. Las demás acaban en detenciones o atascos del robot ([23](23_gta_vi_30_fps.md)) |
 | Estabilidad: seis horas de juego en ocho partidas | 183 km, sin memoria nueva ni estados imposibles; 88 de 146 viajes llegan a tiempo, por el tráfico |
 | Cuatro tareas reales a la vez | 347.000 imágenes, 9.795 lecturas, 0 errores; 0 carreras |
 | Detector de errores de memoria | Sin accesos inválidos en menús, cinemáticas, guardado, vehículos, atracos, armas y cinco misiones |
@@ -117,6 +120,8 @@ Resultados de la última pasada:
 | GTA Retro P4 y NEON REQUIEM | El módulo compilado es idéntico byte a byte al de antes |
 
 ## Rendimiento estimado
+
+> **Lo actual, de la 1.7.0, está en [23](23_gta_vi_30_fps.md).** La tabla de aquí debajo es de la 1.6.0 y usa el modelo sin ajustar a la placa.
 
 Todo se dibuja a la resolución que se elija, de 320 × 192 a 800 × 480: el mundo, la letra y los menús. De fábrica, 400 × 240.
 **No cambia sola**: si algo no llega a tiempo, baja el detalle de lo lejano.
@@ -147,7 +152,7 @@ banco de pruebas ([16](16_gta_vi_fisica.md)).
 
 | Memoria | Uso |
 |---|---|
-| PSRAM | 20,3 MB, más 1,3 de programa; no crece jugando |
+| PSRAM | 20,0 MB, más 1,3 de programa; no crece jugando |
 | Interna | 56 KB de módulo, 27 KB de datos y 28 KB de pilas, más el bloque de dibujo del sistema |
 | Flash | Nada: jugando no se escribe |
 
@@ -228,7 +233,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.6.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.7.0.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos de la historia
 sunplay/apps/gta-vi-single/herramientas/voces2.sh # solo si cambian las frases de la calle: graba las nuevas
 ```

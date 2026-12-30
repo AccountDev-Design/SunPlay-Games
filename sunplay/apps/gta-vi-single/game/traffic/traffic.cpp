@@ -1077,7 +1077,7 @@ bool Traffic::route(int i, V3 to) {
   Driver& d = d_[i];
   float ts;
   const Lane t = lanes.nearest(to, 80, &ts);
-  if (t < 0) return false;
+  if (t < 0 || d.lane < 0) return false;         // sin calle cerca, o el coche mismo aun no esta en ninguna
   const WEdge& E = lanes.E(t);
   const float along = Lanes::dir(t) ? E.len - E.trimB - ts : E.trimA + ts;
   float m;
