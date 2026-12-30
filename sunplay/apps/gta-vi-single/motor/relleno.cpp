@@ -582,7 +582,11 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
 // Luz sin textura: charcos de farolas y faros, y el foco del helicoptero. Son degradados suaves, asi que van por bloques de 2x2: un tono y una
 // profundidad para los cuatro puntos. El recorte con lo que hay delante si es punto a punto. Los bordes se miran en la raya que separa las dos
 // filas y se redondean a bloques enteros: dos triangulos vecinos encajan igual, sin rendijas ni puntos sumados dos veces
-GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, int yTop, int yBot) {
+// Muchos se pisan: las farolas de una acera y los faros de un atasco. Con `foco` no se pinta: se apunta en cada bloque cuanta luz le llega entre todos, y
+// Gfx::enfoca la pone de una vez. Los apuntes van en la mitad derecha de la ventana, que hasta 400 puntos de ancho no se usa: arriba la profundidad, y
+// abajo la suma
+constexpr int FOCO = P / 4;                      // en palabras, desde el bloque
+GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, int yTop, int yBot, int16_t (*foco)[2]) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2], W2 = T.w >> 1;
   int k = (Y0 + 15) >> 5, kEnd = (Y2 + 15) >> 5;  // parejas de filas: la raya de la pareja k esta en k * 32 + 16
   if (k * 2 < yTop) k = yTop >> 1;
@@ -610,6 +614,19 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
     const float fx = (float)i + rx;
     uint32_t z = (uint32_t)roundI((zb + zx * fx + zy * ry) * 16384.f) << 2, l = (uint32_t)fix16(clampf(l0 + lx * fx + ly * ry, 0, 255));
     uint32_t *a = (uint32_t*)row + i, *const e = (uint32_t*)row + iEnd;
+    if (foco) {
+      int16_t* const f = foco[k - (T.top >> 1)];
+      if (i < f[0]) f[0] = (int16_t)i;
+      if (iEnd > f[1]) f[1] = (int16_t)iEnd;
+      do {
+        const uint32_t w = a[FOCO], n = z >> 16, v = l >> 16 & 255;
+        if (!w) a[FOCO] = n << 16 | v;
+        else if (const uint32_t zw = w >> 16; n - zw + (zw >> 5) <= zw >> 4) a[FOCO] = w + v;   // el mismo suelo
+        else { const uint32_t* const s = T.suma + (v >> 3 << 1); alumbra(a, (n + (n >> 7) + 1) * 0x00010001u | 0x80008000u, s[0], s[1]); }
+        z += dz, l += dl;
+      } while (++a != e);
+      continue;
+    }
     do {
       const uint32_t zi = z >> 16, *const s = T.suma + ((l >> 19 & 31) << 1);
       alumbra(a, (zi + (zi >> 7) + 1) * 0x00010001u | 0x80008000u, s[0], s[1]);
@@ -1245,12 +1262,26 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
       if (!tex && sumaDe_[work_(work, y0)] != r.lut) {
         uint32_t* s = suma_[work_(work, y0)];
         sumaDe_[work_(work, y0)] = r.lut;
+        const int c = work_(work, y0);
+        if (focos_[c]) enfoca(c, y0, work);  // los pendientes eran de otro color
         for (int k = 0; k < kLevels; ++k, s += 2) { const uint32_t q = r.lut[k * kColors] * 0x10001u; s[0] = q & kLo, s[1] = q >> 5 & kHi; }
+        for (int k = kLevels; k < kFocos; ++k, s += 2) {
+          const uint32_t q = suma2(r.lut[(kLevels - 1) * kColors] * 0x10001u, s[-62], s[-61]);
+          s[0] = q & kLo, s[1] = q >> 5 & kHi;
+        }
       }
       const int xa = t->x[1] < t->x[0] ? t->x[1] : t->x[0], xb = t->x[1] > t->x[0] ? t->x[1] : t->x[0];
       mark((t->x[2] < xa ? t->x[2] : xa) >> 4, (t->x[2] > xb ? t->x[2] : xb) >> 4, t->y[0] >> 4, t->y[2] >> 4);
     }
-    if (op == OP_LIGHT && !tex) { charco(*t, T, y0, y1); continue; }
+    if (op == OP_LIGHT && !tex) {
+      const int c = work_(work, y0);
+      if (W_ <= P / 2 && !focos_[c]) {             // el primero: sitio limpio para los apuntes
+        focos_[c] = true;
+        for (int y = y0, k = 0; k < GP4_TILES / 2; y += 2, ++k) foco_[c][k][0] = 32767, foco_[c][k][1] = 0, memset((uint32_t*)(work + y * ROW) + FOCO, 0, (size_t)W_ * 2);
+      }
+      charco(*t, T, y0, y1, W_ <= P / 2 ? foco_[c] : nullptr);
+      continue;
+    }
     (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, y0, y1);
   }
 }
@@ -1277,10 +1308,23 @@ GP4_HOT void Gfx::raster(int core) {
     if (const uint32_t d = ticks() - t) cost_[seq_[i]] = d;
   }
 }
+GP4_HOT void Gfx::enfoca(int core, int y0, uint16_t* work) {
+  focos_[core] = false;
+  const uint32_t* const suma = suma_[core];
+  uint32_t* row = (uint32_t*)(work + y0 * ROW);
+  for (int k = 0; k < GP4_TILES / 2; ++k, row += ROW) {
+    for (uint32_t *a = row + foco_[core][k][0], *const e = row + foco_[core][k][1]; a < e; ++a) {
+      const uint32_t w = a[FOCO], v = w >> 3 & 0x1FFF;
+      if (!v) continue;
+      const uint32_t n = w >> 16, *const s = suma + (v < (uint32_t)kFocos ? v : kFocos - 1) * 2;
+      alumbra(a, (n + (n >> 7) + 1) * 0x00010001u | 0x80008000u, s[0], s[1]);
+    }
+  }
+}
 GP4_HOT void Gfx::strip(int core, int s, const uint16_t* other, int nother) {
   const int y0 = cut_[s], y1 = cut_[s + 1];
   uint16_t* const work = buf_.work + (core ? GP4_TILES * ROW : 0) - y0 * ROW;
-  memset(hz_[core], 0, sizeof hz_[core]), memset(used_[core], 0, sizeof used_[core]), sumaDe_[core] = nullptr;
+  memset(hz_[core], 0, sizeof hz_[core]), memset(used_[core], 0, sizeof used_[core]), sumaDe_[core] = nullptr, focos_[core] = false;
   auto pass = [&](const Run& r, int want) {
     if (r.y0 < y1 && r.y1 > y0 && (r.flags & (CF_BLEND | CF_SHADOW)) == want) rasterRun(r, y0, r.y1 < y1 ? r.y1 : y1, work);
   };
@@ -1293,6 +1337,7 @@ GP4_HOT void Gfx::strip(int core, int s, const uint16_t* other, int nother) {
   for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_SHADOW);      // sombras pegadas al suelo
   for (int i = nother - 1; i >= 0; --i) pass(run_[other[i]], CF_BLEND);  // cristales, de lejos a cerca
   for (int i = 0; i < nother; ++i) pass(run_[other[i]], CF_LIGHT);       // charcos de luz y halos
+  if (focos_[core]) enfoca(core, y0, work);
   if (ndot_) {
     skySprites(y0, y1, work);
     for (int i = 0; i < ndot_; ++i) {              // sol, luna y estrellas caen en el cielo, donde no hay nada marcado

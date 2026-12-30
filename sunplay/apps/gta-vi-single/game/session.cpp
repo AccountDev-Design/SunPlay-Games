@@ -859,8 +859,8 @@ void Session::draw(const Camera& c) {
   }
   WorldView::Params p;
   p.reach = fminf(reach, r->gfx->environment().fogEnd), p.lod = lod, p.night = weather.night(), p.time = water ? time : 3, p.rain = weather.rain(), p.interior = poi_ >= 0 && col.room.d;
+  view.draw(g, c, p);                           // aqui dentro se abre: hasta entonces la calle puede estar moviendose en el otro nucleo
   if (!p.interior) cars.fleet.look(c.eye);
-  view.draw(g, c, p);
   people.beginFrame();
   if (!p.interior && !intro) crime.alumbra(view, g);
   if (p.interior) {

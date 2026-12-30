@@ -2,7 +2,7 @@
 // Como se reparte cada imagen entre los dos nucleos. Lo usan la consola (puerto.cpp) y la prueba con hilos (sim/prueba_hilos).
 //
 //   nucleo 0   simula N+1 ------ | pinta N | indicadores N | prepara N+1 | geometria N+1 | simula N+2 ...
-//   nucleo 1   pinta N ----------|---------| vida calle    | geometria N+1 ------------- | pinta N+1 ...
+//   nucleo 1   pinta N ----------|---------| vida de la calle -- | geometria N+1 ------------- | pinta N+1 ...
 //
 // Mientras uno simula, el otro ya pinta la imagen que se acaba de preparar: antes esperaba parado. La imagen sale a la pantalla cuando ha acabado la
 // simulacion de la siguiente, unos milisegundos despues, y no una imagen entera mas tarde.
@@ -29,6 +29,9 @@ class Bucle {
  private:
   void ambos(int tarea);
   void remata(float dt, bool calle);             // indicadores, ampliar y ensenar
+  void manda(int tarea);
+  void suelta();                                 // espera a la vida de la calle, si sigue
+  void cierra();
   void une();                                    // el relleno que quede, entre los dos
   static void abre();
   static void toca();
@@ -36,6 +39,7 @@ class Bucle {
   Sistema* s_ = nullptr;
   bool antes_ = false;                           // el otro nucleo ya esta con la geometria
   bool pinta_ = false, medias_ = false;          // el otro nucleo esta pintando; hay una imagen sin ensenar
+  bool calle_ = false;                           // el otro nucleo sigue con ella
   bool rematando_ = false, nitida_ = false;
   float dt_ = 0;
   int w_ = 0;

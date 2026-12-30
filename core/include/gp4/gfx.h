@@ -316,7 +316,11 @@ class Gfx {
   uint16_t hz_[kCores][kBlocksX * kBlocksY];   // profundidad ya garantizada en cada bloque de 16x8 de la franja en curso
   uint32_t used_[kCores][GP4_TILES / 2];       // por cada dos filas, un bit por cada 32 puntos: donde ya se ha pintado algo. Lo demas esta vacio
   uint32_t* lutAt_ = nullptr;                  // donde esta la tabla de luz de cada paleta; las de un solo color van juntas
-  uint32_t suma_[kCores][64] = {};                // tonos de la ultima luz sin textura, listos para sumar de dos en dos puntos
+  static constexpr int kFocos = 128;              // tonos: los 32 de la luz y lo que sale de sumar varias
+  uint32_t suma_[kCores][kFocos * 2] = {};        // los de la ultima luz sin textura, listos para sumar de dos en dos puntos
+  int16_t foco_[kCores][GP4_TILES / 2][2];        // charcos de luz pendientes: que bloques de cada pareja de filas
+  bool focos_[kCores] = {};
+  void enfoca(int core, int y0, uint16_t* work);
   const uint16_t* sumaDe_[kCores] = {};
   float grueso_ = 0;
   int farRun_[2] = {};                         // donde empieza, en list_, lo que esta a mas de 40 y de 130 m

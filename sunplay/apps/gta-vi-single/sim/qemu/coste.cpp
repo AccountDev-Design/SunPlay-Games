@@ -288,9 +288,17 @@ int main() {
     double w0 = p[0] + p[1] + p[2] + p[3] + p[4], w;
     if (encadena) {
       const double solo = (double)(tl - a) * z, resto = p[0] - solo, pinta = fill * z * 2, hueco = solo > ajeno ? solo - ajeno : 0;   // tl: fin de avanza()
+      // Y despues: indicadores, calle, y lo que se dibuja antes de abrir. Cada parte de la calle, para el que antes quede libre; el coche aparcado, tras las otras dos
+      double t0 = (double)(e - d), t1 = 0;
+      for (int k = 0; k < 3; ++k) {
+        if (t1 <= t0) t1 += (double)parte[k]; else t0 += (double)parte[k];
+      }
+      const double fin0 = t0 * z + resto, fin1 = t1 * z, los2 = fin0 < fin1 ? fin0 : fin1;
+      p[4] = (fin0 > fin1 ? fin0 : fin1) + los2 * (1 / .875 - 1) - resto + sube * z * 2 / 1.75;
       p[0] = solo / .875 + resto, p[3] = (pinta > hueco ? pinta - hueco : 0) / 1.75 + (ajeno > solo ? (ajeno - solo) / 1.75 : 0);
       w = p[0] + p[1] + p[2] + p[3] + p[4], robado += ajeno > solo ? (ajeno - solo) / 1.75 : 0;
       (void)w0;
+      if (on) printf("NUCLEOS;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f;%.2f\n", solo, resto, ajeno, pinta, add * z, G2 * z, (double)(e - d) * z, (double)(h - e) * z);   // simula, dibuja hasta abrir, sonido y carga, pinta (de un nucleo), el resto de dibujar, geometria, indicadores, calle
     } else {
       const double robo = (ajeno > p[0] ? ajeno - p[0] : 0) + (ajeno < p[0] ? ajeno : p[0]) * (1 - p[0] / w0);
       w = w0 + robo / 1.75, robado += on ? robo / 1.75 : 0;
