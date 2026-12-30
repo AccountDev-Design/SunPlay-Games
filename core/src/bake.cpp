@@ -1,3 +1,6 @@
+#ifdef GP4_VI
+#include "gp4/cuadra.h"
+#endif
 #include "gp4/bake.h"
 #include <algorithm>
 #include <cstdio>
@@ -624,6 +627,9 @@ void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
           out.idx.push_back((uint8_t)(std::find(vs.begin(), vs.end(), p.idx[t * 3 + k]) - vs.begin()));
 #else
           out.idx.push_back((uint8_t)(std::lower_bound(vs.begin(), vs.end(), p.idx[t * 3 + k]) - vs.begin()));
+#endif
+#ifdef GP4_VI
+      cuadra(c, out.v.data() + c.vofs, out.idx.data() + c.iofs, sc);
 #endif
       out.cl.push_back(c);
     }

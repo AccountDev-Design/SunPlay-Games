@@ -356,25 +356,42 @@ GP4_INLINE bool asoma(const uint16_t* row, int& x0, int& x1, uint32_t z, uint32_
   }
   return true;
 }
-template <int TX, int OP>
+// Los lados de un cuadrilatero, de arriba abajo por cada costado. Cada uno sale de su vertice de arriba, con la misma cuenta que el del vecino
+struct Lados {
+  uint32_t a, b, sa, sb;                         // los dos bordes de la fila en curso y lo que cambian en la siguiente
+  int cambio;                                    // en que fila se acaba uno de los dos
+  int d = 0, i = 4, fd, fi, primera;
+  GP4_INLINE void baja(const SQuad& q, int de, int al, int y, uint32_t& x, uint32_t& s) {
+    const int ya = q.y[de], f0 = (ya + 7) >> 4;
+    const float k = (float)(q.x[al] - q.x[de]) / (float)(q.y[al] - ya);
+    s = (uint32_t)roundI(k * 65536.f), x = (uint32_t)roundI(((float)q.x[de] + (float)(f0 * 16 + 8 - ya) * k) * 4096.f) + (65535 - 32768) + s * (uint32_t)(y - f0);
+  }
+  GP4_INLINE void entra(const SQuad& q, int y) {  // el tramo de cada costado que pasa por la fila y
+    if (fd <= y) { do ++d, fd = (q.y[d] + 7) >> 4; while (fd <= y); baja(q, d - 1, d, y, b, sb); }
+    if (fi <= y) { do --i, fi = (q.y[i] + 7) >> 4; while (fi <= y); baja(q, (i + 1) & 3, i, y, a, sa); }
+    cambio = fd < fi ? fd : fi;
+  }
+};
+template <int TX, int OP, bool Q = false>
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
-  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
+  const SQuad& c4 = (const SQuad&)t;             // Q: es un cuadrilatero. Los gradientes salen de sus dos diagonales; de los lados, uno de tres
+  const int X0 = Q ? c4.x[0] : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
   int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
   if (yEnd > yBot) yEnd = yBot;
   if (y >= yEnd) return;
-  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
+  const int dx1 = Q ? c4.x[2] - X0 : t.x[1] - X0, dy1 = Q ? c4.y[2] - Y0 : Y1 - Y0, dx2 = Q ? c4.x[3] - c4.x[1] : t.x[2] - X0, dy2 = Q ? c4.y[3] - c4.y[1] : Y2 - Y0;
   const int area = dx1 * dy2 - dx2 * dy1;
 
   // Gradientes por pixel. Los triangulos casi sin area, o tan finos que el gradiente
   // se dispara, usan valores constantes: evita puntos sueltos parpadeando.
-  const float zs = T.zScale, z0 = t.iw[0] * zs, z1 = t.iw[1] * zs, z2 = t.iw[2] * zs;
+  const float zs = T.zScale, z0 = (Q ? c4.iw[0] : t.iw[0]) * zs, z1 = (Q ? c4.iw[2] : t.iw[1]) * zs, z2 = (Q ? c4.iw[3] : t.iw[2]) * zs, z3 = Q ? c4.iw[1] * zs : z0;   // las dos diferencias: z1 - z0 y z2 - z3
   float ia = 16.f / (float)area, zx, zy;
   const float fdy1 = (float)dy1, fdy2 = (float)dy2, fdx1 = (float)dx1, fdx2 = (float)dx2;
   const int xr = X0 >> 4;
   float rx = (float)(xr * 16 + 8 - X0) * (1 / 16.f), ry = (float)(yFirst * 16 + 8 - Y0) * (1 / 16.f);
   {
-    const float d1 = z1 - z0, d2 = z2 - z0;
+    const float d1 = z1 - z0, d2 = z2 - z3;
     zx = (d1 * fdy2 - d2 * fdy1) * ia;
     zy = (d2 * fdx1 - d1 * fdx2) * ia;
   }
@@ -386,7 +403,7 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   const int skip = y - yFirst;
   const float zc = z0 + zx * rx + zy * ry;     // en (xr, yFirst)
   uint32_t z = ((uint32_t)roundI(zc * 16384.f) << 2) + dzy * (uint32_t)skip;
-  const float l0 = t.l[0], ld1 = (float)(t.l[1] - t.l[0]), ld2 = (float)(t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2,
+  const float l0 = Q ? c4.l[0] : t.l[0], ld1 = (float)(Q ? c4.l[2] - c4.l[0] : t.l[1] - t.l[0]), ld2 = (float)(Q ? c4.l[3] - c4.l[1] : t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2,
               ly = ld2 * k3 - ld1 * k4;
   const uint32_t dlx = (uint32_t)fix16(lx), dly = (uint32_t)fix16(ly);
   uint32_t l = (uint32_t)fix16(l0 + lx * rx + ly * ry) + dly * (uint32_t)skip;
@@ -397,8 +414,9 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   bool gordo = false;
   if (TX != TX_FLAT) {
     tv = vista(T.texels, T.tex, t.info & 7, T.grueso);
-    float u0 = t.uv[0][0] * kUv, u1 = t.uv[1][0] * kUv, u2 = t.uv[2][0] * kUv, v0 = t.uv[0][1] * kUv,
-          v1 = t.uv[1][1] * kUv, v2 = t.uv[2][1] * kUv;
+    const int16_t(*const w)[2] = Q ? c4.uv : t.uv;
+    float u0 = w[0][0] * kUv, u1 = w[Q ? 2 : 1][0] * kUv, u2 = w[Q ? 3 : 2][0] * kUv, v0 = w[0][1] * kUv,
+          v1 = w[Q ? 2 : 1][1] * kUv, v2 = w[Q ? 3 : 2][1] * kUv, u3 = Q ? w[1][0] * kUv : 0, v3 = Q ? w[1][1] * kUv : 0;
     if (TX == TX_PERSP) {
       u0 *= z0;
       u1 *= z1;
@@ -406,11 +424,12 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
       v0 *= z0;
       v1 *= z1;
       v2 *= z2;
+      if (Q) u3 *= z3, v3 *= z3;
     }
     u1 -= u0;
-    u2 -= u0;
+    u2 -= Q ? u3 : u0;
     v1 -= v0;
-    v2 -= v0;
+    v2 -= Q ? v3 : v0;
     ux = u1 * k1 - u2 * k2;
     uy = u2 * k3 - u1 * k4;
     vx = v1 * k1 - v2 * k2;
@@ -421,7 +440,7 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
       duvx = par(ux, vx), duvy = par(uy, vy), uv = par(ur, vr) + duvy * (uint32_t)skip;
       gordo = absF(ux) < tv.mu && absF(vx) < tv.mv;
     } else {
-      zmin = minF(z0, minF(z1, z2));
+      zmin = minF(z0, minF(z1, Q ? minF(z2, z3) : z2));
       azx = absF(zx) * 1.08f;
     }
   }
@@ -434,12 +453,15 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   auto edge = [](int ex, int ey, int row0, float s) {
     return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS;
   };
-  const float sl = fdx2 / fdy2;
-  const uint32_t sxl = (uint32_t)fix16(sl);
-  uint32_t xl = edge(X0, Y0, yFirst, sl) + sxl * (uint32_t)skip;
+  Lados L;
+  if (Q) L.fd = L.fi = yFirst, L.entra(c4, y);
+  const float sl = Q ? 0 : fdx2 / fdy2;
+  uint32_t sxl = Q ? L.sa : (uint32_t)fix16(sl);
+  uint32_t xl = Q ? L.a : edge(X0, Y0, yFirst, sl) + sxl * (uint32_t)skip;
   uint32_t xs, sxs;
-  int ySplit = (Y1 + 7) >> 4;
-  if (y < ySplit) {
+  int ySplit = Q ? L.cambio : (Y1 + 7) >> 4;
+  if (Q) xs = L.b, sxs = L.sb;
+  else if (y < ySplit) {
     const float s = fdx1 / fdy1;
     sxs = (uint32_t)fix16(s);
     xs = edge(X0, Y0, yFirst, s) + sxs * (uint32_t)skip;
@@ -448,7 +470,7 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
     sxs = (uint32_t)fix16(s);
     xs = edge(t.x[1], Y1, ySplit, s) + sxs * (uint32_t)(y - ySplit);
   }
-  const bool longLeft = area > 0;
+  const bool longLeft = Q || area > 0;
   const int W1 = T.w;
   const uint8_t* const lut = (const uint8_t*)T.lut;
   const uint32_t alpha = T.alpha;
@@ -546,7 +568,9 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
     xl += sxl;
     if (TX == TX_AFFINE) uv += duvy;
     if (TX == TX_PERSP) fr += 1.f;
-    if (y == ySplit) {
+    if (Q) {
+      if (xs += sxs; y == ySplit) L.a = xl, L.b = xs, L.entra(c4, y), xl = L.a, xs = L.b, sxl = L.sa, sxs = L.sb, ySplit = L.cambio;
+    } else if (y == ySplit) {
       const float s = (fdx2 - fdx1) / (fdy2 - fdy1);
       sxs = (uint32_t)fix16(s);
       xs = edge(t.x[1], Y1, y, s);
@@ -597,41 +621,44 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
 // Lo mismo para lo que mas abunda: triangulos macizos de hasta 32 puntos de ancho. Un solo tramo por fila y nada de bloques
 constexpr float kInv[33] = {0, 1, 1 / 2.f, 1 / 3.f, 1 / 4.f, 1 / 5.f, 1 / 6.f, 1 / 7.f, 1 / 8.f, 1 / 9.f, 1 / 10.f, 1 / 11.f, 1 / 12.f, 1 / 13.f, 1 / 14.f, 1 / 15.f, 1 / 16.f,
                             1 / 17.f, 1 / 18.f, 1 / 19.f, 1 / 20.f, 1 / 21.f, 1 / 22.f, 1 / 23.f, 1 / 24.f, 1 / 25.f, 1 / 26.f, 1 / 27.f, 1 / 28.f, 1 / 29.f, 1 / 30.f, 1 / 31.f, 1 / 32.f};
-template <int TX>
+template <int TX, bool Q = false>
 GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
-  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
+  const SQuad& c4 = (const SQuad&)t;             // Q: como en fill
+  const int X0 = Q ? c4.x[0] : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
   int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
   if (yEnd > yBot) yEnd = yBot;
   if (y >= yEnd) return true;
-  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
+  const int dx1 = Q ? c4.x[2] - X0 : t.x[1] - X0, dy1 = Q ? c4.y[2] - Y0 : Y1 - Y0, dx2 = Q ? c4.x[3] - c4.x[1] : t.x[2] - X0, dy2 = Q ? c4.y[3] - c4.y[1] : Y2 - Y0;
   const int area = dx1 * dy2 - dx2 * dy1;
-  const float zs = T.zScale, z0 = t.iw[0] * zs, z1 = t.iw[1] * zs, z2 = t.iw[2] * zs;
+  const float zs = T.zScale, z0 = (Q ? c4.iw[0] : t.iw[0]) * zs, z1 = (Q ? c4.iw[2] : t.iw[1]) * zs, z2 = (Q ? c4.iw[3] : t.iw[2]) * zs, z3 = Q ? c4.iw[1] * zs : z0;
   float ia = 16.f / (float)area, zx, zy;
   const float fdy1 = (float)dy1, fdy2 = (float)dy2, fdx1 = (float)dx1, fdx2 = (float)dx2;
   const int xr = X0 >> 4;
   const float rx = (float)(xr * 16 + 8 - X0) * (1 / 16.f), ry = (float)(yFirst * 16 + 8 - Y0) * (1 / 16.f);
   {
-    const float d1 = z1 - z0, d2 = z2 - z0;
+    const float d1 = z1 - z0, d2 = z2 - z3;
     zx = (d1 * fdy2 - d2 * fdy1) * ia, zy = (d2 * fdx1 - d1 * fdx2) * ia;
   }
   if ((area < 256 && area > -256) || absF(zx) > 8000.f || absF(zy) > 8000.f) ia = zx = zy = 0;
-  const float zmin = minF(z0, minF(z1, z2));
+  const float zmin = minF(z0, minF(z1, Q ? minF(z2, z3) : z2));
   if (TX == TX_PERSP && zmin < absF(zx) * 1000.f) return false;   // muy de canto: hace falta corregir mas a menudo
   const float k1 = fdy2 * ia, k2 = fdy1 * ia, k3 = fdx1 * ia, k4 = fdx2 * ia;
   const uint32_t dzx = (uint32_t)fix16(zx), dzy = (uint32_t)fix16(zy), skip = (uint32_t)(y - yFirst);
   float zr = z0 + zx * rx + zy * ry;
   uint32_t z = ((uint32_t)roundI(zr * 16384.f) << 2) + dzy * skip;
-  const float ld1 = (float)(t.l[1] - t.l[0]), ld2 = (float)(t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2, ly = ld2 * k3 - ld1 * k4;
+  const float ld1 = (float)(Q ? c4.l[2] - c4.l[0] : t.l[1] - t.l[0]), ld2 = (float)(Q ? c4.l[3] - c4.l[1] : t.l[2] - t.l[0]), lx = ld1 * k1 - ld2 * k2, ly = ld2 * k3 - ld1 * k4;
   const uint32_t dlx = (uint32_t)fix16(lx), dly = (uint32_t)fix16(ly);
-  uint32_t l = (uint32_t)fix16((float)t.l[0] + lx * rx + ly * ry) + dly * skip;
+  uint32_t l = (uint32_t)fix16((float)(Q ? c4.l[0] : t.l[0]) + lx * rx + ly * ry) + dly * skip;
   TexView tv{nullptr, 0, 0, 0, 0, 0};
   uint32_t uv = 0, duvx = 0, duvy = 0;
   float ur = 0, vr = 0, ux = 0, uy = 0, vx = 0, vy = 0;
   if (TX != TX_FLAT) {
     tv = vista(T.texels, T.tex, t.info & 7, T.grueso);
-    const float m0 = TX == TX_PERSP ? z0 : 1.f, m1 = TX == TX_PERSP ? z1 : 1.f, m2 = TX == TX_PERSP ? z2 : 1.f;
-    const float u0 = (float)t.uv[0][0] * kUv * m0, v0 = (float)t.uv[0][1] * kUv * m0, u1 = (float)t.uv[1][0] * kUv * m1 - u0, u2 = (float)t.uv[2][0] * kUv * m2 - u0, v1 = (float)t.uv[1][1] * kUv * m1 - v0, v2 = (float)t.uv[2][1] * kUv * m2 - v0;
+    const float m0 = TX == TX_PERSP ? z0 : 1.f, m1 = TX == TX_PERSP ? z1 : 1.f, m2 = TX == TX_PERSP ? z2 : 1.f, m3 = TX == TX_PERSP ? z3 : 1.f;
+    const int16_t(*const w)[2] = Q ? c4.uv : t.uv;
+    const float u0 = (float)w[0][0] * kUv * m0, v0 = (float)w[0][1] * kUv * m0, u3 = Q ? (float)w[1][0] * kUv * m3 : u0, v3 = Q ? (float)w[1][1] * kUv * m3 : v0;
+    const float u1 = (float)w[Q ? 2 : 1][0] * kUv * m1 - u0, u2 = (float)w[Q ? 3 : 2][0] * kUv * m2 - u3, v1 = (float)w[Q ? 2 : 1][1] * kUv * m1 - v0, v2 = (float)w[Q ? 3 : 2][1] * kUv * m2 - v3;
     ux = u1 * k1 - u2 * k2, uy = u2 * k3 - u1 * k4, vx = v1 * k1 - v2 * k2, vy = v2 * k3 - v1 * k4;
     ur = u0 + ux * rx + uy * ry, vr = v0 + vx * rx + vy * ry;
     if (TX == TX_AFFINE) {
@@ -641,8 +668,10 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
   constexpr uint32_t BIAS = 65535 - 32768;
   auto edge = [](int ex, int ey, int row0, float s) { return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS; };
   // Borde largo y borde corto; izquierda y derecha se cambian una vez, no en cada fila
-  const float sl = fdx2 / fdy2;
-  const uint32_t sxl = (uint32_t)fix16(sl), xl = edge(X0, Y0, yFirst, sl) + sxl * skip;
+  const float sl = Q ? 0 : fdx2 / fdy2;
+  const uint32_t sxl = (uint32_t)fix16(sl), xl = Q ? 0 : edge(X0, Y0, yFirst, sl) + sxl * skip;
+  Lados L;
+  if (Q) L.fd = L.fi = yFirst;
   const int ySplit = (Y1 + 7) >> 4;
   const bool longLeft = area > 0;
   const int W1 = T.w;
@@ -650,10 +679,11 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
   uint16_t* row = T.work + y * ROW;
   uint32_t xa = xl, xb = xl, sa = sxl, sb = sxl;
   float fr = (float)(int)skip;
-  for (int part = 0; part < 2; ++part) {
-    const int stop = part ? yEnd : ySplit < yEnd ? ySplit : yEnd;
-    if (y >= stop) continue;
-    {
+  for (int part = 0; Q ? y < yEnd : part < 2; ++part) {
+    if (Q) L.a = xa, L.b = xb, L.entra(c4, y), xa = L.a, xb = L.b, sa = L.sa, sb = L.sb;
+    const int corte = Q ? L.cambio : ySplit, stop = !Q && part ? yEnd : corte < yEnd ? corte : yEnd;
+    if (!Q && y >= stop) continue;
+    if (!Q) {
       const float s = part ? (fdx2 - fdx1) / (fdy2 - fdy1) : fdx1 / fdy1;
       const uint32_t ss = (uint32_t)fix16(s), xs = part ? edge(t.x[1], Y1, ySplit, s) + ss * (uint32_t)(y - ySplit) : edge(X0, Y0, yFirst, s) + ss * skip;
       longLeft ? (xb = xs, sb = ss) : (xa = xs, sa = ss);
@@ -682,36 +712,43 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
 
 // Y para los diminutos, que son casi la mitad: hasta cuatro puntos de ancho. A ese tamano no se aprecia que la textura, la luz o la profundidad
 // cambien por dentro: se miran una vez, en el centro. Los bordes salen de la misma cuenta que en los demas, y encajan con sus vecinos sin huecos
+template <bool Q = false>
 GP4_HOT bool tiny(const STri& t, const Target& T, int yTop, int yBot) {
-  const float a0 = t.iw[0], a1 = t.iw[1], a2 = t.iw[2], lo = minF(a0, minF(a1, a2)), hi = maxF(a0, maxF(a1, a2));
+  const SQuad& c4 = (const SQuad&)t;
+  const float a0 = Q ? c4.iw[0] : t.iw[0], a1 = Q ? c4.iw[1] : t.iw[1], a2 = Q ? c4.iw[2] : t.iw[2], a3 = Q ? c4.iw[3] : a0, lo = minF(minF(a0, a3), minF(a1, a2)), hi = Q ? c4.cerca : maxF(a0, maxF(a1, a2));
   if (hi - lo > lo * .05f) return false;         // muy de canto: la profundidad si importa
-  const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2], yFirst = (Y0 + 7) >> 4;
+  const int X0 = Q ? 0 : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2], yFirst = (Y0 + 7) >> 4;
   int y = yFirst < yTop ? yTop : yFirst, yEnd = (Y2 + 7) >> 4;
   if (yEnd > yBot) yEnd = yBot;
   if (y >= yEnd) return true;
-  const int dx1 = t.x[1] - X0, dy1 = Y1 - Y0, dx2 = t.x[2] - X0, dy2 = Y2 - Y0;
-  const uint32_t zi = (uint32_t)roundI((a0 + a1 + a2) * T.zScale * (1 / 3.f));
+  const int dx1 = Q ? 0 : t.x[1] - X0, dy1 = Y1 - Y0, dx2 = Q ? 0 : t.x[2] - X0, dy2 = Y2 - Y0;
+  const uint32_t zi = (uint32_t)roundI(Q ? (a0 + a1 + a2 + a3) * T.zScale * .25f : (a0 + a1 + a2) * T.zScale * (1 / 3.f));
   uint32_t x = 0;
   if (T.tex) {
     const int lv = t.info & 7, wl = T.tex->wlog > lv ? T.tex->wlog - lv : 0, hl = T.tex->hlog > lv ? T.tex->hlog - lv : 0;
-    const int u = (t.uv[0][0] + t.uv[1][0] + t.uv[2][0]) * 21845 >> 16, v = (t.uv[0][1] + t.uv[1][1] + t.uv[2][1]) * 21845 >> 16;   // en 1/1024 de textura
+    const int u = Q ? (c4.uv[0][0] + c4.uv[1][0] + c4.uv[2][0] + c4.uv[3][0]) >> 2 : (t.uv[0][0] + t.uv[1][0] + t.uv[2][0]) * 21845 >> 16, v = Q ? (c4.uv[0][1] + c4.uv[1][1] + c4.uv[2][1] + c4.uv[3][1]) >> 2 : (t.uv[0][1] + t.uv[1][1] + t.uv[2][1]) * 21845 >> 16;   // en 1/1024 de textura
     x = T.texels[T.tex->ofs[lv] + (((v << hl >> 10) & ((1 << hl) - 1)) << wl | ((u << wl >> 10) & ((1 << wl) - 1)))];
   }
-  const uint16_t color = shade((const uint8_t*)T.lut, ((uint32_t)(t.l[0] + t.l[1] + t.l[2]) * 21846 >> 12) & 0xF80, x);
+  const uint16_t color = shade((const uint8_t*)T.lut, (Q ? (uint32_t)(c4.l[0] + c4.l[1] + c4.l[2] + c4.l[3]) << 2 : (uint32_t)(t.l[0] + t.l[1] + t.l[2]) * 21846 >> 12) & 0xF80, x);
   constexpr uint32_t BIAS = 65535 - 32768;
   auto edge = [](int ex, int ey, int row0, float s) { return (uint32_t)roundI(((float)ex + (float)(row0 * 16 + 8 - ey) * s) * 4096.f) + BIAS; };
-  const float fdx1 = (float)dx1, fdx2 = (float)dx2, fdy1 = (float)dy1, fdy2 = (float)dy2, sl = fdx2 / fdy2;
-  const uint32_t sxl = (uint32_t)fix16(sl), skip = (uint32_t)(y - yFirst), xl = edge(X0, Y0, yFirst, sl) + sxl * skip;
+  const float fdx1 = (float)dx1, fdx2 = (float)dx2, fdy1 = (float)dy1, fdy2 = (float)dy2, sl = Q ? 0 : fdx2 / fdy2;
+  const uint32_t sxl = (uint32_t)fix16(sl), skip = (uint32_t)(y - yFirst), xl = Q ? 0 : edge(X0, Y0, yFirst, sl) + sxl * skip;
+  Lados L;
+  if (Q) L.fd = L.fi = yFirst;
   const int ySplit = (Y1 + 7) >> 4, W1 = T.w;
   const bool longLeft = dx1 * dy2 - dx2 * dy1 > 0;
   uint16_t* row = T.work + y * ROW;
   uint32_t xa = xl, xb = xl, sa = sxl, sb = sxl;
-  for (int part = 0; part < 2; ++part) {
-    const int stop = part ? yEnd : ySplit < yEnd ? ySplit : yEnd;
-    if (y >= stop) continue;
-    const float s = part ? (fdx2 - fdx1) / (fdy2 - fdy1) : fdx1 / fdy1;
-    const uint32_t ss = (uint32_t)fix16(s), xs = part ? edge(t.x[1], Y1, ySplit, s) + ss * (uint32_t)(y - ySplit) : edge(X0, Y0, yFirst, s) + ss * skip;
-    longLeft ? (xb = xs, sb = ss) : (xa = xs, sa = ss);
+  for (int part = 0; Q ? y < yEnd : part < 2; ++part) {
+    if (Q) L.a = xa, L.b = xb, L.entra(c4, y), xa = L.a, xb = L.b, sa = L.sa, sb = L.sb;
+    const int corte = Q ? L.cambio : ySplit, stop = !Q && part ? yEnd : corte < yEnd ? corte : yEnd;
+    if (!Q) {
+      if (y >= stop) continue;
+      const float s = part ? (fdx2 - fdx1) / (fdy2 - fdy1) : fdx1 / fdy1;
+      const uint32_t ss = (uint32_t)fix16(s), xs = part ? edge(t.x[1], Y1, ySplit, s) + ss * (uint32_t)(y - ySplit) : edge(X0, Y0, yFirst, s) + ss * skip;
+      longLeft ? (xb = xs, sb = ss) : (xa = xs, sa = ss);
+    }
     do {
       int x0 = (int32_t)xa >> 16, x1 = (int32_t)xb >> 16;
       if (x0 < 0) x0 = 0;
@@ -1161,15 +1198,20 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
   const int lo = y0 * 16 + 8, hi = y1 * 16 - 8;  // centros de la primera y la ultima fila
   const float zs = zScale_;
   for (const STri *t = r.tri, *e = t + r.n; t != e; ++t) {
-    if (t->y[2] <= lo || t->y[0] > hi) continue;
+    const SQuad* const q = op == OP_SOLID && t->info & kCuatro ? (const SQuad*)t++ : nullptr;   // dos en uno
+    if (q ? q->y[q->bajo] <= lo || q->y[0] > hi : t->y[2] <= lo || t->y[0] > hi) continue;
     if (test) {  // entero detras de lo que ya hay?
-      const int zt = roundI(maxF(t->iw[0], maxF(t->iw[1], t->iw[2])) * zs) + 1;
-      int x0 = t->x[0], x1 = x0;
-      if (t->x[1] < x0) x0 = t->x[1]; else x1 = t->x[1];
-      if (t->x[2] < x0) x0 = t->x[2]; else if (t->x[2] > x1) x1 = t->x[2];
+      const int zt = roundI((q ? q->cerca : maxF(t->iw[0], maxF(t->iw[1], t->iw[2]))) * zs) + 1;
+      int x0, x1;
+      if (q) x0 = q->x0, x1 = q->x1;
+      else {
+        x0 = x1 = t->x[0];
+        if (t->x[1] < x0) x0 = t->x[1]; else x1 = t->x[1];
+        if (t->x[2] < x0) x0 = t->x[2]; else if (t->x[2] > x1) x1 = t->x[2];
+      }
       x0 >>= 4, x1 >>= 4;
       if (x0 > W1 || x1 < 0) continue;
-      const int ya = t->y[0] >> 4, yb = t->y[2] >> 4;
+      const int ya = (q ? q->y[0] : t->y[0]) >> 4, yb = (q ? q->y[q->bajo] : t->y[2]) >> 4;
       const int b0 = (x0 < 0 ? 0 : x0) >> 4, b1 = (x1 > W1 ? W1 : x1) >> 4;
       int r0 = (ya < y0 ? 0 : ya - y0) >> 3, r1 = ((yb >= y1 ? y1 - 1 : yb) - y0) >> 3;
       const uint16_t* h = hz + r0 * BW;
@@ -1184,6 +1226,15 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
         const uint32_t m = trozos(x0 < 0 ? 0 : x0, x1 >= W1 ? W1 + 1 : x1 + 1);
         for (int r = ((ya > a ? ya : a) - y0) >> paso; r <= ((yb < b ? yb : b - 1) - y0) >> paso; ++r) used[r] |= m;
       };
+      if (q) {
+        const STri& c = *(const STri*)q;
+        pintado();
+        if (x1 - x0 < 4 && r1 - r0 < 2 && tiny<true>(c, T, a, b)) continue;
+        const bool lejos = c.info & 8;
+        if (x1 - x0 < 31 && (!tex ? narrow<TX_FLAT, true>(c, T, a, b) : lejos ? narrow<TX_PERSP, true>(c, T, a, b) : narrow<TX_AFFINE, true>(c, T, a, b))) continue;
+        (!tex ? fill<TX_FLAT, OP_SOLID, true> : lejos ? fill<TX_PERSP, OP_SOLID, true> : fill<TX_AFFINE, OP_SOLID, true>)(c, T, a, b);
+        continue;
+      }
       if (op == OP_SOLID && x1 - x0 < 4 && r1 - r0 < 2 && tiny(*t, T, a, b)) { pintado(); continue; }
       if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 && !(doble && casiPlano(*t)) ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) { pintado(); continue; }
       (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, a, b);

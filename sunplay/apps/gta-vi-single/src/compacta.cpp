@@ -1,4 +1,5 @@
 #include "compacta.h"
+#include "gp4/cuadra.h"
 #include <cstring>
 #include <new>
 #include "game/platform.h"
@@ -111,6 +112,7 @@ bool CarCodec::decode(const uint8_t* in, uint32_t n, uint8_t* out, uint32_t cap,
         ++v;
       }
       if (seen != k.nv || b.bad) return false;
+      cuadra(k, V + k.vofs, I + k.iofs, kCarUnit, 1);   // ya vienen seguidas: solo hay que contarlas
     }
     if (v != nv || i != nt * 3) return false;
   }

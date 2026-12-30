@@ -1,4 +1,5 @@
 #include "fachadas.h"
+#include "gp4/cuadra.h"
 #include <algorithm>
 #include "game/platform.h"
 namespace vi {
@@ -97,6 +98,7 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
     c.coneSin = 255;
     if (!(m.flags & CF_TWOSIDED) && mn > .15f) c.ax = (int8_t)(axis.x * 127), c.ay = (int8_t)(axis.y * 127), c.az = (int8_t)(axis.z * 127), c.coneSin = (uint8_t)minF2(254, sqrtf(1 - mn * mn) * 254 + 6);
     c.nv = (uint16_t)(nv - base), c.nt = (uint16_t)((ni - c.iofs) / 3);
+    cuadra(c, v + c.vofs, ix + c.iofs, sc, 1);
     i = e;
   }
   mesh.nv = nv, mesh.nidx = ni, mesh.ncl = (uint32_t)ncl;
@@ -703,6 +705,7 @@ uint32_t buildPaving(const MatRef* mat, int sub, uint8_t* out, uint32_t room, Me
       v[vo + (uint32_t)k] = {(int16_t)lroundf(x / sc), (int16_t)lroundf(y / sc), (int16_t)lroundf(z / sc), (int8_t)(n.x * 127), (int8_t)(n.y * 127), (int8_t)(n.z * 127), ao, g.u, g.v, 0, 255};
     }
     memcpy(ix + io, S->idx + p.iofs, p.nt * 3u);
+    cuadra(*cl, v + vo, ix + io, sc, 12);
     const V3 c = (lo + hi) * .5f;
     cl->cx = c.x, cl->cy = c.y, cl->cz = c.z, cl->r = len(hi - c) + .05f;
     LO = {minF2(LO.x, lo.x), minF2(LO.y, lo.y), minF2(LO.z, lo.z)}, HI = {maxF2(HI.x, hi.x), maxF2(HI.y, hi.y), maxF2(HI.z, hi.z)};

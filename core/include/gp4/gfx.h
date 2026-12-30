@@ -101,6 +101,22 @@ struct STri {
   uint8_t info;  // bits 0-2 nivel de mip, bit 3 perspectiva
 };
 static_assert(sizeof(STri) == 40, "STri debe ocupar 40 bytes");
+#ifdef GP4_VI
+// Dos triangulos seguidos que son las dos mitades de una cara plana: ocupan el sitio de los dos y se pintan de una vez, con una sola preparacion y un
+// solo tramo por fila. Pared, suelo, chapa o ropa: en la calle, mas de la mitad de lo que se pinta es asi
+struct SQuad {
+  int16_t x[4], y[4];  // en orden alrededor: 0, el de mas arriba; de ahi hacia delante se baja por la derecha, y hacia atras por la izquierda
+  float iw[4];
+  uint8_t l[4];
+  uint8_t bajo, pad[2];  // cual es el de mas abajo
+  uint8_t info;          // en el mismo sitio que en STri, con el bit 4 puesto
+  int16_t uv[4][2];
+  int16_t x0, x1;        // lo que ocupa
+  float cerca;           // el mayor 1/w
+};
+static_assert(sizeof(SQuad) <= 2 * sizeof(STri) && __builtin_offsetof(SQuad, info) == __builtin_offsetof(STri, info), "un cuadrilatero ocupa dos triangulos");
+constexpr uint8_t kCuatro = 16;
+#endif
 
 struct GfxBuffers {           // los aporta quien llama (SRAM interna en la placa)
   uint16_t* color = nullptr;  // imagen final, W*H (puede cambiar en cada frame)
@@ -241,7 +257,7 @@ class Gfx {
   const Environment& environment() const { return env_; }
   void endScene();  // ordena; despues, geometry() y raster() en cada nucleo
   void geometry(int core);
-#ifdef GP4_VI
+#if defined(GP4_VI) && defined(GP4_TILES)
   void ordena() { collect(); }                   // que se pinta y en que orden. A partir de aqui el relleno ya no consulta ningun modelo: se pueden cambiar
 #endif
   void raster(int core);

@@ -1,5 +1,8 @@
 // Preparacion del frame, etapa de geometria, luz y atmosfera.
 #include "gp4/gfx.h"
+#ifdef GP4_VI
+#include "gp4/cuadra.h"
+#endif
 #include <algorithm>
 #include <cstring>
 #include "gfx_internal.h"
@@ -187,6 +190,53 @@ struct Emitter {  // salida de triangulos de un grupo
   int dropped = 0;
 #ifdef GP4_NEON
   int bottom = 32767;  // en 1/16 de pixel
+#endif
+#if defined(GP4_VI) && defined(GP4_TILES)
+  // Una cara de cuatro lados, a b c d alrededor. Ocupa el sitio de dos triangulos. Falso: en la pantalla, por el redondeo, ha dejado de ser convexa
+  inline bool emit4(const TVert* a, const TVert* b, const TVert* c, const TVert* d, bool two) {
+    const int abx = b->x - a->x, aby = b->y - a->y, acx = c->x - a->x, acy = c->y - a->y, adx = d->x - a->x, ady = d->y - a->y;
+    const int t1 = abx * acy - acx * aby, t2 = acx * ady - adx * acy;
+    if (t1 >= 0 && t2 >= 0 && !two) return true;   // de espaldas
+    const int t3 = abx * ady - adx * aby, t4 = t1 + t2 - t3;
+    const bool reves = t1 < 0;                     // lo normal: la de cara gira al reves
+    if (reves ? t2 >= 0 || t3 >= 0 || t4 >= 0 : t1 == 0 || t2 <= 0 || t3 <= 0 || t4 <= 0) return false;
+    const TVert* v[4] = {a, reves ? d : b, c, reves ? b : d};   // de modo que hacia delante se baje por la derecha
+    int alto = 0, x0 = v[0]->x, x1 = x0;
+    for (int i = 1; i < 4; ++i) {
+      if (v[i]->y < v[alto]->y) alto = i;
+      const int x = v[i]->x;
+      if (x < x0) x0 = x; else if (x > x1) x1 = x;
+    }
+    if (((x0 + 7) >> 4) == ((x1 + 7) >> 4)) return true;        // entre dos columnas
+    SQuad& s = *(SQuad*)out;
+    if (out + 2 > end) return dropped += 2, true;
+    int bajo = 0;
+    float lo = 1e9f, hi = 0;
+#pragma GCC unroll 4
+    for (int i = 0; i < 4; ++i) {
+      const TVert& k = *v[(alto + i) & 3];
+      s.x[i] = k.x, s.y[i] = k.y, s.iw[i] = k.iw, s.l[i] = k.l, s.uv[i][0] = k.u, s.uv[i][1] = k.v;
+      if (k.y > s.y[bajo]) bajo = i;
+      lo = minF(lo, k.iw), hi = maxF(hi, k.iw);
+    }
+    const int y0 = s.y[0], y1 = s.y[bajo];
+    if (((y0 + 7) >> 4) == ((y1 + 7) >> 4)) return true;        // o entre dos filas
+    if (y0 < ymin) ymin = y0;
+    if (y1 > ymax) ymax = y1;
+    int info = kCuatro;
+    if (texArea > 0) {
+      int uvc = (c->u - a->u) * (d->v - b->v) - (d->u - b->u) * (c->v - a->v), area = t1 + t2;
+      if (uvc < 0) uvc = -uvc;
+      if (area < 0) area = -area;
+      const int lv = (floatBits(asFloat(uvc) * texArea) - floatBits(asFloat(area)) + ((1 + gfxMipBias) << 23)) >> 24;
+      info |= lv < 0 ? 0 : lv > maxLevel ? maxLevel : lv;
+      const int ext = x1 - x0 > y1 - y0 ? x1 - x0 : y1 - y0;
+      if ((hi - lo) * asFloat(ext) > lo * 48.f) info |= 8;
+    }
+    s.x0 = (int16_t)x0, s.x1 = (int16_t)x1, s.cerca = hi, s.bajo = (uint8_t)bajo, s.info = (uint8_t)info;
+    out += 2;
+    return true;
+  }
 #endif
 
   // Devuelve false si el triangulo no toca ningun centro de pixel.
@@ -406,7 +456,9 @@ static bool shift(const V3& a, const V3& b) { return absF(a.x - b.x) > .006f || 
 static bool shift(float a, float b) { return absF(a - b) > .008f; }
 
 void Gfx::setEnvironment(const Environment& e, int budget) {
+#ifdef GP4_TILES
   toca();
+#endif
   env_ = e;
   env_.sunDir = norm(e.sunDir);
   const Environment &p = litEnv_, &q = skyEnv_;
@@ -494,7 +546,9 @@ void Gfx::lightPalettes(const Palette* p, int n, uint16_t* lut) const {
 }
 
 void Gfx::continueRelight(int budget) {
+#ifdef GP4_TILES
   toca();
+#endif
 #ifdef GP4_TILES
   for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_)
     lightPalette(bank_.pal[relit_], env_, buf_.lut + lutAt_[relit_], bank_.pal[relit_].used == 1);
@@ -505,7 +559,9 @@ void Gfx::continueRelight(int budget) {
 }
 
 void Gfx::beginFrame(const Camera& c) {
+#ifdef GP4_TILES
   toca();
+#endif
   cam_ = c;
   view_ = c.view();
 #ifdef GP4_NEON
@@ -1202,10 +1258,10 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     const Tex8* tx = c.tex < 0 ? nullptr : ownTex ? m.local->tex + (c.tex - kLocalTex) : bank_.tex + c.tex;
     e.texArea = tx ? (float)(1 << (tx->wlog + tx->hlog)) * (256.f / (kUvOne * kUvOne)) : 0.f;
     e.maxLevel = tx ? tx->levels - 1 : 0;
-    for (const uint8_t* end = id + c.nt * 3; id != end; id += 3) {
+    auto triangulo = [&](const uint8_t* id) {
       const TVert *A = tv + id[0], *B = tv + id[1], *C = tv + id[2];
       if (!in) {
-        if (A->oc & B->oc & C->oc) continue;
+        if (A->oc & B->oc & C->oc) return;
         if ((A->oc | B->oc | C->oc) & (OC_NEAR | OC_GUARD)) {
           CVert cv[3];
           for (int k = 0; k < 3; ++k) {
@@ -1239,13 +1295,30 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
                                             : lightOf(p, o.bones ? bx[p.bones >> 4] : x, two);
           }
           clipAndEmit(cv, e, zn, two);
-          continue;
+          return;
         }
       }
       const int area = (B->x - A->x) * (C->y - A->y) - (C->x - A->x) * (B->y - A->y);
-      if (area >= 0 && (!two || area == 0)) continue;
+      if (area >= 0 && (!two || area == 0)) return;
       e.emit(A, B, C, area);
+    };
+    const uint8_t* const end = id + c.nt * 3;
+#if defined(GP4_VI) && defined(GP4_TILES)
+    // Primero las caras de cuatro lados. A 800x480 se pinta por bloques, de otra manera, y van como dos triangulos
+    const uint8_t* const q4 = pairs_ ? id : id + cuatros(c) * 6;
+    for (const uint8_t* q = id; q != end; q += 3) {
+      if (q < q4) {
+        const TVert *A = tv + q[0], *B = tv + q[1], *C = tv + q[2], *D = tv + q[5];
+        if (in || !((A->oc | B->oc | C->oc | D->oc) & (OC_NEAR | OC_GUARD))) {
+          if ((!in && A->oc & B->oc & C->oc & D->oc) || e.emit4(A, B, C, D, two)) { q += 3; continue; }
+        }
+        triangulo(q), q += 3;                      // no puede ser: por separado
+      }
+      triangulo(q);
     }
+#else
+    for (; id != end; id += 3) triangulo(id);
+#endif
     const int n = (int)(e.out - first);
     core.st.trisDropped += e.dropped;
     core.st.trisOut += n;
