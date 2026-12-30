@@ -584,11 +584,13 @@ GP4_INLINE void rellena(const STri& t, const Target& T, int yTop, int yBot) {
   }
 }
 
-// Lo macizo y los cristales, en la memoria interna; lo que casi no se usa (huecos en perspectiva, y luces y sombras pegadas a la camara), en la grande
+// En la memoria interna, solo lo que se lleva tiempo: lo macizo en perspectiva y los cristales. Lo demas va en la grande, con la cache delante. Son
+// caras lisas o con la textura sin perspectiva de mas de 31 puntos de ancho, huecos, y luces y sombras pegadas a la camara: en la peor escena medida,
+// ninguna llega al 1,5 % del tiempo. La interna de la placa es poca y este segmento tiene que salir de una pieza: si crece, el juego no abre
 template <int TX, int OP, bool Q = false>
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) { rellena<TX, OP, Q>(t, T, yTop, yBot); }
-template <int TX, int OP>
-__attribute__((noinline)) void raro(const STri& t, const Target& T, int yTop, int yBot) { rellena<TX, OP, false>(t, T, yTop, yBot); }
+template <int TX, int OP, bool Q = false>
+__attribute__((noinline)) void raro(const STri& t, const Target& T, int yTop, int yBot) { rellena<TX, OP, Q>(t, T, yTop, yBot); }
 // Luz sin textura: charcos de farolas y faros, y el foco del helicoptero. Son degradados suaves, asi que van por bloques de 2x2: un tono y una
 // profundidad para los cuatro puntos. El recorte con lo que hay delante si es punto a punto. Los bordes se miran en la raya que separa las dos
 // filas y se redondean a bloques enteros: dos triangulos vecinos encajan igual, sin rendijas ni puntos sumados dos veces
@@ -650,8 +652,8 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
 // Lo mismo para lo que mas abunda: triangulos macizos de hasta 32 puntos de ancho. Un solo tramo por fila y nada de bloques
 constexpr float kInv[33] = {0, 1, 1 / 2.f, 1 / 3.f, 1 / 4.f, 1 / 5.f, 1 / 6.f, 1 / 7.f, 1 / 8.f, 1 / 9.f, 1 / 10.f, 1 / 11.f, 1 / 12.f, 1 / 13.f, 1 / 14.f, 1 / 15.f, 1 / 16.f,
                             1 / 17.f, 1 / 18.f, 1 / 19.f, 1 / 20.f, 1 / 21.f, 1 / 22.f, 1 / 23.f, 1 / 24.f, 1 / 25.f, 1 / 26.f, 1 / 27.f, 1 / 28.f, 1 / 29.f, 1 / 30.f, 1 / 31.f, 1 / 32.f};
-template <int TX, bool Q = false>
-GP4_HOT __attribute__((noinline)) bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
+template <int TX, bool Q>
+GP4_INLINE bool estrecho(const STri& t, const Target& T, int yTop, int yBot) {
   const SQuad& c4 = (const SQuad&)t;             // Q: como en fill
   const int X0 = Q ? c4.x[0] : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
@@ -738,6 +740,11 @@ GP4_HOT __attribute__((noinline)) bool narrow(const STri& t, const Target& T, in
   }
   return true;
 }
+
+template <int TX, bool Q = false>
+GP4_HOT __attribute__((noinline)) bool narrow(const STri& t, const Target& T, int yTop, int yBot) { return estrecho<TX, Q>(t, T, yTop, yBot); }
+template <int TX, bool Q = false>                 // en perspectiva hay pocos: como raro()
+__attribute__((noinline)) bool narrowRaro(const STri& t, const Target& T, int yTop, int yBot) { return estrecho<TX, Q>(t, T, yTop, yBot); }
 
 // Y para los diminutos, que son casi la mitad: hasta cuatro puntos de ancho. A ese tamano no se aprecia que la textura, la luz o la profundidad
 // cambien por dentro: se miran una vez, en el centro. Los bordes salen de la misma cuenta que en los demas, y encajan con sus vecinos sin huecos
@@ -1020,8 +1027,8 @@ void fill2(const STri& t, const Target& T, int yTop, int yBot) {
 }
 typedef void (*FillFn)(const STri&, const Target&, int, int);
 const FillFn kFill2[2][3] = {{fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_SOLID>, fill2<TX_PERSP, OP_SOLID>}, {fill2<TX_FLAT, OP_SOLID>, fill2<TX_AFFINE, OP_HOLES>, fill2<TX_PERSP, OP_HOLES>}};
-const FillFn kFill[5][3] = {{fill<TX_FLAT, OP_SOLID>, fill<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
-                            {fill<TX_FLAT, OP_SOLID>, raro<TX_AFFINE, OP_HOLES>, raro<TX_PERSP, OP_HOLES>},
+const FillFn kFill[5][3] = {{raro<TX_FLAT, OP_SOLID>, raro<TX_AFFINE, OP_SOLID>, fill<TX_PERSP, OP_SOLID>},
+                            {raro<TX_FLAT, OP_SOLID>, raro<TX_AFFINE, OP_HOLES>, raro<TX_PERSP, OP_HOLES>},
                             {raro<TX_FLAT, OP_BLEND>, raro<TX_AFFINE, OP_BLEND>, fill<TX_PERSP, OP_BLEND>},
                             {raro<TX_FLAT, OP_SHADOW>, raro<TX_FLAT, OP_SHADOW>, raro<TX_FLAT, OP_SHADOW>},
                             {raro<TX_FLAT, OP_LIGHT>, raro<TX_AFFINE, OP_LIGHT>, raro<TX_PERSP, OP_LIGHT>}};
@@ -1260,12 +1267,12 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
         pintado();
         if (x1 - x0 < 4 && r1 - r0 < 2 && tiny<true>(c, T, a, b)) continue;
         const bool lejos = c.info & 8;
-        if (x1 - x0 < 31 && (!tex ? narrow<TX_FLAT, true>(c, T, a, b) : lejos ? narrow<TX_PERSP, true>(c, T, a, b) : narrow<TX_AFFINE, true>(c, T, a, b))) continue;
-        (!tex ? fill<TX_FLAT, OP_SOLID, true> : lejos ? fill<TX_PERSP, OP_SOLID, true> : fill<TX_AFFINE, OP_SOLID, true>)(c, T, a, b);
+        if (x1 - x0 < 31 && (!tex ? narrow<TX_FLAT, true>(c, T, a, b) : lejos ? narrowRaro<TX_PERSP, true>(c, T, a, b) : narrow<TX_AFFINE, true>(c, T, a, b))) continue;
+        (!tex ? raro<TX_FLAT, OP_SOLID, true> : lejos ? fill<TX_PERSP, OP_SOLID, true> : raro<TX_AFFINE, OP_SOLID, true>)(c, T, a, b);
         continue;
       }
       if (op == OP_SOLID && x1 - x0 < 4 && r1 - r0 < 2 && tiny(*t, T, a, b)) { pintado(); continue; }
-      if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 && !(doble && casiPlano(*t)) ? narrow<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) { pintado(); continue; }
+      if (op == OP_SOLID && x1 - x0 < (doble ? 18 : 31) && (!tex ? narrow<TX_FLAT>(*t, T, a, b) : t->info & 8 && !(doble && casiPlano(*t)) ? narrowRaro<TX_PERSP>(*t, T, a, b) : narrow<TX_AFFINE>(*t, T, a, b))) { pintado(); continue; }
       (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, a, b);
       if (!doble) pintado();         // a 800x480 se apunta el solo, y al acabar cada fila de bloques: mientras se pinta, lo suyo no cuenta
       continue;
