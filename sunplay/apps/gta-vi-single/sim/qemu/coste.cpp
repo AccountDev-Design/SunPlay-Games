@@ -19,6 +19,9 @@ static void profStop(const char*) {}
 #endif
 struct Arg { uint32_t scene, frames, warm, mode, fixed, lento; };  // fixed: sin resolucion automatica; lento: ciclos por instruccion, en centesimas
 static const Arg& arg = *(const Arg*)0x9FF00000;
+#ifndef SEGUIDO
+#define SEGUIDO 0                                 // 1: sin encadenar imagenes, para comparar
+#endif
 static double kCpi = 1.7;                        // qemu.sh, LENTO: con 235 las zonas pobladas de la 1.5.2 dan los 25 FPS que se ven en la placa
 static uint32_t bigUsed = 0, fastUsed = 0;
 namespace gp4 {
@@ -149,7 +152,11 @@ static const Place L[] = {
     {"banco: expulsiones", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"paseo de la playa, multitud", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}},
     // Con la policia detras, cinco estrellas: a pie de dia, a pie de noche y al volante
-    {"cinco estrellas, a pie", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}, {"cinco estrellas, a pie y de noche", {2324, 30, 1560}, 0, 22, 25, 0, Sky::Clear, {}}, {"cinco estrellas, al volante", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}}};
+    {"cinco estrellas, a pie", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}, {"cinco estrellas, a pie y de noche", {2324, 30, 1560}, 0, 22, 25, 0, Sky::Clear, {}}, {"cinco estrellas, al volante", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}},
+    // Lo peor que se puede pedir: gente y trafico al maximo y cinco estrellas. A pie en la ciudad residencial, al volante por el centro, en la playa y de noche con lluvia
+    {"maximo: residencial, 5 estrellas", {2280, 30, 2030}, 0, 17, 25, 0, Sky::Clear, {}}, {"maximo: volante, 5 estrellas", {2324, 30, 1560}, 0, 17, 0, 1, Sky::Clear, {2700, 5, 2960}},
+    {"maximo: paseo, 5 estrellas", {3612, 5, 1900}, 0, 12, 25, 0, Sky::Clear, {}}, {"maximo: noche y lluvia, 5 estr.", {2280, 30, 2030}, 0, 21, 25, 0, Sky::Rain, {}},
+    {"maximo: residencial, sin policia", {2280, 30, 2030}, 0, 17, 25, 0, Sky::Clear, {}}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {
@@ -165,7 +172,9 @@ int main() {
   return 0;
 #endif
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * kCpi / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
-  g.cfg.res = Renderer::resOf((int)arg.mode % 10, arg.mode >= 10), g.cfg.pace = 0, g.applySettings();
+  g.cfg.res = Renderer::resOf((int)arg.mode % 10, arg.mode >= 10), g.cfg.pace = 0;
+  if (arg.scene >= 23) g.cfg.people = g.cfg.traffic = 10;
+  g.applySettings();
   if (arg.fixed) g.cfg.dynamic = 0;            // para comparar: el mismo detalle en todas
   double sonido = 0, sonidoPeor = 0, carga = 0, cargaPeor = 0;
   int voces = 0;
@@ -184,7 +193,7 @@ int main() {
   sonda.mhz = 360 / (float)kCpi, sonda.on = true;       // mismo modelo que el resto: 1,7 ciclos por instruccion
   Autopilot ap;
   const int warm = (int)arg.warm, all = warm + (int)arg.frames;
-  double sum[5] = {}, worst = 0, idle = 0;
+  double sum[5] = {}, worst = 0, idle = 0, robado = 0, suma = 0;
   int n = 0, tri = 0, late = 0, drop = 0;
   for (int f = 0; f < all; ++f) {
     const bool on = f >= warm;
@@ -196,7 +205,7 @@ int main() {
       else { if (!s.gps.on) s.gps.set(q.to, "prueba"); ap.drive(s, in, dt, 5, 19); }
     }
     if (q.kind == 6) banco.drive(s, in, dt);
-    if (arg.scene >= 20 && s.ready()) {          // que no baje la busqueda ni acabe en detencion: se mide lo peor
+    if (arg.scene >= 20 && arg.scene != 27 && s.ready()) {          // que no baje la busqueda ni acabe en detencion: se mide lo peor
       if (s.crime.wanted.stars() < 5) s.crime.wanted.set(5, s.player.pos());
       s.crime.wanted.lost = 0, s.player.health = 100, s.crime.grab = 0;
       if (s.crime.holds()) s.crime.arrest = CrimeSystem::Arrest::None, s.player.release();
@@ -204,12 +213,15 @@ int main() {
     plat.us += 33333;
     const uint64_t io0 = instret();
     for (int k = 0; k < 6 && g.io(); ++k) {}
-    if (on) { const double t = (double)(instret() - io0) * kCpi / 360e3; carga += t, cargaPeor = t > cargaPeor ? t : cargaPeor; }
+    double ajeno = (double)(instret() - io0) * kCpi / 360e3;   // lo que otras tareas le quitan al segundo nucleo: leer sectores y, abajo, el sonido
+    if (on) carga += ajeno, cargaPeor = ajeno > cargaPeor ? ajeno : cargaPeor;
     if (f == warm) profStart(), sonda.clear();
     if (on) mark(0);
     abre = 0;
     const uint64_t a = instret();
-    g.update(dt, in);
+    g.avanza(dt, in);
+    const uint64_t tl = instret();
+    g.dibuja();
     const uint64_t b = instret();
     if (on) mark(1);
     uint64_t p1 = b, c = b, d = b;
@@ -242,14 +254,17 @@ int main() {
     }
     if (on) mark(4);
     g.overlay(dt);
-    if (g.calm()) g.luz();
+    if (g.calm()) g.s->luz();
     const uint64_t e = instret();
     double sube = 0;                             // ampliar por programa, si toca: a medias entre los dos nucleos
     for (bool q = g.r.ola(true); q; q = g.r.ola(false)) { const uint64_t u = instret(); g.gfx()->amplia(0), g.gfx()->amplia(1); sube += (double)(instret() - u) / 2 + 7000; }   // y unos 30 us de avisarse
     const uint64_t e2 = instret();
     if (on) mark(5);
-    if (g.calm()) g.back();
-    const uint64_t h = instret() - (e2 - e);
+    uint64_t parte[3] = {};
+    if (g.calm()) for (int k = 0; k < 3; ++k) { const uint64_t u = instret(); g.s->fondo(k); parte[k] = instret() - u; }
+    g.reparto_ = 2;
+    // El otro nucleo empieza por la gente; el trafico, quien antes acabe; y el parque, el ultimo
+    const uint64_t ui = e - d, uno = ui + (ui <= parte[0] ? parte[1] : 0), dos = parte[0] + (ui <= parte[0] ? 0 : parte[1]), h = e + (uno > dos ? uno : dos) + parte[2];
     mark(7);
     {                                            // la mezcla de sonido va en su propia tarea: se cuenta aparte
       static int16_t pcm[735];
@@ -258,17 +273,31 @@ int main() {
       const uint64_t u = instret();
       g.audio.mix(pcm, 735);
       const double t = (double)(instret() - u) * kCpi / 360e3;
+      ajeno += t;
       if (on) sonido += t, sonidoPeor = t > sonidoPeor ? t : sonidoPeor, voces = k > voces ? k : voces;
     }
     // Dos nucleos a la vez rinden por 1,75. Desde que estan puestos los edificios, uno sigue anadiendo objetos y el otro ya los transforma;
     // y mientras se pintan los indicadores, el otro hace andar la calle
     const double z = kCpi / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
-    const double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1) + sube * z * 2 / 1.75};
+    double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1) + sube * z * 2 / 1.75};
     (void)b;
     if (on) fondo += (double)(h - e) * z;
-    const double w = p[0] + p[1] + p[2] + p[3] + p[4];
+    // game/opt/bucle: mientras el primero simula, el segundo atiende lo ajeno y ya pinta la imagen anterior; los dos a la vez, al .875. Lo que quede
+    // se lo reparten. Donde no se encadena (menus, escenas), lo ajeno se cuela mientras el primero va solo
+    const bool encadena = g.calm() && !SEGUIDO;
+    double w0 = p[0] + p[1] + p[2] + p[3] + p[4], w;
+    if (encadena) {
+      const double solo = (double)(tl - a) * z, resto = p[0] - solo, pinta = fill * z * 2, hueco = solo > ajeno ? solo - ajeno : 0;   // tl: fin de avanza()
+      p[0] = solo / .875 + resto, p[3] = (pinta > hueco ? pinta - hueco : 0) / 1.75 + (ajeno > solo ? (ajeno - solo) / 1.75 : 0);
+      w = p[0] + p[1] + p[2] + p[3] + p[4], robado += ajeno > solo ? (ajeno - solo) / 1.75 : 0;
+      (void)w0;
+    } else {
+      const double robo = (ajeno > p[0] ? ajeno - p[0] : 0) + (ajeno < p[0] ? ajeno : p[0]) * (1 - p[0] / w0);
+      w = w0 + robo / 1.75, robado += on ? robo / 1.75 : 0;
+    }
+    if (on) printf("IMG;%.2f;%.2f\n", p[0] + p[1] + p[2], w - p[0] - p[1] - p[2]);   // antes y despues del punto donde se espera a la pantalla: cadencia.py
     if (on && w * 1000 > g.budget()) printf("TARDE;%d;%.1f;%.1f;%.1f;%.1f;%.1f;%.1f\n", f - warm, w, p[0], p[1], p[2], p[3], p[4]);   // imagen, total y sus fases
-    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w * 1000 > g.budget(); }
+    if (on) { for (int i = 0; i < 5; ++i) sum[i] += p[i]; worst = w > worst ? w : worst, suma += w, ++n, tri = g.gfx()->stats().trisOut > tri ? g.gfx()->stats().trisOut : tri, late += w * 1000 > g.budget(); }
     PerfMonitor& P = g.perf;
     P.add(Phase::Logic, (uint32_t)(p[0] * 1000)), P.add(Phase::Prepare, (uint32_t)(p[1] * 1000)), P.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), P.add(Phase::Raster, (uint32_t)(p[3] * 1000)), P.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
     P.endFrame((uint32_t)(w * 1000), g.budget());
@@ -281,7 +310,8 @@ int main() {
   hostWrite("foto.565", g.pixels(), (size_t)(g.r.w() * g.r.h()) * 2);
   printf("sonido: %.2f ms por imagen de un nucleo, peor %.2f, hasta %d voces a la vez; %d frases dichas\n", sonido / n, sonidoPeor, voces, s.dialogo.stats.dichas);
   printf("vecinos %d, coches %d; un nucleo espera al otro %.1f ms; fondo %.1f ms; perdidos %d; multitud %d (se ven %d), caravana %d (se ven %d); detalle %.2f\n", s.crowd.stats.active, s.traffic.stats.active, idle / n, fondo / n, drop, s.multitud.stats.all, s.multitud.stats.drawn, s.caravana.stats.all, s.caravana.stats.drawn, (double)s.lod);
-  printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), (sum[0] + sum[1] + sum[2] + sum[3] + sum[4]) / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  printf("FILA;%s;%dx%d;%.1f;%.1f;%d de %d;%.1f;%.1f;%.1f;%.1f;%.1f;%d;%.2f\n", q.name, g.r.gfx->width(), g.r.gfx->height(), suma / n, worst, late, n, sum[0] / n, sum[1] / n, sum[2] / n, sum[3] / n, sum[4] / n, tri, (double)g.lod.value);
+  printf("AJENO;%.2f\n", robado / n);
   printf("dibujados: vehiculos %d %d %d %d, personas %d %d %d %d\n", s.view.lods.cars[0], s.view.lods.cars[1], s.view.lods.cars[2], s.view.lods.cars[3], s.view.lods.people[0], s.view.lods.people[1], s.view.lods.people[2], s.view.lods.people[3]);
   printf("carga de sectores, en su tarea: %.2f ms por imagen de un nucleo, peor %.2f\n", carga / n, cargaPeor);
   const Sonda::Informe R = sonda.informe();

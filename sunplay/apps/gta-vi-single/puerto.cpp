@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include "game/game.h"
+#include "game/opt/bucle.h"
 #include "sunplay/api.h"
 #ifndef GP4_VERSION
 #define GP4_VERSION "?"
@@ -115,38 +116,34 @@ Controls controls;
 SunPlayPlatform plat;
 std::atomic<bool> stop{false};
 
-// ---- Segundo nucleo, como en firmware/main/main.cpp ----
-enum Job : int { JOB_GEOMETRY = 1, JOB_RASTER, JOB_BACK, JOB_SCALE, JOB_END };   // JOB_BACK: la vida de la calle, mientras se pintan los indicadores; JOB_SCALE: ampliar a la pantalla
-std::atomic<int> job{0};
-float backDt = 0;
-bool ahead = false;  // el otro nucleo ya esta con la geometria: ha empezado mientras aun se anadian objetos
-void *go = nullptr, *done = nullptr;
+// ---- Segundo nucleo. Que hace cada uno en cada momento lo decide game/opt/bucle ----
+Bucle bucle;
+void videoMode();
+class Nucleos : public Bucle::Sistema {
+ public:
+  void *go = nullptr, *done = nullptr;
+  std::atomic<int> job{0};
+  const uint16_t* ultima = nullptr;
+  void lanza(int t) override { job = t, A->sem_give(go); }
+  void espera() override {
+    const uint64_t t = sonda.on ? A->micros() : 0;
+    A->sem_take(done, UINT32_MAX);
+    if (t) sonda.esperando += (uint32_t)(A->micros() - t);
+  }
+  void libre() override { A->video_wait(); }
+  void muestra() override { videoMode(), A->present(ultima = game.r.salida()); }   // si se abre el menu rapido, el juego se queda aqui
+  uint64_t micros() override { return A->micros(); }
+} nucleos;
 void helper(void*) {
   for (;;) {
-    A->sem_take(go, UINT32_MAX);
-    const int j = job;
+    A->sem_take(nucleos.go, UINT32_MAX);
+    const int j = nucleos.job;
     const uint64_t t = sonda.on ? A->micros() : 0;
-    if (j == JOB_GEOMETRY) game.gfx()->geometry(1);
-    if (j == JOB_RASTER) game.gfx()->raster(1);
-    if (j == JOB_BACK) game.back();
-    if (j == JOB_SCALE) game.gfx()->amplia(1);
+    bucle.ayuda(j);
     if (t) sonda.ayudante += (uint32_t)(A->micros() - t);
-    A->sem_give(done);
-    if (j == JOB_END) return;
+    A->sem_give(nucleos.done);
+    if (j == Bucle::FIN) return;
   }
-}
-void start(Job j) { job = j, A->sem_give(go); }
-void early() { if (!ahead) ahead = true, start(JOB_GEOMETRY); }
-void both(Job j) {
-  if (j != JOB_GEOMETRY || !ahead) start(j);
-  ahead = false;
-  if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
-  if (j == JOB_RASTER) game.gfx()->raster(0);
-  if (j == JOB_BACK) game.overlay(backDt), game.luz();
-  if (j == JOB_SCALE) game.gfx()->amplia(0);
-  const uint64_t t = sonda.on ? A->micros() : 0;
-  A->sem_take(done, UINT32_MAX);
-  if (t) sonda.esperando += (uint32_t)(A->micros() - t);
 }
 void storageTask(void*) {
   while (!stop)
@@ -201,16 +198,16 @@ int sp_main(const SpApi* api) {
   A = api;
   if (!game.begin(&plat)) return A->log(SP_LOG_ERROR, "no hay sitio para el motor"), 2;
   videoMode();
-  go = A->sem_new(1, 0), done = A->sem_new(1, 0);
-  if (!go || !done || !A->task_start(helper, nullptr, "dibujo1", 8192, SP_PRIO_GAME, 1, false)) return 3;
+  nucleos.go = A->sem_new(1, 0), nucleos.done = A->sem_new(1, 0);
+  if (!nucleos.go || !nucleos.done || !A->task_start(helper, nullptr, "dibujo1", 8192, SP_PRIO_GAME, 1, false)) return 3;
   if (A->audio_open(kAudioRate) == SP_OK) A->task_start(audioTask, nullptr, "sonido", 4096, SP_PRIO_AUDIO, 1, false);
-  if (!A->task_start(storageTask, nullptr, "sectores", 16384, SP_PRIO_IO, 1, true)) return stop = true, both(JOB_END), 4;
+  if (!A->task_start(storageTask, nullptr, "sectores", 16384, SP_PRIO_IO, 1, true)) return stop = true, nucleos.lanza(Bucle::FIN), nucleos.espera(), 4;
 
-  game.gfx()->onOpen = early;
+  bucle.begin(&game, &nucleos);
   uint64_t last = A->micros();
   float owed = 0;
   bool saving = false, quit = false, asked = false;
-  const uint16_t* ultima = game.r.salida();
+  nucleos.ultima = game.r.salida();
   while (!quit && !plat.out) {
     SpEvent e;
     while (A->poll(&e)) {
@@ -226,10 +223,11 @@ int sp_main(const SpApi* api) {
       else if (game.mis->active() || !game.saveSlot(0, true)) A->ack(SP_EV_SAVE, SP_ERR_BUSY);  // en mision o con la policia detras
       else saving = true;
     }
+    if (saving || asked) bucle.acaba();
     if (saving || asked) {  // el mundo no avanza mientras se guarda desde el menu del sistema
       game.saves.poll();
       if (saving && !game.saves.busy()) saving = false, A->ack(SP_EV_SAVE, game.saves.lastOk() ? SP_OK : SP_ERR), last = A->micros();
-      A->video_wait(), A->present(ultima);   // sigue entera
+      A->video_wait(), A->present(nucleos.ultima);   // sigue entera
       continue;
     }
     readInput();
@@ -244,36 +242,12 @@ int sp_main(const SpApi* api) {
     owed = fminf(fmaxf(owed - dt, -.02f), .02f);
     PerfMonitor& perf = game.perf;
     if (frameStart != t0) perf.endFrame((uint32_t)(t0 - frameStart), game.budget());
-    game.update(dt, controls.take(game.cfg));
-    const uint64_t t1 = A->micros();
-    perf.add(Phase::Logic, (uint32_t)(t1 - t0));
-    uint64_t t4, wait;
-    if (game.scene() || ahead) {
-      game.gfx()->endScene();
-      const uint64_t t2 = A->micros();
-      both(JOB_GEOMETRY);
-      const uint64_t t3 = A->micros();
-      if (game.r.espera()) A->video_wait();  // la imagen anterior ya esta copiada a la pantalla. Con dos en el bloque no hace falta: esta es la otra
-      wait = A->micros() - t3;
-      both(JOB_RASTER);
-      t4 = A->micros();
-      perf.add(Phase::Prepare, (uint32_t)(t2 - t1)), perf.add(Phase::Geometry, (uint32_t)(t3 - t2)), perf.add(Phase::Raster, (uint32_t)(t4 - t3 - wait));
-    } else {
-      if (game.r.espera()) A->video_wait();
-      t4 = A->micros(), wait = t4 - t1;
-    }
-    if (game.calm()) backDt = dt, both(JOB_BACK); else game.overlay(dt);
-    for (bool q = game.r.ola(true); q; q = game.r.ola(false)) both(JOB_SCALE);
-    const uint64_t t5 = A->micros();
-    videoMode();
-    A->present(ultima = game.r.salida());  // si se abre el menu rapido, el juego se queda aqui
-    game.r.siguiente();
-    const uint64_t t6 = A->micros();
-    perf.add(Phase::Overlay, (uint32_t)(t5 - t4)), perf.add(Phase::Present, (uint32_t)(t6 - t5 + wait));
-    if (t6 - t0 < 1000) A->sleep_ms(1);
+    bucle.imagen(dt, controls.take(game.cfg));
+    if (A->micros() - t0 < 1000) A->sleep_ms(1);
   }
+  bucle.acaba();
   stop = true;
-  both(JOB_END);
+  nucleos.lanza(Bucle::FIN), nucleos.espera();
   A->video_wait();
   return 0;
 }

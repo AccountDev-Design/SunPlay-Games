@@ -38,7 +38,7 @@ struct Mesa {                                       // la partida, vaciada y lis
   void solo(int n, float dt = kDt) { for (int f = 0; f < n; ++f) V.step(dt, kPista, 1); }   // solo los vehiculos
 };
 static float up(const Vehicle& c) { return columna(c.frame(), 1).y; }
-static bool sano(const Vehicle& c) { return std::isfinite(c.p.x + c.p.y + c.p.z + c.v.x + c.vy + c.v.z + c.q.w + c.w.x + c.w.y + c.w.z) && len(c.v) < 80 && fabsf(c.vy) < 40; }
+static bool sano(const Vehicle& c) { return finito(c.p.x + c.p.y + c.p.z + c.v.x + c.vy + c.v.z + c.q.w + c.w.x + c.w.y + c.w.z) && len(c.v) < 80 && fabsf(c.vy) < 40; }
 // Lo mas hondo que se mete la carroceria en el suelo
 static float hondo(Mesa& M, const Vehicle& c) {
   V3 k[12];

@@ -224,18 +224,25 @@ void Body::update(float dt, float speed, float steer) {
     cur = blend(from, g, smooth(0, 1, fade));
   } else
     cur = g;
-  tracked = false;
+  tracked = false, pendiente = false;
   if (!feet) {
     legFade = 0;
     for (int s = 0; s < 2; ++s) leg[s] = Leg{}, leg[s].at = goal[s], leg[s].yaw = yaw[s];
     return;
   }
+  kneel_ = kneel, run_ = moving ? smooth(2.05f, 3.3f, pace) : 0, fixed_ = fixed, pendiente = true;
+  if (visto) apoya(dt);
+}
+void Body::apoya(float dt) {
+  if (!pendiente) return;
+  pendiente = false;
+  const float kneel = kneel_, run = run_;
+  const bool fixed = fixed_;
   // La pelvis baja lo justo para que los dos pies lleguen a su sitio, y las piernas se doblan solas
   if (dip < -.002f || dip > .002f) cur.move.y += dip;
   cur.move.y += lag;
   rig::Foot f[2];
   float room[2];
-  const float run = moving ? smooth(2.05f, 3.3f, pace) : 0;
   for (int s = 0; s < 2; ++s) {
     f[s].at = leg[s].at, f[s].yaw = leg[s].yaw, f[s].pitch = leg[s].pitch;
     if (!fixed) f[s].at.y += gx * f[s].at.x + gz * f[s].at.z;

@@ -24,6 +24,12 @@ inline V3 norm(V3 a) {
   return l > 1e-9f ? a * (1.f / l) : V3{0, 1, 0};
 }
 inline V3 lerp(V3 a, V3 b, float t) { return a + (b - a) * t; }
+// Por los bits: con -ffinite-math-only el compilador da por hecho que un numero siempre es valido, y std::isfinite no sirve
+inline bool finito(float f) {
+  uint32_t u;
+  __builtin_memcpy(&u, &f, 4);
+  return (u & 0x7F800000u) != 0x7F800000u;
+}
 inline float clampf(float v, float a, float b) { return v < a ? a : v > b ? b : v; }
 inline float mix(float a, float b, float t) { return a + (b - a) * t; }
 inline float smooth(float a, float b, float x) {

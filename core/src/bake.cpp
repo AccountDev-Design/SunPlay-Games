@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <tuple>
 namespace gp4 {
 namespace {
 struct RGB {
@@ -549,6 +550,11 @@ void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
         continue;
       }
       Cluster c{};
+#ifdef GP4_VI
+      // Los vertices que comparten sitio, seguidos: Gfx los transforma una sola vez
+      auto clave = [&](uint16_t i) { const V3 q = p.v[i].p; const Skin s = skinned ? p.skin[i] : Skin{}; return std::make_tuple(lroundf(q.x / sc), lroundf(q.y / sc), lroundf(q.z / sc), (int)s.a, (int)s.b, lroundf(s.w * 255), i); };
+      std::sort(vs.begin(), vs.end(), [&](uint16_t a, uint16_t b) { return clave(a) < clave(b); });
+#endif
       std::vector<Vtx> tmp;
       for (uint16_t i : vs) tmp.push_back(p.v[i]);
       Sphere b = computeBound(tmp);
@@ -605,11 +611,20 @@ void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
           k.bones = (uint8_t)(s.a << 4 | (s.b & 15));
           k.weight = (uint8_t)lroundf(clampf(s.w, 0, 1) * 255);
         }
+#ifdef GP4_VI
+        // Un repetido lleva marca. El peso del primer hueso es siempre de la mitad para arriba, asi que el bit alto esta libre para decirlo
+        if (skinned && k.weight < 128) k.bones = (uint8_t)(k.bones << 4 | k.bones >> 4), k.weight = (uint8_t)(255 - k.weight);
+        if (const PVtx* b = out.v.size() > c.vofs ? &out.v.back() : nullptr; b && b->x == k.x && b->y == k.y && b->z == k.z && (!skinned || (b->bones == k.bones && (b->weight | 128) == k.weight))) skinned ? k.weight &= 127 : k.bones = 1;
+#endif
         out.v.push_back(k);
       }
       for (uint32_t t : g.tris)
         for (int k = 0; k < 3; ++k)
+#ifdef GP4_VI
+          out.idx.push_back((uint8_t)(std::find(vs.begin(), vs.end(), p.idx[t * 3 + k]) - vs.begin()));
+#else
           out.idx.push_back((uint8_t)(std::lower_bound(vs.begin(), vs.end(), p.idx[t * 3 + k]) - vs.begin()));
+#endif
       out.cl.push_back(c);
     }
   }

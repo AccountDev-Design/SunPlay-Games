@@ -106,7 +106,7 @@ static M4 comoMatriz(const Ejes& e, V3 o) {
 M4 Cuerpo::pelvis() const { const Ejes e = cadera(p_); return comoMatriz(e, e.o); }
 M4 Cuerpo::pecho() const { const Ejes e = pechoDe(p_); return comoMatriz(e, e.o); }
 bool Cuerpo::cuadra() const {
-  for (int i = 0; i < M_TOTAL; ++i) if (!std::isfinite(p_[i].x + p_[i].y + p_[i].z + v_[i].x + v_[i].y + v_[i].z)) return false;
+  for (int i = 0; i < M_TOTAL; ++i) if (!finito(p_[i].x + p_[i].y + p_[i].z + v_[i].x + v_[i].y + v_[i].z)) return false;
   for (int i = 0; i < 16; ++i) if (fabsf(len(p_[kHueso[i].a] - p_[kHueso[i].b]) / (kLargo.l[i] * talla_) - 1) > .20f) return false;
   return true;
 }

@@ -179,6 +179,10 @@ class Crowd {
   void step(int i, float dt, const Context& c, bool near);
   void go(Ped& p, V3 to, float speed, float dt, bool near);
   void danger(int i, float dt, const Context& c);
+  // Vehiculos que hay en la calle en esta imagen: lo que mira cada persona, sin recorrer los huecos vacios
+  struct Cerca { float x, y, z; int16_t id; bool parked; };
+  Cerca rueda_[Vehicles::kMax];
+  int nrueda_ = 0;
   void populate(float dt, const Context& c);
   void resume(Ped& p);
   void runFrom(Ped& p, float dt, bool near);

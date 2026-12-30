@@ -151,6 +151,14 @@ class Gfx {
   // este sigue anadiendo los demas. Quien tenga dos nucleos pone aqui como avisarlo; si no hay nadie, todo se hace despues de endScene()
   void (*onOpen)() = nullptr;
   void open() { if (onOpen) onOpen(); }
+#ifdef GP4_VI
+  // Una imagen puede seguir pintandose en el otro nucleo mientras se simula la siguiente (game/opt/bucle). Antes de cambiar algo que el relleno lee,
+  // como las tablas de luz, el cielo o la medida, hay que dejarla acabada: quien reparte el trabajo lo hace aqui
+  void (*onToca)() = nullptr;
+  void toca() { if (onToca) onToca(); }
+#else
+  void toca() {}
+#endif
 #else
   static constexpr int workSize(int h) { return 2 * kPitch * h; }
 #endif
@@ -176,6 +184,10 @@ class Gfx {
   // repartir un cambio de luz entre varios frames sin tirones.
   void setEnvironment(const Environment& e, int budget = 0);
   uint32_t envSerial() const { return serial_; }  // cambia cuando hay que reiluminar
+#ifdef GP4_TILES
+  // Hasta cuanto se comparte la lectura de textura entre dos puntos vecinos: 0, nunca; .5, donde un punto de textura ocupa dos o mas de la imagen; 1, al limite
+  void grueso(float k) { grueso_ = 65536 * k; }
+#endif
   bool relighting() const { return relit_ < (int)bank_.npal; }
   void continueRelight(int budget);
 
@@ -229,6 +241,9 @@ class Gfx {
   const Environment& environment() const { return env_; }
   void endScene();  // ordena; despues, geometry() y raster() en cada nucleo
   void geometry(int core);
+#ifdef GP4_VI
+  void ordena() { collect(); }                   // que se pinta y en que orden. A partir de aqui el relleno ya no consulta ningun modelo: se pueden cambiar
+#endif
   void raster(int core);
   void renderSingle() {
     endScene();
@@ -285,6 +300,9 @@ class Gfx {
   uint16_t hz_[kCores][kBlocksX * kBlocksY];   // profundidad ya garantizada en cada bloque de 16x8 de la franja en curso
   uint32_t used_[kCores][GP4_TILES / 2];       // por cada dos filas, un bit por cada 32 puntos: donde ya se ha pintado algo. Lo demas esta vacio
   uint32_t* lutAt_ = nullptr;                  // donde esta la tabla de luz de cada paleta; las de un solo color van juntas
+  uint32_t suma_[kCores][64] = {};                // tonos de la ultima luz sin textura, listos para sumar de dos en dos puntos
+  const uint16_t* sumaDe_[kCores] = {};
+  float grueso_ = 0;
   int farRun_[2] = {};                         // donde empieza, en list_, lo que esta a mas de 40 y de 130 m
   uint16_t* list_ = nullptr;                   // tandas con algo que pintar, de cerca a lejos
   int nlist_ = 0;

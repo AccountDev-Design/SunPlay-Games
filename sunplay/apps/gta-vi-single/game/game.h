@@ -24,11 +24,17 @@ enum : int { ACT_NEW = 1, ACT_MENU = 2, ACT_ABORT = 3, ACT_EXIT = 4, ACT_RESET =
 class Game {
  public:
   bool begin(Platform* p);                       // memoria del motor y pantalla: antes de nada
-  void update(float dt, const Input& in);
+  void update(float dt, const Input& in) { avanza(dt, in), dibuja(); }
+  void avanza(float dt, const Input& in);        // la partida y los menus
+  void dibuja();                                 // el mundo, si se esta jugando. En los menus ya lo ha hecho avanza()
+  void indicadores(float dt);                    // overlay() de la imagen anterior, entre las dos
   bool scene() const { return scene_; }          // hay una escena 3D preparada en esta imagen
   bool calm() const { return screen == Screen::Play && loaded_ && scene_; }   // los indicadores solo miran: mientras, el otro nucleo puede hacer back()
-  void back() { s->fondo(); }
-  void luz() { s->luz(); }                         // de quien pinta los indicadores, que acaba antes
+  // La vida de la calle, mientras se pintan los indicadores: dos bloques, y cada nucleo coge el siguiente en cuanto queda libre
+  void back() {
+    for (int k; (k = reparto_.fetch_add(1)) < 2;) { s->fondo(k); if (hechos_.fetch_add(1) == 1) s->fondo(2); }
+  }
+  void luz() { s->luz(), back(); }                 // de quien pinta los indicadores, al acabar
   void overlay(float dt);
   uint16_t* pixels() const { return r.gfx->pixels(); }
   Gfx* gfx() const { return r.gfx; }
@@ -147,6 +153,8 @@ class Game {
   WorldData* world_ = nullptr;
   Assets* assets_ = nullptr;
   std::atomic<int> loadStep_{0}, loadPct_{0};    // 0 nada, 1 leyendo, 2 leido, 3 fallo
+  bool toca_ = false;                            // avanza() ha dejado un mundo por dibujar
+  std::atomic<int> reparto_{2}, hechos_{0};   // bloques de back() ya repartidos y ya hechos en esta imagen
   std::atomic<bool> artOk_{false}, artBusy_{false};   // la letra de la resolucion activa esta lista; se esta leyendo otra
   std::atomic<int> artSet_{-1};                  // de que resolucion es la que hay
   int artWant_ = 0;

@@ -29,7 +29,9 @@ class Session {
   void drawPlay() { draw(cam.camera()); }
   void overlay(const Hud& h, float dt);    // lluvia, relampagos y fundido
   void luz();                              // y las paletas, a la hora que es: unas pocas en cada imagen
-  void fondo();                            // lo que no corre prisa: la multitud da su paso, la caravana conduce, el padron repasa agendas y la
+  // Lo de abajo, en tres partes: 0, la gente, y 1, el trafico, no se tocan entre si y pueden ir a la vez; 2, el parque de coches, despues de las dos
+  void fondo() { fondo(0), fondo(1), fondo(2); }
+  void fondo(int parte);                            // lo que no corre prisa: la multitud da su paso, la caravana conduce, el padron repasa agendas y la
                                            // luz se recalcula. La placa lo hace en el otro nucleo mientras se pintan los indicadores; si nadie
                                            // lo llama, lo hace el siguiente step()
   int addRoom(const Look& l, V3 p, float yaw, bool sit, const char* name);  // alguien dentro del local actual

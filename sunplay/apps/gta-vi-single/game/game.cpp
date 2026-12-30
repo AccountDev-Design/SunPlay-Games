@@ -176,6 +176,7 @@ bool Game::finishLoading() {
     return false;
   }
   mis->begin(s);
+  s->view.recorta(*r.gfx);
   art.logos(nullptr);
   loaded_ = true;
   ioOn_.store(true, std::memory_order_release);
@@ -897,7 +898,8 @@ void Game::play(float dt, const Input& in) {
   else if (in.hit(A_PHONE) && !mis->failed()) open(Screen::Phone), audio.play(Sfx::Ok);
   if (in.hit(A_PERF)) cfg.showFps = (uint8_t)((cfg.showFps + 1) % 5), sonda.clear(), sonda.on = cfg.showFps >= 3, sonda.serie = cfg.showFps == 4;
 }
-void Game::update(float dt, const Input& in) {
+void Game::avanza(float dt, const Input& in) {
+  reparto_ = hechos_ = 0;
   in_ = in;
   time_ += dt, t_ += dt, noteT_ = fmaxf(0, noteT_ - dt);
   if (noteT_ <= 0) note_ = nullptr;
@@ -957,9 +959,7 @@ void Game::update(float dt, const Input& in) {
       play(dt, in);
       sounds(dt);
       if (screen != Screen::Play && screen != Screen::Scene && !loaded_) break;
-      S.draw(S.cam.camera());
-      if (cfg.markers && !mis->talking()) mis->drawWorld(*r.gfx, S.view);
-      scene_ = true;
+      toca_ = true;                              // el mundo se dibuja en dibuja(): hasta entonces puede estar acabandose la imagen anterior
       break;
     case Screen::Photo:
       photoMode(dt, in);
@@ -1005,6 +1005,22 @@ void Game::update(float dt, const Input& in) {
       break;
   }
   audio.frame(dt);
+}
+void Game::dibuja() {
+  if (!toca_) return;
+  toca_ = false;
+  Session& S = *s;
+  S.draw(S.cam.camera());
+  if (cfg.markers && !mis->talking()) mis->drawWorld(*r.gfx, S.view);
+  scene_ = true;
+}
+void Game::indicadores(float dt) {
+  // Los de la imagen que se acaba de pintar, con la partida ya un paso por delante. Si en ese paso se ha abierto un menu, empieza en la siguiente
+  const Screen s0 = screen;
+  screen = Screen::Play, scene_ = true;
+  overlay(dt);
+  if (screen == Screen::Play) screen = s0;
+  scene_ = false;
 }
 void Game::overlay(float dt) {
   h_ = Hud{r.gfx->pixels(), r.w(), r.h()};       // la misma imagen y la misma medida que el mundo

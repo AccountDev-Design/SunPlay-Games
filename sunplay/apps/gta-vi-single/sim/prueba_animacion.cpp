@@ -158,6 +158,7 @@ static void world(Partida& P) {
         ped[k] = Slide{}, id[k] = p.on ? p.id : 0;
         if (!ok) continue;
       }
+      const_cast<Body&>(p.body).apoya(0);        // a quien no se ve no se le doblan las piernas hasta que hace falta
       ped[k].add(p.body.cur, p.p, p.yaw, dt);
     }
     for (const Ped& p : s.crowd.ped) seated += p.on && p.st == PedDo::Perch;

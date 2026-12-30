@@ -221,7 +221,7 @@ static void paso(Partida& P) {
   check(jerk[0] < .05f && jerk[1] < .08f, "en camara lenta se mueve sin tirones", "variacion %.1f %% y %.1f %%", jerk[0] * 100, jerk[1] * 100);
   P.s.cars.full = 8;
 }
-static bool sane(const Vehicle& c) { return std::isfinite(c.p.x + c.p.y + c.p.z + c.v.x + c.v.z + c.yaw + c.yawRate + c.bodyPitch + c.bodyRoll + c.bodyY) && fabsf(c.bodyPitch) < .2f && fabsf(c.bodyRoll) < .2f && fabsf(c.yawRate) <= 4.01f; }
+static bool sane(const Vehicle& c) { return finito(c.p.x + c.p.y + c.p.z + c.v.x + c.v.z + c.yaw + c.yawRate + c.bodyPitch + c.bodyRoll + c.bodyY) && fabsf(c.bodyPitch) < .2f && fabsf(c.bodyRoll) < .2f && fabsf(c.yawRate) <= 4.01f; }
 static void choques(Partida& P) {
   puts("Choques en tres dimensiones");
   pista(P, 5);

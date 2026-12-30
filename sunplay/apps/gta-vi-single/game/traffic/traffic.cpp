@@ -423,6 +423,7 @@ float Traffic::leaderGap(int i, float& lv, int& who) const {
   for (int j = 0; j < Vehicles::kMax; ++j) {
     const Driver& q = d_[j];
     if (j == i || !q.on || (*v_)[j].mode != CarMode::Rail || (d.job == Job::Emergency && q.yield > 0 && q.dlat > .5f)) continue;  // con sirena pasa entre los que se han arrimado
+    if (q.lane != d.lane && q.lane != d.next && !(q.inCurve && q.next == d.next) && (d.inCurve || Lanes::edge(q.lane) != Lanes::edge(d.lane))) continue;   // va por otra calle: ni mirar cuanto mide
     const CarDims& E = Vehicles::dims((*v_)[j].kind);
     const float tail = q.s - E.frontZ - E.length * .5f;
     float g;
@@ -538,7 +539,20 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
     bool cur = d.inCurve;
     Lane l = d.lane;
     float bestG = 1e9f, bv = 0;
-    for (float t = over + .6f; t < look && hit < 0; t += 1.7f) {
+    // Primero, quien puede llegar a estorbar en todo el recorrido: casi siempre nadie, y entonces no hace falta ni recorrerlo
+    struct Estorbo { V3 p, f; float r; int16_t k; bool car; } cerca[24];
+    int ncerca = 0;
+    for (int k = 0; k < nobs; ++k) {
+      const Obstacle& o = obs[k];
+      const float far = look + D.length + half + o.r + (o.person ? 1.2f * (fabsf(o.v.x) + fabsf(o.v.z)) : 0) + (o.car >= 0 ? 6.5f : 0) + 1, x = o.p.x - c.p.x, z = o.p.z - c.p.z;
+      if (o.car == i || x * x + z * z > far * far || fabsf(o.p.y - c.p.y) > 3 + look * .5f) continue;
+      if (c.pasa > 0 && o.car >= 0 && (*v_)[o.car].mode == CarMode::Loose && !(*v_)[o.car].driver) continue;
+      if (ncerca == 24) break;
+      Estorbo& w = cerca[ncerca++];
+      w = {o.p, {}, half + o.r, (int16_t)k, o.car >= 0};
+      if (w.car) { const Vehicle& oc = (*v_)[o.car]; w.f = oc.fwd() * (Vehicles::dims(oc.kind).length * .34f); }
+    }
+    for (float t = over + .6f; t < look && hit < 0 && ncerca; t += 1.7f) {
       float q = s + t;
       V3 p, u;
       if (!cur && q > lanes.length(l)) {
@@ -552,19 +566,15 @@ void Traffic::think(int i, float dt, const Context& ctx, const Obstacle* obs, in
         p = d.curve.at(q, &u);
       else
         p = lanes.at(l, q, lanes.offset(l) + (t < 4 ? d.dlat : d.dlatTo), &u);
-      for (int k = 0; k < nobs; ++k) {
-        const Obstacle& o = obs[k];
-        if (o.car == i || fabsf(o.p.y - p.y) > 3 || (c.pasa > 0 && o.car >= 0 && (*v_)[o.car].mode == CarMode::Loose && !(*v_)[o.car].driver)) continue;
-        float r = half + o.r;
-        V3 op = o.p;
+      for (const Estorbo *w = cerca, *const e = cerca + ncerca; w != e; ++w) {
+        if (fabsf(w->p.y - p.y) > 3) continue;
+        const Obstacle& o = obs[w->k];
+        const int k = w->k;
+        V3 op = w->p;
         if (o.person) op = op + o.v * fminf(1.2f, t / fmaxf(d.v, 2));  // donde estara el peaton
         float dd = dist2(op, p);
-        if (o.car >= 0) {  // un coche es largo: tres circulos
-          const Vehicle& oc = (*v_)[o.car];
-          const V3 f = oc.fwd() * (Vehicles::dims(oc.kind).length * .34f);
-          dd = fminf(dd, fminf(dist2(op + f, p), dist2(op - f, p)));
-        }
-        if (dd < r * r) {
+        if (w->car) dd = fminf(dd, fminf(dist2(op + w->f, p), dist2(op - w->f, p)));  // un coche es largo: tres circulos
+        if (dd < w->r * w->r) {
           const float g = fmaxf(0, t - over - (o.person ? .9f : .6f)), along = o.v.x * u.x + o.v.z * u.z;
           if (g < bestG) bestG = g, bv = o.person ? 0 : fmaxf(0, along), hit = k;
         }

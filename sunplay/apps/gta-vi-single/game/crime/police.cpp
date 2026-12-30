@@ -56,6 +56,7 @@ void Police::tools(float dt) {
     if (m.id != p.id) m = Mente{}, pie_[i] = 0,   // otro en su hueco: el jugador aun no lo ha visto
                       m.id = p.id, m.saca = rng_.r(.1f, .8f);
     m.t += dt, m.pausa -= dt, m.cansa -= dt;
+    if (p.st == PedDo::Down && isGun(p.gear) && !isGun(tool(p))) p.gear = G_NONE;   // en el suelo y sin permiso para tenerla fuera: se queda en la funda
     if (p.st != PedDo::Agent || (c_->holds() && i == c_->cop_)) { m.saca = .3f; continue; }
     const uint8_t to = tool(p);
     if (p.gear == to) { m.saca = rng_.r(.10f, .75f); continue; }   // cada uno tarda lo suyo: no desenfundan todos a la vez

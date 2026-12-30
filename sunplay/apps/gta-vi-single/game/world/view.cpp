@@ -44,6 +44,10 @@ bool WorldView::begin(const WorldData* w, Streamer* s, const Assets* common) {
   static const char* const H[HC_COUNT] = {"halo0", "halo1", "halo2", "halo3", "halo4"};
   bool ok = batch(tree_, "sprites", kMaxSprites) && batch(smoke_, "smoke", 300) && batch(star_, "star", 96);
   for (int i = 0; i < HC_COUNT; ++i) ok = ok && batch(halo_[i], H[i], 160);
+  // Arboles y arbustos: donde empieza y donde acaba lo pintado en cada fila de su dibujo. Alrededor de la copa hay mas hueco que hojas
+  uint8_t* recorte = ok ? (uint8_t*)bigAlloc((size_t)(4 << common->bank().tex[tree_.tex].hlog) * 8) : nullptr;
+  if (!recorte) return false;
+  recorte_ = recorte;
   const PackSet* c = prop_[(int)PropKind::Container]->info;
   for (int i = 0; i < 4; ++i) contRc_[i] = {c->paint[0], c->paint[i]};
   seen_ = (Seen*)bigAlloc(kSeen * sizeof(Seen)), wall_ = (Wall*)bigAlloc(kWalls * sizeof(Wall)), shade_ = (Gfx::Shade*)bigAlloc(kShades * sizeof(Gfx::Shade));

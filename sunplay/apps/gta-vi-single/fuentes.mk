@@ -5,4 +5,4 @@ COMUN := game/player/player.cpp game/player/camera.cpp game/world/weather.cpp ga
 GAME := $(addprefix $(A)/,$(PROPIO)) $(addprefix $(R)/,$(filter-out $(PROPIO),$(COMUN)))
 CORE := $(addprefix $(R)/core/src/,gfx.cpp pack.cpp hud.cpp pose.cpp) $(A)/motor/relleno.cpp
 MUNDO := $(wildcard $(A)/src/*.cpp)
-OPC := -fno-math-errno -fno-trapping-math -DGP4_NEON -DGP4_VI -DGP4_SKY_ROWS=128 -DGP4_PITCH=800 -DGP4_TILES=36 -DGP4_MAX_OBJECTS=1500 -DGP4_MAX_RUNS=6000 -I$(A)/include -I$(A) -I$(R)/core/include -I$(R)
+OPC := -fno-math-errno -fno-trapping-math -ffinite-math-only -fno-signed-zeros -DGP4_NEON -DGP4_VI -DGP4_SKY_ROWS=128 -DGP4_PITCH=800 -DGP4_TILES=36 -DGP4_MAX_OBJECTS=1500 -DGP4_MAX_RUNS=6000 -I$(A)/include -I$(A) -I$(R)/core/include -I$(R)

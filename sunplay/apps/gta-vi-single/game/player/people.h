@@ -33,6 +33,11 @@ struct Body {
   rig::Style style;
   uint32_t seed = 0;                 // de aqui salen sus manias
   bool stepped = false;              // un pie acaba de tocar el suelo
+  bool visto = true;                 // si no esta en pantalla, lleva la cuenta de los pasos pero no dobla las piernas...
+  void apoya(float dt);              // ...hasta que haga falta: los pies, en su sitio
+  bool pendiente = false;
+  float kneel_ = 0, run_ = 0;
+  bool fixed_ = false;
   Hold hold;                         // arma que lleva a dos manos
   void set(Anim a) {
     if (a == anim) return;

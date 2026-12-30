@@ -26,6 +26,9 @@ constexpr float kAmbientLevel = .42f;  // fraccion de la escala de luz reservada
 struct Xf {                // transformacion de un objeto o de un hueso
   float m[12];             // filas: x*16, y*16, w (posicion en unidades de PVtx)
   int32_t lx, ly, lz, up;  // sol y vertical en espacio del modelo
+#ifdef GP4_TILES
+  int32_t base;            // luz ambiental de una cara horizontal hacia el lado
+#endif
 };
 
 inline uint16_t pack565(float r, float g, float b) {
@@ -41,15 +44,29 @@ void makeXf(Xf& x, const float* vp, const M4& w, float s, V3 sun) {
     x.m[r * 4 + 3] = a * w.m[12] + b * w.m[13] + c * w.m[14] + vp[r * 4 + 3];
   }
   int32_t* out = &x.lx;
-  const float k = (1 - kAmbientLevel) * 255.f / 127.f * 256.f;
+#ifdef GP4_TILES
+  constexpr float kTope = 249;
+  x.base = (int32_t)(kAmbientLevel * .78f * kTope);
+#else
+  constexpr float kTope = 255;
+#endif
+  const float k = (1 - kAmbientLevel) * kTope / 127.f * 256.f;
   for (int i = 0; i < 3; ++i) {
     V3 c{w.m[i * 4], w.m[i * 4 + 1], w.m[i * 4 + 2]};
     float inv = 1.f / sqrtf(dot(c, c) + 1e-12f);
     out[i] = (int32_t)(dot(c, sun) * inv * k);
-    if (i == 1) x.up = (int32_t)(c.y * inv * kAmbientLevel * .22f * 255.f / 127.f * 256.f);
+    if (i == 1) x.up = (int32_t)(c.y * inv * kAmbientLevel * .22f * kTope / 127.f * 256.f);
   }
 }
 
+#ifdef GP4_TILES
+// Con los topes metidos en las constantes (makeXf las deja en 249 de 255) no hay que comprobarlos en cada vertice
+inline int lightOf(const PVtx& v, const Xf& x, bool twoSided) {
+  int d = (v.nx * x.lx + v.ny * x.ly + v.nz * x.lz) >> 8;
+  if (d < 0) d = twoSided ? -d : 0;
+  return ((x.base + d + ((v.ny * x.up) >> 8)) * (v.ao + 1) >> 8) + 2;
+}
+#else
 inline int lightOf(const PVtx& v, const Xf& x, bool twoSided) {
   int d = (v.nx * x.lx + v.ny * x.ly + v.nz * x.lz) >> 8;
   if (d < 0) d = twoSided ? -d : 0;
@@ -57,9 +74,18 @@ inline int lightOf(const PVtx& v, const Xf& x, bool twoSided) {
   int l = ((a + d) * (v.ao + 1)) >> 8;
   return l < 2 ? 2 : l > 252 ? 252 : l;  // margen para el redondeo al interpolar
 }
+#endif
 
 inline float asFloat(int v) { return (float)v; }
 
+// Donde se juntan varias caras el mismo punto viene repetido, con otra normal u otra textura. Al hornear se dejan seguidos y marcados (bake.cpp): del
+// segundo en adelante se copia el sitio del anterior y solo se calcula la luz. La marca, en `bones` en lo rigido y en el bit alto de `weight` en lo demas
+#ifdef GP4_VI
+GP4_INLINE void repite(const PVtx* v, TVert* o, int luz) {
+  const TVert& q = o[-1];
+  o->x = q.x, o->y = q.y, o->iw = q.iw, o->oc = q.oc, o->u = v->u, o->v = v->v, o->l = (uint8_t)luz;
+}
+#endif
 // Transforma un grupo entero. INSIDE: el grupo cabe entero en pantalla, no hace
 // falta calcular codigos de recorte.
 template <bool INSIDE>
@@ -67,6 +93,9 @@ GP4_HOT void transformRigid(const PVtx* v, int n, const Xf& x, TVert* o, float z
   const float a0 = x.m[0], a1 = x.m[1], a2 = x.m[2], a3 = x.m[3], b0 = x.m[4], b1 = x.m[5], b2 = x.m[6], b3 = x.m[7],
               c0 = x.m[8], c1 = x.m[9], c2 = x.m[10], c3 = x.m[11];
   for (const PVtx* e = v + n; v != e; ++v, ++o) {
+#ifdef GP4_VI
+    if (v->bones == 1) { repite(v, o, lightOf(*v, x, two)); continue; }
+#endif
     const float px = asFloat(v->x), py = asFloat(v->y), pz = asFloat(v->z);
     const float w = c0 * px + c1 * py + c2 * pz + c3;
     if (!INSIDE && w < zn) {
@@ -104,6 +133,9 @@ GP4_HOT void transformRigid(const PVtx* v, int n, const Xf& x, TVert* o, float z
 // Personajes: cada vertice mezcla como mucho dos huesos.
 GP4_HOT void transformSkinned(const PVtx* v, int n, const Xf* bx, TVert* o, float zn, int W16, int H16) {
   for (const PVtx* e = v + n; v != e; ++v, ++o) {
+#ifdef GP4_VI
+    if (v->weight < 128) { repite(v, o, lightOf(*v, bx[v->bones >> 4], false)); continue; }
+#endif
     const float px = asFloat(v->x), py = asFloat(v->y), pz = asFloat(v->z);
     const Xf& A = bx[v->bones >> 4];
     float X = A.m[0] * px + A.m[1] * py + A.m[2] * pz + A.m[3], Y = A.m[4] * px + A.m[5] * py + A.m[6] * pz + A.m[7],
@@ -115,7 +147,9 @@ GP4_HOT void transformSkinned(const PVtx* v, int n, const Xf* bx, TVert* o, floa
       X = X * k + j * (B.m[0] * px + B.m[1] * py + B.m[2] * pz + B.m[3]);
       Y = Y * k + j * (B.m[4] * px + B.m[5] * py + B.m[6] * pz + B.m[7]);
       w = w * k + j * (B.m[8] * px + B.m[9] * py + B.m[10] * pz + B.m[11]);
+#ifndef GP4_TILES                                // la del hueso que mas pesa: en un codo no se aprecia
       l = (l * v->weight + lightOf(*v, B, false) * (255 - v->weight)) >> 8;
+#endif
     }
     o->u = v->u;
     o->v = v->v;
@@ -319,6 +353,7 @@ void Gfx::cut() {
   for (int i = 0; i < strips_; ++i) seq_[i] = (uint8_t)i, cost_[i] = (uint32_t)(cut_[i + 1] - cut_[i]);
 }
 bool Gfx::resize(int w, int h, bool pairs) {
+  toca();
   for (const Scale& s : kScale) if (s.w == w && s.h == h) return W_ = w, H_ = h, scale_ = &s, pairs_ = pairs, cut(), true;
   return false;                                  // solo esas: las demas no llenan 800x480 con puntos iguales a lo ancho y a lo alto
 }
@@ -371,6 +406,7 @@ static bool shift(const V3& a, const V3& b) { return absF(a.x - b.x) > .006f || 
 static bool shift(float a, float b) { return absF(a - b) > .008f; }
 
 void Gfx::setEnvironment(const Environment& e, int budget) {
+  toca();
   env_ = e;
   env_.sunDir = norm(e.sunDir);
   const Environment &p = litEnv_, &q = skyEnv_;
@@ -458,6 +494,7 @@ void Gfx::lightPalettes(const Palette* p, int n, uint16_t* lut) const {
 }
 
 void Gfx::continueRelight(int budget) {
+  toca();
 #ifdef GP4_TILES
   for (; budget > 0 && relit_ < (int)bank_.npal; --budget, ++relit_)
     lightPalette(bank_.pal[relit_], env_, buf_.lut + lutAt_[relit_], bank_.pal[relit_].used == 1);
@@ -468,6 +505,7 @@ void Gfx::continueRelight(int budget) {
 }
 
 void Gfx::beginFrame(const Camera& c) {
+  toca();
   cam_ = c;
   view_ = c.view();
 #ifdef GP4_NEON
@@ -627,6 +665,7 @@ void Gfx::draw(const Mesh& m, const M4& world, const M4* bones, bool last, const
 #ifdef GP4_NEON
 // Primera y ultima columna con algo pintado en cada fila de cada celda del atlas: las esquinas de humo y halos estan vacias
 void Gfx::trim(int tex, int cells, uint8_t* mem) {
+  if (!bank_.texels) return;                     // aun no hay texturas: se vuelve a llamar cuando las haya
   trim_ = mem, trimTex_ = bank_.tex + tex, trimCells_ = cells;
   const Tex8& t = *trimTex_;
   for (int lv = 0; lv < t.levels && lv < 5; ++lv) {
@@ -639,7 +678,14 @@ void Gfx::trim(int tex, int cells, uint8_t* mem) {
         int a = 0, b = w - 1;
         while (a < w && d[(y << wl) + c * w + a] == kHole) ++a;
         while (b >= a && d[(y << wl) + c * w + b] == kHole) --b;
+#ifdef GP4_VI
+        // Y si entre medias no hay ni un hueco, en el bit alto: esa fila no hay que mirarla punto a punto
+        bool solido = a <= b;
+        for (int x = a; x <= b; ++x) solido &= d[(y << wl) + c * w + x] != kHole;
+        *mem++ = (uint8_t)a, *mem++ = (uint8_t)((b + 1) | (solido ? 128 : 0));
+#else
         *mem++ = (uint8_t)a, *mem++ = (uint8_t)(b + 1);
+#endif
       }
   }
 }
@@ -1174,7 +1220,11 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
               CVert a, b;
               eval(bx[p.bones >> 4], a);
               eval(bx[p.bones & 15], b);
+#ifdef GP4_VI
+              const float f = (p.weight | 128) / 255.f;     // el bit alto es la marca de repetido
+#else
               const float f = p.weight / 255.f;
+#endif
               cv[k].x = mix(b.x, a.x, f);
               cv[k].y = mix(b.y, a.y, f);
               cv[k].w = mix(b.w, a.w, f);

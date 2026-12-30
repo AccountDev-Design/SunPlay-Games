@@ -21,13 +21,19 @@ class WorldView {
   void halo(V3 p, float size, float light, HaloColor c = HC_WARM);  // luz de faro, freno, sirena...
   void smoke(V3 p, float size, float light);
   void star(V3 p, float size, float light);              // destello de dibujos animados
+  void recorta(Gfx& g) { g.trim(tree_.tex, 8, recorte_); }   // con las texturas ya puestas
   void lightPool(Gfx& g, V3 p, V3 n, float r);           // charco de luz en el suelo
   void shadow(Gfx& g, const ObjSet& s, V3 p, V3 n, float yaw, float scale = 1) const;
   void flush(Gfx& g);                                    // entrega los lotes de sprites
   void lampara(V3 p) { if (nearLamps_ < 24) lamp_[nearLamps_++] = p; else lamp_[23] = p; }   // otra luz que cuenta como farola en esta imagen: el foco de un helicoptero
   int lampBoost(V3 p) const;                             // luz de las farolas cercanas (0..80)
   void setSignals(const uint8_t* s) { signal_ = s; }     // color por brazo (0 rojo, 1 ambar, 2 verde), [cruce*8+brazo]
-  const ObjSet* set(const char* n) const { return common_->find(n); }
+  // Un modelo por su nombre. Quien lo pide en cada imagen escribe siempre el mismo literal: con su direccion basta, sin volver a comparar letras
+  const ObjSet* set(const char* n) const {
+    for (const Nombre& m : nombre_) if (m.n == n) return m.o;
+    const ObjSet* o = common_->find(n);
+    return nombre_[nombreAt_++ % kNombres] = {n, o}, o;
+  }
   const vi::Extra& extra() const { return *(const vi::Extra*)common_->extra(); }
   Streamer& stream() const { return *s_; }
   V3 eye() const { return cam_.eye; }
@@ -40,6 +46,10 @@ class WorldView {
   struct Stats {
     int buildings = 0, props = 0, sprites = 0, sectors = 0, hidden = 0, details = 0, trees = 0;
   } stats;
+  static constexpr int kNombres = 12;
+  struct Nombre { const char* n; const ObjSet* o; };
+  mutable Nombre nombre_[kNombres] = {};
+  mutable uint32_t nombreAt_ = 0;
   mutable LodCount lods;        // vehiculos y personas dibujados en esta imagen, por nivel de detalle
   bool hideProp(int index);     // derribado por un coche: deja de dibujarse un rato
   bool hidden(int index) const;
@@ -70,6 +80,7 @@ class WorldView {
     int n, cap;
     Sprite* s;
   };
+  uint8_t* recorte_ = nullptr;                    // filas pintadas del atlas de arboles
   Batch tree_{}, halo_[HC_COUNT]{}, smoke_{}, star_{};
   void push(Batch& b, V3 base, float hw, float h, float light, int cell = 0, int cells = 1);
   Recolor contRc_[4];

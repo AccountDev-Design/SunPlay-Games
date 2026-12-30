@@ -13,6 +13,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, const WorldData* w, 
   if (!stream.obra.far(nullptr)) return "No hay memoria para el horizonte";
   col.begin(w, &stream);
   if (!view.begin(w, &stream, c)) return "Faltan objetos en comun.gp4";
+  view.recorta(*r->gfx);
   if (!cars.begin(w, &col, c)) return "Faltan vehículos en comun.gp4";
   stream.onCar = [](int m, const Mesh& k) { repartirZonas(k, m < kModels ? catalogue.kind(m) : ModelKind((CarKind)(m - kModels))); };
   if (!people.begin(c)) return "Faltan personas en comun.gp4";
@@ -133,13 +134,15 @@ float Session::crowdDensity() const {
   const float h = weather.hour(), day = h < 6 ? .12f : h < 8 ? .5f : h < 21 ? 1.f : h < 24 ? .6f : .3f;
   return Z[world->zoneAt(p.x, p.z)] * day * (1 - .62f * weather.rain()) * people01;
 }
-void Session::fondo() {
+void Session::fondo(int parte) {
   if (fondo_ <= 0) return;
-  const float dt = fondo_;
-  fondo_ = 0;
-  if (!crowd.supplied()) return;
-  multitud.think(), caravana.think();
-  crowd.folk.update(weather.hour(), weather.day(), fondoAt_), cars.fleet.update(dt, weather.hour(), weather.day(), fondoAt_);
+  const bool on = crowd.supplied();
+  if (parte == 0 && on) multitud.think(), crowd.folk.update(weather.hour(), weather.day(), fondoAt_);
+  if (parte == 1 && on) caravana.think();
+  if (parte == 2) {
+    if (on) cars.fleet.update(fondo_, weather.hour(), weather.day(), fondoAt_);
+    fondo_ = 0;
+  }
 }
 void Session::luz() {
   if (luz_) luz_ = false, light(lod < .6f ? 1 : 3);   // si falta tiempo, de una en una: la vuelta entera sigue cabiendo antes de la siguiente
@@ -611,7 +614,7 @@ bool Session::act(const Prompt& q) {
 
 void Session::step(float dt, const Input& in, bool control, bool live) {
   Gfx& g = *r->gfx;
-  luz(), fondo();
+  luz(), fondo();         // si nadie lo ha hecho ya
   time += dt, this->dt = dt;
   ev = Events{};
   eco.changeT = fmaxf(0, eco.changeT - dt), eco.gotT = fmaxf(0, eco.gotT - dt);
@@ -844,6 +847,7 @@ void Session::riders(Gfx& g) {  // acompanantes: al otro lado y detras
 }
 void Session::draw(const Camera& c) {
   Gfx& g = *r->gfx;
+  g.grueso(lod < .42f ? 1 : lod < .6f ? .5f : 0);   // si no se llega a 30: una lectura de textura para cada dos puntos, primero solo donde esta ampliada
   g.beginFrame(c);
   // Si el dibujo no llega a tiempo, la bruma se acerca despacio y con ella lo mas lejano que se dibuja
   const float want = clampf(.36f + .64f * lod, .57f, 1);

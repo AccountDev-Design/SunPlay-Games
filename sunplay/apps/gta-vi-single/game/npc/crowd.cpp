@@ -318,11 +318,13 @@ void Crowd::resume(Ped& p) {  // busca la acera mas cercana y sigue paseando
 void Crowd::danger(int i, float dt, const Context& c) {
   Ped& p = ped[i];
   if (p.st == PedDo::Down) return;
-  for (int k = 0; k < Vehicles::kMax; ++k) {
+  const bool todos = p.st == PedDo::Agent || p.st == PedDo::Panic;
+  for (const Cerca *w = rueda_, *const e = rueda_ + nrueda_; w != e; ++w) {
+    const V3 d{p.p.x - w->x, 0, p.p.z - w->z};
+    if (d.x * d.x + d.z * d.z > 26 * 26 || (w->parked && !todos) || fabsf(w->y - p.p.y) > 3) continue;
+    const int k = w->id;
     const Vehicle& q = (*v_)[k];
-    if (q.mode == CarMode::None || (q.mode == CarMode::Parked && p.st != PedDo::Agent && p.st != PedDo::Panic)) continue;
-    const V3 d{p.p.x - q.p.x, 0, p.p.z - q.p.z};
-    if (d.x * d.x + d.z * d.z > 26 * 26 || fabsf(q.p.y - p.p.y) > 3 || (q.libre && q.air && q.p.y > p.p.y + 1.8f)) continue;   // le pasa por encima
+    if (q.libre && q.air && q.p.y > p.p.y + 1.8f) continue;   // le pasa por encima
     const CarDims& D = Vehicles::dims(q.kind);
     const float sp = sqrtf(q.v.x * q.v.x + q.v.z * q.v.z);
     const auto [sn, cs] = sinCos(q.yaw);
@@ -1519,6 +1521,8 @@ void Crowd::update(float dt, const Context& c) {
   verify();
   if (!supplied()) folk.update(c.hour, c.day, c.focus);   // con multitud, en Session::fondo
   stats.active = stats.near = stats.together = 0;
+  nrueda_ = 0;
+  for (int i = 0; i < Vehicles::kMax; ++i) if (const Vehicle& q = (*v_)[i]; q.mode != CarMode::None) rueda_[nrueda_++] = {q.p.x, q.p.y, q.p.z, (int16_t)i, q.mode == CarMode::Parked};
   for (int i = 0; i < kMax; ++i) {
     if (!ped[i].on || ped[i].st == PedDo::Aboard) continue;
     ++stats.active;
@@ -1534,6 +1538,7 @@ void Crowd::update(float dt, const Context& c) {
     const bool aparte = c.ahorro && d > 8 && p.role == Role::Civil && p.foe == kNobody && p.calm() && p.gaze <= 0 && !c.gfx->visible(p.p + V3{0, 1, 0}, 2.5f);
     const int each = near ? aparte ? 2 : 1 : d < 80 ? 2 : 3;
     if ((frame_ + i) % each) continue;
+    p.body.visto = d < 5 || c.gfx->visible(p.p + V3{0, 1, 0}, 3);
     step(i, dt * (float)each, c, near);
   }
   // Pasajeros que bajan del autobus
@@ -1571,6 +1576,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
     }
     if (p.role == Role::Civil && p.st != PedDo::Scripted && p.foe == kNobody && len(p.p + V3{0, 1.5f, 0} - w.eye()) < 2.1f) continue;   // pasa pegado a la camara: no tapa la vista
     if (supplied() && multitud->sketch(g, w, p, i)) continue;
+    if (p.body.pendiente) const_cast<Body&>(p.body).apoya(0);   // la camara ha girado de golpe: al final si se le ve
     if (w.escaso() && len(p.p - w.eye()) < 6 && ++juntos > 1) q.simple = true;   // con el detalle al minimo, un corro entero no lleva el modelo completo: el jugador y uno mas
     q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.st != PedDo::Rope && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip,
            p.gear != p.funda ? p.funda : p.larga);
