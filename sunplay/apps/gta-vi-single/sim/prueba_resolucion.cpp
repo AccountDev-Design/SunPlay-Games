@@ -216,7 +216,7 @@ int main(int n, char** v) {
   std::set<std::string> clases;
   for (int i = 0; i < g.s->world->npoi; ++i) if (g.s->poi(i).interior >= 0 && clases.insert(g.s->poiType(i)).second) snprintf(nombre[nn], 40, "local: %s", g.s->poiType(i)), todas.push_back({Screen::Shop, i, nombre[nn++]});
   Fallos ref;
-  int malos = 0, vistos = 0;
+  int malos = 0, vistos = 0, subt = 0;
   g.s->player.gear = 0;
   for (int o = 0; o < kScreenModes; ++o) {
     const int m = kScreenModes - 1 - o;          // la de 800 primero: lo que ya se pisara alli no cuenta como fallo de las demas
@@ -229,9 +229,14 @@ int main(int n, char** v) {
       if (p.s == Screen::Help) { C.frame({}); g.ui.select(p.page); }
       if (p.s == Screen::Credits) g.creditsY_ = 0;
       if (p.s == Screen::Resolution) g.resPick_ = g.r.mode;
-      if (p.s == Screen::Play) g.s->dialogo.fija("Y cuando terminemos de respirar, me explicas por qué hay un caimán en la piscina del señor Ortega, que ya van dos veces este mes.", "Marisol", 11, g.s->dialogo.radio(11), Prio::Historia, true, false);
+      const bool juega = p.s == Screen::Play;
+      if (juega) {                               // un subtitulo de dos renglones, con quien habla, y otro de radio encima
+        static const char* const T[2] = {"Y cuando terminemos de respirar, me explicas por qué hay un caimán en la piscina", "Dos patrullas y un helicóptero van hacia la playa"};
+        for (int q = 0; q < 2; ++q) { auto& r = g.s->dialogo.rotulo[q]; r = {}, r.on = r.oye = true, r.who = q ? "Central" : "Marisol", r.radio = q, r.t = 1, r.dura = 60, r.n = 1, r.prio = Prio::Historia, snprintf(r.text, sizeof r.text, "%s", T[q]); }
+      }
       for (int k = 0; k < (p.s == Screen::Play ? 24 : 3); ++k) gTextos.clear(), C.frame({}, true);
       repasa(p.n, f), vistos += (int)gTextos.size();
+      if (juega) for (const auto& q : gTextos) subt += q.s.find("caimán") != std::string::npos || q.s.find("helicóptero") != std::string::npos;
       if (p.s == Screen::Help) for (int k = 0; k < 4; ++k) { C.tap(A_MRIGHT), gTextos.clear(), C.frame({}, true), repasa(p.n, f), vistos += (int)gTextos.size(); }
       if (gDir && (p.s == Screen::Main || p.s == Screen::Pause || p.s == Screen::Resolution || p.s == Screen::Map || p.s == Screen::Play || (p.s == Screen::Settings && p.page == 9) || (p.s == Screen::Phone && p.page == 3)) && (m == 0 || m == 2 || m == 3 || m == 6)) {
         char b[80];
@@ -249,6 +254,7 @@ int main(int n, char** v) {
   for (const auto& q : ref.fuera) printf("       ya se sale a 800 x 480: %s\n", q.c_str());
   for (const auto& q : ref.pisados) printf("       ya se pisan a 800 x 480: %s\n", q.c_str());
   check(!malos, "en todas las pantallas y a las siete resoluciones", "%.0f pantallas, %.0f textos mirados, %.0f mal", (double)todas.size(), vistos, malos);
+  check(subt == 2 * kScreenModes, "los dos subtitulos salen a las siete, en la misma imagen que el mundo", "%.0f de %.0f", subt, 2 * kScreenModes);
   g.go(Screen::Play), C.frame({});
   // El selector, con las teclas de verdad
   puts("Configuracion, Pantalla, Resolucion");

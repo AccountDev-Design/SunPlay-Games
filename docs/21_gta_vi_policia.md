@@ -111,18 +111,19 @@ Ahora, a los dos segundos lo sujeta, y también puede sacarlo por la otra puerta
 
 ## Coste estimado
 
-A 400 × 240, con cinco estrellas y 16 agentes, patrullas y helicópteros alrededor. Las partidas no son idénticas: sirve para comparar, no como medida.
+A 400 × 240, cinco estrellas y 25 segundos de persecución, con las dos fases terminadas. Las partidas no son idénticas: sirve para comparar, no como
+medida.
 
-| Escena, ms: media · peor | 1.5.2 | Esta versión |
+| Escena, ms: media · peor | 1.5.2 | 1.6.0 |
 |---|---|---|
-| A pie, en el paseo de la playa | 33,3 · 39,0 | 35,7 · 39,6 |
-| A pie, de noche en el centro | 22,3 · 28,4 | 21,5 · 23,6 |
-| Al volante por el centro | 34,8 · 40,5 | 32,7 · 40,1 |
+| A pie, en el paseo de la playa | 30,2 · 33,9 | 30,0 · 32,7 |
+| A pie, de noche en el centro | 18,8 · 21,6 | 17,9 · 20,3 |
+| Al volante por el centro | 37,9 · 42,6 | 34,5 · 40,1 |
 
-Los dos helicópteros gastan 0,04 ms de lógica; dibujarlos, entre 1 y 2 ms cuando están a la vista. Con cinco estrellas en un sitio lleno no se
-llega a 30 imágenes por segundo, y en la 1.5.2 tampoco: es lo que ataca la fase 2.
+Con el modelo ajustado a lo que se ve en la placa sale más lento, entre 21 y 30 imágenes por segundo: está en
+[22](22_gta_vi_resolucion_global.md). Los dos helicópteros gastan 0,04 ms de lógica; dibujarlos, entre 1 y 2 ms cuando están a la vista.
 
-Memoria: 74 KB más de PSRAM (modelo y sonidos) y 44 de programa.
+Memoria: 74 KB más de PSRAM (modelo y sonidos) y 44 de programa. Los totales, en [22](22_gta_vi_resolucion_global.md).
 
 ## Lo que no es como se pidió
 

@@ -99,6 +99,7 @@ class Crowd {
     bool threat = false; // el jugador va armado o acaba de pegar
     bool quiet = false;  // en plena mision: la calle, como antes de haber grupos
     bool huida = false;                          // en mision y con la policia detras: la gente se quita de en medio
+    bool ahorro = false; // no se llega a 30 imagenes por segundo ni con el detalle al minimo
     V3 keep;             // sitio de un objetivo de la mision: aqui nadie se queda parado ni aparece
     float keepR = 0;
   };

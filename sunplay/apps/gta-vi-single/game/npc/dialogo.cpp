@@ -270,6 +270,7 @@ void Dialogo::rotula(int k) {                    // el unico sitio por el que al
 void Dialogo::draw(Art& art, bool big, bool back, bool film) const {
   const FontId f = big ? F_HEAD : F_TEXT;
   const float most = 214, line = art.line(f), row = line * 2 + 17;   // entre el minimapa y los botones
+  float techo = 1e9f;                            // hasta donde llega el de abajo: si ocupa tres renglones, el otro sube
   for (int i = 0; i < 2; ++i) {
     const Rotulo& r = rotulo[i];
     if (!r.on) continue;
@@ -286,7 +287,8 @@ void Dialogo::draw(Art& art, bool big, bool back, bool film) const {
       w = k;
       break;
     }
-    const float y = (film ? 210 : 226) - (float)i * row - h, bw = fmaxf(w, r.who ? art.width(r.who) + 24 : 0);
+    const float y = fminf((film ? 210.f : 226.f) - (float)i * row, techo) - h, bw = fmaxf(w, r.who ? art.width(r.who) + 24 : 0);
+    techo = y - (r.who ? 17 : 6);
     if (back && !film) art.round(200 - bw / 2 - 6, y - 3 - (r.who ? 11 : 0), bw + 12, h + 6 + (r.who ? 11 : 0), Night, a >= 32 ? 16 : a / 2);
     if (r.who) art.textC(200, y - 11, r.who, r.radio ? Teal : Coral, F_TEXT, a);
     if (r.radio) art.iconHalf(200 - art.width(r.who ? r.who : "") / 2 - 9, y - 5, I_PHONE, Teal);

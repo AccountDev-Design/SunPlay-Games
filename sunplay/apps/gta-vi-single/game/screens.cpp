@@ -313,7 +313,7 @@ void Game::scrResolution() {
   snprintf(b, sizeof b, "Activa: %s", kScreenMode[r.mode].name), art.textR(312, 11, b, Green);
   ui.list(82, 25, 236, 12, 14.4f);
   for (int m = 0; m < kScreenModes; ++m)
-    if (ui.item(kScreenMode[m].name, m == r.mode ? "activa" : m == resPick_ ? "elegida" : m == kScreenDefault ? "recomendada" : nullptr, true, m == resPick_ ? I_OK : I_TV)) resPick_ = m;
+    if (ui.item(kScreenMode[m].name, m == r.mode ? m == kScreenDefault ? "recomendada, activa" : "activa" : m == resPick_ ? "elegida" : m == kScreenDefault ? "recomendada" : nullptr, true, m == resPick_ ? I_OK : I_TV)) resPick_ = m;
   // Como se lleva a la pantalla. Es parte del mismo ajuste: no hay otra resolucion escondida aqui
   static const char* const A[2] = {"Por el chip", "Nítida"};
   const bool exacta = kScreenMode[r.mode].chip && r.mode != kScreenFull;
@@ -872,7 +872,7 @@ void Game::doErase(void* g) {
   G.plat->usb()->remove(p);
   doList(g);
 }
-// La resolucion es siempre la de la pantalla. Lo que se elige es con cuantos puntos se calcula el mundo, y no cambia hasta que se vuelve a elegir
+// La resolucion de todo: mundo, letra, menus y mapa. No cambia hasta que se vuelve a elegir
 void Game::scrGallery() {
   ui.backdrop(14);
   art.round(40, 10, 320, 220, Night, 26);

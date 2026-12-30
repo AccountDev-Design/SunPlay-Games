@@ -9,6 +9,7 @@
 #   sim/qemu/qemu.sh SALIDA memoria              que pide cada parte del juego en la PSRAM
 #   sim/qemu/qemu.sh SALIDA atomicas ["0 7"]     operaciones atomicas compuestas sobre PSRAM, que en la placa no funcionan
 #   MODO=0..6 delante, y 10..16 con la ampliacion nitida, que se suma a la interfaz: el juego a 320x192, 360x216, 400x240 (2, la de fabrica), 480x288, 600x360, 640x384 u 800x480. FIJO=1: sin detalle automatico
+#   LENTO=235: ciclos por instruccion en centesimas (170 si no se dice): un P4 mas lento, para ver el detalle automatico apurado
 #   CALOR=120 N=90: imagenes antes de medir y medidas
 set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=$R/build/apps/gta-vi-single/datos; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf}
@@ -37,7 +38,7 @@ if [ "$2" = atomicas ]; then
   G="-plugin $O/atomicas.so,fast=$(a __iram_start)-$(a __iram_end),fast=$(a __bss_start)-$(a __bss_end),fast=8ff00000-90000000"; export G
 fi
 corre() ( # escena nombre
-  mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<5I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-2}" "${FIJO:-0}"
+  mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<6I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-2}" "${FIJO:-0}" "${LENTO:-0}"
   L="-device loader,force-raw=on,file=$O"
   timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/comun.gp4.q,addr=0x91000000 $L/coches.bin.q,addr=0x92000000 \
     $L/interiores.bin.q,addr=0x95000000 $L/interfaz.bin.q,addr=0x95800000 $L/figuras.bin.q,addr=0x95C00000 $L/audio.gp4.q,addr=0x96000000 $L/voces.bin.q,addr=0x97000000 \

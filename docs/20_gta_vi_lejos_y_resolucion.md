@@ -6,6 +6,9 @@ tráfico. **Los 30 a 800 × 480 están en 6 de las 12 escenas, no en todas.**
 
 La historia, las misiones, los diálogos y el guardado no se tocan en ninguna de las dos.
 
+> **Cambia en la 1.6.0:** la resolución elegida vale para todo, también la letra y los menús, y la ampliación la hace el chip cuando puede. Lo de
+> esta página sobre la interfaz a 800 × 480 describe la 1.5.2. Lo actual está en [22](22_gta_vi_resolucion_global.md).
+
 **Nada de esto se ha probado en la placa.** Las imágenes y los recuentos son del simulador. Los tiempos salen de QEMU: son
 estimaciones, no medidas.
 

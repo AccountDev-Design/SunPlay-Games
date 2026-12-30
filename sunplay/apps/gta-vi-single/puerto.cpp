@@ -142,7 +142,7 @@ void both(Job j) {
   ahead = false;
   if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
   if (j == JOB_RASTER) game.gfx()->raster(0);
-  if (j == JOB_BACK) game.overlay(backDt);
+  if (j == JOB_BACK) game.overlay(backDt), game.luz();
   if (j == JOB_SCALE) game.gfx()->amplia(0);
   const uint64_t t = sonda.on ? A->micros() : 0;
   A->sem_take(done, UINT32_MAX);

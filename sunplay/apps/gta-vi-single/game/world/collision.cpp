@@ -132,6 +132,8 @@ bool Collision::pushAll(V3& p, float r, float height, V3* n, bool props, const C
     const float R = propRadius(q.kind) * (q.kind == (int)PropKind::Container ? 1 : (float)q.scale / 64.f);
     if (R <= 0 || o.y > p.y + height || o.y + 4 < p.y) return;
     if (q.kind == (int)PropKind::Container || q.kind == (int)PropKind::Barrier || q.kind == (int)PropKind::Bench) {
+      const float far = (q.kind == (int)PropKind::Container ? 3.3f : q.kind == (int)PropKind::Barrier ? 1.6f : .9f) + r;   // su media diagonal: ni girandolo llega
+      if (fabsf(p.x - o.x) > far || fabsf(p.z - o.z) > far) return;
       const float a = (float)q.yaw * (2 * PI / 256);
       const bool c = q.kind == (int)PropKind::Container;
       hit |= boxOut(p, r, o.x, o.z, cosF(a), -sinF(a), c ? 3.03f : q.kind == (int)PropKind::Barrier ? 1.5f : .8f, c ? 1.22f : .3f, best, n);

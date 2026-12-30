@@ -519,8 +519,19 @@ void Gfx::prepareSky() {
   const float* v = view_.m;
   const V3 right{v[0], v[4], v[8]}, up{v[1], v[5], v[9]}, fwd{-v[2], -v[6], -v[10]};
   const float yaw = atan2f(fwd.x, -fwd.z);
+#ifdef GP4_TILES
+  // El angulo de una columna de cada ocho; entre medias apenas se curva: una recta se desvia menos de una centesima de punto del cielo
+  auto col = [&](int x) { return (yaw + atanf(((float)x + .5f - halfW_) / focal_)) * (1024 / (2 * PI)) + 4096; };
+  float a0 = col(0);
+  for (int x = 0; x < W_; x += 8) {
+    const float a1 = col(x + 8), d = (a1 - a0) * .125f;
+    for (int k = 0; k < 8 && x + k < W_; ++k) skyCol_[x + k] = (uint16_t)((int)(a0 + d * (float)k) & 1023);
+    a0 = a1;
+  }
+#else
   for (int x = 0; x < W_; ++x)
     skyCol_[x] = (uint16_t)((int)((yaw + atanf((x + .5f - halfW_) / focal_)) * (1024 / (2 * PI)) + 4096) & 1023);
+#endif
   for (int y = 0; y < H_; ++y) {
     V3 d = norm(fwd + up * ((halfH_ - y - .5f) / focal_));
     const float e = clampf(d.y, 0, 1);

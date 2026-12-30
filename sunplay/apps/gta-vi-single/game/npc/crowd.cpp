@@ -321,11 +321,12 @@ void Crowd::danger(int i, float dt, const Context& c) {
   for (int k = 0; k < Vehicles::kMax; ++k) {
     const Vehicle& q = (*v_)[k];
     if (q.mode == CarMode::None || (q.mode == CarMode::Parked && p.st != PedDo::Agent && p.st != PedDo::Panic)) continue;
-    const CarDims& D = Vehicles::dims(q.kind);
     const V3 d{p.p.x - q.p.x, 0, p.p.z - q.p.z};
-    const float r = sqrtf(d.x * d.x + d.z * d.z), sp = sqrtf(q.v.x * q.v.x + q.v.z * q.v.z);
-    if (r > 26 || fabsf(q.p.y - p.p.y) > 3 || (q.libre && q.air && q.p.y > p.p.y + 1.8f)) continue;   // le pasa por encima
-    const V3 f = q.fwd(), s = q.side();
+    if (d.x * d.x + d.z * d.z > 26 * 26 || fabsf(q.p.y - p.p.y) > 3 || (q.libre && q.air && q.p.y > p.p.y + 1.8f)) continue;   // le pasa por encima
+    const CarDims& D = Vehicles::dims(q.kind);
+    const float sp = sqrtf(q.v.x * q.v.x + q.v.z * q.v.z);
+    const auto [sn, cs] = sinCos(q.yaw);
+    const V3 f{sn, 0, cs}, s{cs, 0, -sn};
     const float along = d.x * f.x + d.z * f.z, lat = d.x * s.x + d.z * s.z;
     const float hx = D.width * .5f + .22f, hz = D.length * .5f + .22f;
     if (fabsf(lat) < hx && fabsf(along) < hz) {
@@ -1529,7 +1530,9 @@ void Crowd::update(float dt, const Context& c) {
     p.seenT = fmaxf(0, p.seenT - dt), p.voz = fmaxf(0, p.voz - dt);
     if (near && !c.quiet && (frame_ + i * 7) % 24 == 0) meet(i, c);
     if (c.keepR > 0 && p.role == Role::Civil && p.foe == kNobody && !p.stay && (p.st == PedDo::Idle || p.st == PedDo::Talk || p.st == PedDo::Roam) && flat(p.p, c.keep) < c.keepR) p.t = fminf(p.t, .4f);   // ese sitio es de la mision
-    const int each = near ? 1 : d < 80 ? 2 : 3;   // mas lejos: una imagen de cada dos o tres, y sin colisiones
+    // Mas lejos: una imagen de cada dos o tres, y sin colisiones. De cerca, todas; salvo que falte tiempo y sea alguien tranquilo a quien no se ve
+    const bool aparte = c.ahorro && d > 8 && p.role == Role::Civil && p.foe == kNobody && p.calm() && p.gaze <= 0 && !c.gfx->visible(p.p + V3{0, 1, 0}, 2.5f);
+    const int each = near ? aparte ? 2 : 1 : d < 80 ? 2 : 3;
     if ((frame_ + i) % each) continue;
     step(i, dt * (float)each, c, near);
   }
@@ -1556,6 +1559,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
     float& c = multitud->cerca;
     c += clampf(to - c, -1.2f, .08f);            // se acorta enseguida y se alarga poco a poco, para que nadie cambie de aspecto a cada imagen
   }
+  int juntos = 0;
   for (int i = 0; i < kMax; ++i) {
     const Ped& p = ped[i];
     if (!p.on || p.st == PedDo::Aboard || (sceneOnly && p.st == PedDo::Scripted && !p.extra)) continue;
@@ -1567,6 +1571,7 @@ void Crowd::draw(Gfx& g, WorldView& w, People& q) const {
     }
     if (p.role == Role::Civil && p.st != PedDo::Scripted && p.foe == kNobody && len(p.p + V3{0, 1.5f, 0} - w.eye()) < 2.1f) continue;   // pasa pegado a la camara: no tapa la vista
     if (supplied() && multitud->sketch(g, w, p, i)) continue;
+    if (w.escaso() && len(p.p - w.eye()) < 6 && ++juntos > 1) q.simple = true;   // con el detalle al minimo, un corro entero no lleva el modelo completo: el jugador y uno mas
     q.draw(g, w, p.look, p.body.cur, translate(p.why == Multitud::Suelo && p.body.anim == Anim::Sit ? p.p - V3{0, .40f, 0} : p.p) * rotY(p.yaw), w.lampBoost(p.p), p.st != PedDo::Sit && p.st != PedDo::Rope && p.why != Multitud::Suelo, inHand(p.body, p.gear), &p.face, p.body.hold.grip,
            p.gear != p.funda ? p.funda : p.larga);
   }

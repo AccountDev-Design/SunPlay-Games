@@ -85,7 +85,6 @@ class Audio {
   struct Adpcm {
     int32_t val = 0, idx = 0;
   };
-  static int16_t decode(Adpcm& a, int nib);
   struct Channel {
     std::atomic<uint8_t> on{0};     // 0 libre, 1 suena, 2 apagandose
     uint8_t sfx = 0;
@@ -97,7 +96,7 @@ class Audio {
     int16_t s0 = 0, s1 = 0;
     bool fresh = false;             // renovado en este frame
   } *ch_ = nullptr;                 // en memoria interna: usa operaciones atomicas compuestas
-  int16_t sample(Channel& c);
+  template <bool PCM> bool tira(Channel& c, const AudioEntry& e, int32_t* acc, int m, uint32_t st, int32_t gf, int32_t dg);
   struct Voz {
     std::atomic<uint8_t> st{0};      // 0 libre, 1 pedida, 2 suena, 3 se corta
     uint8_t* buf = nullptr;

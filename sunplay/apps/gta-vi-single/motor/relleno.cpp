@@ -6,8 +6,8 @@
 //                    detras no se prepara siquiera, y a un tramo largo se le recortan las puntas tapadas. Se apunta al rellenar, sin releer.
 //   Perspectiva      Los tramos se corrigen cada 16 a 128 puntos segun lo que de verdad se curvaria la textura: el suelo casi nada.
 //   Figuras          Gente y coches lejanos: una imagen con su silueta fila a fila y los colores de esa persona. Un rectangulo, una lectura.
-//   Salida           La imagen que sale mide siempre 800x480. El mundo se calcula a la resolucion elegida, de 320x192 a 800x480, y cada franja se
-//                    amplia por superficie antes de salir de la memoria interna: sin deformar, sin bandas y sin filtros que emborronen.
+//   Salida           La imagen sale a la resolucion elegida, de 320x192 a 800x480, y encima se dibuja la interfaz. Llevarla a la pantalla es lo
+//                    ultimo: lo hace el chip de imagen o, sin filtros que emborronen, amplia().
 #include <algorithm>
 #include "core/src/gfx_internal.h"
 #include "gp4/gfx.h"
@@ -197,7 +197,7 @@ GP4_INLINE void mixIn(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, u
           c[P] = (uint16_t)zi;
         }
         const uint32_t s = spread(dst) + spread(shade(lut, (l >> 12) & 0xF80, x)), ov = s & 0x08010020u;
-        c[0] = packed(s | (ov - ((ov >> 5) & 0x00400801u) - ((ov >> 6) & 0x00200000u)));
+        c[0] = packed(s | (ov - ((ov >> 5) & 0x00000801u) - ((ov >> 6) & 0x00200000u)));
       }
       ++c;
       z += dz;
@@ -848,6 +848,40 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
       } while (c < e);
       continue;
     }
+    if (OP == OP_LIGHT) {                        // halos y fogonazos: dos puntos por vuelta. De cerca, la sirena de una patrulla llena media pantalla
+      uint16_t *c = row + xa, *const e = row + xb;
+      auto uno = [&]() DENTRO {
+        const uint32_t zd = c[P], x = t[u >> 8 & um], s = x == kHole ? 0 : *(const uint16_t*)(lut + x);   // si no suma nada, ni tocarlo: contra el cielo dejaba un recuadro
+        if (s && zt > zd) {
+          uint32_t dst = c[0];
+          if (!zd) dst = *sky, c[P] = (uint16_t)zi;
+          const uint32_t q = spread(dst) + spread(s), ov = q & 0x08010020u;
+          c[0] = packed(q | (ov - ((ov >> 5) & 0x00000801u) - ((ov >> 6) & 0x00200000u)));
+        }
+        ++c, u += du;
+      };
+      if ((uintptr_t)c & 2) uno();
+      for (; e - c >= 2;) {
+        const uint32_t zz = *(const uint32_t*)(c + P), a = zz & 0xFFFF, b = zz >> 16;
+        if (!a || !b || a >= zt || b >= zt) {
+          if (a >= zt && b >= zt) c += 2, u += du * 2; else uno(), uno();
+          continue;
+        }
+        const uint32_t x = t[u >> 8 & um], y = t[(u + du) >> 8 & um];
+        u += du * 2;
+        const uint32_t s = (x == kHole ? 0 : *(const uint16_t*)(lut + x)) | (uint32_t)(y == kHole ? 0 : *(const uint16_t*)(lut + y)) << 16;
+        if (s) {                                 // las seis sumas en dos palabras; lo que se pasa, al tope
+          const uint32_t p = *(const uint32_t*)c;
+          uint32_t lo = (p & 0x07E0F81Fu) + (s & 0x07E0F81Fu), hi = (p >> 5 & 0x07C0F83Fu) + (s >> 5 & 0x07C0F83Fu);
+          if (const uint32_t ov = lo & 0x08010020u) lo |= ov - (ov >> 5 & 0x00000801u) - (ov >> 6 & 0x00200000u);
+          if (const uint32_t ov = hi & 0x08010040u) hi |= ov - (ov >> 5 & 0x00400800u) - (ov >> 6 & 0x00000001u);
+          *(uint32_t*)c = (lo & 0x07E0F81Fu) | (hi & 0x07C0F83Fu) << 5;
+        }
+        c += 2;
+      }
+      if (c != e) uno();
+      continue;
+    }
     for (uint16_t *c = row + xa, *const e = row + xb; c != e; ++c, u += du) {
       const uint32_t zd = c[P];
       if (zt <= zd) continue;
@@ -858,14 +892,9 @@ GP4_HOT void imageRows(uint16_t* row, int x0, int x1, int n, uint32_t zi, uint32
         c[P] = (uint16_t)zi, c[0] = (uint16_t)s;
         continue;
       }
-      if (OP == OP_LIGHT && !s) continue;  // no suma nada: contra el cielo dejaba un recuadro que tapaba el humo de detras
       uint32_t dst = c[0];
       if (!zd) dst = *sky, c[P] = (uint16_t)zi;
-      if (OP == OP_LIGHT) {
-        const uint32_t q = spread(dst) + spread(s), ov = q & 0x08010020u;
-        c[0] = packed(q | (ov - ((ov >> 5) & 0x00400801u) - ((ov >> 6) & 0x00200000u)));
-      } else
-        c[0] = packed((spread(s) * alpha + spread(dst) * (32 - alpha)) >> 5);
+      c[0] = packed((spread(s) * alpha + spread(dst) * (32 - alpha)) >> 5);
     }
   }
 }

@@ -28,6 +28,7 @@ class Game {
   bool scene() const { return scene_; }          // hay una escena 3D preparada en esta imagen
   bool calm() const { return screen == Screen::Play && loaded_ && scene_; }   // los indicadores solo miran: mientras, el otro nucleo puede hacer back()
   void back() { s->fondo(); }
+  void luz() { s->luz(); }                         // de quien pinta los indicadores, que acaba antes
   void overlay(float dt);
   uint16_t* pixels() const { return r.gfx->pixels(); }
   Gfx* gfx() const { return r.gfx; }

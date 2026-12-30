@@ -382,7 +382,7 @@ void WorldView::building(Gfx& g, int id, const Mesh* close, float dist, int bott
   const bool have = close && close->ncl;
   const Mesh* use = have && (dist < 135 * lod() || !far) ? close : far;
   if (have) {
-    const float near = (30 + vi::buildingHeight(b) * .10f) * lod() * (p_.lod < .42f ? .6f : 1);   // con el detalle al minimo, solo el que se tiene delante
+    const float near = (30 + vi::buildingHeight(b) * .10f) * lod() * (escaso() ? .6f : 1);   // con el detalle al minimo, solo el que se tiene delante
     if (dist < near + 8) if (const Mesh* m = s_->obra.detail(id, dist, dist < near)) use = m, ++stats.details;
   }
   if (use && use->ncl) g.drawAbove(*use, w, dist, bottom);

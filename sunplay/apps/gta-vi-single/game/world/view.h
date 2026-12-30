@@ -34,6 +34,7 @@ class WorldView {
   // Cuanto detalle merece la pena: el ajuste, y lo que de verdad cabe en la pantalla. Con la mitad de puntos o con el angulo muy abierto, una
   // pieza se ve la mitad de grande y le sobra la mitad de triangulos; con teleobjetivo es al reves
   float lod() const { return p_.lod * fine_; }
+  bool escaso() const { return p_.lod < .42f; }   // ni con el detalle automatico al minimo se llega a 30 imagenes por segundo
   float focal() const { return focal_; }
   float night() const { return p_.night; }
   struct Stats {

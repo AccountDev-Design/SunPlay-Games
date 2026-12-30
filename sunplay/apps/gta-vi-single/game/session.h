@@ -28,6 +28,7 @@ class Session {
   void draw(const Camera& c);              // prepara el frame: despues, endScene/geometry/raster
   void drawPlay() { draw(cam.camera()); }
   void overlay(const Hud& h, float dt);    // lluvia, relampagos y fundido
+  void luz();                              // y las paletas, a la hora que es: unas pocas en cada imagen
   void fondo();                            // lo que no corre prisa: la multitud da su paso, la caravana conduce, el padron repasa agendas y la
                                            // luz se recalcula. La placa lo hace en el otro nucleo mientras se pintan los indicadores; si nadie
                                            // lo llama, lo hace el siguiente step()
@@ -173,6 +174,7 @@ class Session {
   Obstacle obs_[Vehicles::kMax + Crowd::kMax + 14];
   Rng rng_{3};
   float relightT_ = 0, far_ = 1, fondo_ = 0;
+  bool luz_ = false;
   V3 fondoAt_;
   bool lampOn_ = false;
   V3 rain_[110];

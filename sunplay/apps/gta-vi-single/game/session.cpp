@@ -137,10 +137,12 @@ void Session::fondo() {
   if (fondo_ <= 0) return;
   const float dt = fondo_;
   fondo_ = 0;
-  light(3);
   if (!crowd.supplied()) return;
   multitud.think(), caravana.think();
   crowd.folk.update(weather.hour(), weather.day(), fondoAt_), cars.fleet.update(dt, weather.hour(), weather.day(), fondoAt_);
+}
+void Session::luz() {
+  if (luz_) luz_ = false, light(lod < .6f ? 1 : 3);   // si falta tiempo, de una en una: la vuelta entera sigue cabiendo antes de la siguiente
 }
 void Session::light(int budget) {
   Gfx& g = *r->gfx;
@@ -609,7 +611,7 @@ bool Session::act(const Prompt& q) {
 
 void Session::step(float dt, const Input& in, bool control, bool live) {
   Gfx& g = *r->gfx;
-  fondo();
+  luz(), fondo();
   time += dt, this->dt = dt;
   ev = Events{};
   eco.changeT = fmaxf(0, eco.changeT - dt), eco.gotT = fmaxf(0, eco.gotT - dt);
@@ -696,7 +698,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
     }
     if (poi_ < 0) doors.step(dt, player.pos());
     ev.stepped = player.stepped;
-    fondo_ += dt, fondoAt_ = focus;
+    fondo_ += dt, fondoAt_ = focus, luz_ = true;
     if (poi_ < 0) {
       int n = crowd.obstacles(obs_, Crowd::kMax);
       if (crowd.supplied()) n += multitud.crossing(obs_ + n, 12, focus);
@@ -725,7 +727,7 @@ void Session::step(float dt, const Input& in, bool control, bool live) {
       ev.horn = horn;
       Crowd::Context cc{focus, cam.camera().eye, player.pos(), player.v, &g, weather.hour(), weather.rain(), crowdDensity(), pc, horn, fill || black_ > .75f, weather.day(), player.yaw, player.guard || crime.provoke > 0};
       cars.suave = !onMission;
-      cc.quiet = onMission, cc.huida = onMission && crime.wanted.stars() > 0, cc.keep = keep, cc.keepR = keepR;
+      cc.ahorro = lod < .6f, cc.quiet = onMission, cc.huida = onMission && crime.wanted.stars() > 0, cc.keep = keep, cc.keepR = keepR;
       { Sonda::Tramo t(Tr::Vecinos); crowd.update(dt, cc); if (crowd.supplied()) multitud.density = people01, multitud.update(dt, cc, crowd); }
       traffic.limit = cochesMas, crowd.limit = genteMas;
       boarders();
@@ -844,7 +846,7 @@ void Session::draw(const Camera& c) {
   Gfx& g = *r->gfx;
   g.beginFrame(c);
   // Si el dibujo no llega a tiempo, la bruma se acerca despacio y con ella lo mas lejano que se dibuja
-  const float want = clampf(.36f + .64f * lod, .66f, 1);
+  const float want = clampf(.36f + .64f * lod, .57f, 1);
   far_ += clampf(want - far_, -.01f, .004f);
   if (poi_ < 0) {
     const Environment e = environment();

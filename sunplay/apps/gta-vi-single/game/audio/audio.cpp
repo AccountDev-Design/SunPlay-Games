@@ -8,10 +8,10 @@ const char* const kTrackName[(int)Track::Count] = {"Radio apagada", "Intro", "Me
 namespace {
 constexpr uint32_t kEntries = sizeof(AudioEntry) * ((uint32_t)Sfx::Count + (uint32_t)Track::Count);
 constexpr uint32_t kMagic = 0x31415047, kVersion = 1;  // "GPA1"
-const int16_t kStep[89] = {7,    8,    9,    10,   11,   12,   13,   14,   16,   17,   19,   21,   23,   25,   28,   31,   34,   37,   41,    45,    50,    55,    60,    66,    73,    80,    88,    97,    107,   118,
+constexpr int16_t kStep[89] = {7,    8,    9,    10,   11,   12,   13,   14,   16,   17,   19,   21,   23,   25,   28,   31,   34,   37,   41,    45,    50,    55,    60,    66,    73,    80,    88,    97,    107,   118,
                            130,  143,  157,  173,  190,  209,  230,  253,  279,  307,  337,  371,  408,  449,  494,  544,  598,  658,  724,   796,   876,   963,   1060,  1166,  1282,  1411,  1552,  1707,  1878,  2066,
                            2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767};
-const int8_t kIdx[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
+constexpr int8_t kIdx[8] = {-1, -1, -1, -1, 2, 4, 6, 8};
 // Importancia: un choque desplaza a un paso, nunca al reves.
 float weight(Sfx s) {
   switch (s) {
@@ -40,18 +40,35 @@ void Audio::volumes(int master, int music, const uint8_t b[(int)Bus::Count]) {
   vMusic_ = curve(music) * 1.2f;
   for (int i = 0; i < (int)Bus::Count; ++i) bus_[i] = curve(b[i]) * 1.35f;
 }
-int16_t Audio::decode(Adpcm& a, int n) {
-  const int st = kStep[a.idx];
-  int d = st >> 3;
-  if (n & 1) d += st >> 2;
-  if (n & 2) d += st >> 1;
-  if (n & 4) d += st;
-  a.val += n & 8 ? -d : d;
-  a.val = a.val < -32768 ? -32768 : a.val > 32767 ? 32767 : a.val;
-  a.idx += kIdx[n & 7];
-  a.idx = a.idx < 0 ? 0 : a.idx > 88 ? 88 : a.idx;
-  return (int16_t)a.val;
-}
+// ADPCM: por cada escalon y cada codigo de tres bits, cuanto sube o baja la onda y cual es el escalon siguiente, ya por ocho. Hecha de antemano:
+// se consulta unas ciento cincuenta mil veces por segundo
+namespace {
+struct Pasos {
+  uint32_t t[89 * 8] = {};
+  constexpr Pasos() {
+    for (int i = 0; i < 89; ++i)
+      for (int n = 0; n < 8; ++n) {
+        const int s = kStep[i], k = i + kIdx[n], j = k < 0 ? 0 : k > 88 ? 88 : k;
+        t[i * 8 + n] = (uint32_t)((s >> 3) + (n & 1 ? s >> 2 : 0) + (n & 2 ? s >> 1 : 0) + (n & 4 ? s : 0)) | (uint32_t)(j * 8) << 16;
+      }
+  }
+};
+constexpr Pasos kPasos;
+// El estado, en los registros mientras dura el bucle de quien mezcla
+struct Onda {
+  int32_t val;
+  uint32_t ix;
+  explicit Onda(int32_t v, int32_t i) : val(v), ix((uint32_t)i * 8) {}
+  int32_t idx() const { return (int32_t)(ix >> 3); }
+  __attribute__((always_inline)) int32_t next(uint32_t n) {
+    const uint32_t e = kPasos.t[ix | (n & 7)];
+    const int32_t d = (int32_t)(e & 0xFFFF);
+    ix = e >> 16, val += n & 8 ? -d : d;
+    if (val != (int16_t)val) val = val < 0 ? -32768 : 32767;
+    return val;
+  }
+};
+}  // namespace
 bool Audio::begin() {
   if (!ring_) ring_ = (uint8_t*)bigAlloc(kRing);
   if (!ch_) {
@@ -237,20 +254,25 @@ void Audio::mixVoices(int32_t* acc, int m) {
     uint32_t pos = v.pos.load(std::memory_order_relaxed);
     if (!pos) v.a.val = (int16_t)(p[0] | p[1] << 8), v.a.idx = p[2];
     const float to = st == 3 ? 0 : v.vol.load(std::memory_order_relaxed) * bus_[(int)Bus::Voice].load(std::memory_order_relaxed), dv = (to - v.cur) / (float)m;
-    float g = v.cur;
+    float g = v.cur, lp = v.lp;
     bool end = false;
+    Onda w(v.a.val, v.a.idx);
+    uint32_t frac = v.frac;
+    int32_t s0 = v.s0, s1 = v.s1;
+    const bool radio = v.radio;
     for (int i = 0; i < m && !end; ++i, g += dv) {
-      v.frac += step;
-      while (v.frac >= 65536) {
-        v.frac -= 65536;
+      frac += step;
+      while (frac >= 65536) {
+        frac -= 65536;
         if (pos >= samples) { end = true; break; }
-        const uint8_t b = p[4 + (pos >> 1)];
-        v.s0 = v.s1, v.s1 = decode(v.a, pos & 1 ? b >> 4 : b & 15), ++pos;
+        const uint32_t b = p[4 + (pos >> 1)];
+        s0 = s1, s1 = w.next(pos & 1 ? b >> 4 : b), ++pos;
       }
-      float x = (float)v.s0 + (float)(v.s1 - v.s0) * (float)v.frac * (1 / 65536.f);
-      if (v.radio) v.lp += (x - v.lp) * .16f, x = clampf((x - v.lp) * 2.2f, -9000, 9000);  // telefono: sin graves y algo saturado
+      float x = (float)s0 + (float)(s1 - s0) * (float)frac * (1 / 65536.f);
+      if (radio) lp += (x - lp) * .16f, x = clampf((x - lp) * 2.2f, -9000, 9000);  // telefono: sin graves y algo saturado
       acc[i] += (int32_t)(x * g);
     }
+    v.frac = frac, v.s0 = (int16_t)s0, v.s1 = (int16_t)s1, v.a.val = w.val, v.a.idx = w.idx(), v.lp = lp;
     v.cur = to;
     v.pos.store(pos, std::memory_order_relaxed);
     if (end || (st == 3 && to <= 0)) v.st.store(0, std::memory_order_release);
@@ -262,22 +284,38 @@ void Audio::music(Track t, float fade) {
   fade_.store(fmaxf(fade, .05f), std::memory_order_relaxed);
   next_.store((uint8_t)t, std::memory_order_release);
 }
-int16_t Audio::sample(Channel& c) {
-  const AudioEntry& e = ent_[c.sfx];
-  if (c.pos >= e.samples) {
-    if (!e.loop) {
-      c.on.store(0, std::memory_order_release);
-      return 0;
+// Un canal, con todo su estado en los registros. Falso: se ha acabado la grabacion
+template <bool PCM>
+__attribute__((always_inline)) inline bool Audio::tira(Channel& c, const AudioEntry& e, int32_t* acc, int m, uint32_t st, int32_t gf, int32_t dg) {
+  const uint8_t* const p = bank_ + e.ofs;
+  const uint32_t samples = e.samples;
+  uint32_t pos = c.pos, frac = c.frac;
+  int32_t s0 = c.s0, s1 = c.s1;
+  Onda w(c.a.val, c.a.idx);
+  bool on = true;
+  for (int32_t *a = acc, *const z = acc + m; a != z; ++a) {
+    frac += st;
+    while (frac >= 65536) {
+      frac -= 65536;
+      if (pos >= samples) {
+        if (!e.loop) { on = false; goto fin; }
+        pos = 0;
+      }
+      s0 = s1;
+      if (PCM) s1 = ((const int16_t*)p)[pos];
+      else {
+        if (!pos) w = Onda(*(const int16_t*)p, p[2]);
+        const uint32_t b = p[4 + (pos >> 1)];
+        s1 = w.next(pos & 1 ? b >> 4 : b);
+      }
+      ++pos;
     }
-    c.pos = 0;
+    *a += (s0 + (((s1 - s0) * (int32_t)(frac >> 2)) >> 14)) * (gf >> 8) >> 12;
+    gf += dg;
   }
-  const uint8_t* p = bank_ + e.ofs;
-  if (e.fmt == 0) return ((const int16_t*)p)[c.pos++];
-  if (!c.pos) c.a.val = *(const int16_t*)p, c.a.idx = p[2];
-  const uint8_t b = p[4 + (c.pos >> 1)];
-  const int16_t v = decode(c.a, c.pos & 1 ? b >> 4 : b & 15);
-  ++c.pos;
-  return v;
+fin:
+  c.pos = pos, c.frac = frac, c.s0 = (int16_t)s0, c.s1 = (int16_t)s1, c.a.val = w.val, c.a.idx = w.idx();
+  return on;
 }
 void Audio::mix(int16_t* out, int n) {
   static int32_t acc[512];
@@ -302,20 +340,9 @@ void Audio::mix(int16_t* out, int n) {
         const bool mundo = busOf((Sfx)c.sfx) != Bus::Ui && busOf((Sfx)c.sfx) != Bus::Voice;
         const uint32_t st = (uint32_t)(clampf(c.step.load(std::memory_order_relaxed) * (mundo ? ritmo_.load(std::memory_order_relaxed) : 1), .1f, 4) * 65536);
         int32_t g = (int32_t)(c.cur * 4096), dg = (int32_t)(dv * 4096 * 256);
-        int32_t gf = g << 8;
-        for (int i = 0; i < m; ++i) {
-          c.frac += st;
-          while (c.frac >= 65536) {
-            c.frac -= 65536;
-            c.s0 = c.s1;
-            c.s1 = sample(c);
-            if (!c.on.load(std::memory_order_relaxed)) break;
-          }
-          if (!c.on.load(std::memory_order_relaxed)) break;
-          const int32_t v = c.s0 + (((c.s1 - c.s0) * (int32_t)(c.frac >> 2)) >> 14);
-          acc[i] += v * (gf >> 8) >> 12;
-          gf += dg;
-        }
+        if (c.owner >= 0 && c.cur == 0 && to == 0) { if (on == 2) c.on.store(0, std::memory_order_release); continue; }   // suena, pero lejos: ni se oye ni se calcula
+        const AudioEntry& e = ent_[c.sfx];
+        if (!(e.fmt ? tira<false>(c, e, acc, m, st, g << 8, dg) : tira<true>(c, e, acc, m, st, g << 8, dg))) c.on.compare_exchange_strong(on, 0), on = 0;   // salvo que ya le hayan dado otro sonido
         c.cur = to;
         if (on == 2 && to <= 0) c.on.store(0, std::memory_order_release);
       }
@@ -339,19 +366,20 @@ void Audio::mix(int16_t* out, int n) {
         const uint32_t in = in_.load(std::memory_order_acquire);
         int32_t gf = (int32_t)(gain_ * 4096 * 256);
         const int32_t dg = (int32_t)((g1 - gain_) * 4096 * 256 / (float)m);
-        bool dry = false;
+        bool dry = false, half = half_;
+        Onda w(ma_.val, ma_.idx);
         for (int i = 0; i < m; ++i) {
           if (o == in) {
             dry = true;
             break;
           }
-          const uint8_t b = ring_[o % kRing];
-          const int16_t v = decode(ma_, half_ ? b >> 4 : b & 15);
-          if (half_) ++o;
-          half_ = !half_;
+          const uint32_t b = ring_[o % kRing];
+          const int32_t v = w.next(half ? b >> 4 : b);
+          o += half, half = !half;
           acc[i] += v * (gf >> 8) >> 12;
           gf += dg;
         }
+        ma_.val = w.val, ma_.idx = w.idx(), half_ = half;
         out_.store(o, std::memory_order_release);
         if (dry && goal > 0 && in) stats.underruns.store(stats.underruns.load() + 1);
       }

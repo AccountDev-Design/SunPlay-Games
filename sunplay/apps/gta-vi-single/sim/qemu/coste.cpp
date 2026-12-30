@@ -17,8 +17,9 @@ void profStop(const char*);
 static void profStart() {}
 static void profStop(const char*) {}
 #endif
-struct Arg { uint32_t scene, frames, warm, mode, fixed; };  // fixed: sin resolucion automatica
+struct Arg { uint32_t scene, frames, warm, mode, fixed, lento; };  // fixed: sin resolucion automatica; lento: ciclos por instruccion, en centesimas
 static const Arg& arg = *(const Arg*)0x9FF00000;
+static double kCpi = 1.7;                        // qemu.sh, LENTO: con 235 las zonas pobladas de la 1.5.2 dan los 25 FPS que se ven en la placa
 static uint32_t bigUsed = 0, fastUsed = 0;
 namespace gp4 {
 void* bigAlloc(size_t n) {
@@ -152,6 +153,7 @@ static const Place L[] = {
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {
+  if (arg.lento) kCpi = arg.lento / 100.;
   g.instant = L[arg.scene].kind != 3;
   const uint64_t t0 = instret();
   if (!g.begin(&plat)) return puts("sin memoria"), 1;
@@ -162,7 +164,7 @@ int main() {
 #ifdef MAPA
   return 0;
 #endif
-  printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
+  printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * kCpi / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
   g.cfg.res = Renderer::resOf((int)arg.mode % 10, arg.mode >= 10), g.cfg.pace = 0, g.applySettings();
   if (arg.fixed) g.cfg.dynamic = 0;            // para comparar: el mismo detalle en todas
   double sonido = 0, sonidoPeor = 0, carga = 0, cargaPeor = 0;
@@ -179,7 +181,7 @@ int main() {
     g.newGame(), g.mis->abort(""), g.mis->giveUp(), g.mis->reset(), banco.begin(s, (int)arg.scene - 12);
     for (int i = 0; i < 900 && (i < 30 || !s.ready() || s.moving()); ++i) { plat.us += 33333, g.update(1 / 30.f, Input{}); for (int k = 0; k < 6 && g.io(); ++k) {} }
   }
-  sonda.mhz = 360 / 1.7f, sonda.on = true;       // mismo modelo que el resto: 1,7 ciclos por instruccion
+  sonda.mhz = 360 / (float)kCpi, sonda.on = true;       // mismo modelo que el resto: 1,7 ciclos por instruccion
   Autopilot ap;
   const int warm = (int)arg.warm, all = warm + (int)arg.frames;
   double sum[5] = {}, worst = 0, idle = 0;
@@ -202,7 +204,7 @@ int main() {
     plat.us += 33333;
     const uint64_t io0 = instret();
     for (int k = 0; k < 6 && g.io(); ++k) {}
-    if (on) { const double t = (double)(instret() - io0) * 1.7 / 360e3; carga += t, cargaPeor = t > cargaPeor ? t : cargaPeor; }
+    if (on) { const double t = (double)(instret() - io0) * kCpi / 360e3; carga += t, cargaPeor = t > cargaPeor ? t : cargaPeor; }
     if (f == warm) profStart(), sonda.clear();
     if (on) mark(0);
     abre = 0;
@@ -235,11 +237,12 @@ int main() {
         at[core] += t, G.cost_[k] = (uint32_t)t;
       }
       d = instret(), fill = at[0] > at[1] ? at[0] : at[1];
-      if (on) idle += fabs(at[0] - at[1]) * 1.7 / 360e3;
+      if (on) idle += fabs(at[0] - at[1]) * kCpi / 360e3;
       drop += on ? (int)G.stats().trisDropped : 0;
     }
     if (on) mark(4);
     g.overlay(dt);
+    if (g.calm()) g.luz();
     const uint64_t e = instret();
     double sube = 0;                             // ampliar por programa, si toca: a medias entre los dos nucleos
     for (bool q = g.r.ola(true); q; q = g.r.ola(false)) { const uint64_t u = instret(); g.gfx()->amplia(0), g.gfx()->amplia(1); sube += (double)(instret() - u) / 2 + 7000; }   // y unos 30 us de avisarse
@@ -254,12 +257,12 @@ int main() {
       for (const auto& v : g.audio.voz_) k += v.st.load() == 2;
       const uint64_t u = instret();
       g.audio.mix(pcm, 735);
-      const double t = (double)(instret() - u) * 1.7 / 360e3;
+      const double t = (double)(instret() - u) * kCpi / 360e3;
       if (on) sonido += t, sonidoPeor = t > sonidoPeor ? t : sonidoPeor, voces = k > voces ? k : voces;
     }
     // Dos nucleos a la vez rinden por 1,75. Desde que estan puestos los edificios, uno sigue anadiendo objetos y el otro ya los transforma;
     // y mientras se pintan los indicadores, el otro hace andar la calle
-    const double z = 1.7 / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
+    const double z = kCpi / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
     const double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1) + sube * z * 2 / 1.75};
     (void)b;
     if (on) fondo += (double)(h - e) * z;
