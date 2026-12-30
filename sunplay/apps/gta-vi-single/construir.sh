@@ -14,6 +14,13 @@ lista() { printf 'R := .\nA := %s\ninclude %s/fuentes.mk\nx: ; @echo $(%s)\n' "$
 F="$(lista OPC) -DGP4_VERSION='\"$V\"' -Wall -Wextra -Wno-missing-field-initializers -Wno-sign-compare -Wno-format-truncation"
 # La carpeta de objetos lleva la huella de las opciones: make no se entera de que cambian
 "$R/sunplay/sdk/compilar.sh" "$P/juego.spx" "$B/o$(echo "$F" | cksum | cut -d' ' -f1)" -pila 16384 -cflags "$F" "$S/puerto.cpp" $(lista GAME) $(lista CORE) $(lista MUNDO) core/src/{vehicles,props,model}.cpp
+# El segmento interno tiene que salir de una pieza en la placa. La 1.6.0 abria con 57696 bytes; la 1.7.0, con 69968, ya no. Si se pasa: GP4_HOT solo para
+# lo que se lleva tiempo, y las tablas de poco uso con GP4_FRIO
+python3 - "$P/juego.spx" 57696 <<'Y'
+import struct, sys
+n, tope = struct.unpack_from("<IHHHHII4I4I", open(sys.argv[1], "rb").read(64))[13], int(sys.argv[2])
+if n > tope: sys.exit(f"memoria interna del modulo: {n} bytes, y el tope son {tope}. En la placa no abriria")
+Y
 [ -n "$SOLO" ] && exit 0
 make -s -C "$D/herramientas" O="$O"
 if [ ! -f "$O/voces.bin" ] || ! ls "$O"/voces_?.voz > /dev/null 2>&1; then
