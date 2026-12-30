@@ -5,6 +5,8 @@ Versión 1.7.0. Mismo juego, misma gente, mismo tráfico y misma policía, con e
 **Nada de esto se ha probado en la placa.** Los tiempos salen de QEMU con 2,35 ciclos por instrucción, el valor que da las 25 imágenes por segundo que
 veías con la 1.5.2 ([22](22_gta_vi_resolucion_global.md)). Son estimaciones: lo que vale es comparar una columna con la otra.
 
+> **La 1.7.0 no abría en la placa** («No hay memoria»). La 1.7.1 lo corrige sin tocar el rendimiento: está en [Memoria](#memoria).
+
 ## Resultado, a 400 × 240
 
 - **Sin persecución, las nueve escenas salen a su hora siempre**, también la de máxima gente y tráfico.
@@ -97,11 +99,19 @@ Si quieres 30 también ahí, hoy por hoy, **320 × 192**.
 
 ## Memoria
 
-| Memoria | 1.6.0 | 1.7.0 |
-|---|---|---|
-| **PSRAM en total**, de 22.100 KB pedidos | 22.068 KB | **21.791 KB** |
-| Interna del módulo, de 90 KB pedidos | 56 KB | 68 KB |
-| Interna, datos y bloque de dibujo | 251 KB | 253 KB |
+| Memoria | 1.6.0 | 1.7.0 | 1.7.1 |
+|---|---|---|---|
+| **PSRAM en total**, de 22.100 KB pedidos | 22.068 KB | 21.791 KB | **21.809 KB** |
+| **Interna del módulo**, de una sola pieza | 57.696 bytes | 69.968 bytes | **51.776 bytes** |
+| Interna que pide después: pilas y datos | 54 KB | 56 KB | 56 KB |
+| Interna, bloque de dibujo, reservado por el sistema | 225 KB | 225 KB | 225 KB |
+
+**Qué pasó con la 1.7.0.** Al repartir el relleno en más funciones, su código en la memoria interna creció 12 KB. Ese segmento se pide de una pieza al
+abrir el juego, y en la placa no la había. El simulador no lo vio porque no imita cuánta memoria interna queda libre.
+
+**Qué hace la 1.7.1.** Saca de ahí 18 KB: las funciones que ni en su peor escena llegan al 1,5 % del tiempo y tres tablas de poco uso (la curva de
+color, el texto de la ayuda y el del banco de pruebas). Las que hacen el trabajo no se han movido. Mismas instrucciones por imagen y mismos tiempos en
+las seis escenas repetidas, y lo mismo con el modelo de cachés. `construir.sh` se para ahora si el segmento pasa de lo que ocupaba en la 1.6.0.
 
 ## Pruebas
 
@@ -127,6 +137,8 @@ una patrulla sin calle asignada leía fuera de una tabla al pedir ruta.
 
 ## En la placa, en este orden
 
+0. **Con la 1.7.1: que abra.** Si no, apunta el mensaje entero: si dice cuántos KB hay libres, ese número es el que hace falta.
+
 1. A 400 × 240, con el medidor en *Detallado* (F3), apunta imágenes por segundo en la ciudad residencial, al volante por el centro y en el paseo de la playa.
    **Es lo que más falta me hace.** Si con la 1.6.0 veías 25 en alguna, compara esa misma.
 2. Cinco estrellas, a pie y en coche, de día y de noche con lluvia.
@@ -135,7 +147,7 @@ una patrulla sin calle asignada leía fuera de una tabla al pedir ruta.
 5. Sombras de coches y personas junto a la cámara y en los bordillos.
 6. Entra y sale de menús, mapa y locales varias veces: sin imágenes a medias al cambiar.
 7. Radio, motor, sirenas y una conversación a la vez: sin cortes.
-8. Si el juego no abre por falta de memoria interna, apunta el mensaje: esta versión pide lo mismo que antes, pero usa 12 KB más.
+8. Sal del juego y vuelve a abrirlo dos o tres veces, también tras usar el Wi-Fi: la memoria interna queda más repartida.
 
 ## Para medirlo otra vez
 

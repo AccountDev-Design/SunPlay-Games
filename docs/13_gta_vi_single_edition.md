@@ -12,6 +12,8 @@ misiones, diálogos, arte, música y voces están hechos para esta edición, y n
 Games. «Grand Theft Auto» y «GTA» son marcas de Take-Two Interactive, que no tiene relación con este juego ni lo
 respalda. Antes de distribuirlo en público, cámbiale el nombre.
 
+**La 1.7.1** corrige que la 1.7.0 no abriera en la placa por falta de memoria interna.
+
 **Novedades de la 1.7.0:** el motor reorganizado para sostener 30 imágenes por segundo a 400 × 240. Según la estimación llega en todo menos en las
 persecuciones más llenas ([23](23_gta_vi_30_fps.md)).
 
@@ -43,7 +45,7 @@ armería ([14](14_armamento.md)).
 
 ## Jugar
 
-1. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
+1. Copia `sunplay/bin/gta-vi-single-edition-1.7.1.spg` (92 MB) a una memoria USB en FAT32 con tabla MBR.
 2. Conéctala a la consola. SunPlay OS encuentra el paquete solo. Elige *Instalar o agregar juego*, la propia
    memoria USB como destino, y *Jugar*.
 
@@ -233,7 +235,7 @@ quita: solo se cambian con la puerta de `src/obra.h`. Hay una prueba para cada u
 ### Construir
 
 ```
-sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.7.0.spg
+sunplay/apps/gta-vi-single/construir.sh          # deja build/gta-vi-single-edition-1.7.1.spg
 sunplay/apps/gta-vi-single/herramientas/voces.sh # solo si cambian los diálogos de la historia
 sunplay/apps/gta-vi-single/herramientas/voces2.sh # solo si cambian las frases de la calle: graba las nuevas
 ```
