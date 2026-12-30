@@ -1,5 +1,7 @@
 // Fabrica comun.gp4 (texturas, paletas, personas, objetos), coches.bin (3.500 modelos, comprimidos: compactar.h) e interiores.bin.
 //   recursos CARPETA_DATOS [hoja_texturas.ppm]        lee rotulos.txt y coches.txt de esa carpeta
+#include <array>
+#include <map>
 #include <cstdio>
 #include <fstream>
 #include <functional>
@@ -39,6 +41,32 @@ void snap(Model& m) {
     const uint16_t* best = nullptr;
     for (const uint16_t& c : l) if ((!loose || far(c, q.color) < 28) && (!best || far(c, q.color) < far(*best, q.color))) best = &c;
     if (best) q.color = *best; else l.push_back(q.color);
+  }
+}
+// Al suavizar, cada cara calcula la normal de sus esquinas con sus vecinas, y de un mismo punto salen dos o tres casi iguales: tres veces la cuenta de la luz
+// en cada imagen, y caras que ya no comparten vertices. Las que se llevan menos de `grados` pasan a ser una. En lo que no lleva textura, su sitio en ella no cuenta
+void suelda(Model& m, float grados) {
+  const float c = cosf(grados * PI / 180);
+  for (Part& p : m.parts) {
+    const bool uv = p.mat.tex >= 0 && !p.mat.matcap;
+    std::map<std::array<int, 8>, std::vector<uint16_t>> sitio;
+    std::vector<Vtx> v;
+    std::vector<Skin> sk;
+    std::vector<V3> de;
+    std::vector<uint16_t> a(p.v.size());
+    for (size_t i = 0; i < p.v.size(); ++i) {
+      const Vtx& q = p.v[i];
+      const Skin s = p.skin.empty() ? Skin{} : p.skin[i];
+      auto& l = sitio[{(int)lroundf(q.p.x * 2000), (int)lroundf(q.p.y * 2000), (int)lroundf(q.p.z * 2000), uv ? (int)lroundf(q.uv.u * 2048) : 0, uv ? (int)lroundf(q.uv.v * 2048) : 0, s.a, s.b, (int)lroundf(s.w * 255)}];
+      int k = -1;
+      for (uint16_t j : l) if (dot(de[j], q.n) >= c) { k = j; break; }
+      if (k < 0) k = (int)v.size(), l.push_back((uint16_t)k), v.push_back(q), v.back().n = {0, 0, 0}, sk.push_back(s), de.push_back(q.n);
+      v[(size_t)k].n = v[(size_t)k].n + q.n, a[i] = (uint16_t)k;
+    }
+    for (Vtx& q : v) q.n = norm(q.n);
+    for (uint16_t& i : p.idx) i = a[i];
+    p.v = v;
+    if (!p.skin.empty()) p.skin = sk;
   }
 }
 void bakeIn(const Model& m0, BakedMesh& to, bool ao) { Model m = m0; snap(m), bk->bake(m, to, ao); }
@@ -194,7 +222,7 @@ int main(int argc, char** argv) {
   size_t tr[3] = {};
   for (size_t i = 0; i < P.size(); ++i) {
     const PersonSpec& s = P[i];
-    const auto l = lods(3, [&](int k) { return buildPerson(s, k); });
+    const auto l = lods(3, [&](int k) { Model m = buildPerson(s, k); suelda(m, k ? k == 1 ? 74.f : 95.f : 30.f); return m; });
     for (int k = 0; k < 3; ++k) tr[k] += l[(size_t)k].tris();
     PackSet& p = add("human" + std::to_string(i), l, 7.5f, 21);
     p.npaint = 6;  // camisa, pantalon, pelo, piel, cara, calzado

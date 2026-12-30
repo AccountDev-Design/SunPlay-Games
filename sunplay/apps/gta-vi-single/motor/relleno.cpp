@@ -235,20 +235,25 @@ GP4_INLINE uint32_t suma2(uint32_t p, uint32_t sl, uint32_t sh) {
   return (lo & kLo) | (hi & kHi) << 5;
 }
 // Un bloque de 2x2 bajo una luz: `zt`, su profundidad en las dos mitades, con el bit alto puesto. Donde hay algo delante o nada, ese punto no se toca
-GP4_INLINE void alumbra(uint32_t* a, uint32_t zt, uint32_t sl, uint32_t sh) {
+template <typename F>
+GP4_INLINE void bloque(uint32_t* a, uint32_t zt, F color) {
   constexpr uint32_t K = 0x80008000u, U = 0x00010001u;
   uint32_t* const b = a + ROW / 2;
   const uint32_t za = a[P / 2], zb = b[P / 2];
-  if ((~((zt - za) & (zt - zb) & ((za | K) - U) & ((zb | K) - U)) & K) == 0) { *a = suma2(*a, sl, sh), *b = suma2(*b, sl, sh); return; }
+  // za y zb sueltos: a menos de un metro la profundidad ya usa el bit alto, y eso siempre queda delante
+  if (((~((zt - za) & (zt - zb) & ((za | K) - U) & ((zb | K) - U)) | za | zb) & K) == 0) { *a = color(*a), *b = color(*b); return; }
   const uint32_t q = zt & 0x7FFF;
   auto media = [&](uint32_t* c, uint32_t zz) DENTRO {
     uint32_t v = 0;
     if ((zz & 0xFFFF) - 1 < q - 1) v = 0xFFFF;
     if ((zz >> 16) - 1 < q - 1) v |= 0xFFFF0000u;
-    if (v) { const uint32_t p = *c; *c = (suma2(p, sl, sh) & v) | (p & ~v); }
+    if (v) { const uint32_t p = *c; *c = (color(p) & v) | (p & ~v); }
   };
   media(a, za), media(b, zb);
 }
+GP4_INLINE void alumbra(uint32_t* a, uint32_t zt, uint32_t sl, uint32_t sh) { bloque(a, zt, [=](uint32_t p) DENTRO { return suma2(p, sl, sh); }); }
+// Y bajo una sombra: k treintaidosavos de lo que habia
+GP4_INLINE void oscurece(uint32_t* a, uint32_t zt, uint32_t k) { bloque(a, zt, [=](uint32_t p) DENTRO { return (((p & kLo) * k >> 5) & kLo) | (((p >> 5 & kHi) * k) & (kHi << 5)); }); }
 inline uint32_t suma2(uint32_t p, uint32_t s) { return suma2(p, s & kLo, s >> 5 & kHi); }
 // Tramo de lo que se mezcla con lo de debajo
 template <bool TEX, int OP>
@@ -586,6 +591,7 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
 // Gfx::enfoca la pone de una vez. Los apuntes van en la mitad derecha de la ventana, que hasta 400 puntos de ancho no se usa: arriba la profundidad, y
 // abajo la suma
 constexpr int FOCO = P / 4;                      // en palabras, desde el bloque
+template <bool SOMBRA>
 GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, int yTop, int yBot, int16_t (*foco)[2]) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2], W2 = T.w >> 1;
   int k = (Y0 + 15) >> 5, kEnd = (Y2 + 15) >> 5;  // parejas de filas: la raya de la pareja k esta en k * 32 + 16
@@ -614,7 +620,7 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
     const float fx = (float)i + rx;
     uint32_t z = (uint32_t)roundI((zb + zx * fx + zy * ry) * 16384.f) << 2, l = (uint32_t)fix16(clampf(l0 + lx * fx + ly * ry, 0, 255));
     uint32_t *a = (uint32_t*)row + i, *const e = (uint32_t*)row + iEnd;
-    if (foco) {
+    if (!SOMBRA && foco) {
       int16_t* const f = foco[k - (T.top >> 1)];
       if (i < f[0]) f[0] = (int16_t)i;
       if (iEnd > f[1]) f[1] = (int16_t)iEnd;
@@ -628,8 +634,9 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
       continue;
     }
     do {
-      const uint32_t zi = z >> 16, *const s = T.suma + ((l >> 19 & 31) << 1);
-      alumbra(a, (zi + (zi >> 7) + 1) * 0x00010001u | 0x80008000u, s[0], s[1]);
+      const uint32_t zi = z >> 16, zt = (zi + (zi >> 7) + 1) * 0x00010001u | 0x80008000u;
+      if (SOMBRA) oscurece(a, zt, 32 - (l >> 19));
+      else { const uint32_t* const s = T.suma + ((l >> 19 & 31) << 1); alumbra(a, zt, s[0], s[1]); }
       z += dz, l += dl;
     } while (++a != e);
   }
@@ -1273,13 +1280,15 @@ GP4_HOT void Gfx::rasterRun(const Run& r, int y0, int y1, uint16_t* work) {
       const int xa = t->x[1] < t->x[0] ? t->x[1] : t->x[0], xb = t->x[1] > t->x[0] ? t->x[1] : t->x[0];
       mark((t->x[2] < xa ? t->x[2] : xa) >> 4, (t->x[2] > xb ? t->x[2] : xb) >> 4, t->y[0] >> 4, t->y[2] >> 4);
     }
-    if (op == OP_LIGHT && !tex) {
+    const bool pegado = op != OP_SOLID && maxF(t->iw[0], maxF(t->iw[1], t->iw[2])) * zs > 32000.f;   // casi tocando la camara: punto a punto
+    if (op == OP_SHADOW && !tex && !pegado) { charco<true>(*t, T, y0, y1, nullptr); continue; }
+    if (op == OP_LIGHT && !tex && !pegado) {
       const int c = work_(work, y0);
       if (W_ <= P / 2 && !focos_[c]) {             // el primero: sitio limpio para los apuntes
         focos_[c] = true;
         for (int y = y0, k = 0; k < GP4_TILES / 2; y += 2, ++k) foco_[c][k][0] = 32767, foco_[c][k][1] = 0, memset((uint32_t*)(work + y * ROW) + FOCO, 0, (size_t)W_ * 2);
       }
-      charco(*t, T, y0, y1, W_ <= P / 2 ? foco_[c] : nullptr);
+      charco<false>(*t, T, y0, y1, W_ <= P / 2 ? foco_[c] : nullptr);
       continue;
     }
     (!tex ? flat : t->info & 8 ? persp : affine)(*t, T, y0, y1);
