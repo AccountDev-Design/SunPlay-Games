@@ -341,6 +341,21 @@ GP4_INLINE void span(uint16_t* c, int n, uint32_t z, uint32_t dz, uint32_t l, ui
 inline uint32_t trozos(int x0, int x1) { return ~0u << (x0 >> 5) & ~0u >> (31 - ((x1 - 1) >> 5)); }
 inline int32_t fix16(float v) { return roundI(v * 65536.f); }
 
+// Lo que ya esta tapado en las dos puntas de una fila se quita antes de hacer ninguna cuenta: entre un quinto y un tercio de lo macizo queda detras de
+// gente, coches o el edificio de delante. `z` y `dz`, la profundidad en x0 y lo que cambia por punto. Falso: no se ve nada
+GP4_INLINE bool asoma(const uint16_t* row, int& x0, int& x1, uint32_t z, uint32_t dz) {
+  const uint32_t zm = ((int32_t)dz > 0 ? z + dz * (uint32_t)(x1 - 1 - x0) : z) >> 16;   // lo mas cerca que llega
+  const uint16_t *a = row + P + x0, *b = row + P + x1;
+  if (*a >= zm) {
+    do if (++a == b) return false; while (*a >= zm);
+    x0 = (int)(a - row) - P;
+  }
+  if (b[-1] >= zm) {
+    do --b; while (b[-1] >= zm);
+    x1 = (int)(b - row) - P;
+  }
+  return true;
+}
 template <int TX, int OP>
 GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
   const int X0 = t.x[0], Y0 = t.y[0], Y1 = t.y[1], Y2 = t.y[2];
@@ -465,6 +480,9 @@ GP4_HOT void fill(const STri& t, const Target& T, int yTop, int yBot) {
           n = x1 - x0;
         }
       }
+    }
+    if (n > 0 && OP <= OP_BLEND) {
+      if (asoma(row, x0, x1, z + dzx * (uint32_t)(x0 - xr), dzx)) n = x1 - x0; else n = 0;
     }
     if (n > 0) {
       const int dx = x0 - xr;
@@ -644,8 +662,8 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
       int x0 = (int32_t)xa >> 16, x1 = (int32_t)xb >> 16;
       if (x0 < 0) x0 = 0;
       if (x1 > W1) x1 = W1;
-      const int n = x1 - x0;
-      if (n > 0) {
+      if (x0 < x1 && asoma(row, x0, x1, z + dzx * (uint32_t)(x0 - xr), dzx)) {
+        const int n = x1 - x0;
         const uint32_t dx = (uint32_t)(x0 - xr);
         if (TX == TX_FLAT) cover<false, OP_SOLID>(row + x0, n, z + dzx * dx, dzx, l + dlx * dx, dlx, 0, 0, tv, lut);
         else if (TX == TX_AFFINE) cover<true, OP_SOLID>(row + x0, n, z + dzx * dx, dzx, l + dlx * dx, dlx, uv + duvx * dx, duvx, tv, lut);
