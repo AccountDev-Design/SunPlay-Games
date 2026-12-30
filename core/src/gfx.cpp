@@ -2,6 +2,7 @@
 #include "gp4/gfx.h"
 #ifdef GP4_VI
 #include "gp4/cuadra.h"
+#include "gp4/frio.h"
 #endif
 #include <algorithm>
 #include <cstring>
@@ -381,6 +382,9 @@ void clipAndEmit(CVert* in, Emitter& e, float zn, bool two) {
 
 // Curva de revelado: recta hasta el 70 % y luego comprime, para que el pavimento claro
 // conserve su dibujo a pleno sol en vez de quemarse. Indice 256 = blanco (1,0).
+#ifdef GP4_VI
+GP4_FRIO                                          // solo se mira al rehacer las tablas de luz, una paleta cada vez
+#endif
 static uint16_t gTone[3][512];
 static void makeTone() {
   if (gTone[0][511]) return;

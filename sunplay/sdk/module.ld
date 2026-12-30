@@ -11,6 +11,7 @@ SECTIONS {
   .rodata : { . = ALIGN(16); *(.rodata .rodata.* .srodata .srodata.*) } :big
   .init_array : { . = ALIGN(4); __init_array_start = .; KEEP(*(SORT_BY_INIT_PRIORITY(.init_array.*))) KEEP(*(.init_array)) __init_array_end = .; } :big
   .got : { *(.got .got.plt) } :big
+  .frio : { *(.frio .frio.*) } :big   /* tablas que se escriben, pero de tarde en tarde: core/include/gp4/frio.h */
   . = SPX_FAST;
   .fast : { . = ALIGN(128); *(.iram1 .iram1.*) . = ALIGN(16); } :fast
   .data : { *(.data .data.* .sdata .sdata.*) . = ALIGN(16); } :fast

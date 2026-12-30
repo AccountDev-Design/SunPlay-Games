@@ -1,4 +1,5 @@
 // Pantallas: arranque, menus, ajustes, telefono, tiendas, ayuda, galeria y creditos.
+#include "gp4/frio.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -776,7 +777,7 @@ void Game::scrHelp() {
   struct Topic { const char* name; Icon icon; const char* text; };
   char k[10][16];
   auto key = [&](int i, Action a) { snprintf(k[i], sizeof k[i], "%s", keyName(cfg.key[a])); return k[i]; };
-  static char body[1000];
+  static char body[1000] GP4_FRIO;
   static const char* const N[13] = {"Moverse", "Conducir", "Iconos de acción", "Mapa y rutas", "Teléfono", "Jason y Lucía", "Misiones", "Vecinos", "Policía", "Atracos y objetos", "La casa", "Guardar", "Fotos y cinemáticas"};
   static const Icon I[13] = {I_HAND, I_WHEEL, I_PLAN, I_MAP, I_PHONE, I_SWAP, I_STAR, I_TALK, I_POLICE, I_FIST, I_PHOME, I_SAVE, I_CAMERA};
   ui.backdrop(14);

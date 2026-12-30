@@ -1,3 +1,4 @@
+#include "gp4/frio.h"
 #include "game/game.h"
 #include <algorithm>
 #include <cstdio>
@@ -230,7 +231,7 @@ void Game::benchBack() {                          // a la misma fila de Configur
 void Game::doBench(void* g) {  // tarea de almacenamiento: el informe queda junto a las partidas, y sale por el puerto serie
   auto& G = *(Game*)g;
   FileSystem& fs = *G.plat->usb();
-  static char b[700];
+  static char b[700] GP4_FRIO;
   const char* const p = "gp4/banco.txt";
   if (fs.size(p) >= 0) fs.remove(p);
   const int h = fs.open(p, true);
