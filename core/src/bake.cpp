@@ -631,7 +631,7 @@ void Baker::bake(const Model& m, BakedMesh& out, bool ao, float fixedScale) {
           out.idx.push_back((uint8_t)(std::lower_bound(vs.begin(), vs.end(), p.idx[t * 3 + k]) - vs.begin()));
 #endif
 #ifdef GP4_VI
-      cuadra(c, out.v.data() + c.vofs, out.idx.data() + c.iofs, sc);
+      cuadra(c, out.v.data() + c.vofs, out.idx.data() + c.iofs, sc, 256, T_CLOTH);
 #endif
       out.cl.push_back(c);
     }
