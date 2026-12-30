@@ -32,6 +32,7 @@ struct Consola : Platform {
   uint64_t us = 0;
   uint32_t load = 0;                 // microsegundos que se finge que cuesta cada imagen, para probar el detalle automatico
   int frames = 0;
+  bool amplia = false;
   explicit Consola(const char* root) : fs(root) {}
   FileSystem* usb() override { return &fs; }
   bool loadConfig(void* p, size_t n) override { return cfg.size() == n && (memcpy(p, cfg.data(), n), true); }
@@ -53,6 +54,7 @@ struct Consola : Platform {
     g.update(dt, in);
     if (draw && g.scene()) { Gfx& x = *g.gfx(); x.endScene(), x.geometry(0), x.geometry(1), x.raster(0), x.raster(1); }
     g.overlay(dt);
+    if (amplia) g.r.ampliaSolo();    // como la placa: lo ultimo, con la interfaz ya puesta. En modo nitido, la imagen de w() x h() se pierde al ampliar
     for (int k = 0; k < 10 && g.io(); ++k) {}
     int16_t pcm[735];
     g.audio.mix(pcm, 735);           // una imagen de sonido

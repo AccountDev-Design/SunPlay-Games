@@ -131,11 +131,15 @@ class Gfx {
   // Relleno por ventanas: cada nucleo trabaja en GP4_TILES filas de memoria interna y no en la imagen entera. Con el mismo
   // bloque de 225 KB que ocupan 320x180 caben imagenes de hasta 480x320. Solo lo usa GTA VI The Single Edition.
   static constexpr int workSize(int) { return 2 * kPitch * GP4_TILES * 2; }
-  // Entre dos imagenes, sin pedir memoria. La imagen que sale mide siempre 800x480: el mundo se calcula a w x h y cada franja se amplia, aun en
-  // la memoria interna, por la misma medida a lo ancho y a lo alto (kScale). `pairs`: por dentro de las piezas, una textura por cada 2x2 puntos
+  // Entre dos imagenes, sin pedir memoria. La imagen sale a w x h, la resolucion de todo el juego: encima va la interfaz. `pairs`: por dentro de las
+  // piezas, una textura por cada 2x2 puntos
   bool resize(int w, int h, bool pairs = false);
   static constexpr int kOutW = 800, kOutH = 480;
-  struct Scale { int16_t w, h; uint8_t from, to; };   // cada `from` puntos se convierten en `to`; las franjas son multiplos de `from`
+  // Ampliacion a la pantalla por programa, con la imagen entera ya terminada. `pantalla`: bloque de 800x480 que la lleva en sus ultimos W*H puntos.
+  //   for (bool q = g.ola(pantalla); q; q = g.ola()) amplia(0) y amplia(1), cada uno en su nucleo
+  bool ola(uint16_t* pantalla = nullptr);
+  void amplia(int core);
+  struct Scale { int16_t w, h; uint8_t from, to; };   // cada `from` puntos se convierten en `to`
   static constexpr int kScales = 7;
   static constexpr Scale kScale[kScales] = {{320, 192, 2, 5}, {360, 216, 9, 20}, {400, 240, 1, 2}, {480, 288, 3, 5}, {600, 360, 3, 4}, {640, 384, 4, 5}, {800, 480, 1, 1}};
   void veil(uint16_t color, int a) { if (a > veilNext_) veilNext_ = a, veilColor_ = color; }   // color sobre toda la imagen siguiente; a: 0..32
@@ -297,10 +301,12 @@ class Gfx {
     c.tris = buf_.tris + (left > 0 ? at : 0), c.used = 0, c.cap = left <= 0 ? 0 : left < k ? left : k;
   }
   void closeBlocks(int core, int y0, int y1, const uint16_t* work, float dist);
-  template <int OUT, bool VEIL> void output(int y0, int y1, uint16_t* work);
-  void enlarge(int y0, int y1, uint16_t* work);
+  template <bool VEIL> void output(int y0, int y1, uint16_t* work);
   void resolveVeil(int y0, int y1, uint16_t* work);
   const Scale* scale_ = kScale + 2;
+  uint16_t* grande_ = nullptr;                   // ampliacion en marcha: donde, trozos hechos, hasta cual llega esta ola y el siguiente por repartir
+  int hecho_ = 0, tope_ = 0;
+  std::atomic<int> trozo_{0};
   bool pairs_ = false;
   int veil_ = 0, veilNext_ = 0;
   uint16_t veilColor_ = 0, veilNow_ = 0;

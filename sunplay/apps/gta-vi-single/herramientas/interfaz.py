@@ -1,21 +1,29 @@
 #!/usr/bin/env python3
 """Letra, iconos y rotulos de la interfaz: interfaz.bin.  Uso: interfaz.py SALIDA.bin [MUESTRA.png]
 
-Todo se guarda con transparencia de 4 bits y al tamano de la pantalla, 800x480: la interfaz se dibuja siempre asi, punto a punto,
-calcule el juego el mundo como lo calcule. La letra es Figtree (SIL OFL, sunplay/assets/fonts), la de SunPlay OS; iconos y titulo son dibujos propios."""
+Un juego completo por cada resolucion del juego: la interfaz se dibuja en la misma imagen que el mundo, asi que a 400x240 la letra tiene que estar
+hecha para 400x240 y no ser la de 800x480 encogida. La consola solo tiene uno en memoria, el de la resolucion elegida, y lee otro al cambiar.
+
+En las pequenas, cada letra se encaja en los pixeles: la linea de base, la altura de la x, la de las mayusculas y los rabos caen justo entre dos filas, y
+el palo izquierdo empieza en una columna entera. Sin eso, a diez pixeles todo sale gris. Los iconos se dibujan a su tamano desde el trazo original.
+
+Todo se guarda con transparencia de 4 bits. La letra es Figtree (SIL OFL, sunplay/assets/fonts), la de SunPlay OS; iconos y titulo son dibujos propios."""
 import io
 import math
 import os
 import struct
 import sys
 
+import numpy as np
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(HERE, "../../../assets")
-SCALE = [2.0]                                  # puntos por unidad: el lienzo de trabajo es de 400x240
-FONTS = [("500", 9.6), ("700", 12.6), ("700", 21.0)]   # texto, titulos de menu, grande (tamano a 400x240)
+# Resoluciones, en el orden de kScreenMode (game/render.h), y tamano en pixeles de las tres letras: texto, titulos de menu y grande. Abajo del todo van algo
+# mayores de lo que les tocaria (9 en vez de 8): por debajo de cinco pixeles de altura de la x no se lee
+SETS = [((320, 192), (9, 12, 18)), ((360, 216), (10, 12, 20)), ((400, 240), (10, 13, 21)), ((480, 288), (12, 15, 25)), ((600, 360), (14, 19, 32)), ((640, 384), (15, 20, 34)), ((800, 480), (19, 25, 42))]
+WEIGHT = ("500", "700", "700")
 CHARS = [chr(c) for c in range(32, 127)] + list("¡¿áéíóúüñÁÉÍÓÚÜÑ°·—…«»€©ºª×→←↑↓")
 
 
@@ -181,62 +189,163 @@ def title(raw):
     return o.crop(o.getbbox())
 
 
-def main():
-    raws = {w: ttf(w) for w in ("500", "700")}
-    fonts, blob = [], bytearray()
-    for s in SCALE:
-        for w, size in FONTS:
-            f = ImageFont.truetype(io.BytesIO(raws[w]), max(8, round(size * s)))
-            asc, desc = f.getmetrics()
-            glyphs = []
-            for ch in CHARS:
-                box = f.getbbox(ch, anchor="ls")
-                gw, gh = max(0, box[2] - box[0]), max(0, box[3] - box[1])
-                ofs = len(blob)
-                if gw and gh:
-                    im = Image.new("L", (gw, gh), 0)
-                    ImageDraw.Draw(im).text((-box[0], -box[1]), ch, font=f, fill=255, anchor="ls")
-                    im = im.point(lambda v: min(255, int(255 * (v / 255) ** .88)))   # algo mas de cuerpo: sobre la imagen en movimiento la letra fina se pierde
-                    blob += pack4(im)
-                    if size * s < 11:       # letra muy pequena: un pixel justo entre trazo y trazo, sin fracciones que junten unas y separen otras
-                        col = [max(im.crop((x, 0, x + 1, gh)).tobytes()) for x in range(gw)]
-                        lit = [x for x, v in enumerate(col) if v > 70]
-                        glyphs.append((ord(ch), gw, gh, -lit[0], box[1], (lit[-1] - lit[0] + 2) * 4, ofs))
-                        continue
-                glyphs.append((ord(ch), gw, gh, box[0], box[1], min(255, max(4, round(f.getlength(ch) * 4), round(size * s * (.36 if s < 1 else .31) * 4) if ch == ' ' else 4)), ofs))
-            fonts.append((asc, asc + desc, glyphs))
-    ic, size = icons(), [round(15 * s) for s in SCALE]
+# ---- Letra encajada en los pixeles ----
+SS = 16                                        # cada pixel, de una letra dibujada 16 veces mayor
+
+
+class Fitted:
+    """Una letra a `px` pixeles con sus alturas llevadas a filas enteras."""
+
+    def __init__(self, raw, px):
+        self.px, self.big = px, ImageFont.truetype(io.BytesIO(raw), px * SS)
+        top = lambda ch: -self.big.getbbox(ch, anchor="ls")[1] / SS
+        xh, cap, asc, high, low = top("x"), top("H"), top("l"), top("\u00c1"), self.big.getbbox("p", anchor="ls")[3] / SS
+        X = max(5, round(xh))
+        C = max(X + 2, round(cap))
+        A = max(C, round(asc))
+        H = max(A + 1 if high > asc else A, C + 2, round(high))
+        L = max(2, round(low))
+        self.src, self.dst = [-low * 1.6, -low, 0, xh, cap, asc + .01, high, high * 1.4], [-L * 1.6, -L, 0, X, C, A + .01, H, H * 1.4]
+        self.asc, self.desc = H, L
+
+    def glyph(self, ch):
+        """(imagen, x, y, avance en cuartos): x e y del recuadro respecto al origen de la letra"""
+        b = self.big.getbbox(ch, anchor="ls")
+        adv = self.big.getlength(ch) / SS
+        if b[2] <= b[0] or b[3] <= b[1]: return None, 0, 0, adv
+        im = Image.new("L", (b[2] - b[0], b[3] - b[1]), 0)
+        ImageDraw.Draw(im).text((-b[0], -b[1]), ch, font=self.big, fill=255, anchor="ls")
+        a = np.asarray(im, dtype=np.float64) / 255
+        up = lambda y: np.interp(y, self.src, self.dst)          # altura en pixeles sueltos -> altura encajada
+        back = lambda y: np.interp(y, self.dst, self.src)
+        t, d = up(-b[1] / SS), up(-b[3] / SS)
+        y1, y0 = int(math.ceil(t - .02)), int(math.floor(d + .02))
+        w = max(1, int(math.ceil(a.shape[1] / SS - .12)))
+        cum = np.vstack([np.zeros((1, a.shape[1])), np.cumsum(a, axis=0)])
+
+        def at(y):                                               # tinta acumulada por columnas hasta esa altura
+            q = min(max(-b[1] - y * SS, 0), a.shape[0])
+            k = min(int(q), a.shape[0] - 1)
+            return cum[k] + (cum[k + 1] - cum[k]) * (q - k)
+        rows = []
+        for r in range(y1, y0, -1):                              # cada fila, la media de lo que le toca
+            hi, lo = back(r), back(r - 1)
+            rows.append((at(lo) - at(hi)) / max(1e-6, (hi - lo) * SS))
+        a = np.array(rows)
+        a = np.pad(a, ((0, 0), (0, w * SS - a.shape[1] if w * SS > a.shape[1] else 0)))
+        wide = a.shape[1] / w                                    # el palo izquierdo, al principio de un pixel
+        a = np.array([a[:, int(round(i * wide)):int(round((i + 1) * wide))].mean(axis=1) for i in range(w)]).T
+        while a.shape[1] > 1 and a[:, -1].max() < .24: a = a[:, :-1]   # una columna casi vacia solo separa de la siguiente
+        a = np.clip(a * 1.12, 0, 1) ** .80                       # algo mas de cuerpo: sobre la imagen en movimiento la letra fina se pierde
+        return Image.fromarray(np.round(a * 255).astype("uint8")), int(round(b[0] / SS)), -y1, adv
+
+
+def letters(raw, px, fit):
+    """Letra entera: (ascendente, alto de linea, [(codigo, w, h, x, y, avance, imagen)])"""
+    out = []
+    if fit:
+        F = Fitted(raw, px)
+        for ch in CHARS:
+            im, x, y, adv = F.glyph(ch)
+            if im is None:
+                out.append((ord(ch), 0, 0, 0, 0, max(3, round(max(adv, px * .27))) * 4 if px < 17 else round(max(adv, px * .28) * 4), None))
+                continue
+            x = max(x, 0) if ch != "j" else x
+            # En las pequenas, avances de pixeles enteros: con fracciones, unas letras se juntan y otras se separan. Y siempre un pixel libre detras
+            q = max(round(adv), x + im.size[0] + (1 if ch.isalnum() else 0)) * 4 if px < 17 else max(round(adv * 4), (x + im.size[0]) * 4 + 2)
+            out.append((ord(ch), *im.size, x, y, q, im))
+        return F.asc, F.asc + F.desc + 1, out
+    f = ImageFont.truetype(io.BytesIO(raw), px)
+    asc, desc = f.getmetrics()
+    for ch in CHARS:
+        box = f.getbbox(ch, anchor="ls")
+        gw, gh = max(0, box[2] - box[0]), max(0, box[3] - box[1])
+        im = None
+        if gw and gh:
+            im = Image.new("L", (gw, gh), 0)
+            ImageDraw.Draw(im).text((-box[0], -box[1]), ch, font=f, fill=255, anchor="ls")
+            im = im.point(lambda v: min(255, int(255 * (v / 255) ** .88)))
+        out.append((ord(ch), gw, gh, box[0], box[1], min(255, max(4, round(f.getlength(ch) * 4), round(px * .31 * 4) if ch == " " else 4)), im))
+    return asc, asc + desc, out
+
+
+def pictures(ims, s):
+    blob, at = bytearray(), []
+    for im, h in ims:
+        hh = round(h * s)
+        while len(blob) % 4: blob.append(0)
+        at.append(len(blob))
+        blob += rgba_piece(im, round(hh * im.width / im.height), hh)
+    return at, bytes(blob)
+
+
+def one(raws, sizes, s, ic, T):
+    """Juego de una resolucion: cabecera, tablas y dibujos. Lo lee Art::open (game/ui/art.cpp)"""
+    blob = bytearray()
+    fonts = []
+    for w, px in zip(WEIGHT, sizes):
+        asc, h, gl = letters(raws[w], px, s < 2)
+        g = []
+        for c, gw, gh, x, y, adv, im in gl:
+            g.append((c, gw, gh, x, y, min(255, adv), len(blob)))
+            if im is not None: blob += pack4(im)
+        fonts.append((asc, h, g))
+    size = (round(15 * s), max(8, round(7.5 * s)))               # iconos: el normal y el de los mapas
     icon_ofs = []
     for z in size:
         for im in ic:
             icon_ofs.append(len(blob))
             blob += pack4(im.resize((z, z), Image.LANCZOS))
-    images = []
-    T = title(raws["700"])
+    while len(blob) % 4: blob.append(0)
+    at, pic = pictures([(T, 82)], s)
+    images = [len(blob) + a for a in at]
+    blob += pic
+    n = len(CHARS)
+    head = struct.pack("<IHHHH3BB", 0x33495556, n, len(ic), len(images), len(fonts), size[0], size[1], 0, 0)
+    table = b"".join(struct.pack("<BB2x", a, h) + b"".join(struct.pack("<HBBbbBxI", *q) for q in g) for a, h, g in fonts)
+    table += struct.pack(f"<{len(icon_ofs)}I", *icon_ofs) + struct.pack(f"<{len(images)}I", *images)
+    out = bytearray(head + table)
+    while len(out) % 16 != 8: out += b"\0"
+    return struct.pack("<II", len(out) + 8, len(out) + 8 + len(blob)) + bytes(out) + bytes(blob)
+
+
+def main():
+    raws = {w: ttf(w) for w in ("500", "700")}
+    ic, T = icons(), title(raws["700"])
     S1 = Image.open(os.path.join(ASSETS, "png/arranque_s.png"))
     S2 = Image.open(os.path.join(ASSETS, "png/arranque_sunplay.png"))
-    for s in SCALE:
-        for im, h in ((T, 82), (S1, 58), (S2, 19)):
-            hh = round(h * s)
-            ww = round(hh * im.width / im.height)
-            while len(blob) % 4: blob.append(0)
-            images.append(len(blob))
-            blob += rgba_piece(im, ww, hh)
-    n = len(CHARS)
-    head = struct.pack("<IHHHH3BB", 0x32495556, n, len(ic), len(images) // len(SCALE), len(FONTS), *(size + [0, 0])[:3], 0)
-    table = b"".join(struct.pack("<BB2x", a, h) + b"".join(struct.pack("<HBBbbBxI", c, w, hh, x, y, adv, o) for c, w, hh, x, y, adv, o in g) for a, h, g in fonts)
-    table += struct.pack(f"<{len(icon_ofs)}I", *icon_ofs) + struct.pack(f"<{len(images)}I", *images)
-    out = head + table
-    while len(out) % 16: out += b"\0"
-    out = bytearray(out)
-    open(sys.argv[1], "wb").write(struct.pack("<II", len(out) + 8, len(out) + 8 + len(blob)) + out + blob)
-    print(f"interfaz.bin: {(len(out) + len(blob)) // 1024} KB, {n} letras x 3, {len(ic)} iconos")
-    if len(sys.argv) > 2:
-        m = Image.new("RGB", (900, 700), (40, 60, 90))
-        for i, im in enumerate(ic): m.paste((255, 255, 255), (10 + i % 15 * 56, 10 + i // 15 * 56), im.resize((48, 48), Image.LANCZOS))
-        m.paste(T.resize((T.width * 200 // T.height, 200)), (40, 330), T.resize((T.width * 200 // T.height, 200)))
-        d = ImageDraw.Draw(m)
-        d.text((20, 580), "La bahía amanece. ¿Jason y Lucía? 1234 $", font=ImageFont.truetype(io.BytesIO(raws["500"]), 22), fill="white")
+    sets, logos = [], []
+    for (w, h), sizes in SETS:
+        sets.append(one(raws, sizes, h / 240, ic, T))
+        at, pic = pictures([(S1, 58), (S2, 19)], h / 240)        # solo se ven al arrancar: van aparte y no ocupan sitio despues
+        logos.append(struct.pack("<2I", *(8 + a for a in at)) + pic)
+    out = bytearray(struct.pack("<4I", 0x4E494256, len(SETS), max(map(len, sets)), max(map(len, logos))) + b"\0" * 24 * len(SETS))
+    for i, ((w, h), _) in enumerate(SETS):
+        where = []
+        for b in (sets[i], logos[i]):
+            while len(out) % 512: out.append(0)
+            where += [len(out), len(b)]
+            out += b
+        struct.pack_into("<2H4I4x", out, 16 + 24 * i, w, h, *where)
+    open(sys.argv[1], "wb").write(out)
+    print(f"interfaz.bin: {len(out) // 1024} KB, {len(SETS)} resoluciones, la mayor {max(map(len, sets)) // 1024} KB; {len(CHARS)} letras x 3, {len(ic)} iconos")
+    if len(sys.argv) > 2:                                        # las letras de cada resolucion, ampliadas como las amplia la pantalla
+        m = Image.new("RGB", (1200, 40 + 110 * len(SETS)), (40, 60, 90))
+        y = 10
+        for (w, h), sizes in SETS:
+            line = Image.new("RGB", (w * 3 // 2, 60 * h // 240), (40, 60, 90))
+            x0 = 0
+            for f, px in enumerate(sizes[:2]):
+                asc, _, gl = letters(raws[WEIGHT[f]], px, h < 480)
+                t = {chr(q[0]): q for q in gl}
+                x = 4 * 4
+                for ch in "La bahía amanece. ¿Jason y Lucía? 1.234 $ Configuración":
+                    _, gw, gh, gx, gy, adv, im = t[ch]
+                    if im is not None: line.paste((255, 255, 255), ((x >> 2) + gx, f * 24 * h // 240 + 4 + asc + gy), im)
+                    x += adv
+            k = 480 // h if 480 % h == 0 else 480 / h
+            m.paste(line.resize((round(line.width * k), round(line.height * k)), Image.NEAREST), (10, y))
+            y += 110
         m.save(sys.argv[2])
 
 

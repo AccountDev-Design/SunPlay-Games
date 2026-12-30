@@ -1089,26 +1089,16 @@ GP4_HOT void Gfx::closeBlocks(int core, int y0, int y1, const uint16_t* work, fl
 }
 
 // Remata la franja: cielo donde no hay geometria, niebla donde esta lejos. A la vez deja la profundidad a cero para la siguiente.
-//   OUT 1  800x480: va derecha a la imagen final         OUT 2  400x240: cada punto sale como un cuadrado de 2x2
-//   OUT 0  las demas: se queda en la franja, con sus colores definitivos, y de ahi la recoge enlarge()
+// Escribe a la resolucion elegida, sin ampliar: encima se dibuja la interfaz, y lo ultimo de todo es llevarlo a la pantalla (amplia(), o el chip).
 // Va por bloques de 16x8. En uno vacio todo es cielo; en uno tapado entero por algo mas cerca de donde empieza la niebla, los colores ya son los
 // definitivos. Entre los dos son casi toda la imagen, y ninguno necesita mirar la profundidad punto a punto.
 namespace {
 enum { B_SKY, B_COPY, B_MIX };
-template <int OUT>
-GP4_INLINE void emit(uint32_t*& o, int next, uint32_t p) {
-  if (OUT != 2) *o++ = p;
-  else {
-    const uint32_t l = p << 16, h = p >> 16, d0 = l | (l >> 16), d1 = h | (h << 16);
-    o[0] = d0, o[1] = d1, o[next] = d0, o[next + 1] = d1;
-    o += 2;
-  }
-}
 }  // namespace
-template <int OUT, bool VEIL>
+template <bool VEIL>
 GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
   const uint32_t fogMax = (uint32_t)fogMaxZ_, clear = fogMax << 16;
-  const int fs = fogShift_, w2 = W_ >> 1, next = W_, nb = (W_ + 15) >> 4;   // en palabras: una fila de la salida, a 400x240, mide W_
+  const int fs = fogShift_, w2 = W_ >> 1, next = W_, nb = (W_ + 15) >> 4;
   const uint8_t* const ft = fogTab_;
   const uint32_t* const fm = fogMul_;
   const uint32_t vk = 32 - (uint32_t)veil_, vc = spread(veilNow_) * (uint32_t)veil_;
@@ -1117,7 +1107,7 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
   struct { uint8_t to, kind; } part[BW + 1];
   int parts = 0;
   uint32_t antes = 0;
-  const bool dos = OUT == 1 && !VEIL && pairs_;    // a 800x480 los bloques son de 2x2: la niebla tambien se mira una vez para los cuatro
+  const bool dos = !VEIL && pairs_;                // a 800x480 los bloques son de 2x2: la niebla tambien se mira una vez para los cuatro
   for (int y = y0; y < y1; ++y) {
     if (const uint32_t u = used_[core][(y - y0) >> 1]; !((y - y0) & 7) || (!(y & 1) && u != antes)) {   // que hay en cada bloque, juntando los seguidos
       const uint16_t* const hz = hz_[core] + ((y - y0) >> 3) * BW;
@@ -1129,7 +1119,7 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
       }
     }
     uint32_t *const c0 = (uint32_t*)(work + y * ROW), *c = c0;
-    uint32_t* o = OUT ? (uint32_t*)(buf_.color + y * W_ * OUT * OUT) : c0;
+    uint32_t* o = (uint32_t*)(buf_.color + y * W_);
     const SkyRow& sr = skyRow_[y];
     const uint8_t *la = (const uint8_t*)sr.lut[0], *lb = (const uint8_t*)sr.lut[1], *st = sr.tex;
     // Vecinos del mismo color y a la misma distancia hay muchos: la mezcla de antes vale
@@ -1175,21 +1165,23 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
       if (!VEIL && part[i].kind == B_COPY) {
         do {
 #pragma GCC unroll 4
-          for (int k = 0; k < 4; ++k) { if (OUT) { uint32_t* w = o + k * OUT; emit<OUT>(w, next, c[k]); } c[k + P / 2] = 0; }
-          c += 4, o += 4 * (OUT == 2 ? 2 : 1);
+          for (int k = 0; k < 4; ++k) o[k] = c[k], c[k + P / 2] = 0;
+          c += 4, o += 4;
         } while (c != e);
         continue;
       }
       if (!VEIL && part[i].kind == B_SKY) {
         const uint32_t* cc = col + (c - c0);
-        do {
-          if (OUT == 1) {                          // cada columna del cielo ocupa mas de tres puntos: se mira una vez por pareja
+        if (pairs_) {                              // a 800 puntos, cada columna del cielo ocupa mas de tres: se mira una vez por pareja
+          do {
             const uint32_t t = st[*(const uint16_t*)cc++];
             *o++ = *(const uint16_t*)(la + t) | (uint32_t)*(const uint16_t*)(lb + t) << 16;
-            continue;
-          }
+          } while (++c != e);
+          continue;
+        }
+        do {
           const uint32_t q = *cc++;
-          emit<OUT>(o, next, *(const uint16_t*)(la + st[q & 0xFFFF]) | (uint32_t)*(const uint16_t*)(lb + st[q >> 16]) << 16);
+          *o++ = *(const uint16_t*)(la + st[q & 0xFFFF]) | (uint32_t)*(const uint16_t*)(lb + st[q >> 16]) << 16;
         } while (++c != e);
         continue;
       }
@@ -1200,7 +1192,7 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
         if (zz < clear || a < fogMax) {
           const uint32_t b = zz >> 16;
           uint32_t lo = p & 0xFFFF, hi = p >> 16;
-          if (OUT == 1 && a && a == b && lo == hi) {   // dentro de un bloque de 2x2 los dos puntos son iguales: una sola cuenta
+          if (a && a == b && lo == hi) {   // dentro de un bloque de 2x2 los dos puntos son iguales: una sola cuenta
             lo = fog(lo, a), p = lo | lo << 16;
             if (VEIL) p = packed((spread(lo) * vk + vc) >> 5) * 0x10001u;
             *o++ = p;
@@ -1217,16 +1209,18 @@ GP4_INLINE void Gfx::output(int y0, int y1, uint16_t* work) {
           p = lo | hi << 16;
         }
         if (VEIL) p = packed((spread(p & 0xFFFF) * vk + vc) >> 5) | (uint32_t)packed((spread(p >> 16) * vk + vc) >> 5) << 16;
-        emit<OUT>(o, next, p);
+        *o++ = p;
       }
     }
   }
 }
 // ---- Ampliar ----
-// De P puntos salen Q, a lo ancho y a lo alto por igual. Un punto de la pantalla que cae entero dentro de uno del mundo lleva su color tal cual;
-// el que cae entre dos los mezcla segun la parte de cada uno, en cuartos. Es lo minimo para que todos los puntos del mundo midan lo mismo:
-// repetirlos sin mas haria unos mas anchos que otros y las lineas temblarian al moverse la camara; un filtro de los de siempre lo emborrona todo.
-// Dos puntos por palabra, y la mezcla no lleva ni una multiplicacion.
+// Lo ultimo de cada imagen, con la interfaz ya puesta: de P puntos salen Q, a lo ancho y a lo alto por igual. Un punto de la pantalla que cae entero
+// dentro de uno de la imagen lleva su color tal cual; el que cae entre dos los mezcla segun la parte de cada uno, en cuartos. Es lo minimo para que
+// todos los puntos midan lo mismo: repetirlos sin mas haria unos mas anchos que otros y las lineas temblarian; un filtro de los de siempre lo
+// emborrona todo. Dos puntos por palabra, y la mezcla no lleva ni una multiplicacion.
+// Se hace en el mismo sitio: la imagen pequena esta al final del bloque de 800x480 y la grande la va pisando desde el principio. Por olas: en cada
+// una entran los trozos cuyo destino ya no pisa nada sin leer, y esos los hacen los dos nucleos en cualquier orden.
 namespace {
 GP4_INLINE uint32_t mid2(uint32_t a, uint32_t b) { return (a & b) + (((a ^ b) & 0xF7DEF7DEu) >> 1); }   // la mitad de cada uno
 struct Take { uint8_t a, k; };                   // de los puntos a y a + 1: k 0, solo a; 1, tres cuartos de a; 2, mitad y mitad; 3, un cuarto de a
@@ -1262,41 +1256,60 @@ GP4_INLINE void mixRow(uint32_t* o, const uint32_t* a, const uint32_t* b) {
     o += 4, a += 4, b += 4;
   } while (o != e);
 }
+// Un trozo: P1 filas entran en la memoria interna, se ensanchan alli y salen Q1
 template <int P1, int Q1, const Take* T>
-void grow(uint16_t* color, int y0, int y1, int w, uint16_t* work) {
-  for (int y = y0; y < y1; ++y) widen<P1, Q1, T>(work + y * ROW, w);
-  uint32_t* o = (uint32_t*)(color + y0 / P1 * Q1 * Gfx::kOutW);
-  for (int y = y0; y < y1; y += P1)
-    for (int i = 0; i < Q1; ++i, o += Gfx::kOutW / 2) {
-      const uint32_t *const a = (const uint32_t*)(work + (y + T[i].a) * ROW), *const b = a + ROW / 2;
-      switch (T[i].k) {
-        case 0: mixRow<0>(o, a, a); break;
-        case 1: mixRow<1>(o, a, b); break;
-        case 2: mixRow<2>(o, a, b); break;
-        default: mixRow<3>(o, a, b); break;
-      }
+void grow(const uint16_t* in, uint16_t* out, int w, uint16_t* work) {
+  for (int y = 0; y < P1; ++y) memcpy(work + y * ROW, in + y * w, (size_t)w * 2), widen<P1, Q1, T>(work + y * ROW, w);
+  uint32_t* o = (uint32_t*)out;
+  for (int i = 0; i < Q1; ++i, o += Gfx::kOutW / 2) {
+    const uint32_t *const a = (const uint32_t*)(work + T[i].a * ROW), *const b = a + ROW / 2;
+    switch (T[i].k) {
+      case 0: mixRow<0>(o, a, a); break;
+      case 1: mixRow<1>(o, a, b); break;
+      case 2: mixRow<2>(o, a, b); break;
+      default: mixRow<3>(o, a, b); break;
     }
+  }
+}
+void twice(const uint16_t* in, uint16_t* out, int w, uint16_t* work) {   // 400x240: cada punto, un cuadrado de 2x2
+  const uint32_t *s = (const uint32_t*)in, *const e = s + w / 2;
+  uint32_t* d = (uint32_t*)work;
+  do {
+    const uint32_t p = *s++, l = p << 16, h = p >> 16;
+    d[0] = l | (l >> 16), d[1] = h | (h << 16), d += 2;
+  } while (s != e);
+  mixRow<0>((uint32_t*)out, (const uint32_t*)work, (const uint32_t*)work), mixRow<0>((uint32_t*)out + Gfx::kOutW / 2, (const uint32_t*)work, (const uint32_t*)work);
 }
 }  // namespace
-void Gfx::enlarge(int y0, int y1, uint16_t* work) {
-  switch (scale_->from * 100 + scale_->to) {
-    case 205: return grow<2, 5, T25>(buf_.color, y0, y1, W_, work);
-    case 920: return grow<9, 20, T920>(buf_.color, y0, y1, W_, work);
-    case 305: return grow<3, 5, T35>(buf_.color, y0, y1, W_, work);
-    case 304: return grow<3, 4, T34>(buf_.color, y0, y1, W_, work);
-    default: return grow<4, 5, T45>(buf_.color, y0, y1, W_, work);
+bool Gfx::ola(uint16_t* pantalla) {
+  if (pantalla) grande_ = pantalla, hecho_ = 0; else hecho_ = tope_;
+  const int n = H_ / scale_->from;
+  if (hecho_ >= n) return false;
+  const int sale = scale_->to * kOutW, entra = scale_->from * W_;   // puntos de cada trozo
+  tope_ = (kOutW * kOutH - W_ * H_ + hecho_ * entra) / sale;
+  tope_ = tope_ <= hecho_ ? hecho_ + 1 : tope_ > n ? n : tope_;
+  return trozo_.store(hecho_, std::memory_order_release), true;
+}
+void Gfx::amplia(int core) {
+  const uint16_t* const in = grande_ + kOutW * kOutH - W_ * H_;
+  uint16_t* const work = buf_.work + (core ? GP4_TILES * ROW : 0);   // solo la mitad del color: la profundidad se queda a cero para la siguiente
+  for (int g; (g = trozo_.fetch_add(1, std::memory_order_relaxed)) < tope_;) {
+    const uint16_t* const a = in + g * scale_->from * W_;
+    uint16_t* const o = grande_ + g * scale_->to * kOutW;
+    switch (scale_->from * 100 + scale_->to) {
+      case 102: twice(a, o, W_, work); break;
+      case 205: grow<2, 5, T25>(a, o, W_, work); break;
+      case 920: grow<9, 20, T920>(a, o, W_, work); break;
+      case 305: grow<3, 5, T35>(a, o, W_, work); break;
+      case 304: grow<3, 4, T34>(a, o, W_, work); break;
+      default: grow<4, 5, T45>(a, o, W_, work); break;
+    }
   }
 }
 // Con un velo por encima (menus y fundidos) va desde la memoria grande: la interna es para lo que se usa jugando
-void Gfx::resolveVeil(int y0, int y1, uint16_t* work) {
-  if (scale_->to == 1) return output<1, true>(y0, y1, work);
-  if (scale_->from == 1) return output<2, true>(y0, y1, work);
-  output<0, true>(y0, y1, work), enlarge(y0, y1, work);
-}
+void Gfx::resolveVeil(int y0, int y1, uint16_t* work) { output<true>(y0, y1, work); }
 GP4_HOT void Gfx::resolve(int y0, int y1, uint16_t* work) {
   if (veil_) return resolveVeil(y0, y1, work);
-  if (scale_->to == 1) return output<1, false>(y0, y1, work);
-  if (scale_->from == 1) return output<2, false>(y0, y1, work);
-  output<0, false>(y0, y1, work), enlarge(y0, y1, work);
+  output<false>(y0, y1, work);
 }
 }  // namespace gp4

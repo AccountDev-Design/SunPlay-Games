@@ -156,7 +156,7 @@ int main(int argc, char** argv) {
     g.cfg.res = (uint8_t)res, g.applySettings(), C.wait(.2f);
     const int modo = g.r.mode;
     int cambios = 0;
-    auto espera = [&](float s) { for (; s > 0; s -= .25f) C.wait(.25f), cambios += g.r.mode != modo || g.r.w() != 800 || g.r.h() != 480; };
+    auto espera = [&](float s) { for (; s > 0; s -= .25f) C.wait(.25f), cambios += g.r.mode != modo || g.r.w() != kScreenMode[modo].w || g.r.h() != kScreenMode[modo].h; };
     C.load = 50000, espera(12);
     CHECK(g.lod.value < 1, "con 50 ms por imagen no recorta el detalle lejano (%.2f)", g.lod.value);
     C.load = 9000, espera(90);
@@ -167,7 +167,7 @@ int main(int argc, char** argv) {
   for (int m = 0; m < kScreenModes; ++m) {
     g.cfg.res = Renderer::resOf(m), g.cfg.pace = (uint8_t)(m == kScreenFull), g.applySettings();
     int mal = 0, imagenes = 0;
-    auto mira = [&](float sec) { for (int k = 0; k < (int)(sec * 30); ++k) C.frame({}, k % 10 == 0), ++imagenes, mal += g.r.mode != m || g.r.w() != 800 || g.r.h() != 480 || g.r.gfx->width() != kScreenMode[m].w || g.r.gfx->height() != kScreenMode[m].h; };
+    auto mira = [&](float sec) { for (int k = 0; k < (int)(sec * 30); ++k) C.frame({}, k % 10 == 0), ++imagenes, mal += g.r.mode != m || g.r.w() != kScreenMode[m].w || g.r.h() != kScreenMode[m].h || g.r.gfx->width() != kScreenMode[m].w || g.r.gfx->height() != kScreenMode[m].h; };
     for (int p = 0; p < 3; ++p) g.cfg.applyPreset(p), g.applySettings(), mira(.3f);
     g.go(Screen::Map), mira(.3f), g.go(Screen::Settings), mira(.3f), g.go(Screen::Play);
     C.load = 90000, mira(3), C.load = 0, mira(1);
@@ -175,7 +175,7 @@ int main(int argc, char** argv) {
     Settings again;
     CHECK(C.loadConfig(&again, sizeof again) || true, "sin ajustes guardados");
     g.cfg.res = Renderer::resOf(m), g.applySettings(), mira(.3f);
-    printf("imagen %s: salida %dx%d, mundo %dx%d, %d imagenes sin un solo cambio de tamano\n", kScreenMode[m].name, g.r.w(), g.r.h(), g.r.gfx->width(), g.r.gfx->height(), imagenes);
+    printf("imagen %s: interfaz %dx%d, mundo %dx%d, a la pantalla %dx%d, %d imagenes sin un solo cambio de tamano\n", kScreenMode[m].name, g.r.w(), g.r.h(), g.r.gfx->width(), g.r.gfx->height(), g.r.outW(), g.r.outH(), imagenes);
     CHECK(!mal, "la imagen %s ha cambiado de tamano %d veces", kScreenMode[m].name, mal);
   }
   g.cfg.defaults(), g.applySettings();

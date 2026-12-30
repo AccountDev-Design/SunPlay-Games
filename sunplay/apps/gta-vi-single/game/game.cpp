@@ -14,7 +14,7 @@ bool Game::begin(Platform* p) {
   sonda.memoria(plat->memory());                 // lo libre antes de pedir nada: de ahi sale lo que gasta el juego
   if (!plat->loadConfig(&cfg, sizeof cfg) || !cfg.valid()) cfg.defaults();
   if (!r.create(kMaxPal)) return false;
-  r.mode = Renderer::modeOf(cfg.res);
+  r.set(cfg.res);
   Hud::whole = [](uint16_t c, int a) { if (velo_) velo_->veil(c, a); }, velo_ = r.gfx;
   void* q = fastAlloc(sizeof(Storage));  // Game (esta clase) tambien debe estar en memoria interna o ser estatica
   void* m = bigAlloc(sizeof(Session));
@@ -70,12 +70,12 @@ void Game::applySettings() {
   s->cars.maxSueltos = Sueltos[cfg.physics % 3], s->accidentes.cerca = Cuerpos[cfg.physics % 3];
   static const float Escala[4] = {1, .25f, .35f, .5f};
   s->cine.ajustes.lenta = cfg.slowmo, s->cine.ajustes.escala = Escala[cfg.slowmo & 3], s->cine.ajustes.camara = cfg.crashCam;
-  r.setMode(Renderer::modeOf(cfg.res));   // el unico sitio donde cambia: solo cuando lo pide quien juega
+  r.set(cfg.res);                         // el unico sitio donde cambia: solo cuando lo pide quien juega. La letra de ese tamano llega enseguida (doArt)
   s->r->gfx->setEnvironment(s->environment(), 1);
 }
 void Game::setResolution(int m) {
   if (m < 0 || m >= kScreenModes || m == r.mode) return;
-  cfg.resWas = Renderer::resOf(r.mode), cfg.res = Renderer::resOf(m);
+  cfg.resWas = cfg.res, cfg.res = Renderer::resOf(m, r.nitida);
   applySettings(), saveSettings();
 }
 void Game::saveSettings() {
@@ -127,12 +127,35 @@ static uint8_t* readAll(FileSystem& fs, const char* path, size_t& n, std::atomic
   n = (size_t)size;
   return ok ? m : nullptr;
 }
+// El juego de letras e iconos de una resolucion, sobre el que hubiera. Mientras se lee, artOk_ es falso y nadie dibuja letra
+static bool leeLetra(FileSystem& fs, int mode, uint8_t*& mem, uint8_t* logos, size_t sitio, size_t& n) {
+  Art::Index x;
+  const int f = fs.open("gp4/interfaz.bin", false);
+  if (f < 0) return false;
+  bool ok = fs.read(f, 0, &x, sizeof x) == (int32_t)sizeof x && x.magic == Art::kIndex && x.n == (uint32_t)kScreenModes && x.set[mode].w == kScreenMode[mode].w && x.set[mode].size <= x.most && x.most < 1u << 20;
+  if (ok && !mem) mem = (uint8_t*)bigAlloc(x.most + 16);   // sitio para la mayor: cambiar de resolucion no pide memoria
+  ok = ok && mem;
+  auto lee = [&](uint32_t at, uint32_t size, uint8_t* to) { for (uint32_t o = 0; ok && o < size; o += 1 << 15) { const uint32_t k = size - o < 1 << 15 ? size - o : 1 << 15; ok = fs.read(f, at + o, to + o, k) == (int32_t)k; } };
+  if (ok) lee(x.set[mode].at, x.set[mode].size, mem), n = x.set[mode].size;
+  if (ok && logos && x.set[mode].logoSize <= sitio) lee(x.set[mode].logoAt, x.set[mode].logoSize, logos);
+  return fs.close(f), ok;
+}
+void Game::doArt(void* g) {
+  auto& G = *(Game*)g;
+  size_t n = 0;
+  const int m = G.artWant_;
+  const bool ok = leeLetra(*G.plat->usb(), m, G.artMem_, nullptr, 0, n) && G.art.open(G.artMem_, n);
+  G.artSet_ = ok ? m : -1, G.artBusy_.store(false, std::memory_order_release), G.artOk_.store(ok, std::memory_order_release);
+}
 void Game::doLoad(void* g) {
   auto& G = *(Game*)g;
   FileSystem& fs = *G.plat->usb();
   const char* e = nullptr;
   size_t n = 0;
-  if (!(G.artMem_ = readAll(fs, "gp4/interfaz.bin", n, nullptr, 0, 0)) || !G.art.open(G.artMem_, n)) e = "No se puede leer interfaz.bin";
+  // Los logotipos solo se ven mientras carga: de prestado, en la memoria de los triangulos, que aun no hacen falta
+  uint8_t* const logos = (uint8_t*)G.r.buf.tris;
+  if (!leeLetra(fs, G.r.mode, G.artMem_, logos, (size_t)G.r.buf.maxTris * sizeof(STri), n) || !G.art.open(G.artMem_, n)) e = "No se puede leer interfaz.bin"; else G.art.logos(logos);
+  G.artSet_ = G.r.mode;
   G.artOk_ = !e;
   if (!e && !(G.common_ = readAll(fs, "gp4/comun.gp4", n, &G.loadPct_, 2, 48))) e = "No se puede leer comun.gp4";
   if (!e) e = G.assets_->open(G.common_, n);
@@ -153,6 +176,7 @@ bool Game::finishLoading() {
     return false;
   }
   mis->begin(s);
+  art.logos(nullptr);
   loaded_ = true;
   ioOn_.store(true, std::memory_order_release);
   saves.scan();
@@ -983,8 +1007,16 @@ void Game::update(float dt, const Input& in) {
   audio.frame(dt);
 }
 void Game::overlay(float dt) {
-  h_ = Hud{r.gfx->pixels(), r.w(), r.h()};
+  h_ = Hud{r.gfx->pixels(), r.w(), r.h()};       // la misma imagen y la misma medida que el mundo
   art.begin(h_);
+  if (artSet_ == r.mode) artRetry_ = 0;
+  if (loaded_ && artSet_ != r.mode && !artBusy_.load(std::memory_order_acquire) && (artRetry_ -= dt) <= 0) {   // acaba de cambiar la resolucion: hace falta su letra
+    artRetry_ = 1;
+    artOk_ = false, art.close(), artWant_ = r.mode, artBusy_ = true;
+    if (!queue->post(doArt, this)) artBusy_ = false;
+  }
+  if (artBusy_.load(std::memory_order_acquire)) return h_.blend(0, 0, h_.w, h_.h, 0, 32);   // mientras llega, un instante en negro: nada se ensena a otra medida
+  if (loaded_ && !artOk_.load(std::memory_order_acquire)) art.close();                       // no se puede leer (sin unidad): letra de emergencia, y se reintenta
   if (!scene_) {
     const bool dark = screen == Screen::Boot;
     for (int y = 0; y < h_.h; ++y) h_.fill(0, y, h_.w, 1, dark ? 0 : c565(16 + y * 24 / h_.h, 12, 34 + y * 24 / h_.h));

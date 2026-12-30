@@ -163,7 +163,7 @@ int main() {
   return 0;
 #endif
   printf("%s: carga %.2f s estimados sin contar la memoria USB; PSRAM %u KB, interna %u KB\n", q.name, (double)(instret() - t0) * 1.7 / 360e6, (unsigned)(bigUsed >> 10), (unsigned)(fastUsed >> 10));
-  g.cfg.res = Renderer::resOf((int)arg.mode), g.cfg.pace = 0, g.applySettings();
+  g.cfg.res = Renderer::resOf((int)arg.mode % 10, arg.mode >= 10), g.cfg.pace = 0, g.applySettings();
   if (arg.fixed) g.cfg.dynamic = 0;            // para comparar: el mismo detalle en todas
   double sonido = 0, sonidoPeor = 0, carga = 0, cargaPeor = 0;
   int voces = 0;
@@ -241,9 +241,12 @@ int main() {
     if (on) mark(4);
     g.overlay(dt);
     const uint64_t e = instret();
+    double sube = 0;                             // ampliar por programa, si toca: a medias entre los dos nucleos
+    for (bool q = g.r.ola(true); q; q = g.r.ola(false)) { const uint64_t u = instret(); g.gfx()->amplia(0), g.gfx()->amplia(1); sube += (double)(instret() - u) / 2 + 7000; }   // y unos 30 us de avisarse
+    const uint64_t e2 = instret();
     if (on) mark(5);
     if (g.calm()) g.back();
-    const uint64_t h = instret();
+    const uint64_t h = instret() - (e2 - e);
     mark(7);
     {                                            // la mezcla de sonido va en su propia tarea: se cuenta aparte
       static int16_t pcm[735];
@@ -257,7 +260,7 @@ int main() {
     // Dos nucleos a la vez rinden por 1,75. Desde que estan puestos los edificios, uno sigue anadiendo objetos y el otro ya los transforma;
     // y mientras se pintan los indicadores, el otro hace andar la calle
     const double z = 1.7 / 360e3, G2 = (double)(c - p1), add = abre ? (double)(p1 - abre) : 0;
-    const double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1)};
+    const double p[5] = {(double)((abre ? abre : p1) - a) * z, add * z / .875, (G2 > add ? G2 - add : 0) * z / 1.75, fill * z * 2 / 1.75, (double)((e - d) > (h - e) ? e - d : h - e) * z / (h - e > 1000 ? .875 : 1) + sube * z * 2 / 1.75};
     (void)b;
     if (on) fondo += (double)(h - e) * z;
     const double w = p[0] + p[1] + p[2] + p[3] + p[4];
@@ -266,6 +269,7 @@ int main() {
     PerfMonitor& P = g.perf;
     P.add(Phase::Logic, (uint32_t)(p[0] * 1000)), P.add(Phase::Prepare, (uint32_t)(p[1] * 1000)), P.add(Phase::Geometry, (uint32_t)(p[2] * 1000)), P.add(Phase::Raster, (uint32_t)(p[3] * 1000)), P.add(Phase::Overlay, (uint32_t)(p[4] * 1000));
     P.endFrame((uint32_t)(w * 1000), g.budget());
+    if (f + 1 < all) g.r.siguiente();
   }
   profStop("prof.bin");
 #ifdef OBJETOS

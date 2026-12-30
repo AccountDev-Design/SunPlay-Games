@@ -85,7 +85,10 @@ void Game::scrPause() {
   art.icon(260, 30, S.hero ? I_LUCIA : I_JASON, Coral), art.text(272, 22, S.hero ? "Lucía" : "Jason", White, F_HEAD);
   art.textR(374, 24, cash(S.eco.money, c), Green);
   art.text(254, 42, S.street(), Dim);
-  snprintf(c, sizeof c, "Día %d, %s", S.weather.day(), clock(b)), art.text(254, 56, c, Dim), art.textR(374, 56, kSkyName[(int)S.weather.sky()], Dim);
+  snprintf(c, sizeof c, "Día %d, %s", S.weather.day(), clock(b)), art.text(254, 56, c, Dim);
+  const char* sky = kSkyName[(int)S.weather.sky()];
+  const float room = 116 - art.width(c), sw = fminf(room, art.width(sky));
+  art.fit(374 - sw, 56, sw + .5f, sky, Dim);
 }
 void Game::pageGame(float x, float y, float w) {
   Session& S = *s;
@@ -113,13 +116,13 @@ void Game::pageGame(float x, float y, float w) {
   // Cifras
   const float X = x + w * .54f, R = x + w - 12;
   q = y + 10;
-  auto row = [&](const char* k, const char* t) { art.text(X, q, k, Dim), art.textR(R, q, t, White), q += 12.6f; };
+  auto row = [&](const char* k, const char* t) { art.textR(R, q, t, White), art.fit(X, q, R - X - art.width(t) - 4, k, Dim), q += 12.6f; };
   int sp = 0, rc = 0;
   for (int i = 0; i < kSpots; ++i) sp += mis->spots >> i & 1;
   for (int i = 0; i < kCircuits; ++i) rc += mis->races >> i & 1;
   row("Tiempo jugado", span(played, v));
   row("Dinero", cash(e.money, v)), row("En el banco", cash(e.bank, v)), row("Ganado", cash(e.earned, v)), row("Gastado", cash(e.spent, v));
-  snprintf(v, sizeof v, "%d de %d", sp, kSpots), row("Lugares descubiertos", v);
+  snprintf(v, sizeof v, "%d de %d", sp, kSpots), row("Lugares vistos", v);
   snprintf(v, sizeof v, "%d de %d", rc, kCircuits), row("Circuitos ganados", v);
   snprintf(v, sizeof v, "%d", mis->fares), row("Carreras de taxi", v);
   snprintf(v, sizeof v, "%d", mis->parcels), row("Repartos", v);
@@ -129,7 +132,7 @@ void Game::pageGame(float x, float y, float w) {
   snprintf(v, sizeof v, "%d", S.crime.stats.escapes), row("Huidas", v);
   int met = 0;
   for (int i = 0; i < Folk::kPeople; ++i) met += S.crowd.folk.memo[i].talks > 0;
-  snprintf(v, sizeof v, "%d de %d", met, Folk::kPeople), row("Vecinos conocidos", v);
+  snprintf(v, sizeof v, "%d de %d", met, Folk::kPeople), row("Vecinos", v);
 }
 void Game::scrSlots() {
   ui.backdrop(12);
@@ -163,7 +166,7 @@ void Game::scrConfirm() {
 
 // ---- Configuracion ------------------------------------------------------------------------------------------------
 void Game::scrSettings() {
-  static const struct { const char* name; Icon icon; } Tab[11] = {{"Esquema de control", I_HAND}, {"Teclado y ratón", I_USB}, {"Jugabilidad", I_WHEEL}, {"Pantalla", I_TV}, {"Interfaz", I_PLAN}, {"Cámara", I_CAMERA}, {"Audio", I_SOUND}, {"Gráficos", I_EYE}, {"Rendimiento", I_CLOCK}, {"Física", I_CAR}, {"Cuenta e información", I_JASON}};
+  static const struct { const char* name; Icon icon; } Tab[11] = {{"Esquema de control", I_HAND}, {"Teclado y ratón", I_USB}, {"Jugabilidad", I_WHEEL}, {"Pantalla", I_TV}, {"Interfaz", I_PLAN}, {"Cámara", I_CAMERA}, {"Audio", I_SOUND}, {"Gráficos", I_EYE}, {"Rendimiento", I_CLOCK}, {"Física", I_CAR}, {"Información", I_JASON}};
   static const char* const Q3[3] = {"Baja", "Media", "Alta"};
   ui.backdrop(14);
   art.round(10, 10, 136, 220, Night, 26), art.round(150, 10, 240, 220, Night, 26);
@@ -176,7 +179,7 @@ void Game::scrSettings() {
     if (ui.back()) close();
     ui.endList();
   } else {
-    for (int i = 0; i < 11; ++i) art.icon(27, 34 + 15.6f * (float)i + 7.8f, Tab[i].icon, i == tab ? Coral : Off), art.text(39, 34 + 15.6f * (float)i + 2.5f, Tab[i].name, i == tab ? White : Off);
+    for (int i = 0; i < 11; ++i) art.icon(27, 34 + 15.6f * (float)i + 7.8f, Tab[i].icon, i == tab ? Coral : Off), art.fit(39, 34 + 15.6f * (float)i + 2.5f, 105, Tab[i].name, i == tab ? White : Off);
   }
   if (tab < 11) art.text(160, 14, Tab[tab].name, Sand, F_HEAD);
   if (!page_) return;
@@ -300,17 +303,21 @@ void Game::scrSettings() {
   ui.endList();
   if (ch) cfgDirty_ = true, applySettings();
 }
-// Se marca una, se ve cual es la activa y no cambia nada hasta Aplicar. El mundo se redibuja a ese tamano en la imagen siguiente, sin
-// reiniciar; la interfaz y los subtitulos son siempre de 800 x 480
+// Se marca una, se ve cual es la activa y no cambia nada hasta Aplicar. Vale para todo a la vez: mundo, letra, menus, mapa y subtitulos pasan a dibujarse
+// a ese tamano en la imagen siguiente, sin reiniciar
 void Game::scrResolution() {
   ui.backdrop(8);
-  art.round(80, 8, 240, 224, Night, 26);
-  art.text(92, 12, "Resolución", Sand, F_HEAD);
+  art.round(76, 4, 248, 232, Night, 26);
+  art.text(88, 8, "Resolución", Sand, F_HEAD);
   char b[48];
-  snprintf(b, sizeof b, "Activa: %s", kScreenMode[r.mode].name), art.textR(308, 15, b, Green);
-  ui.list(86, 30, 228, 11, 15.2f);
+  snprintf(b, sizeof b, "Activa: %s", kScreenMode[r.mode].name), art.textR(312, 11, b, Green);
+  ui.list(82, 25, 236, 12, 14.4f);
   for (int m = 0; m < kScreenModes; ++m)
-    if (ui.item(kScreenMode[m].name, m == r.mode ? "activa" : m == resPick_ ? "elegida" : m == kScreenDefault ? "de fábrica" : nullptr, true, m == resPick_ ? I_OK : I_TV)) resPick_ = m;
+    if (ui.item(kScreenMode[m].name, m == r.mode ? "activa" : m == resPick_ ? "elegida" : m == kScreenDefault ? "recomendada" : nullptr, true, m == resPick_ ? I_OK : I_TV)) resPick_ = m;
+  // Como se lleva a la pantalla. Es parte del mismo ajuste: no hay otra resolucion escondida aqui
+  static const char* const A[2] = {"Por el chip", "Nítida"};
+  const bool exacta = kScreenMode[r.mode].chip && r.mode != kScreenFull;
+  if (ui.choice("Ampliación", r.mode == kScreenFull ? "no hace falta" : exacta ? A[r.nitida] : A[1], exacta)) cfg.res = Renderer::resOf(r.mode, !r.nitida), applySettings(), saveSettings();
   const bool change = resPick_ != r.mode;
   if (ui.item("Aplicar", change ? kScreenMode[resPick_].name : nullptr, change, I_OK)) setResolution(resPick_), note("Resolución cambiada y guardada");
   const int was = cfg.resWas >= Renderer::kResBase ? Renderer::modeOf(cfg.resWas) : -1;
@@ -318,7 +325,7 @@ void Game::scrResolution() {
   if (ui.item("Volver a la anterior", undo ? kScreenMode[was].name : "ninguna", undo, I_RETRY)) resPick_ = was, setResolution(was), note("Resolución anterior restaurada");
   if (ui.item(change ? "Cancelar" : "Volver", nullptr, true, I_CROSS) || ui.back()) resPick_ = r.mode, close();
   ui.endList();
-  art.wrap(92, 200, 216, "Todas llenan la pantalla. Cuanto más alta, más nitidez y menos imágenes por segundo.", Dim);
+  art.wrap(88, 200, 224, "Vale para todo el juego, también la letra. Más alta: más nítida y más lenta.", Dim);
 }
 void Game::scrKeys() {
   ui.backdrop(14);
@@ -799,7 +806,15 @@ void Game::scrHelp() {
     snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s%s%s oculta o muestra los iconos. La combinación se cambia en Configuración, Esquema de control, y se recuerda.", k[0], k[1], k[0], k[2], k[3], cfg.hudMod ? (snprintf(k[6], sizeof k[6], "%s", keyName(cfg.hudMod)), k[6]) : "", cfg.hudMod ? " + " : "", k[5]);
   }
   art.icon(166, 26, I[t], Coral), art.text(180, 17, N[t], Sand, F_HEAD);
-  art.wrap(160, 42, 220, body, White);
+  // A poca resolucion la letra es mayor respecto a la pantalla y algun tema no cabe: se pasa de pagina con las flechas a los lados
+  if (helpAt_ != t) helpAt_ = t, helpPage_ = 0;
+  const int n = art.pages(158, 40, 226, 186, body, White, helpPage_);
+  if (n > 1) {
+    snprintf(k[9], sizeof k[9], "« %d/%d »", helpPage_ + 1, n), art.textR(382, 20, k[9], Teal);
+    if (in_.hit(A_MRIGHT) || ui.clicked(340, 14, 46, 18)) helpPage_ = (helpPage_ + 1) % n, ui.sound = Ui::Move;
+    if (in_.hit(A_MLEFT)) helpPage_ = (helpPage_ + n - 1) % n, ui.sound = Ui::Move;
+  }
+  helpPage_ = std::min(helpPage_, n - 1);
   if (out) close();
 }
 

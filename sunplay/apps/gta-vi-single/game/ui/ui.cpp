@@ -67,8 +67,9 @@ bool Ui::item(const char* s, const char* v, bool en, int icon) {
   if (!row(y, en, on)) return false;
   const float ty = y + (pitch_ - a->line()) / 2;
   if (icon >= 0) a->icon(x_ + 13, y + pitch_ / 2, (Icon)icon, !en ? Off : on ? White : Dim);
-  a->text(x_ + (icon >= 0 ? 25 : 8), ty, s, !en ? Off : on ? White : Dim);
-  if (v) a->textR(x_ + w_ - 7, ty, v, !en ? Off : on ? Sand : Dim);
+  const float lx = icon >= 0 ? 25 : 8, vw = v ? fminf(a->width(v), w_ * .55f) : 0;   // lo que ocupe el valor no lo pisa el nombre
+  a->fit(x_ + lx, ty, w_ - lx - 7 - (v ? vw + 5 : 0), s, !en ? Off : on ? White : Dim);
+  if (v) a->fit(x_ + w_ - 7 - vw, ty, vw + .5f, v, !en ? Off : on ? Sand : Dim);
   const bool hit = on && (ok_ || clicked(x_, y, w_, pitch_));
   if (hit) sound = Ok, ok_ = false;
   return hit;
@@ -78,7 +79,7 @@ int Ui::choice(const char* s, const char* v, bool en) {
   bool on = false;
   if (!row(y, en, on)) return 0;
   const float ty = y + (pitch_ - a->line()) / 2, vx = x_ + w_ - 15 - a->width(v);
-  a->text(x_ + 8, ty, s, !en ? Off : on ? White : Dim);
+  a->fit(x_ + 8, ty, vx - 14 - x_ - 8, s, !en ? Off : on ? White : Dim);
   a->text(vx, ty, v, !en ? Off : on ? Sand : Dim);
   int d = 0;
   if (on) {
@@ -100,7 +101,7 @@ bool Ui::level(const char* s, uint8_t& v, int lo, int hi) {
   bool on = false;
   if (!row(y, true, on)) return false;
   const float ty = y + (pitch_ - a->line()) / 2, bx = x_ + w_ - 92;
-  a->text(x_ + 8, ty, s, on ? White : Dim);
+  a->fit(x_ + 8, ty, w_ - 104, s, on ? White : Dim);
   bar(bx, y + pitch_ / 2 - 2, 70, 4, (float)(v - lo) / (float)(hi - lo), on ? Sand : Dim);
   char b[8];
   b[0] = (char)(v >= 10 ? '0' + v / 10 : ' '), b[1] = (char)('0' + v % 10), b[2] = 0;
@@ -118,7 +119,7 @@ bool Ui::level(const char* s, uint8_t& v, int lo, int hi) {
 void Ui::label(const char* s, uint16_t c) {
   float y;
   bool on = false;
-  if (row(y, false, on)) a->text(x_ + 8, y + (pitch_ - a->line()) / 2, s, c);
+  if (row(y, false, on)) a->fit(x_ + 8, y + (pitch_ - a->line()) / 2, w_ - 12, s, c);
 }
 void Ui::endList() {
   count_ = n_, last_ = enabled_;

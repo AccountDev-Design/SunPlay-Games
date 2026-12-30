@@ -5,7 +5,7 @@
 //   game.update(dt, mandos);
 //   if (game.scene()) { gfx.endScene(); geometria y relleno en los dos nucleos }
 //   game.overlay(dt);          // iconos, menus, minimapa
-//   presenta game.pixels(), de game.r.w() x game.r.h()
+//   amplia si hace falta (Renderer::ola) y presenta game.r.salida(), de outW() x outH()
 // Aparte, una tarea llama sin parar a game.io() y otra a game.audio.mix().
 //
 // Durante la partida no hay rotulos ni avisos: lo que pasa se ve, se oye o lo dice alguien. Las acciones posibles son iconos en el
@@ -93,6 +93,7 @@ class Game {
   void saveSettings();
   bool finishLoading();
   static void doLoad(void* g);
+  static void doArt(void* g);
   static void doPhoto(void* g);
   static void doList(void* g);
   static void doView(void* g);
@@ -145,7 +146,10 @@ class Game {
   WorldData* world_ = nullptr;
   Assets* assets_ = nullptr;
   std::atomic<int> loadStep_{0}, loadPct_{0};    // 0 nada, 1 leyendo, 2 leido, 3 fallo
-  std::atomic<bool> artOk_{false};
+  std::atomic<bool> artOk_{false}, artBusy_{false};   // la letra de la resolucion activa esta lista; se esta leyendo otra
+  std::atomic<int> artSet_{-1};                  // de que resolucion es la que hay
+  int artWant_ = 0;
+  float artRetry_ = 0;
   const char* loadError_ = nullptr;
   bool loaded_ = false;
   std::atomic<bool> ioOn_{false};                // la tarea puede cargar sectores, voces y musica
@@ -182,6 +186,7 @@ class Game {
   int shotW_ = 0, shotH_ = 0, shotN_ = 0, photos_ = 0;
   uint8_t photoId_[40] = {};
   int resPick_ = 0;                              // resolucion marcada en su pantalla, aun sin aplicar
+  int helpAt_ = -1, helpPage_ = 0;               // tema y pagina de la Ayuda
   int benchSel_ = 0;                             // fila de Configuracion desde la que se lanzo
   void benchBack();
   std::atomic<int> benchState_{0};               // 1 guardando el informe, 2 guardado, 3 fallo

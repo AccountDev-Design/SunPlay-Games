@@ -116,7 +116,7 @@ SunPlayPlatform plat;
 std::atomic<bool> stop{false};
 
 // ---- Segundo nucleo, como en firmware/main/main.cpp ----
-enum Job : int { JOB_GEOMETRY = 1, JOB_RASTER, JOB_BACK, JOB_END };   // JOB_BACK: la vida de la calle, mientras se pintan los indicadores
+enum Job : int { JOB_GEOMETRY = 1, JOB_RASTER, JOB_BACK, JOB_SCALE, JOB_END };   // JOB_BACK: la vida de la calle, mientras se pintan los indicadores; JOB_SCALE: ampliar a la pantalla
 std::atomic<int> job{0};
 float backDt = 0;
 bool ahead = false;  // el otro nucleo ya esta con la geometria: ha empezado mientras aun se anadian objetos
@@ -129,6 +129,7 @@ void helper(void*) {
     if (j == JOB_GEOMETRY) game.gfx()->geometry(1);
     if (j == JOB_RASTER) game.gfx()->raster(1);
     if (j == JOB_BACK) game.back();
+    if (j == JOB_SCALE) game.gfx()->amplia(1);
     if (t) sonda.ayudante += (uint32_t)(A->micros() - t);
     A->sem_give(done);
     if (j == JOB_END) return;
@@ -142,6 +143,7 @@ void both(Job j) {
   if (j == JOB_GEOMETRY) game.gfx()->geometry(0);
   if (j == JOB_RASTER) game.gfx()->raster(0);
   if (j == JOB_BACK) game.overlay(backDt);
+  if (j == JOB_SCALE) game.gfx()->amplia(0);
   const uint64_t t = sonda.on ? A->micros() : 0;
   A->sem_take(done, UINT32_MAX);
   if (t) sonda.esperando += (uint32_t)(A->micros() - t);
@@ -184,13 +186,13 @@ void readInput() {
         case SP_IN_DEVICES: controls.plugged(e[i].down & 1, e[i].down & 2); break;
       }
 }
-// La imagen mide siempre 800x480, punto a punto con la pantalla: el sistema no la amplia ni la suaviza
+// El juego entrega la imagen a su resolucion y el sistema la amplia con el PPA en el mismo paso en que la gira; o ya ampliada a 800x480, si es nitida
 void videoMode() {
-  static int mode = -1, pace = -1;
+  static int w = 0, h = 0, pace = -1;
   const int p = game.cfg.pace ? 3 : 2;  // cada 2 refrescos de 60 Hz, 30 imagenes por segundo; cada 3, 20
-  if (mode == game.r.mode && pace == p) return;
-  mode = game.r.mode, pace = p;
-  const SpVideoMode v = {(uint16_t)game.r.w(), (uint16_t)game.r.h(), (uint8_t)p, {}};
+  if (w == game.r.outW() && h == game.r.outH() && pace == p) return;
+  w = game.r.outW(), h = game.r.outH(), pace = p;
+  const SpVideoMode v = {(uint16_t)w, (uint16_t)h, (uint8_t)p, {}};
   A->video_mode(&v);
 }
 }  // namespace
@@ -208,6 +210,7 @@ int sp_main(const SpApi* api) {
   uint64_t last = A->micros();
   float owed = 0;
   bool saving = false, quit = false, asked = false;
+  const uint16_t* ultima = game.r.salida();
   while (!quit && !plat.out) {
     SpEvent e;
     while (A->poll(&e)) {
@@ -226,7 +229,7 @@ int sp_main(const SpApi* api) {
     if (saving || asked) {  // el mundo no avanza mientras se guarda desde el menu del sistema
       game.saves.poll();
       if (saving && !game.saves.busy()) saving = false, A->ack(SP_EV_SAVE, game.saves.lastOk() ? SP_OK : SP_ERR), last = A->micros();
-      A->video_wait(), A->present(game.pixels());
+      A->video_wait(), A->present(ultima);   // sigue entera
       continue;
     }
     readInput();
@@ -250,19 +253,21 @@ int sp_main(const SpApi* api) {
       const uint64_t t2 = A->micros();
       both(JOB_GEOMETRY);
       const uint64_t t3 = A->micros();
-      A->video_wait();  // la imagen anterior ya esta copiada a la pantalla
+      if (game.r.espera()) A->video_wait();  // la imagen anterior ya esta copiada a la pantalla. Con dos en el bloque no hace falta: esta es la otra
       wait = A->micros() - t3;
       both(JOB_RASTER);
       t4 = A->micros();
       perf.add(Phase::Prepare, (uint32_t)(t2 - t1)), perf.add(Phase::Geometry, (uint32_t)(t3 - t2)), perf.add(Phase::Raster, (uint32_t)(t4 - t3 - wait));
     } else {
-      A->video_wait();
+      if (game.r.espera()) A->video_wait();
       t4 = A->micros(), wait = t4 - t1;
     }
     if (game.calm()) backDt = dt, both(JOB_BACK); else game.overlay(dt);
+    for (bool q = game.r.ola(true); q; q = game.r.ola(false)) both(JOB_SCALE);
     const uint64_t t5 = A->micros();
     videoMode();
-    A->present(game.pixels());  // si se abre el menu rapido, el juego se queda aqui
+    A->present(ultima = game.r.salida());  // si se abre el menu rapido, el juego se queda aqui
+    game.r.siguiente();
     const uint64_t t6 = A->micros();
     perf.add(Phase::Overlay, (uint32_t)(t5 - t4)), perf.add(Phase::Present, (uint32_t)(t6 - t5 + wait));
     if (t6 - t0 < 1000) A->sleep_ms(1);

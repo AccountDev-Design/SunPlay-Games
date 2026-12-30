@@ -115,8 +115,17 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
   const float mpp = zoom / art.k();
   const int cx = w / 2, cy = s->player.car() >= 0 && !cfg.mapNorth ? h * 2 / 3 : h / 2;
   const int32_t dxx = (int32_t)(-fz * mpp / kMapScale * 65536), dxz = (int32_t)(fx * mpp / kMapScale * 65536);
-  // El plano no tiene mas detalle que un punto cada dos de pantalla: se lee a la mitad y cada punto se repite en su fila y en la siguiente
-  for (int j = 0; j < h; j += 2) {
+  // El plano no tiene mas detalle que un punto cada dos de pantalla. A mucha resolucion se lee a la mitad y cada punto se repite en su fila y en la
+  // siguiente; a poca, uno a uno
+  const bool fina = art.k() < 1.4f;
+  for (int j = 0; fina && j < h; ++j) {
+    const float U = (float)-cx, t = (float)(cy - j);
+    const int cut = j == 0 || j == h - 1 ? 1 : 0;
+    int32_t mx = (int32_t)((p.x + (-fz * U + fx * t) * mpp) / kMapScale * 65536) + dxx * cut, mz = (int32_t)((p.z + (fx * U + fz * t) * mpp) / kMapScale * 65536) + dxz * cut;
+    uint16_t *o = h_.px + (y0 + j) * h_.w + x0 + cut, *const e = o + w - cut * 2;
+    for (; o != e; ++o, mx += dxx, mz += dxz) *o = world_->mapAt(mx >> 16, mz >> 16);
+  }
+  for (int j = 0; !fina && j < h; j += 2) {
     const float U = (float)-cx, t = (float)(cy - j);
     int32_t mx = (int32_t)((p.x + (-fz * U + fx * t) * mpp) / kMapScale * 65536), mz = (int32_t)((p.z + (fx * U + fz * t) * mpp) / kMapScale * 65536);
     uint32_t* o = (uint32_t*)(h_.px + (y0 + j) * h_.w + (x0 & ~1));
@@ -192,14 +201,15 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
   const CrimeSystem& C = s->crime;
   if (C.wanted.stars()) {
     const bool f = fmodf(time_, .5f) < .25f;
+    const int p4 = std::max(2, art.u(2)), p2 = std::max(1, art.u(1));   // marcas: la misma medida en la pantalla a cualquier resolucion
     for (int k = 0; k < Police::kUnits; ++k) {
       const Unit& u = C.police.unit[k];
       float sx, sy;
-      if (u.st != Unit::St::Free && u.car >= 0 && C.police.percibida(k) && put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) h_.fill(x0 + (int)sx - 2, y0 + (int)sy - 2, 4, 4, f ? c565(232, 40, 52) : c565(60, 110, 255));
+      if (u.st != Unit::St::Free && u.car >= 0 && C.police.percibida(k) && put(s->cars[u.car].p.x, s->cars[u.car].p.z, sx, sy)) h_.fill(x0 + (int)sx - p2, y0 + (int)sy - p2, p4, p4, f ? c565(232, 40, 52) : c565(60, 110, 255));
     }
     for (int i = 0; i < Crowd::kMax; ++i) {
       float sx, sy;
-      if (C.police.officer(i) && C.police.percibido(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 2, 2, f ? c565(60, 110, 255) : White);
+      if (C.police.officer(i) && C.police.percibido(i) && put(s->crowd.ped[i].p.x, s->crowd.ped[i].p.z, sx, sy)) h_.fill(x0 + (int)sx - p2 / 2, y0 + (int)sy - p2 / 2, p2, p2, f ? c565(60, 110, 255) : White);
     }
   }
   if (C.wanted.stars())
@@ -213,7 +223,7 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
     }
   for (int f : {0, 1, 2, 3, 4, 5, 6, 7}) {  // rivales en pie
     float sx, sy;
-    if (const int k = mis->foe(f); k >= 0 && put(s->crowd.ped[k].p.x, s->crowd.ped[k].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, 3, 3, Red);
+    if (const int k = mis->foe(f); k >= 0 && put(s->crowd.ped[k].p.x, s->crowd.ped[k].p.z, sx, sy)) h_.fill(x0 + (int)sx - 1, y0 + (int)sy - 1, std::max(2, art.u(1.5f)), std::max(2, art.u(1.5f)), Red);
   }
   // Protagonista: flecha segun su orientacion respecto al mapa
   const float yaw = s->player.heading(), ux = sinF(yaw), uz = cosF(yaw), dx = -fz * ux + fx * uz, dy = -(fx * ux + fz * uz), z = art.k();
@@ -297,7 +307,8 @@ void Game::hud(float dt) {
     // Mira: solo al apuntar
     if (P.guard && P.gear >= G_PULSE) {
       const int cx = h_.w / 2, cy = h_.h / 2;
-      h_.fill(cx - 6, cy, 4, 1, White), h_.fill(cx + 3, cy, 4, 1, White), h_.fill(cx, cy - 6, 1, 4, White), h_.fill(cx, cy + 3, 1, 4, White);
+      const int l = std::max(2, art.u(2)), g = std::max(2, art.u(1.5f));   // largo de cada brazo y hueco del centro
+      h_.fill(cx - g - l + 1, cy, l, 1, White), h_.fill(cx + g, cy, l, 1, White), h_.fill(cx, cy - g - l + 1, 1, l, White), h_.fill(cx, cy + g, 1, l, White);
     }
   }
   if (saves.busy()) art.iconHalf(392, 232, I_SAVE, fmodf(time_, .6f) < .3f ? Teal : Off);

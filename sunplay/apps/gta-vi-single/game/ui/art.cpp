@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 namespace gp4 {
+void (*Art::trace)(const Art&, float, float, float, float, const char*, int) = nullptr;
 bool Art::open(const uint8_t* b, size_t size) {
   uint32_t head, all;
   if (size < 32) return false;
@@ -10,12 +11,12 @@ bool Art::open(const uint8_t* b, size_t size) {
   uint32_t magic;
   uint16_t n[4];
   memcpy(&magic, b + 8, 4), memcpy(n, b + 12, 8);
-  if (magic != 0x32495556 || all != size || n[1] != I_COUNT || n[2] != P_COUNT || n[3] != 3) return false;
-  iconSize_ = b[20];
+  if (magic != 0x33495556 || all != size || n[1] != I_COUNT || n[2] != 1 || n[3] != 3) return false;
+  iconSize_ = b[20], miniSize_ = b[21];
   nglyph_ = n[0], nicon_ = n[1];
   const uint8_t* p = b + 24;
   for (Font& f : fonts_) f.asc = p[0], f.h = p[1], f.g = (const Glyph*)(p + 4), p += 4 + sizeof(Glyph) * (size_t)nglyph_;
-  icon_ = (const uint32_t*)p, pic_ = icon_ + nicon_;
+  icon_ = (const uint32_t*)p, mini_ = icon_ + nicon_, pic_ = mini_ + nicon_;
   blob_ = b + head;
   return true;
 }
@@ -55,6 +56,7 @@ float Art::width(const char* s, FontId f, int n) const {
 }
 void Art::text(float x, float y, const char* s, uint16_t c, FontId f, int a, int n) const {
   if (!ready()) { h_.text(u(x), u(y), s, c, f == F_BIG ? 2 : 1); return; }
+  if (trace) trace(*this, x, y, width(s, f, n), line(f), s, n);
   const Font& F = fonts_[f];
   int X = u(x) * 4 + 2;
   const int Y = u(y) + F.asc;
@@ -66,6 +68,20 @@ void Art::text(float x, float y, const char* s, uint16_t c, FontId f, int a, int
 }
 void Art::textC(float x, float y, const char* s, uint16_t c, FontId f, int a) const { text(x - width(s, f) / 2, y, s, c, f, a); }
 void Art::textR(float x, float y, const char* s, uint16_t c, FontId f, int a) const { text(x - width(s, f), y, s, c, f, a); }
+float Art::fit(float x, float y, float w, const char* s, uint16_t c, FontId f, int a) const {
+  const float all = width(s, f);
+  if (all <= w || !ready()) return text(x, y, s, c, f, a), all;
+  const float dots = width("…", f);
+  int n = 0;
+  float used = 0;
+  for (const char* q = s; const uint32_t cp = utf8Next(q); ++n) {
+    const float g = (float)glyph(fonts_[f], cp).adv / (4 * k_);
+    if (used + g + dots > w) break;
+    used += g;
+  }
+  text(x, y, s, c, f, a, n), text(x + used, y, "…", c, f, a);
+  return used + dots;
+}
 void Art::shade(float x, float y, const char* s, uint16_t c, FontId f, int a) const {
   text(x + 1.1f / k_, y + 1.1f / k_, s, 0x0841, f, a), text(x, y, s, c, f, a);
 }
@@ -75,7 +91,8 @@ void Art::printf(float x, float y, uint16_t c, const char* fmt, ...) const {
   va_start(l, fmt), vsnprintf(b, sizeof b, fmt, l), va_end(l);
   text(x, y, b, c);
 }
-float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, bool center, int a, bool measure) const {
+float Art::lines(float x, float y, float w, const char* s, uint16_t c, FontId f, bool center, int a, bool measure, int first, int last) const {
+  int row = 0;
   const float L = line(f) * 1.02f;
   while (*s) {
     const char *e = s, *cut = nullptr;
@@ -91,14 +108,22 @@ float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, 
       if (used > w && cut) break;
       e = q, ++n;
     }
-    if (!measure) {
+    if (!measure && row >= first && row < last) {
       if (center) text(x + (w - width(s, f, ncut)) / 2, y, s, c, f, a, ncut); else text(x, y, s, c, f, a, ncut);
     }
-    y += L;
+    if (row++ >= first) y += L;
     s = cut;
     if (*s == ' ' || *s == '\n') ++s;
   }
   return y;
+}
+float Art::wrap(float x, float y, float w, const char* s, uint16_t c, FontId f, bool center, int a, bool measure) const { return lines(x, y, w, s, c, f, center, a, measure, 0, 1 << 20); }
+int Art::pages(float x, float y, float w, float h, const char* s, uint16_t c, int page, FontId f) const {
+  const float L = line(f) * 1.02f;
+  const int all = (int)(lines(x, 0, w, s, c, f, false, 32, true, 0, 1 << 20) / L + .5f), fit = (int)(h / L), n = fit < 1 ? 1 : (all + fit - 1) / fit;
+  page = page < 0 ? 0 : page >= n ? n - 1 : page;
+  lines(x, y, w, s, c, f, false, 32, false, page * fit, (page + 1) * fit);
+  return n;
 }
 void Art::icon(float x, float y, Icon i, uint16_t c, int a) const {
   if (!ready()) return;
@@ -107,17 +132,12 @@ void Art::icon(float x, float y, Icon i, uint16_t c, int a) const {
 }
 void Art::iconHalf(float x, float y, Icon i, uint16_t c, int al) const {
   if (!ready()) return;
-  const int z = iconSize_, n = z / 2, row = (z + 1) >> 1;
-  const uint8_t* p = blob_ + icon_[i];
-  uint8_t b[128] = {};
-  auto at = [&](int X, int Y) { return p[Y * row + (X >> 1)] >> ((X & 1) * 4) & 15; };
-  for (int Y = 0; Y < n; ++Y)
-    for (int X = 0; X < n; ++X) b[Y * ((n + 1) >> 1) + (X >> 1)] |= (uint8_t)(((at(X * 2, Y * 2) + at(X * 2 + 1, Y * 2) + at(X * 2, Y * 2 + 1) + at(X * 2 + 1, Y * 2 + 1) + 2) >> 2) << ((X & 1) * 4));
-  alpha(u(x) - n / 2, u(y) - n / 2, n, n, b, c, al);
+  const int z = miniSize_;
+  alpha(u(x) - z / 2, u(y) - z / 2, z, z, blob_ + mini_[i], c, al);
 }
 void Art::picture(float x, float y, Picture p, int a) const {
-  if (!ready()) return;
-  const uint8_t* q = blob_ + pic_[p];
+  if (!ready() || (p != P_TITLE && !logo_)) return;
+  const uint8_t* const q = p == P_TITLE ? blob_ + pic_[0] : logo_ + ((const uint32_t*)logo_)[p - P_SMARK];
   uint16_t w, h;
   memcpy(&w, q, 2), memcpy(&h, q + 2, 2);
   const uint16_t* px = (const uint16_t*)(q + 4);
@@ -148,6 +168,10 @@ void Art::picture(float x, float y, Picture p, int a) const {
 }
 void Art::round(float x, float y, float w, float h, uint16_t c, int a) const {
   const int X = u(x), Y = u(y), W = u(x + w) - X, H = u(y + h) - Y;
+  if (k_ < 1.4f) {                               // con pocos puntos, la esquina es uno solo
+    h_.blend(X + 1, Y, W - 2, 1, c, a), h_.blend(X, Y + 1, W, H - 2, c, a), h_.blend(X + 1, Y + H - 1, W - 2, 1, c, a);
+    return;
+  }
   h_.blend(X + 2, Y, W - 4, 1, c, a), h_.blend(X + 1, Y + 1, W - 2, 1, c, a);
   h_.blend(X, Y + 2, W, H - 4, c, a);
   h_.blend(X + 1, Y + H - 2, W - 2, 1, c, a), h_.blend(X + 2, Y + H - 1, W - 4, 1, c, a);
