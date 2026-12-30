@@ -832,9 +832,11 @@ int Multitud::crossing(Obstacle* o, int max, V3 focus) const {
 }
 // ---- Dibujo ----
 bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
-  if (!on || !out || !fig_->ready() || p.caido >= 0 || p.role != Role::Civil || p.body.fade < 1) return false;
+  if (!on || !out || !fig_->ready() || p.caido >= 0 || p.body.fade < 1) return false;
   const V3 e = w.eye();
-  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz, near = fminf(4.5f + (kManFigure - 4.5f) * w.lod(), cerca), slack = pedId_[slot] == p.id && pedLod_[slot] ? 1 - kLodSlack : 1 + kLodSlack;
+  const float dx = p.p.x - e.x, dz = p.p.z - e.z, d2 = dx * dx + dz * dz;
+  const bool agente = p.role != Role::Civil;
+  const float near = agente ? kAgentFigure : fminf(4.5f + (kManFigure - 4.5f) * w.lod(), cerca), slack = pedId_[slot] == p.id && pedLod_[slot] ? 1 - kLodSlack : 1 + kLodSlack;
   pedLod_[slot] = d2 >= near * near * slack * slack;
   if (!pedLod_[slot]) return false;
   int frame;
@@ -846,9 +848,10 @@ bool Multitud::sketch(Gfx& G, const WorldView& w, const Ped& p, int slot) {
     case Anim::Phone: frame = FP_PHONE; break;
     case Anim::Sit: frame = FP_SIT; break;
     case Anim::Wave: frame = FP_WAVE; break;
+    case Anim::Cower: if (d2 < 81) return false; frame = FP_SIT; break;   // encogido de miedo: de lejos, el mismo bulto que en cuclillas
     default: return false;
   }
-  if (p.gear && p.gear != G_PHONE) return false;
+  if (p.gear && p.gear != G_PHONE && !(agente && p.gear == G_BATON)) return false;   // un arma en la mano se tiene que ver; la porra, a esa distancia, no llega a un punto
   const V3 m{p.p.x, p.p.y + 1, p.p.z};
   if (!G.visible(m, 1.15f) || G.covered(m, .45f, .95f, .8f)) return true;
   const int sub = fig_->person(p.look.body);

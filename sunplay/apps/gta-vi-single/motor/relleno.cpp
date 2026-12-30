@@ -646,7 +646,7 @@ GP4_HOT __attribute__((noinline)) void charco(const STri& t, const Target& T, in
 constexpr float kInv[33] = {0, 1, 1 / 2.f, 1 / 3.f, 1 / 4.f, 1 / 5.f, 1 / 6.f, 1 / 7.f, 1 / 8.f, 1 / 9.f, 1 / 10.f, 1 / 11.f, 1 / 12.f, 1 / 13.f, 1 / 14.f, 1 / 15.f, 1 / 16.f,
                             1 / 17.f, 1 / 18.f, 1 / 19.f, 1 / 20.f, 1 / 21.f, 1 / 22.f, 1 / 23.f, 1 / 24.f, 1 / 25.f, 1 / 26.f, 1 / 27.f, 1 / 28.f, 1 / 29.f, 1 / 30.f, 1 / 31.f, 1 / 32.f};
 template <int TX, bool Q = false>
-GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
+GP4_HOT __attribute__((noinline)) bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
   const SQuad& c4 = (const SQuad&)t;             // Q: como en fill
   const int X0 = Q ? c4.x[0] : t.x[0], Y0 = Q ? c4.y[0] : t.y[0], Y1 = Q ? 0 : t.y[1], Y2 = Q ? c4.y[c4.bajo] : t.y[2];
   const int yFirst = (Y0 + 7) >> 4;
@@ -737,7 +737,7 @@ GP4_HOT bool narrow(const STri& t, const Target& T, int yTop, int yBot) {
 // Y para los diminutos, que son casi la mitad: hasta cuatro puntos de ancho. A ese tamano no se aprecia que la textura, la luz o la profundidad
 // cambien por dentro: se miran una vez, en el centro. Los bordes salen de la misma cuenta que en los demas, y encajan con sus vecinos sin huecos
 template <bool Q = false>
-GP4_HOT bool tiny(const STri& t, const Target& T, int yTop, int yBot) {
+GP4_HOT __attribute__((noinline)) bool tiny(const STri& t, const Target& T, int yTop, int yBot) {
   const SQuad& c4 = (const SQuad&)t;
   const float a0 = Q ? c4.iw[0] : t.iw[0], a1 = Q ? c4.iw[1] : t.iw[1], a2 = Q ? c4.iw[2] : t.iw[2], a3 = Q ? c4.iw[3] : a0, lo = minF(minF(a0, a3), minF(a1, a2)), hi = Q ? c4.cerca : maxF(a0, maxF(a1, a2));
   if (hi - lo > lo * .05f) return false;         // muy de canto: la profundidad si importa

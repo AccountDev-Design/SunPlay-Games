@@ -26,5 +26,5 @@ struct LodCount { uint16_t cars[LOD_COUNT] = {}, people[LOD_COUNT] = {}; };   //
 // Fronteras, en metros con el detalle a 1. Las de malla se encogen y se estiran con el ajuste automatico; la de la figura lejana, no
 constexpr float kCarFull = 11, kCarSimple = 30, kCarFigure = 46, kCarFar = 95;   // kCarSimple: entre la malla media y la de lejos, las dos de nivel 1
 constexpr float kCarNearest = 20;                // por poco tiempo que haya, un vehiculo mas cercano que esto lleva malla
-constexpr float kManFigure = 14, kManFar = 55;
+constexpr float kManFigure = 14, kManFar = 55, kAgentFigure = 24;   // un agente conserva la malla hasta mas lejos
 }  // namespace gp4
