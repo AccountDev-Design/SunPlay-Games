@@ -111,7 +111,7 @@ void Caravana::choose(Coche& q) {
   float w[8], sum = 0;
   for (int k = 0; k < n; ++k) {
     const float t = L.turn(q.lane, o[k]);
-    w[k] = fabsf(t) < .6f ? 1.f : .36f;
+    w[k] = fabsf(t) < .6f ? 1.f : fabsf(t) > 2.6f ? .03f : .36f;
     if (L.E(q.lane).lanes > 1 && (Lanes::idx(q.lane) ? t > .6f : t < -.6f)) w[k] *= .02f;   // giro desde el carril equivocado
     if (L.E(o[k]).cls == WC_RURAL && L.E(q.lane).cls != WC_RURAL) w[k] *= .35f;
     if (L.E(o[k]).cls == WC_AVENUE) w[k] *= 1.3f;

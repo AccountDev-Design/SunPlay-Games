@@ -54,7 +54,7 @@ int main(int argc, char** argv) {
       k = o < k ? k : k;
     }
     const uint64_t before = m.done;
-    while (m.done == before && C.frames - f0 < 30 * 60 * 14) {
+    while (m.done == before && C.frames - f0 < 30 * 60 * 25) {
       bot.update(1 / 30.f, g, in);
       Input now_ = in;
       now_.held |= bot.taps, now_.pressed = bot.taps;
@@ -69,6 +69,21 @@ int main(int argc, char** argv) {
         const int c = s.player.car();
         const int e = s.world->nearestEdge(p.x, p.z, 60, nullptr, nullptr, p.y);
         printf("  t %4d paso %2d (%.0f %.1f %.0f) %s v %.1f salud %.0f/%.0f gps %.0f m tramo %d cls %d estr %d atasco %.0f\n", (C.frames - f0) / 30, m.step() ? (int)m.step()->op : -1, p.x, p.y, p.z, s.inside() >= 0 ? "dentro" : c >= 0 ? "coche" : "a pie", s.player.speed(), c >= 0 ? s.cars[c].health : 0, s.player.health, s.gps.on ? s.gps.meters : -1, e, e >= 0 ? s.world->edge[e].cls : -1, s.crime.wanted.stars(), bot.ap.stuck);
+        if (getenv("COLA")) for (int k = 0; k < Vehicles::kMax; ++k) {   // quien espera a quien, a menos de 60 m
+          const Vehicle& c = s.cars[k];
+          if (c.mode == CarMode::None || hypotf(c.p.x - p.x, c.p.z - p.z) > 60) continue;
+          const Driver& D = s.traffic.driver(k);
+          printf("       #%d clase %d modo %d (%.1f %.1f) v %.1f rumbo %.1f", k, (int)c.kind, (int)c.mode, c.p.x, c.p.z, c.speed(), c.yaw);
+          if (D.on) { const Lane l = D.lane; const WorldData& w = *s.world; const WEdge& E = w.edge[Lanes::edge(l)]; const int n = Lanes::dir(l) ? E.a : E.b; printf(" tramo %d.%d s %.1f de %.1f, nudo %d tipo %d brazos %d, curva %d paso %d espera %.0f tapado %.1f obst %d sale %d", Lanes::edge(l), Lanes::dir(l), D.s, s.traffic.lanes.stopAt(l), n, w.node[n].type, w.node[n].narms, D.inCurve, D.granted, D.wait, D.blocked, D.obstacle, D.next < 0 ? -1 : Lanes::edge(D.next)); }
+          if (D.on && D.wait > 60 && D.next >= 0) {   // por que no le dejan pasar
+            Traffic& T = s.traffic;
+            const int n = T.lanes.endNode(D.lane), arm = T.lanes.armOf(n, Lanes::edge(D.lane), Lanes::dir(D.lane) ? 0 : 1);
+            printf(" | luz %d salida %d largo %.1f", T.color_[n * 8 + arm], T.exitRoom(k), T.lanes.length(D.next));
+            for (const Traffic::Pass& q : T.pass_) if (q.car >= 0 && q.node == n) printf(" [cruza #%d de %d a %d]", q.car, Lanes::edge(q.from), Lanes::edge(q.to));
+          }
+          puts("");
+        }
+        if (getenv("PASO") && m.camCar >= 0) { const Driver& D = s.traffic.driver(m.camCar); const Vehicle& c = s.cars[m.camCar]; printf("       coche %.0f %.0f v %.1f modo %d tramo %d s %.0f curva %d paso %d camino %d/%d meta %.0f llegado %d pausa %.1f espera %.0f ritmo %.2f\n", c.p.x, c.p.z, c.speed(), (int)c.mode, D.lane < 0 ? -1 : Lanes::edge(D.lane), D.s, D.inCurve, D.granted, D.ipath, D.npath, D.goalS, D.arrived, D.pause, D.wait, D.pace); }
         if (getenv("PASO")) { V3 q = m.target; q.y = p.y; printf("       meta libre %d, aqui libre %d, camino %zu/%zu, teclas %x\n", Autopilot::clear(s, q), Autopilot::clear(s, p), bot.ap.at, bot.ap.way.size(), in.held); { const V3 z = Autopilot::ahead(s.gps, p, 9); printf("       gps n %d first %d a %.0f %.0f; adelante %.1f %.1f, cam %.2f, obj %.0f %.0f\n", s.gps.n, s.gps.first, s.gps.to.x, s.gps.to.z, z.x, z.z, s.cam.yaw, m.target.x, m.target.z); } printf("       estado %d gesto %d pantalla %d pide %d «%s» mover %d habla %d jack %d espera %.1f\n", (int)s.player.state, (int)s.player.body.anim, (int)g.screen, (int)s.prompt().what, s.prompt().text, s.moving(), m.talking(), s.player.jack_, bot.wait); }
         if (getenv("AGENTES")) {                 // que hace la policia que tiene cerca
           printf("       agarre %.2f detencion %d puerta %.1f fuerza %s estado %d menor %d gracia %.0f provoca %.1f\n", s.crime.grab, (int)s.crime.arrest, s.crime.police.doorT_, Amenaza::nombre(s.crime.amenaza.fuerza()), (int)s.player.state, s.crime.minor(), s.grace, s.crime.provoke);

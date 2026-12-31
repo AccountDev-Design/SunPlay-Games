@@ -111,6 +111,7 @@ class Traffic : public PageUser {
     V3 pt[7];
     bool inside = false;
     float r = 1;
+    float t = 0;              // segundos con paso y sin moverse
   };
   struct Light {
     uint8_t phase, nphase, arms;

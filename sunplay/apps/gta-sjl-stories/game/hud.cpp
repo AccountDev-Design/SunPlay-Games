@@ -258,7 +258,7 @@ void Game::hud(float dt) {
       const int q = (int)(hurt * (float)(14 - i * 2));
       art.blend(k, k, 400 - 2 * k, 3, Red, q), art.blend(k, 237 - k, 400 - 2 * k, 3, Red, q), art.blend(k, k + 3, 3, 234 - 2 * k, Red, q), art.blend(397 - k, k + 3, 3, 234 - 2 * k, Red, q);
     }
-  if (const int bar = (int)((float)h_.h * (mis->talking() ? 26.f : 20 * S.cam.cine.peso) / 240); bar > 0) h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
+  if (const int bar = (int)((float)h_.h * (r.enCine() ? (float)Renderer::kFranja : mis->talking() ? 26.f : 20 * S.cam.cine.peso) / 240); bar > 0) h_.fill(0, 0, h_.w, bar, 0), h_.fill(0, h_.h - bar, h_.w, bar, 0);
   // Minimapa e indicadores pegados a el
   float x, y, W, H;
   const bool map = mapBox(x, y, W, H);

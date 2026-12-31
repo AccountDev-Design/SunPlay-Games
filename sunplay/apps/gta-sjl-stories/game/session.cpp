@@ -86,6 +86,7 @@ Environment Session::environment() const {
   return e;
 }
 void Session::go(Go g, int id, V3 p, float yaw, float hours) {
+  if (g == Go::Hours && go_ != Go::None && !atBlack_) { goHours_ += hours; return; }   // ya iba a otro sitio (repetir una mision que empieza a cierta hora): las dos cosas a la vez
   go_ = g, goId_ = id, goP_ = p, goYaw_ = yaw, goHours_ = hours;
   wantBlack_ = true, atBlack_ = false, wait_ = 0;
 }
@@ -96,6 +97,10 @@ const char* Session::street() const {
     if (flat({world->place[i].x, 0, world->place[i].z}, p) < 32) return world->str(world->place[i].name);
   const int e = world->nearestEdge(p.x, p.z, 45);
   const char *s = e >= 0 ? world->str(world->edge[e].name) : "", *h = world->hoodAt(p.x, p.z);
+  // Como en los letreros: Av., Jr., Ca. y Psje.
+  static const struct { const char *largo, *corto; } V[] = {{"Avenida ", "Av. "}, {"Jirón ", "Jr. "}, {"Calle ", "Ca. "}, {"Pasaje ", "Psje. "}};
+  static char corto[64];
+  for (const auto& v : V) if (const size_t n = strlen(v.largo); !strncmp(s, v.largo, n)) return snprintf(corto, sizeof corto, "%s%s", v.corto, s + n), corto;
   return *s ? s : *h ? h : kZoneName[world->zoneAt(p.x, p.z)];   // muchas calles de ladera no tienen nombre: queda el barrio
 }
 float Session::trafficDensity() const {
@@ -357,6 +362,11 @@ V3 Session::outside(const WPoi& q) const {
   return p;
 }
 void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
+  if (go_ != Go::Hours && goHours_ > 0) {
+    const float h = weather.hour() + goHours_;
+    if (h >= 24) weather.setDay(weather.day() + 1);
+    weather.setHour(h);
+  }
   switch (go_) {
     case Go::Enter:
       poi_ = goId_;

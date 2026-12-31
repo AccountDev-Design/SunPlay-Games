@@ -39,26 +39,35 @@ void Traffic::pageIn(int slot) {
     if (k.type != WN_SIGNAL || !k.narms) { L = Light{}; memset(color_ + n * 8, 0, 8); continue; }
     if (L.nphase && L.arms == k.narms) continue;
     L = Light{}, L.arms = k.narms;
-    // Cada fase da paso a dos brazos enfrentados; los sueltos tienen fase propia.
+    // Cada fase da paso a dos brazos enfrentados; los sueltos tienen fase propia. Las calzadas que solo salen del cruce no gastan fase: van con la que entra a su lado
     float a[8];
+    bool sale[8] = {};
     for (int i = 0; i < k.narms && i < 8; ++i) {
       const int ar = w_->arm[k.firstArm + i];
       const WEdge& E = w_->edge[ar >> 1];
       const V3 p = w_->along(ar >> 1, ar & 1 ? E.len - fminf(E.len, 15) : fminf(E.len, 15), 0);
-      a[i] = atan2f(p.z - k.z, p.x - k.x);
+      a[i] = atan2f(p.z - k.z, p.x - k.x), sale[i] = E.oneway && !(ar & 1);
       L.group[i] = 255;
     }
     for (int i = 0; i < k.narms && i < 8; ++i) {
-      if (L.group[i] != 255) continue;
+      if (L.group[i] != 255 || sale[i]) continue;
       int best = -1;
       float bd = .75f;
       for (int j = i + 1; j < k.narms && j < 8; ++j) {
         const float d = fabsf(fabsf(wrap(a[i] - a[j])) - PI);
-        if (L.group[j] == 255 && d < bd) bd = d, best = j;
+        if (L.group[j] == 255 && !sale[j] && d < bd) bd = d, best = j;
       }
       L.group[i] = L.nphase;
       if (best >= 0) L.group[best] = L.nphase;
       ++L.nphase;
+    }
+    for (int i = 0; i < k.narms && i < 8; ++i) if (sale[i]) {
+      float bd = 9;
+      for (int j = 0; j < k.narms && j < 8; ++j) if (!sale[j]) {
+        const float d = fabsf(wrap(a[i] - a[j])), o = fminf(d, PI - d + .2f);   // la de al lado o, si no, la de enfrente
+        if (o < bd) bd = o, L.group[i] = L.group[j];
+      }
+      if (L.group[i] == 255) L.group[i] = 0;
     }
     if (!L.nphase) L.nphase = 1;
     L.phase = (uint8_t)(n % L.nphase);
@@ -174,6 +183,7 @@ int Traffic::create(ModelKind k, int paint, Lane l, float s, Temper t, Job job) 
   d.job = job;
   d.rear = f - dir * (D.frontZ - D.rearZ);
   d.v = lanes.E(l).speed * .6f;
+  release(i);
   (*v_)[i].driver = (uint8_t)(1 + rng_.i(200));
   if (lanes.E(l).cls == WC_HIGHWAY) d.v = lanes.E(l).speed * .85f;
   if (k == CarKind::Police) (*v_)[i].police = 1, (*v_)[i].mate = (uint8_t)(1 + rng_.i(200));  // patrullan de dos en dos
@@ -208,7 +218,7 @@ void Traffic::chooseNext(int i) {
     float w[8], sum = 0;
     for (int k = 0; k < n; ++k) {
       const float t = lanes.turn(d.lane, o[k]);
-      w[k] = fabsf(t) < .6f ? 1.f : .42f;
+      w[k] = fabsf(t) < .6f ? 1.f : fabsf(t) > 2.6f ? .03f : .42f;       // dar la vuelta en un cruce, casi nadie
       if (lanes.E(d.lane).lanes > 1 && (Lanes::idx(d.lane) ? t > .6f : t < -.6f)) w[k] *= .02f;  // giro desde el carril equivocado
       if (lanes.E(o[k]).cls == WC_RURAL && lanes.E(d.lane).cls != WC_RURAL) w[k] *= .35f;
       if (w_->air(Lanes::edge(d.lane)) != w_->air(Lanes::edge(o[k])) && !(v_->fleet.car && (*v_)[i].fleet >= 0 && v_->fleet.car[(*v_)[i].fleet].zone == 4)) w[k] *= .3f;  // la autopista, para quien va lejos
@@ -305,7 +315,7 @@ bool Traffic::exitRoom(int i) const {
     float sp = 0;
     if (const float g = d.job == Job::Emergency ? 1e9f : caravana->gap(d.next, -.5f, sp) - .5f; g < 1e8f) any = true, first = fminf(first, g + (sp > 3 ? sp * 1.5f : 0));
   }
-  if (room < L + 4) return !any;
+  if (room < L + 4) return !any || (d.wait > 30 && first > L * .55f);   // tramo corto: vacio; y si no se deshace, con que quepa el morro
   return first > need;
 }
 bool Traffic::request(int i, float dist) {
@@ -320,6 +330,8 @@ bool Traffic::request(int i, float dist) {
     const int c = color_[n * 8 + arm];
     if (c == 0 || (c == 1 && dist > d.v * d.v / 5.5f)) return false;
   }
+  // Con otro delante que aun no tiene paso, reservar el cruce solo sirve para cerrarselo a los demas
+  for (int j = 0; j < Vehicles::kMax; ++j) if (const Driver& q = d_[j]; j != i && q.on && !q.inCurve && !q.granted && q.lane == d.lane && q.s > d.s && (*v_)[j].mode == CarMode::Rail) return false;
   if (!exitRoom(i)) {
     d.ticket = ticket_++;  // cede el turno: su salida esta llena
     return false;
@@ -341,7 +353,7 @@ bool Traffic::request(int i, float dist) {
   };
   // Quien lleva un destino (el taxi, a quien hay que seguir en una mision) no puede quedarse atrapado para siempre: pasado un rato, los que se han quedado clavados a medio
   // cruce solo cuentan donde estan, no en todo lo que les falta por recorrer
-  const bool harto = d.goalS >= 0 && d.wait > 10;
+  const bool harto = d.wait > (d.goalS >= 0 ? 10 : 24);   // y los demas, si se alarga: de un nudo asi se sale de uno en uno
   auto estorba = [&](int j) {
     const Vehicle& c = (*v_)[j];
     if (d_[j].wait < 6) return true;
@@ -351,8 +363,11 @@ bool Traffic::request(int i, float dist) {
     for (const V3& a : at) for (int x = 0; x < 7; ++x) if (dist2(a, p.pt[x]) < R * R || (x < 6 && dist2(a, (p.pt[x] + p.pt[x + 1]) * .5f) < R * R)) return true;
     return false;
   };
+  // Entre dos calzadas hay tramos de tres o cuatro metros: la cola no llega a salir de un cruce cuando ya se pide el siguiente. Lo reservado en los de antes se suelta aqui, y a uno mismo no se le espera
+  const int de = lanes.startNode(d.lane);
+  for (Pass& q : pass_) if (q.car == i && q.node != de) q = Pass{};
   for (const Pass& q : pass_)
-    if (q.car >= 0 && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r) && !(harto && !estorba(q.car))) return false;
+    if (q.car >= 0 && q.car != i && q.node == n && q.from != d.lane && cross(p.pt, p.r, q.pt, q.r) && !(harto && !estorba(q.car))) return false;
   if (caravana && !harto && caravana->busy(n, p.pt, 7, p.r, d.lane)) return false;
   const bool ring = k.type == WN_RING, fromRing = lanes.E(d.lane).cls == WC_RING;
   for (int j = 0; j < Vehicles::kMax; ++j) {
@@ -853,10 +868,11 @@ void Traffic::embody(int i, int id) {
 }
 void Traffic::populate(float dt, const Context& c) {
   spawnT_ -= dt;
-  int active = 0;
+  int active = 0, parados = 0;
   for (int i = 0; i < Vehicles::kMax; ++i)
-    if (d_[i].on && d_[i].job == Job::Wander) ++active;
+    if (d_[i].on && d_[i].job == Job::Wander) ++active, parados += d_[i].wait > 22;
   int want = std::min(limit, (int)(c.density * limit * ease + .5f));
+  want = std::max(std::min(want, 8), want - parados);   // si las avenidas ya no tragan, dejan de llegar carros hasta que se despejen
   if (guests) want = std::max(std::min(want, 5), want - guests * 2);  // las patrullas ocupan el sitio, no se suman
   for (int i = 0; i < Vehicles::kMax; ++i) {
     Driver& d = d_[i];
@@ -864,6 +880,8 @@ void Traffic::populate(float dt, const Context& c) {
     Vehicle& k = (*v_)[i];
     const float q = sqrtf(dist2(k.p, c.focus));
     const bool stuck = d.blocked > 38 || (k.mode == CarMode::Loose && d.recover > 25);
+    // Un nudo que no se deshace en minuto y medio se aclara en cuanto nadie lo ve
+    if (d.blocked > 90 && q > 16 && !c.gfx->visible({k.p.x, k.p.y + 1, k.p.z}, 8)) { ++stats.recycled, letGo(i), --active; continue; }
     if (q > 290 || (((stuck && q > 45) || (active > want && q > 110) || q > 215) && hiddenFrom(c, k.p, 6))) {
       if (stuck) ++stats.recycled;
       letGo(i);
@@ -917,7 +935,9 @@ void Traffic::swap(const Context& c, int active) {
     const float k = clampf((r.x * sweep.x + r.z * sweep.z) / s2, 0, 1), x = r.x - sweep.x * k, z = r.z - sweep.z * k;
     return sqrtf(x * x + z * z);
   };
-  const int most = guests ? std::max(std::min(limit, 6), limit - guests * 2) : limit;
+  int parados = 0;                               // si las avenidas ya no tragan, dejan de tomar cuerpo mas carros hasta que se despejen
+  for (int i = 0; i < Vehicles::kMax; ++i) parados += d_[i].on && d_[i].job == Job::Wander && d_[i].wait > 22;
+  const int tope = std::max(std::min(limit, 8), limit - parados), most = guests ? std::max(std::min(tope, 6), tope - guests * 2) : tope;
   reach_ = clampf(reach_ + (active > most ? -.4f : active < most - 3 ? .06f : 0), 26, 48);
   for (int i = 0, done = 0; i < Vehicles::kMax && done < 2; ++i) {
     const Driver& d = d_[i];
@@ -1094,6 +1114,10 @@ int Traffic::spawnGoto(ModelKind k, int paint, V3 from, V3 to, Job job, Temper t
   if (i < 0) return -1;
   d_[i].v = 0;
   if (!route(i, to)) {
+    if (!vi::mundo->loaded(to.x, to.z)) {        // el destino aun no esta cargado: espera a que le marquen el primer trozo del camino
+      d_[i].npath = d_[i].ipath = 0, d_[i].goalS = -1, d_[i].pause = 1.5f;
+      return i;
+    }
     d_[i] = Driver{};
     v_->remove(i);
     return -1;
@@ -1106,6 +1130,12 @@ void Traffic::update(float dt, const Context& c, const Obstacle* obs, int nobs) 
   lights(dt);
   if (frame_ % 30 == 0) planner.decay(dt * 30);
   for (Avoid& a : avoid_) a.t = fmaxf(0, a.t - dt);
+  for (Pass& q : pass_) if (q.car >= 0) {        // reservas de quien ya no esta en ese cruce: encadenando tramos de pocos metros no le da tiempo a soltarlas
+    Driver& d = d_[q.car];
+    q.t = d.v < .3f && !d.inCurve && d.granted && d.lane == q.from ? q.t + dt : 0;
+    if (q.t > 6) { d.granted = false, d.ticket = 0, q = Pass{}; continue; }   // tenia paso y no puede usarlo: que pase otro
+    if (!d.on || (d.lane != q.from && d.lane != q.to && lanes.startNode(d.lane) != q.node)) q = Pass{};
+  }
   stats.near = stats.mid = stats.active = stats.maxWait = 0;
   for (int i = 0; i < Vehicles::kMax; ++i) {
     Driver& d = d_[i];

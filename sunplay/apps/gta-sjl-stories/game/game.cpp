@@ -955,7 +955,7 @@ void Game::avanza(float dt, const Input& in) {
         (void)was;
         break;
       }
-      S.drawPlay(), scene_ = true;
+      r.cine(true), S.drawPlay(), scene_ = true;
       break;
     }
     case Screen::Play:
@@ -966,7 +966,7 @@ void Game::avanza(float dt, const Input& in) {
       break;
     case Screen::Photo:
       photoMode(dt, in);
-      S.drawPlay(), scene_ = true;
+      r.cine(false), S.drawPlay(), scene_ = true;
       break;
     case Screen::Map: break;  // el mapa ocupa toda la imagen
     case Screen::Bench: {
@@ -977,7 +977,7 @@ void Game::avanza(float dt, const Input& in) {
         applySettings(), toMenu(), go(Screen::Bench);
         benchState_ = queue->post(doBench, this) ? 1 : 3;
       } else if (pasada->on) S.step(step, use, true);
-      S.drawPlay(), scene_ = true;
+      r.cine(false), S.drawPlay(), scene_ = true;
       break;
     }
     default:
@@ -996,7 +996,7 @@ void Game::avanza(float dt, const Input& in) {
         S.cam.forced = true;
         S.cam.manual = Camera{c + V3{sinF(a) * 6.4f, 1.5f, cosF(a) * 6.4f}, c + V3{-cosF(a) * 1.5f, .15f, sinF(a) * 1.5f}, 44, .2f, 1100};
       }
-      S.drawPlay();
+      r.cine(false), S.drawPlay();
       if (screen == Screen::Store && page_ >= 1 && preview_ >= 0) {
         Vehicle v;
         v.kind = catalogue.kind(preview_), v.paint = (uint8_t)(storeAt_ & 15), v.mode = CarMode::Parked;
@@ -1013,6 +1013,7 @@ void Game::dibuja() {
   if (!toca_) return;
   toca_ = false;
   Session& S = *s;
+  r.cine(mis->talking());                        // hablando con alguien tambien hay franjas
   S.draw(S.cam.camera());
   if (cfg.markers && !mis->talking()) mis->drawWorld(*r.gfx, S.view);
   scene_ = true;

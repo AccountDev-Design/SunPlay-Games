@@ -58,7 +58,7 @@ class RoutePlanner {
   float *cost_ = nullptr, *jam_ = nullptr, (*end_)[2] = nullptr;
   int16_t* prev_ = nullptr;
   uint8_t* done_ = nullptr;
-  static constexpr int kOut = 6, kHeap = 5000;
+  static constexpr int kOut = 7, kHeap = 5000;   // cruces de hasta ocho calles
   static constexpr int16_t kStale = -2;
   void link(int u);
   struct Link {

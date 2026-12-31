@@ -907,6 +907,8 @@ void CrimeSystem::surrender() {
 void CrimeSystem::beginArrest(int officer) {
   if (busted || (holds() && arrest != Arrest::Surrender)) return;
   arrest = Arrest::Approach, arrestT_ = 0, cop_ = officer, grab = 1, step_ = 0;
+  // Quien se ha entregado ya no es una amenaza: los que lo rodean enfundan, y a esposar se va con las manos libres
+  if (officer >= 0) for (Ped& p : s_->crowd.ped) if (p.on && p.role != Role::Civil && p.role != Role::Crew && isGun(p.gear) && flat(p.p, s_->player.p) < 40) p.gear = G_NONE;
   s_->player.hold(Anim::HandsUp, s_->player.yaw);
   for (Bolt& s : fx.shot) s.t = 0;
   trato(caso("poli.detiene"), s_->dialogo.peaton(officer), "Policía");
@@ -1032,7 +1034,9 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
   arresting(dt);
   {  // cuanta fuerza toca: antes de que piense ningun agente, y la misma para todos
     const float v = fabsf(P.speed());
-    amenaza.update(dt, {wanted.stars(), police.seen(), isGun(gear) && ammo > 0 && P.car() < 0 && P.state == PState::Foot, provoke > 0, P.car() >= 0 ? v > 6 : v > 2.6f});
+    // Huir es correr porque se quiere: el empujon de un golpe o de un disparo no cuenta, o quedarse quieto no serviria para entregarse
+    const bool anda = in.held & (1u << A_FORWARD | 1u << A_BACK | 1u << A_LEFT | 1u << A_RIGHT);
+    amenaza.update(dt, {wanted.stars(), police.seen(), isGun(gear) && ammo > 0 && P.car() < 0 && P.state == PState::Foot, provoke > 0, P.car() >= 0 ? v > 6 : anda && v > 2.6f});
   }
   police.update(dt);
   if (!holds()) {

@@ -214,7 +214,7 @@ const Step B4[] = {  // Una deuda pendiente
     D("Mateo", "Yo no te pedí eso."),
     D("Kike", "Por eso mismo me lo debes. Hay un señor que se me esconde. Averigua dónde guarda su carro. Solo eso."), SIGUE,
     AUTO("Bar El Rinconcito", "el carro de Kike", DE_KIKE), SUBE("Subir al carro de Kike"),
-    {Op::Tail, "Bar El Rinconcito", "#Mercado Mariscal Cáceres", 12, 130, auto_(CarKind::Suv, 6, 118)},
+    {Op::Tail, "Bar El Rinconcito", "Cochera Los Halcones", 12, 130, auto_(CarKind::Suv, 6, 118)},
     D("Mateo", "Hay una silla de bebé en el asiento de atrás. Es una familia."),
     D("Kike", "¿Y? ¿Dónde para?"),
     D("Mateo", "Lo perdí. Se me fue en el semáforo."),
@@ -419,7 +419,7 @@ const Step G2[] = {  // Primer dia
     D("Don Hilario", "Este carrito es de una clienta. Le cambiamos frenos. Llévaselo a San Carlos sin un rasguño, que ella cuenta los rasguños."),
     D("Mateo", "¿Me lo confía?"),
     D("Don Hilario", "Te confío el carro. La confianza grande viene después."), SIGUE,
-    AUTO(TALLER, "el carro de la clienta", CLIENTE), SUBE("Subir al carro de la clienta"), {Op::Fragile, nullptr, "La clienta contó los rasguños.", 72},
+    AUTO(TALLER, "el carro de la clienta", CLIENTE), SUBE("Subir al carro de la clienta"), {Op::Fragile, nullptr, "La clienta contó los rasguños.", 60},
     IR("#Mercado San Carlos", "Entregar el carro en el mercado San Carlos", 18, EN_ESE), VIENE("#Mercado San Carlos", "Vecina"), HABLAN,
     D("Vecina", "Ni una rayita. ¿Y tú eres nuevo? Dile a Hilario que mande siempre al mismo."),
     D("Mateo", "Le digo, señora. Muchas gracias."), SIGUE, PAGO(60), D("Mateo", "Sesenta soles. Pesan. Mamá tenía razón."), FIN};
@@ -572,7 +572,7 @@ const Step K5[] = {  // Una celebracion familiar
     D("Carmen", "La torta está en la galería de Los Jardines y tu hermana llega a las siete. No puede sospechar."),
     D("Mateo", "Le debo un cumpleaños desde los dieciséis, ma. Esta torta no se me cae."), SIGUE,
     AUTO(CASA, "el carro prestado de Don Hilario", VIEJO), SUBE("Subir al carro"),
-    IR("Pollería El Buen Sabor", "Recoger el pollo en San Carlos", 18, EN_ESE), {Op::Fragile, nullptr, "La comida quedó por todo el carro.", 66},
+    IR("Pollería El Buen Sabor", "Recoger el pollo en San Carlos", 18, EN_ESE), {Op::Fragile, nullptr, "La comida quedó por todo el carro.", 52},
     IR("Galería Canto Grande", "Recoger la torta en Canto Grande", 18, EN_ESE), {Op::Timer, nullptr, "Lucero llegó antes que la torta.", -7.5f},
     IR(CASA, "Volver a casa antes que Lucero", 18, EN_ESE), {Op::NoTimer}, CINE(28), FIN};
 const Step K6[] = {  // Decisiones para el futuro

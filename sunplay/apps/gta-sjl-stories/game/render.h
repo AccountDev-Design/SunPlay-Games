@@ -37,7 +37,12 @@ struct Renderer {
   bool doble() const { return true; }
   bool espera() const { return recien_; }         // antes de dibujar hay que esperar a que la pantalla suelte la anterior
   void siguiente();                               // tras entregar una imagen
+  // Con las franjas negras de cine, lo que tapan ni se pinta: 56 filas menos de 240. Entre dos imagenes. Quien dibuja los indicadores pone las franjas si enCine()
+  static constexpr int kFranja = 28;              // filas arriba y otras tantas abajo: dos trozos justos de los que reparte Gfx
+  void cine(bool si);
+  bool enCine() const { return cine_; }
  private:
+  bool cine_ = false;
   int turno_ = 0;
   bool recien_ = true;
 };

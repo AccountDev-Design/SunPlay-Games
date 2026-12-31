@@ -156,7 +156,8 @@ float Missions::limitFor(const Step* q, float speed) const {
 void Missions::circuitTimes(int c, float& gold, float& limit) const {
   float m = 0;
   for (int i = 1; i < kCircuit[c].n; ++i) m += roadTo(control(c, i - 1), control(c, i));
-  gold = m / 21 + 4, limit = m / 11.5f + 15;
+  static const float kRitmo[] = {6.5f, 11.5f, 8, 8, 7.5f};   // m/s: por los pasajes del barrio no se corre como por Proceres
+  gold = m / (kRitmo[c] * 1.8f) + 4, limit = m / kRitmo[c] + 15;
 }
 int Missions::pedOf(const char* w) const {
   for (int k = 0; k < kCast; ++k)
@@ -225,7 +226,7 @@ bool Missions::startDelivery() {
   failed_ = false;
   const V3 at = s_->where();
   int n = 0;
-  dyn_[n++] = {Op::Car, "$7", "la furgoneta de reparto", 0, 0, (int)CarKind::Van | 1 << 8 | 439 << 16};
+  dyn_[n++] = {Op::Car, "$7", "la furgoneta de reparto", 0, 0, (int)CarKind::Van | 1 << 8 | (171 + 1) << 16};
   dynP_[7] = at;
   dyn_[n++] = {Op::Board, "Subir a la furgoneta de reparto", nullptr};
   V3 from = at;
@@ -838,7 +839,9 @@ void Missions::update(float dt, const Input& in) {
       guia_.update(dt, p, s.cars[tail_].yaw, true);
       if (guia_.ready() && (guiaT_ -= dt) <= 0 && !D.inCurve) {
         guiaT_ = 1.2f;
+        const V3 fin = anchor(q.b);
         if (guia_.meters < 34) D.arrived = true;
+        else if (vi::mundo->loaded(fin.x, fin.z)) { if (!D.npath || (D.goalS < 0 && D.npath - D.ipath < 3)) s.traffic.route(tail_, fin); }   // ya se ve entero: de una vez
         else if (D.npath - D.ipath < 3 || D.arrived) {
           D.arrived = false, D.goalS = -1;
           float m = 0;
@@ -848,7 +851,14 @@ void Missions::update(float dt, const Input& in) {
             if (m > 210 || !vi::mundo->loaded(guia_.line[i + 1].x, guia_.line[i + 1].z)) break;
             far = i + 1;
           }
-          if (far < guia_.n && s.traffic.route(tail_, {guia_.line[far].x, p.y, guia_.line[far].z}) && far + 1 < guia_.n) D.goalS = -1;   // no se para en los puntos intermedios
+          V3 hasta{guia_.line[far].x, p.y, guia_.line[far].z};
+          // La linea va de cruce en cruce, y en un cruce la calle mas cercana puede ser la que atraviesa: se apunta a media cuadra y al
+          // lado derecho, que es el sentido en que va; si no, puede dar una vuelta entera para llegar por el otro
+          if (far + 1 < guia_.n && far > 0) {
+            const V3 u = norm(V3{guia_.line[far].x - guia_.line[far - 1].x + 1e-4f, 0, guia_.line[far].z - guia_.line[far - 1].z});
+            hasta.x = (hasta.x + guia_.line[far - 1].x) / 2 - u.z * 1.5f, hasta.z = (hasta.z + guia_.line[far - 1].z) / 2 + u.x * 1.5f;
+          }
+          if (far < guia_.n && s.traffic.route(tail_, hasta) && far + 1 < guia_.n) D.goalS = -1;   // no se para en los puntos intermedios
         }
       }
       count = (int)d, total = (int)q.y;

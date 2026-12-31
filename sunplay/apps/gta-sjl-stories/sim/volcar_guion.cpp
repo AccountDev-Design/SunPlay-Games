@@ -20,4 +20,5 @@ int main() {
   for (int s = 0; s < kScenes; ++s)
     for (int t = 0; t < kScene[s].ntake; ++t)
       if (const Take& k = kScene[s].take[t]; k.line) printf("%d\t%s\n", character(kScene[s].actor[k.actor].who).voice, k.line);
+  printf("%d\tEstá bien. Me rindo.\n", character("Mateo").voice);   // al entregarse (game/crime/crime.cpp)
 }

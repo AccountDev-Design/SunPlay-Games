@@ -63,10 +63,10 @@ const Take k13[] = {V({3.4f, 2.0f, 3.4f}, {-.4f, 1.2f, -.4f}, {2.8f, 1.9f, 2.9f}
 // ---- 14: el dia de la detencion ------------------------------------------------------------------------------------------------------------------
 const Actor a14[] = {{"Mateo", .1f, 2.4f, .1f, Anim::HandsUp, 99, 1}, {"Rojas", 1.5f, 4.2f, -2.7f, Anim::Idle, 99, 1}, {"Capitana Medina", -1.4f, 4.6f, 2.8f, Anim::Idle, 99, 1}, {"Carmen", 1.0f, .9f, .2f, Anim::Idle, 99, 1}, {"Julio", -.9f, 1.0f, .1f, Anim::Idle, 99, 1}};
 const Take k14[] = {V({30, 26, 40}, {0, 4, 0}, {18, 16, 28}, {0, 3, 2}, 5.4f, 46), V({-6, 1.6f, 8}, {0, 1.4f, 2}, {-4.4f, 1.6f, 6.6f}, {0, 1.4f, 2.4f}, 4, 42), P(2, -1.4f, 4.6f, 1.0f, -2.0f, "Mateo Salazar. Policía Nacional. Tenemos una orden. Despacio, por favor.", 34, 4.2f), P(0, .1f, 2.4f, .8f, 1.9f, "Estoy aquí. No voy a correr. Mi mamá está adentro, no la asusten.", 28, 4.4f),
-                    P(3, 1.0f, .9f, -1.2f, 2.0f, "¡Es mi hijo! ¡Es mi hijo!", 30, 3.6f, 1.42f), P(4, -.9f, 1.0f, 1.3f, 1.9f, "Déjalo, Carmen. Está haciendo lo correcto. Por primera vez en mucho tiempo.", 28, 5), P(1, 1.5f, 4.2f, -1.6f, -1.5f, "Te dije que quería verte una sola vez, muchacho.", 30, 3.8f), P(N, .1f, 2.4f, .5f, 1.5f, nullptr, 22, 5)};
+                    P(3, 1.0f, .9f, 1.5f, 1.3f, "¡Es mi hijo! ¡Es mi hijo!", 30, 3.6f, 1.42f), P(4, -.9f, 1.0f, -1.7f, 1.4f, "Déjalo, Carmen. Está haciendo lo correcto. Por primera vez en mucho tiempo.", 28, 5), P(1, 1.5f, 4.2f, -1.6f, -1.5f, "Te dije que quería verte una sola vez, muchacho.", 30, 3.8f), P(N, .1f, 2.4f, .5f, 1.5f, nullptr, 22, 5)};
 // ---- 15: la comisaria: la patrulla cruza el barrio que despierta ---------------------------------------------------------------------------------
 const Actor a15[] = {{"Rojas", 0, 0, 0, Anim::Idle, 99, 0, 0}, {"Capitana Medina", 0, 0, 0, Anim::Idle, 99, 0, 1}, {"Mateo", 0, 0, 0, Anim::Idle, 99, 0, 2}};
-const Take k15[] = {A(N, {6, 3, 9}, {0, 1, 0}, {4.4f, 2.2f, 7}, {0, 1, 0}, 5, 44, nullptr), A(N, {2.1f, 1.40f, -.75f}, {.40f, 1.30f, -.72f}, {1.8f, 1.38f, -.75f}, {.40f, 1.32f, -.72f}, 5, 30, nullptr), A(2, {2.0f, 1.40f, -.75f}, {.40f, 1.32f, -.72f}, {1.7f, 1.38f, -.75f}, {.40f, 1.32f, -.72f}, 4.4f, 28, "Pasamos por la losa. Alguien le había puesto arcos."), V({14, 6, 20}, {0, 3, 0}, {10, 4, 14}, {0, 2.6f, 0}, 5.5f, 44, "Comisaría Bayóvar", 7.4f)};
+const Take k15[] = {A(N, {6, 3, 9}, {0, 1, 0}, {4.4f, 2.2f, 7}, {0, 1, 0}, 5, 44, nullptr), A(N, {-2.6f, 1.9f, 4.4f}, {0, 1.2f, 0}, {-1.7f, 1.75f, 3.9f}, {0, 1.2f, 0}, 5, 34, nullptr), A(2, {1.3f, 1.60f, 2.9f}, {.36f, 1.30f, -.7f}, {1.0f, 1.55f, 2.5f}, {.38f, 1.32f, -.7f}, 4.4f, 26, "Pasamos por la losa. Alguien le había puesto arcos."), V({14, 6, 20}, {0, 3, 0}, {10, 4, 14}, {0, 2.6f, 0}, 5.5f, 44, "Comisaría Bayóvar", 7.4f)};
 // ---- 16: capitulo 4 ------------------------------------------------------------------------------------------------------------------------------
 const Actor a16[] = {{"Mateo", .4f, 4.4f, PI, Anim::Idle}, {"Nico", -1.2f, .8f, .5f, Anim::Idle}, {"Profesor Ramírez", -5.0f, -1.6f, .8f, Anim::Idle}};
 const Take k16[] = {V({5.6f, 2.6f, 4.8f}, {-4, 1, -2}, {4.6f, 2.3f, 4.2f}, {-4, 1, -2}, 5.4f, 56), P(N, .4f, 4.4f, .6f, -2.0f, nullptr, 32, 4), P(1, -1.2f, .8f, 1.3f, 1.8f, "Otro que mira el suelo. Levanta la cabeza, chibolo. El suelo ya lo limpiamos.", 32, 4.2f)};
@@ -364,7 +364,7 @@ bool ScenePlayer::update(float dt, Session& s, bool skip) {
   return true;
 }
 void ScenePlayer::overlay(const Hud& h) const {
-  const int b = h.h * 26 / 240;
+  const int b = Renderer::kFranja;
   if (black_ > 0) h.blend(0, 0, h.w, h.h, 0, (int)(clampf(black_, 0, 1) * 32 + .5f));
   h.fill(0, 0, h.w, b, 0), h.fill(0, h.h - b, h.w, b, 0);
 }

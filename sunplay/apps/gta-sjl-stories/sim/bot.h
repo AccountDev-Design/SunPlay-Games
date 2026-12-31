@@ -5,6 +5,9 @@
 #include "game/game.h"
 namespace gp4 {
 struct Bot {
+  std::vector<V3> huella;                       // por donde ha ido el coche al que sigue
+  size_t hi = 0;
+  int hq = -1;
   Autopilot ap;
   float wait = 0, t = 0, fast = 19, hide = 0;
   int rescues = 0, helper = -1;      // helper: coche prestado para llegar a los sitios
@@ -126,7 +129,7 @@ struct Bot {
     wait -= dt, t += dt;
     in.lookX = in.lookY = 0;
     if (G.screen == Screen::Scene) { release(in); if (wait <= 0) tap(A_PAUSE, 2); return; }
-    if (G.screen == Screen::Phone) { release(in); return tap(A_CANCEL, 1); }   // abrio sin querer la lista de estaciones
+    if (G.screen == Screen::Phone || G.screen == Screen::Shop || G.screen == Screen::Store || G.screen == Screen::Map) { release(in); return tap(A_CANCEL, 1); }   // abrio sin querer una tienda, el taller o la lista de estaciones
     if (s.moving() || G.screen != Screen::Play) return release(in);
     if (m.talking() && !m.optA) { release(in); tap(A_USE, .7f); return; }
     if (s.player.stuck > 14 && s.player.driving()) tap(A_USE, 1), ++rescues;  // como una persona: acepta la grua
@@ -167,7 +170,14 @@ struct Bot {
         break;
       case Op::Tail: {
         if (!anyCar(s, in, dt)) break;
-        const float d = flat(s.cars[m.camCar].p, s.player.pos());
+        const V3 z = s.cars[m.camCar].p;
+        const float d = flat(z, s.player.pos());
+        // Va por donde ha pasado el otro, como quien lo esta viendo
+        if (hq != m.camCar || huella.empty() || flat(huella.back(), z) > 60) huella.clear(), hq = m.camCar, hi = 0;
+        if (huella.empty() || flat(huella.back(), z) > 3) huella.push_back(z);
+        for (size_t k = hi; k < huella.size() && k < hi + 12; ++k) if (flat(huella[k], s.player.pos()) < flat(huella[hi], s.player.pos())) hi = k;
+        s.gps.first = 0, s.gps.n = 0, s.gps.to = z, s.gps.meters = d;
+        for (size_t k = hi; k < huella.size() && s.gps.n < 200; ++k) s.gps.line[s.gps.n++] = {huella[k].x, huella[k].z};
         ap.drive(s, in, dt, 1, d < 20 ? 0.f : d < 40 ? 9.f : d < 60 ? 15.f : 26.f);
         break;
       }

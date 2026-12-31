@@ -38,6 +38,7 @@ float Crowd::walkLat(int e, float u) const {
   return pasoLibre(E, u);  // libre de farolas y arboles
 }
 V3 Crowd::onPath(const Ped& p, float s) const {
+  if (p.edge < 0) return p.p;                    // se ha quedado sin acera (lo que habia se ha descargado): su sitio es donde esta
   V3 q = w_->along(p.edge, s, p.side * walkLat(p.edge, p.u));
   q.y += .14f;
   return q;
@@ -336,7 +337,9 @@ void Crowd::danger(int i, float dt, const Context& c) {
     const float along = d.x * f.x + d.z * f.z, lat = d.x * s.x + d.z * s.z;
     const float hx = D.width * .5f + .22f, hz = D.length * .5f + .22f;
     if (fabsf(lat) < hx && fabsf(along) < hz) {
-      if (sp > 2.6f && q.mode != CarMode::Rail) {  // golpe: cae y luego se levanta
+      // En los pasajes la gente camina junto al carro: rozarla despacio la aparta (y salta), no es un atropello
+      const bool roce = sp < 3.4f || (sp < 7.5f && hx - fabsf(lat) < .42f);
+      if (!roce && q.mode != CarMode::Rail) {  // golpe: cae y luego se levanta
         p.st = PedDo::Down;
         p.t = 0;
         p.hp -= sp * 5.5f;
@@ -352,7 +355,7 @@ void Crowd::danger(int i, float dt, const Context& c) {
       }
       // Contacto lento: el coche lo aparta
       const float px = hx - fabsf(lat), pz = hz - fabsf(along), most = fminf(.3f, .12f + sp * dt * 1.5f);  // poco a poco: nada de saltos
-      if (sp > 4 && px < pz) p.kick = s * (lat > 0 ? 5.5f : -5.5f);   // pasaba deprisa: se quita de un salto
+      if (sp > 2.6f && px < pz) p.kick = s * (lat > 0 ? 5.5f : -5.5f);   // pasaba deprisa: se quita de un salto
       if (px < pz) p.p = p.p + s * (lat > 0 ? fminf(px, most) : -fminf(px, most));
       else p.p = p.p + f * (along > 0 ? fminf(pz, most) : -fminf(pz, most));
       continue;

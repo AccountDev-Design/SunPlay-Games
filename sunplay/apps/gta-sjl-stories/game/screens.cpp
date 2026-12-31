@@ -35,8 +35,8 @@ void Game::scrBoot() {
 }
 // ---- Menu principal ------------------------------------------------------------------------------------------
 void Game::scrMain() {
-  for (int x = 0; x < 8; ++x) art.blend((float)x * 22, 0, 22, 240, Night, 22 - x * 3);
-  art.picture(116, 52, P_TITLE);
+  for (int x = 0; x < 22; ++x) art.blend((float)x * 12, 0, 12, 240, Night, 22 - x);   // de grado en grado: sin escalones a la vista
+  art.picture(132, 52, P_TITLE);
   ui.list(18, 106, 148, 8, 15.4f);
   const int n = saves.newest();
   char v[24] = "";
@@ -84,7 +84,7 @@ void Game::scrPause() {
   art.round(244, 14, 138, 62, Night, 23);
   art.icon(260, 30, I_JASON, Coral), art.text(272, 22, "Mateo", White, F_HEAD);
   art.textR(374, 24, cash(S.eco.money, c), Green);
-  art.text(254, 42, S.street(), Dim);
+  art.fit(254, 42, 120, S.street(), Dim);
   snprintf(c, sizeof c, "Día %d, %s", S.weather.day(), clock(b)), art.text(254, 56, c, Dim);
   const char* sky = kSkyName[(int)S.weather.sky()];
   const float room = 116 - art.width(c), sw = fminf(room, art.width(sky));
@@ -165,7 +165,7 @@ void Game::scrConfirm() {
 
 // ---- Configuracion ------------------------------------------------------------------------------------------------
 void Game::scrSettings() {
-  static const struct { const char* name; Icon icon; } Tab[11] = {{"Esquema de control", I_HAND}, {"Teclado y ratón", I_USB}, {"Jugabilidad", I_WHEEL}, {"Pantalla", I_TV}, {"Interfaz", I_PLAN}, {"Cámara", I_CAMERA}, {"Audio", I_SOUND}, {"Gráficos", I_EYE}, {"Rendimiento", I_CLOCK}, {"Física", I_CAR}, {"Información", I_JASON}};
+  static const struct { const char* name; Icon icon; } Tab[11] = {{"Controles", I_HAND}, {"Teclado y ratón", I_USB}, {"Jugabilidad", I_WHEEL}, {"Pantalla", I_TV}, {"Subtítulos e iconos", I_PLAN}, {"Cámara", I_CAMERA}, {"Audio", I_SOUND}, {"Gráficos", I_EYE}, {"Rendimiento", I_CLOCK}, {"Física", I_CAR}, {"Información", I_JASON}};
   static const char* const Q3[3] = {"Baja", "Media", "Alta"};
   ui.backdrop(14);
   art.round(10, 10, 136, 220, Night, 26), art.round(150, 10, 240, 220, Night, 26);
@@ -213,7 +213,7 @@ void Game::scrSettings() {
     case 2:
       ui.label(in_.keyboard ? "Teclado conectado" : "No hay teclado", in_.keyboard ? Green : Coral), ui.label(in_.mouse ? "Ratón conectado" : "No hay ratón", in_.mouse ? Green : Coral);
       ch |= ui.level("Sensibilidad del ratón", c.sens, 1, 10), ch |= ui.toggle("Invertir eje vertical", c.invertY), ch |= ui.toggle("Invertir la rueda", c.invertWheel), ch |= ui.toggle("Intercambiar botones", c.swapButtons);
-      ui.label("Teclado, ratón y unidad USB pueden ir a la vez", Dim), ui.label("en un concentrador, con alimentación propia.", Dim);
+      ui.label("Teclado, ratón y unidad USB: juntos en un", Dim), ui.label("concentrador con alimentación propia.", Dim);
       restore(Settings::G_CONTROL);
       break;
     case 3: {
@@ -291,7 +291,7 @@ void Game::scrSettings() {
       uint64_t t = 0, f = 0;
       if (plat->usb()->space(t, f)) snprintf(v, sizeof v, "%u MB libres", (unsigned)(f >> 20)), ui.item("Unidad", v, false);
       snprintf(b, sizeof b, "%d vehículos, %d vecinos", Fleet::kCars, Folk::kPeople), ui.label(b);
-      snprintf(b, sizeof b, "%.0f km2 en %d sectores", 140.5, kBig), ui.label(b);
+      snprintf(b, sizeof b, "%.0f km2 y %d km de calles", 140.5, 1833), ui.label(b);
       ui.label("Juego de aficionado, hecho desde cero."), ui.label("Sin relación con Rockstar Games.");
       if (ui.item("Créditos y licencias", ">")) creditsY_ = 0, open(Screen::Credits);
       break;
@@ -574,7 +574,7 @@ void Game::scrShop() {
   } else if (is("cafe")) {
     serve("Cortado", 4, 12), serve("Tostada con guayaba", 6, 20), serve("Pastel de la casa", 9, 30), stock(Item::Water);
   } else if (is("food")) {
-    serve("Menú del día", 22, 60), serve("Arroz con mariscos", 28, 80), serve("Ensalada de mango", 14, 35), stock(Item::Snack);
+    serve("Menú del día", 22, 60), serve("Lomo saltado", 26, 80), serve("Caldo de gallina", 14, 35), stock(Item::Snack);
   } else if (is("bar") && page_ == 2) {  // en el bar siempre hay quien compra sin preguntar de donde sale
     ui.label("Compran lo que sobra", Teal);
     bool any = false;
@@ -749,7 +749,7 @@ void Game::scrStore() {
     const CarTune& T = carTune(catalogue.kind(preview_));
     art.round(214, 160, 176, 66, Night, 25);
     art.text(222, 164, T.name, White, F_HEAD);
-    auto bar = [&](float y, const char* n, float k) { art.text(222, y, n, Dim), ui.bar(282, y + 5, 98, 3, k, Coral); };
+    auto bar = [&](float y, const char* n, float k) { art.text(222, y, n, Dim), ui.bar(290, y + 5, 92, 3, k, Coral); };
     bar(182, "Velocidad", T.vmax / 66), bar(195, "Aceleración", T.accel / 8.2f), bar(208, "Agarre", T.grip / 1.2f);
   }
 }
@@ -773,8 +773,8 @@ void Game::scrHelp() {
   switch (t) {
     case 0: snprintf(body, sizeof body, "%s %s %s %s: caminar.\n%s: correr. %s: saltar.\nEl ratón mueve la cámara; la rueda la acerca.\n%s: cambiar de cámara. %s: mirar atrás.\n%s: cámara de cine.\n\nBotón izquierdo: golpear o usar el equipo. Botón derecho: cubrirse o apuntar.\nQuien cae se queda aturdido un rato y luego se levanta.\n\nA pie, flechas a los lados: cambiar de arma. Abajo: guardarla. 1 a 8: sacar la de ese puesto.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_RUN), key(5, A_JUMP), key(6, A_CAMERA), key(7, A_LOOKBACK), key(8, A_CINEMA)); break;
     case 1: snprintf(body, sizeof body, "%s: subir o bajar.\n%s y %s: acelerar y frenar.\n%s: freno de mano. %s: bocina. %s: luces.\nFlechas izquierda y derecha: cambiar de emisora.\n\nCada modelo tiene su peso, su motor y su agarre. Los golpes se acumulan: primero pierde fuerza, luego echa humo y al final no arranca. En un taller queda como nuevo, y si te atascas o vuelcas aparece el icono de la grúa. También puedes salir y empujarlo hasta ponerlo en pie.\nEl depósito se llena en las gasolineras.", key(0, A_VEHICLE), key(1, A_FORWARD), key(2, A_BACK), key(3, A_BRAKE), key(4, A_HORN), key(5, A_LIGHTS)); break;
-    case 2: snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s + %s oculta o muestra los iconos. La combinación se cambia en Configuración, Esquema de control, y se recuerda.", key(0, A_USE), key(1, A_VEHICLE), key(0, A_USE), key(2, A_PHONE), key(3, A_MAP), cfg.hudMod ? keyName(cfg.hudMod) : "", key(4, A_USE)), snprintf(k[5], sizeof k[5], "%s", keyName(cfg.hudKey)); break;
-    case 3: snprintf(body, sizeof body, "%s abre el mapa de los 140 km2 del distrito: calles, barrios, estaciones, locales, tu posición y lo pendiente.\n\nArrastra con el ratón o las flechas. La rueda acerca. Intro pone un marcador y traza la ruta; otra vez Intro sobre él lo quita. Caben ocho.\n%s: pantalla completa.\n\nEl minimapa gira contigo y se puede cambiar de tamaño o quitar en Configuración, Interfaz.", key(0, A_MAP), key(1, A_VEHICLE)); break;
+    case 2: snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s + %s oculta o muestra los iconos. La combinación se cambia en Configuración, Controles, y se recuerda.", key(0, A_USE), key(1, A_VEHICLE), key(0, A_USE), key(2, A_PHONE), key(3, A_MAP), cfg.hudMod ? keyName(cfg.hudMod) : "", key(4, A_USE)), snprintf(k[5], sizeof k[5], "%s", keyName(cfg.hudKey)); break;
+    case 3: snprintf(body, sizeof body, "%s abre el mapa de los 140 km2 del distrito: calles, barrios, estaciones, locales, tu posición y lo pendiente.\n\nArrastra con el ratón o las flechas. La rueda acerca. Intro pone un marcador y traza la ruta; otra vez Intro sobre él lo quita. Caben ocho.\n%s: pantalla completa.\n\nEl minimapa gira contigo y se puede cambiar de tamaño o quitar en Configuración, Subtítulos e iconos.", key(0, A_MAP), key(1, A_VEHICLE)); break;
     case 4: snprintf(body, sizeof body, "%s abre el teléfono: pedir un taxi o tu coche, trabajos de reparto y de taxista, circuitos, la mochila, la tienda y la cámara.\n\nEn el taxi eliges el destino en el mapa. Si no quieres esperar, el icono de salir salta el viaje.", key(0, A_PHONE)); break;
     case 5: snprintf(body, sizeof body, "El tren cruza el distrito por el viaducto de la avenida Próceres, de Bayóvar a Caja de Agua, con sus ocho estaciones.\n\nAl pie de cualquier escalera, %s: elige a dónde vas y siéntate junto a la ventana. El ratón mueve la vista; el barrio pasa de verdad. Si tienes apuro, %s otra vez y ya llegaste.\n\nCuesta 2 soles y no hay tráfico.", key(0, A_USE), key(1, A_USE)); break;
     case 6: snprintf(body, sizeof body, "Las historias empiezan en la estrella. Los personajes te dicen qué hacer: escucha o lee los subtítulos.\n\nSi se te olvida, está en Pausa, Partida. También se puede activar un recordatorio breve en Configuración, Jugabilidad.\n\nSi algo sale mal: flecha circular para repetir, aspa para dejarlo.\nHay decisiones que cambian lo que viene después."); break;
@@ -786,7 +786,7 @@ void Game::scrHelp() {
     default: snprintf(body, sizeof body, "Las cinemáticas y conversaciones se saltan con Esc. Las que ya viste están en Galería.\n\nEstudio fotográfico: %s %s %s %s para volar, ratón para mirar, rueda para el zoom, flechas para el filtro, %s para ocultar los datos e Intro o clic para disparar.\nLas fotos se guardan junto a tus partidas y se ven en Galería.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_HORN)); break;
   }
   if (t == 2) {  // la tecla de la combinacion se escribe aparte: puede ser cualquiera
-    snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s%s%s oculta o muestra los iconos. La combinación se cambia en Configuración, Esquema de control, y se recuerda.", k[0], k[1], k[0], k[2], k[3], cfg.hudMod ? (snprintf(k[6], sizeof k[6], "%s", keyName(cfg.hudMod)), k[6]) : "", cfg.hudMod ? " + " : "", k[5]);
+    snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s%s%s oculta o muestra los iconos. La combinación se cambia en Configuración, Controles, y se recuerda.", k[0], k[1], k[0], k[2], k[3], cfg.hudMod ? (snprintf(k[6], sizeof k[6], "%s", keyName(cfg.hudMod)), k[6]) : "", cfg.hudMod ? " + " : "", k[5]);
   }
   art.icon(166, 26, I[t], Coral), art.text(180, 17, N[t], Sand, F_HEAD);
   // A poca resolucion la letra es mayor respecto a la pantalla y algun tema no cabe: se pasa de pagina con las flechas a los lados

@@ -23,14 +23,136 @@ B = pickle.load(open(sys.argv[1], "rb"))
 P, H, nodes, edges = B["P"], B["H"], B["nodes"], B["edges"]
 shapely.prepare(P)
 rng = np.random.default_rng(1967)                  # el distrito se creo el 13 de enero de 1967
-N, E = len(nodes), len(edges)
-line = np.array([e["l"] for e in edges])
-length = shapely.length(line)
-hw, sw = np.array([e["hw"] for e in edges]), np.array([e["sw"] for e in edges])
-kind = np.array([e["k"] for e in edges])
-arms = [[] for _ in range(N)]
-for i, e in enumerate(edges):
-    arms[e["a"]].append((i, 0)), arms[e["b"]].append((i, 1))
+
+
+def offset(l, s, o):                               # punto a `s` metros, `o` a la izquierda de la marcha
+    L = l.length
+    a, b = l.interpolate(max(0, s - .4)), l.interpolate(min(L, s + .4))
+    p, k = l.interpolate(s), max(1e-6, math.hypot(b.x - a.x, b.y - a.y))
+    return p.x + (b.y - a.y) / k * o, p.y - (b.x - a.x) / k * o
+
+
+def away(i, end):
+    if not end:
+        return line[i]
+    if i not in rev:
+        rev[i] = LineString(list(line[i].coords)[::-1])
+    return rev[i]
+
+
+def tablas():
+    global N, E, line, length, hw, sw, kind, arms, rev
+    N, E, rev = len(nodes), len(edges), {}
+    line = np.array([e["l"] for e in edges])
+    length = shapely.length(line)
+    hw, sw = np.array([e["hw"] for e in edges]), np.array([e["sw"] for e in edges])
+    kind = np.array([e["k"] for e in edges])
+    arms = [[] for _ in range(N)]
+    for i, e in enumerate(edges):
+        arms[e["a"]].append((i, 0)), arms[e["b"]].append((i, 1))
+
+
+def bocas(n):
+    """Hasta donde llega cada calle antes del cruce, la plaza que queda en medio y su radio."""
+    A = [(i, end, away(i, end), hw[i]) for i, end in arms[n]]
+    if len(A) == 1:
+        return [(A[0][0], A[0][1], .5)], None, 4.0
+    if len(A) == 2 and abs(A[0][3] - A[1][3]) < .8:   # la misma calle que sigue: sin plaza en medio
+        p, r = [np.array(a[2].interpolate(min(6, a[2].length)).coords[0]) - nodes[n] for a in A]
+        if p @ r / max(1e-6, np.hypot(*p) * np.hypot(*r)) < -.80:
+            c, o = [], []
+            for i, end, l, h in A:
+                t = min(1.0, l.length * .3)
+                o.append((i, end, t))
+                c += [offset(l, t, h), offset(l, t, -h)]
+            return o, shapely.convex_hull(MultiPoint(c)), 4.0
+    corners, o, r = [], [], 4.0
+    for i, end, l, h in A:
+        most, t = min(30, l.length * .43), 2.0 + edges[i].get("deja", (0, 0))[end]
+        while t < most:
+            seg = LineString([offset(l, t, h + .8), offset(l, t, -h - .8)])
+            if all((f == i and q == end) or seg.distance(m) > k + .4 for f, q, m, k in A):
+                break
+            t += 1
+        t = min(t, most)
+        o.append((i, end, t))
+        r = max(r, min(t, 16))
+        corners += [offset(l, t, h), offset(l, t, -h)]
+    return o, shapely.convex_hull(MultiPoint(corners + [nodes[n]])), r
+
+
+# ---- 0. Un cruce, un nudo --------------------------------------------------------------------------------------------------------------------
+# El dato parte un mismo cruce en varios nudos: uno por calzada, o dos esquinas a pocos metros. Entre ellos quedan tramos en los que no cabe un carro, y los que
+# paran ahi tapan todo el cruce. Donde entre las dos bocas no hay sitio para uno, los nudos se juntan; las calles conservan su trazado y solo se alargan hasta el centro.
+def funde():
+    global nodes, edges
+    libre = length.copy()
+    for n in range(N):
+        for i, _, t in bocas(n)[0]:
+            libre[i] -= t
+    par, de = list(range(N)), {n: [n] for n in range(N)}
+
+    def raiz(a):
+        while par[a] != a:
+            par[a] = par[par[a]]
+            a = par[a]
+        return a
+
+    dentro, hechos = collections.Counter(), 0
+    for i in sorted(np.flatnonzero((libre < 9) & (length < 40) & (kind <= 4)), key=lambda i: length[i]):
+        a, b = raiz(edges[i]["a"]), raiz(edges[i]["b"])
+        if a == b or min(len(arms[edges[i]["a"]]), len(arms[edges[i]["b"]])) < 2:
+            continue
+        m = de[a] + de[b]
+        sale = {e for n in m for e, _ in arms[n]}
+        ms = set(m)
+        brazos = sum((edges[e]["a"] in ms) != (edges[e]["b"] in ms) for e in sale) + 2 * sum(edges[e]["a"] in ms and edges[e]["b"] in ms and length[e] >= 45 for e in sale)
+        q = nodes[m]
+        if brazos > 8 or np.hypot(*(q.max(0) - q.min(0))) > 46:   # ocho calles por cruce es lo que admite el juego (WorldData::kArms)
+            continue
+        par[b] = a
+        de[a] = m
+        del de[b]
+        hechos += 1
+    if not hechos:
+        return 0
+    nuevo, pos = {}, []
+    for r, m in de.items():
+        nuevo[r] = len(pos)
+        w = np.array([len(arms[n]) for n in m], float)
+        pos.append((nodes[m] * w[:, None]).sum(0) / w.sum())
+    out, visto = [], collections.defaultdict(list)
+    for i, e in enumerate(edges):
+        a, b = nuevo[raiz(e["a"])], nuevo[raiz(e["b"])]
+        if a == b and e["a"] != e["b"] and length[i] < 45:
+            continue
+        c, deja = list(e["l"].coords), list(e.get("deja", (0, 0)))
+        for end, n in ((0, a), (1, b)):
+            v = c[0] if not end else c[-1]
+            d = math.dist(v, pos[n])
+            if d < 1e-6:
+                continue
+            if d < 1.2:
+                c[-end] = tuple(pos[n])
+            else:
+                c.insert(len(c) if end else 0, tuple(pos[n]))
+                deja[end] += d
+        l = LineString(c)
+        if any(l.hausdorff_distance(o) < 5 for o in visto[(min(a, b), max(a, b))]):   # la misma calle dos veces
+            continue
+        visto[(min(a, b), max(a, b))].append(l)
+        out.append({**e, "l": l, "a": a, "b": b, "deja": tuple(deja)})
+    nodes, edges = np.array(pos), out
+    return hechos
+
+
+tablas()
+for _ in range(4):
+    antes, k = (N, E), funde()
+    tablas()
+    say("cruces de varios nudos juntados:", k, "nudos y calles", antes, "->", (N, E))
+    if k < 5:
+        break
 
 # ---- 1. Rasantes: cada calle sigue el terreno suavizado, y el terreno se allana a lo ancho de la calzada -----------------------------
 G = Relief(H)
@@ -83,53 +205,12 @@ G = Relief(H)
 say("relieve allanado bajo las calles; separacion media entre calzada y terreno", round(float(np.abs(G(S[:, 0], S[:, 1]) - Y).mean()), 3), "m")
 
 # ---- 2. Bocas de los cruces ---------------------------------------------------------------------------------------------------------------
-def offset(l, s, o):                               # punto a `s` metros, `o` a la izquierda de la marcha
-    L = l.length
-    a, b = l.interpolate(max(0, s - .4)), l.interpolate(min(L, s + .4))
-    p, k = l.interpolate(s), max(1e-6, math.hypot(b.x - a.x, b.y - a.y))
-    return p.x + (b.y - a.y) / k * o, p.y - (b.x - a.x) / k * o
-
-
-rev = {}
-
-
-def away(i, end):
-    if not end:
-        return line[i]
-    if i not in rev:
-        rev[i] = LineString(list(line[i].coords)[::-1])
-    return rev[i]
-
-
 trim = np.zeros((E, 2))
 hulls, node_r = [None] * N, np.full(N, 4.0)
 for n in range(N):
-    A = [(i, end, away(i, end), hw[i]) for i, end in arms[n]]
-    if len(A) == 1:
-        trim[A[0][0], A[0][1]] = .5
-        continue
-    if len(A) == 2 and abs(A[0][3] - A[1][3]) < .8:   # la misma calle que sigue: sin plaza en medio
-        p, r = [np.array(a[2].interpolate(min(6, a[2].length)).coords[0]) - nodes[n] for a in A]
-        if p @ r / max(1e-6, np.hypot(*p) * np.hypot(*r)) < -.80:
-            c = []
-            for i, end, l, h in A:
-                trim[i, end] = t = min(1.0, l.length * .3)
-                c += [offset(l, t, h), offset(l, t, -h)]
-            hulls[n] = shapely.convex_hull(MultiPoint(c))
-            continue
-    corners = []
-    for i, end, l, h in A:
-        most, t = min(30, l.length * .43), 2.0
-        while t < most:
-            seg = LineString([offset(l, t, h + .8), offset(l, t, -h - .8)])
-            if all((f == i and q == end) or seg.distance(m) > k + .4 for f, q, m, k in A):
-                break
-            t += 1
-        t = min(t, most)
+    ts, hulls[n], node_r[n] = bocas(n)
+    for i, end, t in ts:
         trim[i, end] = t
-        node_r[n] = max(node_r[n], min(t, 16))
-        corners += [offset(l, t, h), offset(l, t, -h)]
-    hulls[n] = shapely.convex_hull(MultiPoint(corners + [nodes[n]]))
 say("cruces", N, "radio medio", round(float(node_r.mean()), 1))
 sig = [(g.x, g.y) for g, _ in B["infra"]["traffic_signals"]]
 signal = np.zeros(N, bool)
