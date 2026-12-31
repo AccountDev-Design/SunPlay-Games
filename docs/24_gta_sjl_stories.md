@@ -53,6 +53,7 @@ Las historias empiezan en la estrella del mapa. De niño, Mateo no conduce ni pe
 | Guardar y cargar | Sí: 351 cortes de corriente y 4.000 archivos dañados | No |
 | Policía: fuerza, detención, multas, helicópteros | Sí. El helicóptero solo encuentra sitio para soltar gente en 2 de cada 5 lugares: hay poco espacio libre | No |
 | Voces y subtítulos | 45 comprobaciones. **Nadie las ha escuchado en la consola** | No |
+| Estabilidad | Sí: nueve horas de juego en seis partidas, 155 km. Sin cuelgues y sin gastar más memoria | No |
 | Tareas en paralelo | Sí, con detector de carreras: 0 | No |
 | Accesos a memoria | Con detector, en misiones, cinemáticas, menús, tráfico y policía: 0 | No |
 | Operaciones que el P4 no admite en la PSRAM | 0 | No |
@@ -69,6 +70,9 @@ menús, guardado y las 20 pruebas de SunPlay OS siguen pasando.
 - **Oficios peruanos detallados.** Hay vendedores, mototaxistas y choferes; no puestos distintos para cada cosa.
 - **Pichangas jugables.** El partido se cuenta, no se juega.
 - **Tráfico.** En San Carlos y Pirámide del Sol, a hora punta, todavía hay colas de más de un minuto y medio. Se deshacen solas.
+- **Imágenes sueltas incompletas.** Con todo el detalle, 22 de 27.000 pasaron del tope de 12.000 triángulos y perdieron alguna pieza durante un instante. En la
+  consola no debería verse: las situaciones medidas no pasan de 5.700.
+- **Manejar en hora punta.** El robot llega a tiempo a 80 de 130 destinos, a 18 km/h de media: tráfico, cuestas y pasajes.
 - **Calles en ladera.** Algunas suben más del 24 %: el carro las trepa despacio.
 
 ## Pruebas físicas
