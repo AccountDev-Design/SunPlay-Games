@@ -19,8 +19,9 @@ class Saves {
   Saves(Volumes& v) : vols_(v) {}
   static std::string dir(int profile, const char* game);
   static std::string backupDir(int profile, const char* game);
-  // Unidad donde guarda un juego: la interna, o la del propio juego si asi se ha elegido o no hay interna.
-  Volume* home(const Settings& s, int gameSlot);
+  // Unidad donde guarda un juego: la interna, o la del propio juego si asi se ha elegido, no hay interna o
+  // en la interna no se puede crear la carpeta. Las partidas que ya quedaron en la del juego se siguen usando.
+  Volume* home(const Settings& s, int gameSlot, int profile, const char* game);
   void mend(Volume& v, int profile, const char* game);               // termina un cambio de carpeta cortado
   std::vector<SaveSet> list();
   bool snapshot(Volume& v, int profile, const char* game);          // tras jugar: copia comprobada, solo si algo ha cambiado

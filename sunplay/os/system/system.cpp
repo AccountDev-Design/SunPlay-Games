@@ -141,7 +141,7 @@ bool System::gameClosed() {
   profiles.played(g.man.id, hal.now(), s, false), saveProfiles();
   if (code) note(3, format(L("%s se ha cerrado con el error %d.", "%s closed with error %d."), (const char*)g.man.name, code));
   const int who = profiles.active().id;
-  Volume* v = saves.home(settings, g.slot);
+  Volume* v = saves.home(settings, g.slot, who, g.man.id);
   files_.post([this, g, who, v] {
     if (v) saves.snapshot(*v, who, g.man.id);
   });

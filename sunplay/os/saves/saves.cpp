@@ -6,10 +6,15 @@ namespace sp {
 static const char kRoot[] = "SunPlay/partidas", kBack[] = "SunPlay/respaldo", kSums[] = "/sumas.json";
 std::string Saves::dir(int p, const char* g) { return format("%s/p%d/%s", kRoot, p, g); }
 std::string Saves::backupDir(int p, const char* g) { return format("%s/p%d/%s", kBack, p, g); }
-Volume* Saves::home(const Settings& s, int gameSlot) {
+Volume* Saves::home(const Settings& s, int gameSlot, int p, const char* g) {
   Volume *in = vols_.internal(), *own = gameSlot >= 0 ? &vols_.at(gameSlot) : nullptr;
   if (s.savesOn == 1 && own) return own;
-  return in && in->ready() ? in : own;
+  if (!in || !in->ready()) return own;
+  if (!own || !own->ready()) return in;
+  const std::string d = dir(p, g), old = d + ".old";  // .old: un cambio de carpeta cortado, que arregla mend()
+  if (in->isDir(d.c_str()) || in->isDir(old.c_str())) return in;
+  if (own->isDir(d.c_str()) || own->isDir(old.c_str())) return own;
+  return in->mkdirs(d.c_str()) ? in : own;
 }
 void Saves::mend(Volume& v, int p, const char* g) {
   for (const std::string& d : {dir(p, g), backupDir(p, g)})
