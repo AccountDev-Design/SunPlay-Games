@@ -23,6 +23,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, WorldData* w, Render
   if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
   crowd.doors = &doors, crowd.acc = &accidentes;
   if (!tren.begin(w, c)) return "Falta el tren en comun.gp4";
+  if (!letreros.begin(c)) return "Faltan los letreros en comun.gp4";
   dialogo.begin(this), crowd.boca = &dialogo;
   accidentes.begin(this);
   player.begin(&col, &cars), player.acc = &accidentes;
@@ -614,12 +615,14 @@ bool Session::act(const Prompt& q) {
 
 void Session::step(float dt, const Input& in0, bool control, bool live) {
   Gfx& g = *r->gfx;
-  // De nino y de adolescente no hay peleas, armas ni robos: ni las teclas, ni la mirada de la policia
+  // En el prologo tiene nueve anos: ni peleas, ni policia. Desde el capitulo 1, con dieciseis, se pelea a mano limpia con cualquiera, tambien con un agente, y la
+  // policia investiga, busca, persigue y detiene como a un adulto, sin armas de fuego (Amenaza::tope). Manejar y las armas llegan de adulto
   Input in = in0;
   if (edad < 2) {
-    const uint32_t no = 1u << A_ATTACK | 1u << A_BLOCK | 1u << A_SWAP | (player.state == PState::Foot ? 1u << A_VEHICLE : 0);   // ni conduce: camina, y va en tren, en bus o en taxi
+    const uint32_t no = (edad == 0 ? 1u << A_ATTACK | 1u << A_BLOCK : 0u) | 1u << A_SWAP | (player.state == PState::Foot ? 1u << A_VEHICLE : 0);   // camina, y va en tren, en bus o en taxi
     in.held &= ~no, in.pressed &= ~no;
-    if (crime.wanted.stars()) crime.clear();
+    if (edad == 0 && crime.wanted.stars()) crime.clear();
+    if (crime.wanted.stars() > 3) crime.wanted.set(3, player.pos());   // sin helicopteros ni unidad especial
     crime.arsenal.bag.now = -1;
   }
   luz(), fondo();         // si nadie lo ha hecho ya
@@ -682,7 +685,9 @@ void Session::step(float dt, const Input& in0, bool control, bool live) {
       }
       if (done && go_ == Go::Place && !g.relighting()) {  // apoya los pies cuando ya hay suelo
         V3 q = goP_;
-        if (const float y = vi::mundo->terrain(q.x, q.z); fabsf(q.y - y) > 5) q.y = y + .5f;   // venia sin cota: el sitio no estaba cargado
+        float h;
+        const bool anden = vi::suelaMetro(q.x, q.z, q.y, h) && fabsf(h - q.y) < 1.5f;   // un anden de la Linea 1, a nueve metros de la calle
+        if (const float y = vi::mundo->terrain(q.x, q.z); fabsf(q.y - y) > 5 && !anden) q.y = y + .5f;   // venia sin cota: el sitio no estaba cargado
         player.place(q, goYaw_);
         cam.reset(player.target());
       }
@@ -892,6 +897,7 @@ void Session::draw(const Camera& c) {
     if (!intro) crime.draw(view, g);
     doors.draw(g, view);
     tren.draw(g, view, people);
+    letreros.draw(g, view);
   }
   view.flush(g);
 }

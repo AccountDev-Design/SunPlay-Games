@@ -233,22 +233,29 @@ Extras extras(const std::function<int16_t(int, int, const uint16_t*, const uint8
     if (u < .05f || u > .95f) c = {150, 144, 134};
     return Px{polvo(c, u, v, .3f, J + 153), 0, 0};
   });
-  e.tren = pone(256, 64, [](float u, float v, int x, int y) {           // costado de un coche: 19 m por 3,4 m
-    const float X = u * 19;
-    C c = v > .74f ? C{54, 60, 64} : v > .60f ? C{66, 146, 84} : C{226, 230, 230};
-    c = c * (.97f + .04f * h01(x, y, J + 161));
-    Px p{c, 0, 0};
-    if (v < .10f) p.c = {190, 194, 194};
-    for (float d : {2.6f, 7.2f, 11.8f, 16.4f}) {
-      const float a = fabsf(X - d);
-      if (a < .78f && v > .13f && v < .92f) { p = Px{a < .03f ? C{70, 74, 78} : C{66, 146, 84}, 0, 0}; if (v > .20f && v < .58f && a > .10f && a < .62f) p = Px{{54, 72, 84}, 2, 0}; }
-    }
-    for (float d : {.85f, 4.9f, 9.5f, 14.1f, 18.2f}) {
-      const float w = d < 1 || d > 18 ? .55f : 1.15f, a = fabsf(X - d);
-      if (a < w && v > .20f && v < .56f) p = Px{a > w - .06f ? C{120, 126, 130} : mixc({44, 60, 72}, {112, 140, 156}, smooth(.56f, .2f, v)), (uint8_t)(a > w - .06f ? 0 : 2), 0};
-    }
-    return p;
-  });
+  // Costado de un coche, de 2,9 m de alto. Cuatro puertas dobles por lado; entre ellas, lunas corridas. El reparto y los tonos exactos son estimados: de la
+  // fuente solo consta que el Alstom es blanco y verde, y el AnsaldoBreda, rojo
+  auto costado = [&](int w, float L, bool rojo) {
+    return pone(w, 64, [=](float u, float v, int x, int y) {
+      const float X = u * L, Y = (1 - v) * 2.95f;  // metros desde el faldon
+      const C blanco = rojo ? C{206, 208, 210} : C{238, 242, 242}, marca = rojo ? C{190, 44, 46} : C{62, 154, 84}, luna{40, 52, 62};
+      C c = Y < .34f ? C{64, 68, 74} : rojo ? (Y < .92f || Y > 2.62f ? marca : blanco) : Y < .74f ? marca : Y < .82f ? C{150, 204, 120} : blanco;
+      if (Y > 2.80f) c = {184, 188, 192};
+      uint8_t brillo = 0;
+      const float paso = L / 2, d = fmodf(X, paso) - paso / 2, a = fabsf(d);   // puerta en el centro de cada cuarto
+      if (a < .70f && Y > .30f && Y < 2.52f) {
+        c = a < .025f || a > .665f ? C{52, 56, 60} : marca;
+        const float q = fabsf(a - .345f);
+        if (a > .06f && q < .23f && Y > 1.10f && Y < 2.24f) c = mixc(luna, {116, 142, 156}, smooth(1.4f, 2.3f, Y + d * .3f)), brillo = 2;
+      } else if (a > .92f && Y > 1.10f && Y < 2.10f) {
+        const float borde = fminf(a - .92f, fminf(Y - 1.10f, 2.10f - Y));
+        c = borde < .05f ? C{70, 76, 82} : mixc(luna, {120, 146, 160}, smooth(1.3f, 2.2f, Y + sinf(X * 1.7f) * .2f)), brillo = borde < .05f ? 0 : 2;
+      }
+      c = c * (.965f + .05f * h01(x, y, J + 161) - .05f * smooth(.55f, 0, Y));
+      return Px{c, brillo, 0};
+    });
+  };
+  e.tren = costado(256, 8.35f, false), e.tren2 = costado(256, 8.75f, true);   // medio coche: se repite dos veces
   e.pnp = pone(256, 32, [](float u, float v, int, int) {                // franja verde con POLICIA en blanco (diseno propio, sin escudos oficiales)
     static uint16_t px[256 * 32];
     static bool ya = false;

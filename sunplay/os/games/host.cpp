@@ -289,12 +289,12 @@ static const SpApi api = {sizeof(SpApi), SP_API_MAJOR, SP_API_MINOR, &sys, Api::
 std::string GameHost::launch(const Game& g, const Settings& cfg, const Profile& who) {
   if (active()) return L("Ya hay un juego abierto.", "A game is already open.");
   if (g.state != Game::State::Ready || g.slot < 0) return L("El juego no está disponible.", "The game is not available.");
-  game_ = g, cfg_ = cfg, profile_ = who.id, profileName_ = who.name;
-  Volume *v = &sv_.vols->at(g.slot), *s = sv_.saves->home(cfg, g.slot, who.id, g.man.id);
-  if (!s || !s->ready()) return L("No hay dónde guardar las partidas.", "There is nowhere to store the saves.");
+  game_ = g, cfg_ = cfg, profile_ = who.id, profileName_ = who.name, moved_ = false;
+  Volume *v = &sv_.vols->at(g.slot), *s = sv_.saves->home(cfg, g.slot, who.id, g.man.id, &moved_);
+  if (!s || !s->ready()) return L("No hay dónde guardar las partidas: no responde ni la memoria de la consola ni la unidad del juego.", "There is nowhere to store the saves: neither the console's memory nor the game's drive responds.");
   saveDir_ = Saves::dir(who.id, g.man.id), saveSlot_ = s->slot();
   sv_.saves->mend(*s, who.id, g.man.id);
-  if (!s->mkdirs(saveDir_.c_str())) return L("No hay dónde guardar las partidas.", "There is nowhere to store the saves.");
+  if (!s->mkdirs(saveDir_.c_str())) return L("No hay dónde guardar las partidas: las dos memorias están llenas o protegidas. Libera espacio en Almacenamiento.", "There is nowhere to store the saves: both drives are full or write-protected. Free some space in Storage.");
   const Memory m = sv_.hal->memory();
   short_ = m.fastFree < (uint64_t)g.man.fastKb << 10;
   if (m.bigFree < (uint64_t)g.man.psramKb << 10 || m.fastFree < (uint64_t)g.man.fastKb << 10)
@@ -312,11 +312,13 @@ std::string GameHost::launch(const Game& g, const Settings& cfg, const Profile& 
   if (src.h < 0) return L("No se puede leer el ejecutable.", "The executable cannot be read.");
   SpxHeader h{};
   entry_ = sv_.hal->nativeEntry(g.man.id);
+  std::string falta;
   const char* e = src.read(0, &h, sizeof h) ? spxCheck(h, (uint32_t)size, entry_ ? (uint16_t)SPX_RV32IMAFC : sv_.hal->moduleMachine()) : L("No se puede leer el ejecutable.", "The executable cannot be read.");
   if (!e) {
     seg0_ = bigAlloc(h.seg[0].mem, SPX_PAGE), seg1_ = fastAlloc(h.seg[1].mem, SPX_PAGE);
     short_ = !seg1_;
-    e = seg0_ && seg1_ ? spxLoad(src, h, seg0_, seg1_) : L("No hay memoria para el juego.", "Not enough memory for the game.");
+    if (seg0_ && seg1_) e = spxLoad(src, h, seg0_, seg1_);
+    else falta = format(L("No hay memoria para el juego: necesita %lu KB en la grande y %lu KB seguidos en la interna, y quedan %lu y %lu.", "Not enough memory for the game: it needs %lu KB of PSRAM and %lu KB of contiguous internal memory; %lu and %lu are free."), (unsigned long)(h.seg[0].mem >> 10), (unsigned long)(h.seg[1].mem >> 10), (unsigned long)(m.bigFree >> 10), (unsigned long)(m.fastFree >> 10)), e = falta.c_str();
   }
   v->close(src.h);
   auto drop = [&] { memFree(seg0_), memFree(seg1_), seg0_ = seg1_ = nullptr; };

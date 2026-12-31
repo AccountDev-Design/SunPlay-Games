@@ -1,20 +1,50 @@
 #include "os/saves/saves.h"
 #include <algorithm>
+#include <cstring>
 #include "os/base/json.h"
 #include "os/base/sha256.h"
 namespace sp {
-static const char kRoot[] = "SunPlay/partidas", kBack[] = "SunPlay/respaldo", kSums[] = "/sumas.json";
+static const char kRoot[] = "SunPlay/partidas", kBack[] = "SunPlay/respaldo", kSums[] = "/sumas.json", kHere[] = "/.aqui";
 std::string Saves::dir(int p, const char* g) { return format("%s/p%d/%s", kRoot, p, g); }
 std::string Saves::backupDir(int p, const char* g) { return format("%s/p%d/%s", kBack, p, g); }
-Volume* Saves::home(const Settings& s, int gameSlot, int p, const char* g) {
+bool Saves::writable(Volume& v, const std::string& d) {
+  uint64_t total, free;
+  if (!v.ready() || (v.space(total, free) && free < kRoom)) return false;
+  const std::string f = d + "/prueba.tmp";
+  const int h = v.open(f.c_str(), true);
+  if (h < 0) return false;
+  uint8_t a[512], b[512] = {};
+  memset(a, 0x5A, sizeof a);
+  bool ok = v.write(h, a, sizeof a);
+  ok = v.close(h) && ok;
+  if (const int r = ok ? v.open(f.c_str(), false) : -1; r >= 0) ok = v.read(r, 0, b, sizeof b) == (int32_t)sizeof b && !memcmp(a, b, sizeof a), v.close(r);
+  else ok = false;
+  v.remove(f.c_str());
+  return ok;
+}
+Volume* Saves::home(const Settings& s, int gameSlot, int p, const char* g, bool* moved) {
   Volume *in = vols_.internal(), *own = gameSlot >= 0 ? &vols_.at(gameSlot) : nullptr;
   if (s.savesOn == 1 && own) return own;
   if (!in || !in->ready()) return own;
   if (!own || !own->ready()) return in;
+  if (in == own) return in;
   const std::string d = dir(p, g), old = d + ".old";  // .old: un cambio de carpeta cortado, que arregla mend()
-  if (in->isDir(d.c_str()) || in->isDir(old.c_str())) return in;
+  if (own->size((d + kHere).c_str()) >= 0) return own;   // ya se pasaron
+  if (in->isDir(d.c_str()) || in->isDir(old.c_str())) {
+    mend(*in, p, g);
+    if (writable(*in, d)) return in;
+    // Hay partidas, pero ya no cabe otra: se copian a la unidad del juego y se sigue alli. Las de la interna se quedan como estan
+    if (!own->isDir(d.c_str()) && !own->isDir(old.c_str())) {
+      const std::string tmp = d + ".new";
+      if (!removeTree(*own, tmp) || !copyTree(*in, d, *own, tmp) || !own->rename(tmp.c_str(), d.c_str())) return removeTree(*own, tmp), in;
+    } else return in;                              // en las dos hay: no se mezcla nada; el juego avisara de que no puede guardar
+    const int h = own->open((d + kHere).c_str(), true);
+    if (h >= 0) own->write(h, "1", 1), own->close(h);
+    if (moved) *moved = true;
+    return own;
+  }
   if (own->isDir(d.c_str()) || own->isDir(old.c_str())) return own;
-  return in->mkdirs(d.c_str()) ? in : own;
+  return in->mkdirs(d.c_str()) && writable(*in, d) ? in : own;
 }
 void Saves::mend(Volume& v, int p, const char* g) {
   for (const std::string& d : {dir(p, g), backupDir(p, g)})

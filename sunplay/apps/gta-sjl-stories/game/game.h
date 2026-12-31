@@ -198,6 +198,7 @@ class Game {
   int benchSel_ = 0;                             // fila de Configuracion desde la que se lanzo
   void benchBack();
   std::atomic<int> benchState_{0};               // 1 guardando el informe, 2 guardado, 3 fallo
+  std::atomic<bool> shotFull_{false};            // no queda sitio para otra sin quitarselo a las partidas
   std::atomic<int> photoState_{0};               // 1 guardando, 2 guardada, 3 fallo; 4 leyendo, 5 leida, 6 no se puede leer; 7 listando, 8 lista
   float flashT_ = 0;
   bool wantShot_ = false;

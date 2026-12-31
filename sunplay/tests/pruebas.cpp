@@ -421,8 +421,42 @@ static void fallbackSaves() {
     s.settings.savesOn = 0;
   }
 }
+// La interna se llena con las partidas ya dentro: se copian a la unidad del juego, no se borra nada y se sigue alli
+static void fullInternal() {
+  clean();
+  fs::copy("../juego.spg", "usb0/juego.spg");
+  Rig g;
+  System& s = *g.s;
+  CHECK(g.until([&] { return !g.pkg().path.empty() && g.pkg().slot == 1; }));
+  JobState j;
+  CHECK(s.installer.install(g.pkg(), 1, j).empty());
+  g.hal.native["prueba"] = (void*)test_game_main;
+  Game q;
+  CHECK(s.library.find("prueba", q));
+  auto play = [&] { tg.frames = 0, tg.events = 0; return s.play(q).empty() && g.until([&] { return tg.frames > 5; }); };
+  auto save = [&] { s.host.pause(); return g.until([&] { return s.host.state() == GameHost::State::Paused; }) && s.host.save() && g.until([&] { return s.host.state() == GameHost::State::Paused; }) && s.host.saveResult() == SP_OK; };
+  auto quit = [&] { s.host.quit(); const bool ok = g.until([&] { return s.host.state() == GameHost::State::Ended; }) && s.gameClosed(); return g.settle(), ok; };
+  const std::string in = "int/SunPlay/partidas/p1/prueba", own = "usb0/SunPlay/partidas/p1/prueba";
+  CHECK(play() && save() && !s.host.savesMoved() && quit() && fs::exists(in + "/partida.sav") && !fs::exists(own));
+  CHECK(!fs::exists(in + "/prueba.tmp"));         // la comprobacion no deja rastro
+  const std::string mine = slurp(in + "/partida.sav");
+  uint64_t t, f;
+  g.hal.space("int", t, f);
+  g.hal.room["int"] = t - f + (40 << 10);         // quedan 40 KB
+  CHECK(play() && tg.loaded == 1 && s.host.savesMoved() && s.host.saveSlot() == 1);
+  CHECK(slurp(in + "/partida.sav") == mine && slurp(own + "/partida.sav") == mine);
+  CHECK(save() && quit() && slurp(in + "/partida.sav") == mine);
+  g.hal.room.erase("int");                        // vuelve a haber sitio: no se regresa a las viejas
+  CHECK(play()); CHECK(tg.loaded == 2); CHECK(!s.host.savesMoved() && s.host.saveSlot() == 1); CHECK(quit());
+  // Llena y sin partidas de este juego: directamente la del juego
+  fs::remove_all(in), fs::remove_all(own);
+  g.hal.space("int", t, f), g.hal.room["int"] = t - f + (40 << 10);
+  CHECK(play()); CHECK(s.host.saveSlot() == 1 && !s.host.savesMoved()); CHECK(save()); CHECK(quit());
+  g.hal.room.erase("int");
+}
 static void savesTest() {
   fallbackSaves();
+  fullInternal();
   clean();
   Rig g;
   System& s = *g.s;

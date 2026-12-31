@@ -6,6 +6,8 @@
 #include <utility>
 namespace vi {
 Mundo* mundo = nullptr;
+const WStation* estaciones = nullptr;
+int numEstaciones = 0;
 float floorHeight(Style s) {
   switch (s) {
     case Style::Slab: case Style::Corner: case Style::Walkup: case Style::Row: case Style::House: case Style::Bungalow: case Style::Motel: case Style::Deco: case Style::Stilt: return 3.2f;
@@ -17,6 +19,8 @@ float floorHeight(Style s) {
     case Style::Colegio: return 3.2f;
     case Style::Mercado: return 6.f;
     case Style::Estacion: return 15.f;
+    case Style::Muro: return 2.6f;
+    case Style::Templo: return 4.6f;
     default: return 3.8f;
   }
 }
@@ -97,15 +101,10 @@ int layout(const Building& b, Box o[kMaxBoxes]) {
     case Style::Boatyard: add(0, D * .25f, W, D, P, 5.4f), add(0, 0, W * .3f, D * .25f, P, 3.1f); break;
     case Style::Casa: case Style::Precaria: o[0] = {-W / 2, -D / 2, W / 2, D / 2, y + P, y + H}; return 1;   // lo mas pedido, sin rodeos
     case Style::Colegio: if (W > 26) add(0, 0, W, minF2(D, 9.f), P, H), add(0, 0, minF2(9.f, W * .25f), D, P, H); else add(0, 0, W, D, P, H); break;
+    case Style::Muro: add(0, D / 2 - .13f, W, D / 2 + .13f, -2, H); break;
+    case Style::Templo: add(0, 0, W, D, P, H), add(W * .5f - 1.1f, 0, W * .5f + 1.1f, .3f, 0, H + 1.6f); break;
     case Style::Mercado: add(0, 0, W, D, P, 4.6f), add(W * .06f, D * .06f, W * .94f, D * .94f, 4.6f, H); break;
-    case Style::Estacion: {  // W: a lo largo de la via; D: de lado a lado. Dos andenes sobre la avenida y su cubierta. Las escaleras bajan a la berma central por el lado que en las ocho estaciones queda libre entre las dos calzadas; al otro anden se cruza por arriba
-      constexpr float R = 9.35f;                 // piso del anden, un metro sobre el carril
-      add(0, 0, W, 4.6f, R - .7f, R), add(0, D - 4.6f, W, D, R - .7f, R);
-      add(W * .14f, -.5f, W * .86f, 5.4f, R + 3.7f, R + 4.f), add(W * .14f, D - 5.4f, W * .86f, D + .5f, R + 3.7f, R + 4.f);
-      add(W * .02f, 1.9f, W * .13f, 4.6f, P, R + 2.8f), add(W * .87f, 1.9f, W * .98f, 4.6f, P, R + 2.8f);
-      add(W * .02f, 1.f, W * .05f, D - 1, R + 3.8f, R + 6.4f), add(W * .95f, 1.f, W * .98f, D - 1, R + 3.8f, R + 6.4f);
-      break;
-    }
+    case Style::Estacion: return cajas(b, o, kMaxBoxes);
     default: add(0, 0, W, D, P, H); break;
   }
   return n;
@@ -119,7 +118,7 @@ float planar(uint8_t m) {
 // ---- Datos -------------------------------------------------------------------------------------------------------
 bool Page::attach(int id, int baseY, const uint8_t* b, uint32_t size) {
   const WSec* t = (const WSec*)b;
-  static const uint8_t E[WP_COUNT] = {1, 2, 4, sizeof(GroundPart), 4, 1, sizeof(PNode), 2, sizeof(PEdge), sizeof(PPt), sizeof(PProp), 2, sizeof(PSpot), 2, sizeof(PCasa), 2, 2, 2, sizeof(Deck)};
+  static const uint8_t E[WP_COUNT] = {1, 2, 4, sizeof(GroundPart), 4, 1, sizeof(PNode), 2, sizeof(PEdge), sizeof(PPt), sizeof(PProp), 2, sizeof(PSpot), 2, sizeof(PCasa), 2, 2, 2, sizeof(Deck), sizeof(PLetrero), 1};
   if (size < sizeof(WSec) * WP_COUNT) return false;
   for (int i = 0; i < WP_COUNT; ++i) if (t[i].ofs % 4 || (uint64_t)t[i].ofs + (uint64_t)t[i].n * E[i] > size) return false;
   if (t[WP_CELL].n != kSecCells * kSecCells / 2 || t[WP_HEIGHT].n != kSecH * kSecH || t[WP_GPARTOF].n != 17 || t[WP_CASAOF].n != 17 || t[WP_PROPOF].n != 17 || t[WP_SPOTOF].n != 17 || t[WP_BINOF].n != kGrupos * kGrupos + 1) return false;
@@ -133,6 +132,9 @@ bool Page::attach(int id, int baseY, const uint8_t* b, uint32_t size) {
   prop = (const PProp*)at(WP_PROP), nprop = (int)t[WP_PROP].n, propOf = (const uint16_t*)at(WP_PROPOF), spot = (const PSpot*)at(WP_SPOT), nspot = (int)t[WP_SPOT].n, spotOf = (const uint16_t*)at(WP_SPOTOF);
   casa = (const PCasa*)at(WP_CASA), ntodas = (int)t[WP_CASA].n, casaOf = (const uint16_t*)at(WP_CASAOF), ncasa = casaOf[16], bin = (const uint16_t*)at(WP_BIN), binOf = (const uint16_t*)at(WP_BINOF);
   deck = (const Deck*)at(WP_DECK), ndeck = (int)t[WP_DECK].n;
+  letrero = (const PLetrero*)at(WP_LETRERO), nletrero = (int)t[WP_LETRERO].n, texto = (const char*)at(WP_TEXTO);
+  if (nletrero && (!t[WP_TEXTO].n || texto[t[WP_TEXTO].n - 1])) return false;
+  for (int i = 0; i < nletrero; ++i) if (letrero[i].texto >= t[WP_TEXTO].n || letrero[i].clase >= CL_COUNT) return false;
   return nuv <= t[WP_GV].n && ntodas <= 4096 && ncasa <= ntodas && ndeck <= 256;
 }
 bool Mundo::prepare() {
@@ -242,6 +244,7 @@ float Mundo::ground(float x, float z, float y, int* on) const {
     const float h = mix(d.y0, d.y1, clampf(t, 0, 1));
     if (y + 1.f >= h && h > best) { best = h; if (on) *on = id; }
   });
+  if (float h; suelaMetro(x, z, y, h) && h > best) { best = h; if (on) *on = -1; }   // andenes y escaleras de la Linea 1
   return best;
 }
 V3 Mundo::normal(float x, float z) const { return norm({terrain(x - 2, z) - terrain(x + 2, z), 4, terrain(x, z - 2) - terrain(x, z + 2)}); }
@@ -291,7 +294,9 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   bool hit = false;
   const float lo = p.y + .45f, hi = p.y + h;
   decksNear(p.x, p.z, [&](int, const Deck& d) {   // las columnas del viaducto
-    if (d.flags & 1 && fabsf(p.x - d.x0) < 4 && fabsf(p.z - d.z0) < 4 && p.y < d.y0 - 2) hit |= pushBox(p, r + .95f, d.x0, d.z0, d.x0, d.z0, n, dep);
+    if (!(d.flags & 1)) return;
+    const V3 q = pilar(d);
+    if (fabsf(p.x - q.x) < 4 && fabsf(p.z - q.z) < 4 && p.y < q.y - 2) hit |= pushBox(p, r + (d.kind == DK_UNA ? .7f : .95f), q.x, q.z, q.x, q.z, n, dep);
   });
   {  // la roca y el limite del distrito cierran el paso
     const int i0 = (int)floorf((p.x - r) / kCell), i1 = (int)floorf((p.x + r) / kCell), j0 = (int)floorf((p.z - r) / kCell), j1 = (int)floorf((p.z + r) / kCell);
@@ -305,9 +310,9 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
     for (int k = 0; k < ns; ++k) if (seen[k] == id) return false;
     if (ns < 24) seen[ns++] = id;
     const Building b = casa(id);
+    if (b.style == Style::Estacion) return false;   // aparte: se anda por encima y por debajo
     V3 a = b.local(p), m{0, 0, 0};
-    const float out = b.style == Style::Estacion ? 1.f : 0;
-    if (fabsf(a.x) > b.w() / 2 + r + out || fabsf(a.z) > b.d() / 2 + r + out) return false;
+    if (fabsf(a.x) > b.w() / 2 + r || fabsf(a.z) > b.d() / 2 + r) return false;
     Box x[kMaxBoxes];
     const int nb = layout(b, x);
     bool touch = false;
@@ -321,6 +326,7 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
     if (!dep || d0 > *dep) { if (n) *n = b.turnOut(m); if (dep) *dep = d0; }
     return false;
   });
+  hit |= chocaMetro(p, r, h, n, dep);
   p.x = clampf(p.x, 24 + r, kWorldW - 24 - r), p.z = clampf(p.z, 24 + r, kWorldD - 24 - r);
   return hit;
 }
@@ -331,9 +337,9 @@ bool Mundo::algoCerca(V3 p, float r) const {
       const uint8_t g = cell(((float)i + .5f) * kCell, ((float)j + .5f) * kCell);
       if (g == G_ROCK || g == G_LIMIT || g == G_BUILDING) return true;
     }
-  bool pilar = false;
-  decksNear(p.x, p.z, [&](int, const Deck& d) { pilar |= (d.flags & 1) && fabsf(p.x - d.x0) < r + 1.2f && fabsf(p.z - d.z0) < r + 1.2f; });
-  return pilar || cerca(p.x - r, p.z - r, p.x + r, p.z + r, [&](int id, const PCasa& q, const Page& P) {
+  bool hay = false;
+  decksNear(p.x, p.z, [&](int, const Deck& d) { if (d.flags & 1) { const V3 q = vi::pilar(d); hay |= fabsf(p.x - q.x) < r + 1.2f && fabsf(p.z - q.z) < r + 1.2f; } });
+  return hay || estacionDe(p.x, p.z, r + 2) >= 0 || cerca(p.x - r, p.z - r, p.x + r, p.z + r, [&](int id, const PCasa& q, const Page& P) {
     if (lejos(q, P, p.x, p.z, r + .1f)) return false;
     const Building b = casa(id);
     const V3 a = b.local(p);

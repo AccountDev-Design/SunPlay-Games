@@ -5,7 +5,6 @@
 #include <new>
 namespace gp4 {
 using namespace theme;
-static constexpr int kMaxPal = 326;   // tablas de luz enteras; las paletas de un solo color, unas cien, comparten dos
 static Gfx* velo_ = nullptr;
 static float flat(V3 a, V3 b) { return sqrtf((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
 
@@ -170,6 +169,7 @@ bool Game::finishLoading() {
     return false;
   }
   mis->begin(s);
+  s->letreros.fuente(&art);
   s->view.recorta(*r.gfx);
   art.logos(nullptr);
   loaded_ = true;
@@ -1005,7 +1005,7 @@ void Game::avanza(float dt, const Input& in) {
         S.cars.show(*r.gfx, S.view, v);
       }
       scene_ = true;
-      if (wasSaving_ && !saves.busy()) wasSaving_ = false, note(saves.lastOk() ? "Partida guardada" : "No se pudo guardar: revisa la unidad USB");
+      if (wasSaving_ && !saves.busy()) wasSaving_ = false, note(SaveSystem::aviso(saves.last()));
       break;
   }
   audio.frame(dt);

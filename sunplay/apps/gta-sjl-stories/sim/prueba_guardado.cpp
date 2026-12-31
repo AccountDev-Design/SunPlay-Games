@@ -35,7 +35,35 @@ struct Corte : FileSystem {  // disco en memoria que se queda sin corriente a la
   bool space(uint64_t& t, uint64_t& l) override { return t = l = 1 << 30, true; }
   void reboot() { left = 1 << 30; for (bool& u : used) u = false; }
 };
+// Unidad llena, unidad que falta y unidad protegida: se dice que pasa y no se toca lo que habia
+struct Limite : Corte {
+  uint64_t libre = 1 << 30;
+  bool esta = true, escribe = true;
+  bool present() override { return esta; }
+  bool space(uint64_t& t, uint64_t& f_) override { return t = 1 << 30, f_ = libre, esta; }
+  int open(const char* p, bool w) override { return !esta || (w && !escribe) ? -1 : Corte::open(p, w); }
+};
+static void sinSitio() {
+  auto t = std::make_unique<SaveFile[]>(2);
+  auto d = std::make_unique<SaveData>();
+  Limite u;
+  d->hour = 7;
+  CHECK(SaveSystem::store(u, 1, *d, 1, t.get()), "no guarda con sitio de sobra");
+  const auto antes = u.f;
+  u.libre = 40 << 10, d->hour = 9;
+  CHECK(!SaveSystem::store(u, 1, *d, 2, t.get()) && SaveSystem::porque(u) == Guardado::SinSitio && u.f == antes, "llena: no lo dice, o ha tocado algo");
+  u.libre = 1 << 30, u.escribe = false;
+  CHECK(!SaveSystem::store(u, 1, *d, 2, t.get()) && SaveSystem::porque(u) == Guardado::NoEscribe && u.f == antes, "protegida: no lo dice, o ha tocado algo");
+  u.escribe = true, u.esta = false;
+  CHECK(!SaveSystem::store(u, 1, *d, 2, t.get()) && SaveSystem::porque(u) == Guardado::SinUnidad && u.f == antes, "sin unidad: no lo dice, o ha tocado algo");
+  u.esta = true;
+  SaveSystem::Slot q;
+  CHECK(SaveSystem::fetch(u, 1, q, t.get()) && q.data.hour == 7, "la partida de antes no se lee");
+  CHECK(SaveSystem::store(u, 1, *d, 2, t.get()) && SaveSystem::fetch(u, 1, q, t.get()) && q.data.hour == 9, "al volver el sitio no guarda");
+  puts("sin sitio, protegida y ausente: avisa y no toca nada");
+}
 int main(int, char** argv) {
+  sinSitio();
   // 1. Cortes
   auto w = std::make_unique<SaveFile[]>(2);
   auto slot = std::make_unique<SaveSystem::Slot>();

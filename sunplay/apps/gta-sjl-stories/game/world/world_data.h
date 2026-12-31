@@ -32,9 +32,14 @@ struct WorldData {
   const WPlace* place = nullptr;
   const WRail* rail = nullptr;
   const WStation* station = nullptr;
+  const WRail* via = nullptr;                    // el ramal y las vias del patio de Bayovar, seguidas: `s` vuelve a cero en cada una
+  const WLugar* lugar = nullptr;                 // lo que sirve para orientarse: colegios, templos, mercados, hospitales
+  const WCurva* curva = nullptr;                 // por tramo, en orden
+  const WPoli* poli = nullptr;
+  const WPunto* punto = nullptr;
   const uint32_t *street = nullptr, *hoodName = nullptr;
   const uint8_t *zone = nullptr, *hood = nullptr, *map = nullptr;   // por trozo de 117 m; el plano, a 24 m por punto
-  int ngnode = 0, ngedge = 0, npoi = 0, nplace = 0, nrail = 0, nstation = 0, mapW = 0, mapH = 0;
+  int ngnode = 0, ngedge = 0, npoi = 0, nplace = 0, nrail = 0, nstation = 0, nvia = 0, nlugar = 0, ncurva = 0, npoli = 0, mapW = 0, mapH = 0;
   // ---- Lo cargado ----
   static constexpr int nedge = kPages * kE, nnode = kPages * kN, nprop = kPages * kP, nspot = kPages * kSp;   // tamano de las tablas, con huecos
   WNode* node = nullptr;

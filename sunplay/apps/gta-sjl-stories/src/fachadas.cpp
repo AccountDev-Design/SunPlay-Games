@@ -1,6 +1,6 @@
 // Mallas del distrito. La mesa de trabajo, las caras con rotulos y toldos y los edificios grandes vienen de GTA VI TSE (src/fachadas.cpp); las viviendas, el
 // viaducto, la estacion, las masas lejanas y el suelo por paginas son de aqui.
-#include "fachadas.h"
+#include "metro.h"
 #include "gp4/cuadra.h"
 #include <algorithm>
 #include "game/platform.h"
@@ -231,14 +231,15 @@ void shopfront(const Face& f, const Building& b, float y, float h, bool detail, 
     if ((k >> 5 & 15) == 0) f.rect(MT_SHUTTER, a + .3f, y, a + s - .3f, y + h - .9f, .03f, {0, 0}, {1.5f, 1});
     else f.rect(MT_SHOP, a + .25f, y + .12f, a + s - .25f, y + h - .85f, .03f, {u + .004f, v + .012f}, {u + .246f, v + .488f});
     if (!detail) continue;
-    if ((k >> 9 & 3) < 2) f.awning((Mt)(MT_AWN0 + (k >> 12 & 3)), a + .2f, a + s - .2f, y + h - .75f, .55f, 1.15f);
+    if ((k >> 9 & 3) < 2 && b.sign != kPropio) f.awning((Mt)(MT_AWN0 + (k >> 12 & 3)), a + .2f, a + s - .2f, y + h - .75f, .55f, 1.15f);
     if ((k >> 14 & 3) < 3 && !b.sign) f.sign(48 + (int)(k >> 17 & 15), a + .35f, y + h - .68f, a + s - .35f, y + h - .08f, .10f);
   }
 }
 }  // namespace
 
-// Hasta donde bajan los cimientos en una cara: medio metro largo por debajo de lo mas hondo que hay al pie. En llano no se ven, y cinco metros de
-// muro bajo tierra tapaban, de cerca, media pantalla
+// Hasta donde bajan los cimientos: medio metro largo por debajo de lo mas hondo que hay al pie, tambien en las esquinas de atras, que en ladera quedan en el
+// aire. En llano no se ven, y cinco metros de muro bajo tierra tapaban, de cerca, media pantalla
+constexpr float kZocalo = 9;                      // el mismo tope que en herramientas/geo/mundo.py
 static float footing(const Face& f, const Building& b, float y) {
   float low = y;
   for (int i = 0; i <= 4; ++i)
@@ -247,7 +248,8 @@ static float footing(const Face& f, const Building& b, float y) {
       if (!mundo->loaded(p.x, p.z)) return y - 5;   // sin el relieve cargado no se sabe
       low = minF2(low, mundo->terrain(p.x, p.z));
     }
-  return maxF2(y - 5, low - .6f);
+  for (float u : {-.5f, 0.f, .5f}) for (float v : {-.5f, 0.f}) { const V3 p = b.world({b.w_ * u, 0, b.d_ * v}); if (mundo->loaded(p.x, p.z)) low = minF2(low, mundo->terrain(p.x, p.z)); }
+  return maxF2(y - kZocalo, low - .6f);
 }
 static void buildBuilding(Mesher& m, const Building& b, int lod) {
   Box q[kMaxBoxes];
@@ -327,7 +329,7 @@ static void buildBuilding(Mesher& m, const Building& b, int lod) {
     if (kind == 1) m.box(MT_GREY, {mix(top.x0, cx, .35f), top.y1, mix(top.z0, cz, .35f)}, {mix(top.x1, cx, .35f), top.y1 + 3.4f, mix(top.z1, cz, .35f)}, 4, 8);
     if (kind >= 2) m.box(MT_STEEL, {cx - .3f, top.y1, cz - .3f}, {cx + .3f, top.y1 + H * .14f, cz + .3f}, 0, 8), m.box(MT_REDL, {cx - .45f, top.y1 + H * .14f, cz - .45f}, {cx + .45f, top.y1 + H * .14f + .7f, cz + .45f}, 0, 8);
   }
-  if (b.sign) {  // local abierto al publico: rotulo sobre la puerta
+  if (b.sign && b.sign != kPropio) {  // local abierto al publico: rotulo sobre la puerta
     const Box& t = b.style == Style::Gas ? q[1] : q[0];
     const Face f = faceOf(m, t, 0);
     const float w = minF2(f.w * .92f, 8.5f), a = (f.w - w) / 2, h = b.style == Style::Gas ? t.y0 - .1f : y + (shop > 0 ? shop + .1f : 2.95f);
@@ -380,8 +382,8 @@ static void casaMid(Mesher& m, const Building& b, bool near) {
     else f.rect(MT_SHOP, a, y + .05f, z, y + 2.3f, .03f, {u + .004f, v + .012f}, {u + .246f, v + .488f});
     if (W > 5.5f) f.rect(MT_DOOR, W - 1.4f, y, W - .45f, y + 2.1f, .03f, {0, 0}, {1, 1});
     if (near) {
-      if ((s >> 20 & 3) < 2) f.awning((Mt)(MT_AWN0 + (s >> 22 & 3)), a, z, y + 2.55f, .45f, 1.0f);
-      f.sign(48 + (int)(s >> 24 & 15), a, y + 2.3f, z, y + 2.3f + minF2(.55f, (z - a) * .105f), .09f);
+      if ((s >> 20 & 3) < 2 && b.sign != kPropio) f.awning((Mt)(MT_AWN0 + (s >> 22 & 3)), a, z, y + 2.55f, .45f, 1.0f);
+      if (b.sign != kPropio) f.sign(48 + (int)(s >> 24 & 15), a, y + 2.3f, z, y + 2.3f + minF2(.55f, (z - a) * .105f), .09f);
     }
   } else if (bajo == 1) {                        // cochera
     f.rect(MT_PORTON, W * .07f, y, W * .07f + 2.9f, y + 2.35f, .03f, {0, 0}, {1, 1});
@@ -426,6 +428,43 @@ static void casaMid(Mesher& m, const Building& b, bool near) {
     if (D > 7 && hash01(s, 24) < .45f) m.box(lado, {k.x0 + .2f, T, k.z0 + .4f}, {k.x0 + 2.4f, T + 2.3f, k.z0 + 3.2f}, 4, 8 | 4), m.quad(MT_CALAMINA, {k.x0, T + 2.32f, k.z0 + 3.5f}, {k.x0 + 2.7f, T + 2.32f, k.z0 + 3.5f}, {k.x0 + 2.7f, T + 2.5f, k.z0 + .2f}, {k.x0, T + 2.5f, k.z0 + .2f}, {0, 2}, {2, 2}, {2, 0}, {0, 0});
     if (W > 4.5f && hash01(s, 25) < .3f) m.quad(MT_ROPA, {k.x0 + 1, T + .9f, 0}, {k.x1 - .8f, T + .9f, .3f}, {k.x1 - .8f, T + 1.8f, .3f}, {k.x0 + 1, T + 1.8f, 0}, {0, 1}, {1, 1}, {1, 0}, {0, 0});
   }
+  // Lo que hace distinta a cada una: balcon, escalera de fierro, un piso a medio levantar, antena y parabola. Con la semilla, asi que siempre es la misma
+  const uint32_t e = hash(s, 77);
+  if (b.floors > 1 && !vuelo && W > 3.6f && (e & 3) != 0) {      // balcon corrido o corto, con baranda de fierro o de ladrillo
+    const float a0 = e >> 2 & 1 ? .2f : W * .5f, a1 = e >> 2 & 1 ? W - .2f : W - .25f;
+    for (int i = 1; i < std::min<int>(b.floors, 4); ++i) {
+      if (i > 1 && !(e >> (3 + i) & 1)) continue;
+      const float h = y + (float)i * P;
+      f.slab(MT_GREY, a0, h - .14f, a1, h, 0, .8f);
+      if (e >> 8 & 1) f.plain(liso, a0, h, a1, h + .85f, .8f, 3), m.quad(liso, f.at(a1, h, .72f), f.at(a0, h, .72f), f.at(a0, h + .85f, .72f), f.at(a1, h + .85f, .72f));
+      else f.rect(MT_REJA, a0, h, a1, h + .95f, .78f, {0, .5f}, {(a1 - a0) / 1.6f, 1});
+      const float d = a0 + .3f + (a1 - a0 - 1.2f) * hash01(s, (uint32_t)i + 40);
+      if (a1 - a0 > 1.6f) f.rect(MT_DOOR, d, h, d + .85f, h + 2.05f, .03f, {0, 0}, {1, 1});
+    }
+  }
+  if (b.floors > 1 && !(b.look & 32) && D > 6.5f && (e >> 12 & 3) == 0) {   // escalera exterior por el costado libre
+    const Face g = faceOf(m, k, 1);
+    const int n = 8;
+    for (int i = 0; i < n; ++i) { const float a0 = .4f + .52f * (float)i, h = y + P * (float)(i + 1) / (float)n; m.quad(MT_GREY, g.at(a0, h, .85f), g.at(a0 + .56f, h, .85f), g.at(a0 + .56f, h, .02f), g.at(a0, h, .02f)), g.plain(MT_GREY, a0, h - P / (float)n - .1f, a0 + .56f, h, .85f, 2); }
+    m.quad(MT_REJA, g.at(.4f, y + .35f, .84f), g.at(.4f + .52f * n, y + P, .84f), g.at(.4f + .52f * n, y + P + .9f, .84f), g.at(.4f, y + 1.25f, .84f), {0, 1}, {2.4f, 1}, {2.4f, .5f}, {0, .5f});
+    g.slab(MT_GREY, .4f + .52f * n, y + P - .12f, fminf(D - .2f, .4f + .52f * n + 1.1f), y + P, 0, .85f), g.rect(MT_DOOR, .45f + .52f * n, y + P, 1.3f + .52f * n, y + P + 2, .03f, {0, 0}, {1, 1});
+  }
+  if (sin && W > 4 && D > 5 && (e >> 16 & 7) < 3) {              // el piso que viene: muros a media altura y un cuarto techado al fondo
+    const float h = .7f + .9f * hash01(s, 51), z0 = k.z0 + D * .45f;
+    m.box(lado, {k.x0 + .05f, T, k.z0 + .05f}, {k.x0 + .2f, T + h, k.z1 - .3f}, 4, 8), m.box(lado, {k.x1 - .2f, T, z0}, {k.x1 - .05f, T + h * .7f, k.z1 - .3f}, 4, 8);
+    m.box(lado, {k.x0 + .2f, T, k.z0 + .05f}, {k.x1 - .05f, T + 2.3f, z0}, 4, 8 | 4), m.quad(MT_CALAMINA, {k.x0, T + 2.32f, z0 + .3f}, {k.x1 + .1f, T + 2.32f, z0 + .3f}, {k.x1 + .1f, T + 2.6f, k.z0 - .1f}, {k.x0, T + 2.6f, k.z0 - .1f}, {0, 2}, {W / 2, 2}, {W / 2, 0}, {0, 0});
+    m.quad(MT_DOOR, {k.x0 + 1, T, z0 + .02f}, {k.x0 + 1.8f, T, z0 + .02f}, {k.x0 + 1.8f, T + 1.95f, z0 + .02f}, {k.x0 + 1, T + 1.95f, z0 + .02f}, {0, 1}, {1, 1}, {1, 0}, {0, 0});
+  }
+  if ((e >> 20 & 3) == 0) {                                     // antena de television
+    const float x = mix(k.x0 + .6f, k.x1 - .6f, hash01(s, 61)), z = k.z1 - 1;
+    m.box(MT_STEEL, {x, T, z}, {x + .05f, T + 2.8f, z + .05f}, 0, 12);
+    for (float h : {2.25f, 2.5f, 2.75f}) m.box(MT_STEEL, {x - .55f, T + h, z}, {x + .6f, T + h + .04f, z + .04f}, 0, 3);
+  }
+  if ((e >> 22 & 3) == 0 && W > 3) {                            // antena parabolica en la fachada
+    const float a0 = W * (.2f + .6f * hash01(s, 62)), h = T - .55f;
+    const V3 c = f.at(a0, h, vuelo ? .95f : .45f);
+    for (int i = 0; i < 6; ++i) { const float p0 = (float)i * PI / 3, p1 = (float)(i + 1) * PI / 3; const uint8_t ao[3] = {250, 225, 225}; m.tri(MT_WHITE, c + V3{0, 0, -.08f}, c + V3{cosF(p0) * .36f, sinF(p0) * .36f, 0}, c + V3{cosF(p1) * .36f, sinF(p1) * .36f, 0}, ao); }
+  }
   // Rejas en las ventanas de abajo y fluorescente sobre la puerta
   if (bajo == 3 && W > 4) f.rect(MT_REJA, .2f, y + .2f, W - .2f, y + 2.3f, .35f, {0, 0}, {(W - .4f) / 2.4f, 1});
   if (s >> 29 & 1) f.plain(MT_LAMP, W * .5f - .3f, y + 2.45f, W * .5f + .3f, y + 2.53f, .12f);
@@ -449,34 +488,57 @@ static void precaria(Mesher& m, const Building& b, bool near) {   // madera, tri
   f.rect(MT_DOOR, a, y, a + .85f, y + 1.95f, .03f, {0, 0}, {1, 1});
   if (hash01(b.seed, 7) < .4f) { const float x = k.x1 + .15f; m.box(MT_TANQUE, {x, y, k.z1 - 1.4f}, {x + .8f, y + 1, k.z1 - .6f}, 1.2f, 8); }
 }
-// Estacion de la Linea 1: dos andenes a 9,35 m sobre la avenida, con su cubierta, y escaleras en las cuatro puntas
-static void estacion(Mesher& m, const Building& b, bool near) {
-  Box q[kMaxBoxes];
-  const int n = layout(b, q);
-  m.street = b.y;
-  for (int i = 0; i < n; ++i) {
-    const Box& k = q[i];
-    if (i < 2) {                                 // andenes, con su franja amarilla
-      m.box(MT_CONCRETE, {k.x0, k.y0, k.z0}, {k.x1, k.y1, k.z1}, 6);
-      const float z = i ? k.z1 : k.z0;
-      m.quad(MT_NEONA, {k.x0, k.y1 + .02f, i ? z - .1f : z + .5f}, {k.x1, k.y1 + .02f, i ? z - .1f : z + .5f}, {k.x1, k.y1 + .02f, i ? z - .5f : z + .1f}, {k.x0, k.y1 + .02f, i ? z - .5f : z + .1f});
-      const float out = i ? k.z0 : k.z1, s = i ? -1.f : 1.f;   // baranda por fuera
-      m.box(MT_METAL, {k.x0, k.y1, out - (s > 0 ? .12f : 0)}, {k.x1, k.y1 + 1.15f, out + (s > 0 ? 0 : .12f)}, 3, 8);
-    } else if (i < 4) {
-      m.box(MT_WALL3, {k.x0, k.y0, k.z0}, {k.x1, k.y1, k.z1}, 6);
-      if (near) for (float x = k.x0 + 3; x < k.x1; x += 9) m.box(MT_STEEL, {x, k.y0 - 3.7f, (k.z0 + k.z1) / 2 - .15f}, {x + .3f, k.y0, (k.z0 + k.z1) / 2 + .15f}, 0, 12);
-      if (near) for (float x = k.x0 + 5; x < k.x1 - 2; x += 9) m.quad(MT_LAMP, {x, k.y0 - .03f, k.z0 + 1.6f}, {x + 2, k.y0 - .03f, k.z0 + 1.6f}, {x + 2, k.y0 - .03f, k.z0 + 1.8f}, {x, k.y0 - .03f, k.z0 + 1.8f});
-    } else if (i >= 6) {                         // pasarelas de un anden al otro, por encima de los trenes
-      m.box(MT_GLASS1, {k.x0, k.y0 + .3f, k.z0}, {k.x1, k.y1, k.z1}, 6, 8), m.box(MT_WHITE, {k.x0 - .05f, k.y0, k.z0 - .05f}, {k.x1 + .05f, k.y0 + .3f, k.z1 + .05f}, 5);
-    } else {                                     // escaleras: caja de vidrio y metal
-      m.box(MT_GLASS1, {k.x0, b.y + 2.6f, k.z0}, {k.x1, k.y1, k.z1}, 6);
-      m.box(MT_WHITE, {k.x0, b.y - 1, k.z0}, {k.x1, b.y + 2.6f, k.z1}, 5, 12);
-      if (near) {                                // la boca, en la punta de fuera
-        const float x = i % 2 ? k.x1 + .03f : k.x0 - .03f, a = i % 2 ? k.z1 - .5f : k.z0 + .5f, c = i % 2 ? k.z0 + .5f : k.z1 - .5f;
-        m.quad(MT_DARK, {x, b.y, a}, {x, b.y, c}, {x, b.y + 2.4f, c}, {x, b.y + 2.4f, a});
-      }
-    }
+// Muro de cerco. `look`: 0 el del dato, de ladrillo o tarrajeado; 1 el de un colegio, pintado y con zocalo; 2 el del patio de maniobras, de concreto con alambre
+static void muro(Mesher& m, const Building& b, bool near) {
+  const float W = b.w_ + .12f, H = 2.6f, t = .11f, y = b.y;
+  const Mt w = b.look == 2 ? MT_GREY : b.look == 1 ? MT_WALL0 : b.seed & 1 ? (b.seed & 2 ? MT_BRUTO : MT_BRUTO2) : MT_WHITE;
+  m.street = y;
+  // El pie sigue el terreno: en cuesta el muro no deja hueco debajo
+  const V3 l = b.world({-W / 2, 0, 0}), r = b.world({W / 2, 0, 0});
+  const float yl = mundo->terrain(l.x, l.z), yr = mundo->terrain(r.x, r.z), T = maxF2(yl, yr) + H;
+  const V3 A{-W / 2, yl - .3f, 0}, B{W / 2, yr - .3f, 0};
+  auto cara = [&](float s, float y0, float y1, Mt q, float d) {   // y0, y1 sobre el terreno; y1 < 0: hasta arriba
+    const V3 a{A.x, yl + y0, d * s}, c{B.x, yr + y0, d * s}, e{B.x, y1 < 0 ? T : yr + y1, d * s}, f{A.x, y1 < 0 ? T : yl + y1, d * s};
+    const V2 ta{0, H / 4}, tb{W / 4, H / 4}, tc{W / 4, 0}, td{0, 0};
+    if (s > 0) m.quad(q, a, c, e, f, ta, tb, tc, td); else m.quad(q, c, a, f, e, ta, tb, tc, td);
+  };
+  cara(1, -.3f, -1, w, t), cara(-1, -.3f, -1, b.look == 1 ? MT_BRUTO : w, t);
+  m.quad(w, {A.x, T, t}, {B.x, T, t}, {B.x, T, -t}, {A.x, T, -t});
+  if (b.look == 1) cara(1, 0, .85f, MT_WALL2, t + .012f);
+  if (!near) return;
+  for (float x : {-W / 2 + .12f, W / 2 - .12f}) m.box(MT_GREY, {x - .12f, minF2(yl, yr) - .3f, -t - .04f}, {x + .12f, T + .06f, t + .04f}, 3, 8);   // columnas de amarre
+  if (b.look == 2) for (float h : {.18f, .36f, .54f}) m.quad(MT_DARK, {A.x, T + h, 0}, {B.x, T + h, 0}, {B.x, T + h + .03f, 0}, {A.x, T + h + .03f, 0}), m.quad(MT_DARK, {B.x, T + h, 0}, {A.x, T + h, 0}, {A.x, T + h + .03f, 0}, {B.x, T + h + .03f, 0});
+}
+// Templo de barrio: nave con fronton, portada con cruz y vitrales a los lados. El nombre lo pone su letrero
+static void templo(Mesher& m, const Building& b, bool near) {
+  const float W = b.w_, D = b.d_, y = b.y, H = buildingHeight(b), T = y + H;
+  const Box k{-W / 2, -D / 2, W / 2, D / 2, y, T};
+  static const Mt C[5] = {MT_WHITE, MT_PINT2, MT_PINT6, MT_PINT5, MT_WALL0};
+  const Mt w = C[b.seed % 5];
+  m.street = y;
+  for (int s = 0; s < 4; ++s) {
+    const Face f = faceOf(m, k, s);
+    const float base = footing(f, b, y);
+    f.plain(s ? (b.seed >> 5 & 1 ? w : MT_BRUTO) : w, 0, base, f.w, T, 0, 4);
+    if (s & 1 && near) for (float a = 1.4f; a + 1 < f.w; a += 3.2f) f.rect(MT_GLASS2, a, y + 1.7f, a + .8f, y + 3.3f, .03f, {0, .2f}, {.125f, .8f});
   }
+  const Face f = faceOf(m, k, 0);
+  // Cubierta a dos aguas, con la cumbrera hacia el fondo; el fronton, delante
+  const float sube = minF2(W * .22f, 2.6f), xm = 0, z0 = k.z0 - .2f, z1 = k.z1 + .25f;
+  const uint8_t ao[3] = {235, 235, 225};
+  m.tri(w, {k.x0, T, k.z1}, {k.x1, T, k.z1}, {xm, T + sube, k.z1}, ao), m.tri(w, {k.x1, T, k.z0}, {k.x0, T, k.z0}, {xm, T + sube, k.z0}, ao);
+  const float l = (z1 - z0) / 3.2f, v = sqrtf(W * W / 4 + sube * sube) / 3.2f;
+  m.quad(MT_CALAMINA, {k.x1 + .25f, T - .1f, z1}, {k.x1 + .25f, T - .1f, z0}, {xm, T + sube + .06f, z0}, {xm, T + sube + .06f, z1}, {0, v}, {l, v}, {l, 0}, {0, 0});
+  m.quad(MT_CALAMINA, {k.x0 - .25f, T - .1f, z0}, {k.x0 - .25f, T - .1f, z1}, {xm, T + sube + .06f, z1}, {xm, T + sube + .06f, z0}, {0, v}, {l, v}, {l, 0}, {0, 0});
+  f.rect(MT_DOOR, f.w / 2 - 1.1f, y, f.w / 2 + 1.1f, y + 2.5f, .05f, {0, 0}, {2, 1});
+  // Pilastras, moldura y una cruz grande en relieve sobre el letrero
+  for (float a : {0.f, f.w - .45f}) f.slab(MT_WHITE, a, y, a + .45f, T, 0, .14f, true, false);
+  f.slab(MT_WHITE, 0, T - .22f, f.w, T, 0, .18f);
+  if (T - y > 4.2f) f.plain(MT_BASE, f.w / 2 - .07f, y + 3.5f, f.w / 2 + .07f, T + sube * .55f, .05f), f.plain(MT_BASE, f.w / 2 - .42f, T + sube * .55f - .62f, f.w / 2 + .42f, T + sube * .55f - .48f, .05f);
+  if (W > 7) for (float a : {f.w * .16f, f.w * .84f - .9f}) f.rect(MT_GLASS2, a, y + 1.2f, a + .9f, y + 3.0f, .04f, {0, .2f}, {.125f, .8f});
+  const float cy = T + sube;                      // la cruz, sobre el fronton
+  m.box(MT_DARK, {-.09f, cy - .1f, k.z1 - .12f}, {.09f, cy + 1.7f, k.z1 + .06f}, 0, 8), m.box(MT_DARK, {-.5f, cy + 1.0f, k.z1 - .10f}, {.5f, cy + 1.18f, k.z1 + .04f});
+  if (near) f.slab(MT_WHITE, f.w / 2 - 1.6f, y + 2.55f, f.w / 2 + 1.6f, y + 2.7f, 0, .9f), f.slab(MT_BASE, f.w / 2 - 1.8f, y - .2f, f.w / 2 + 1.8f, y + .14f, 0, 1.0f, true, false);
 }
 float chunkY(int sub) { return floorf(mundo->terrain(((float)(sub % kSectorsX) + .5f) * kSectorSize, ((float)(sub / kSectorsX) + .5f) * kSectorSize)); }
 int groupHouses(int sub, int g, int* out, int max) {
@@ -500,46 +562,9 @@ void buildGroup(Mesher& m, int sub, int g, V3 at, int lod) {
     if (b.style == Style::Casa) casaMid(m, b, lod == 0);
     else if (b.style == Style::Precaria) precaria(m, b, lod == 0);
     else if (b.style == Style::Estacion) estacion(m, b, lod == 0);
+    else if (b.style == Style::Muro) muro(m, b, lod == 0);
+    else if (b.style == Style::Templo) templo(m, b, lod == 0);
     else buildBuilding(m, b, lod);
-  }
-}
-
-// ---- Viaducto de la Linea 1 ------------------------------------------------------------------------------------------------
-static void viaducto(Mesher& m, int sub, V3 at, bool detail) {
-  const Page* P = mundo->page(Mundo::bigOf(sub));
-  if (!P) return;
-  for (int i = 0; i < P->ndeck; ++i) {
-    const Deck& d = P->deck[i];
-    const float mx = (d.x0 + d.x1) / 2 - at.x, mz = (d.z0 + d.z1) / 2 - at.z;
-    if (mx < 0 || mz < 0 || mx >= kSectorSize || mz >= kSectorSize) continue;
-    const V3 a = V3{d.x0, d.y0, d.z0} - at, b = V3{d.x1, d.y1, d.z1} - at, u{0, 1, 0}, f = norm(V3{b.x - a.x, 0, b.z - a.z}), r{f.z, 0, -f.x};   // r: izquierda de la marcha
-    const float L = len(b - a), h = d.half, over = .12f;
-    const V3 A = a - f * over, B = b + f * over;
-    const uint8_t O[4] = {240, 240, 240, 240};
-    const V2 T[4] = {{0, 0}, {1, 0}, {1, L / 9.2f}, {0, L / 9.2f}};
-    m.shade = 1, m.street = -1e6f;
-    m.quad(MT_RAIL, A + r * h, A - r * h, B - r * h, B + r * h, T, O);   // dos vias con su balasto
-    for (float s : {1.f, -1.f}) {                // canto y peto
-      const V3 p = A + r * (h * s), q = B + r * (h * s);
-      auto cara = [&](Mt t, V3 a0, V3 b0, float y0, float y1, float k) { m.shade = k; const float v = (y1 - y0) / 4; s > 0 ? m.quad(t, a0 + u * y0, b0 + u * y0, b0 + u * y1, a0 + u * y1, {0, v}, {L / 6, v}, {L / 6, 0}, {0, 0}) : m.quad(t, b0 + u * y0, a0 + u * y0, a0 + u * y1, b0 + u * y1, {0, v}, {L / 6, v}, {L / 6, 0}, {0, 0}); m.shade = 1; };
-      cara(MT_GREY, p, q, -1.5f, .9f, .92f);
-      if (detail) { const V3 e = r * (-.16f * s); s > 0 ? m.quad(MT_WHITE, q + e + u * .1f, p + e + u * .1f, p + e + u * .9f, q + e + u * .9f) : m.quad(MT_WHITE, p + e + u * .1f, q + e + u * .1f, q + e + u * .9f, p + e + u * .9f); }
-    }
-    m.shade = .52f, m.quad(MT_GREY, A - r * h - u * 1.5f, A + r * h - u * 1.5f, B + r * h - u * 1.5f, B - r * h - u * 1.5f, {0, 0}, {2, 0}, {2, L / 5}, {0, L / 5}), m.shade = 1;
-    if (d.flags & 1) {                           // columna y capitel
-      const float g = mundo->terrain(d.x0, d.z0) - at.y - 1;
-      const float w = .95f;
-      const V3 c{a.x, 0, a.z}, x = r * w, z = f * w;
-      auto lado = [&](V3 p, V3 q) { m.quad(MT_GREY, V3{p.x, g, p.z}, V3{q.x, g, q.z}, V3{q.x, a.y - 2.6f, q.z}, V3{p.x, a.y - 2.6f, p.z}, {0, (a.y - g) / 4}, {.5f, (a.y - g) / 4}, {.5f, 0}, {0, 0}); };
-      lado(c + x - z, c + x + z), lado(c + x + z, c - x + z), lado(c - x + z, c - x - z), lado(c - x - z, c + x - z);
-      if (detail) {
-        const V3 t = r * (h * .72f), k = r * w;
-        for (float s : {1.f, -1.f}) {
-          const V3 e = f * (w * s);
-          s > 0 ? m.quad(MT_GREY, a - k + e - u * 2.6f, a + k + e - u * 2.6f, a + t + e - u * 1.5f, a - t + e - u * 1.5f) : m.quad(MT_GREY, a + k + e - u * 2.6f, a - k + e - u * 2.6f, a - t + e - u * 1.5f, a + t + e - u * 1.5f);
-        }
-      }
-    }
   }
 }
 

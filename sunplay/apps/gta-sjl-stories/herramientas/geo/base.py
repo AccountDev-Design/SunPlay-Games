@@ -21,6 +21,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from shapely import LineString, STRtree
 
+import linea1
 from comun import D, E0, GX, GZ, HC, N0, NHX, NHZ, SECTOR, W, Relief, smooth, xz
 
 SRC = pathlib.Path(sys.argv[1])
@@ -91,7 +92,7 @@ for i in np.nonzero(hit)[0]:
         continue
     lv = max([r["value"] for r in c["level_rules"][i] or []] or [0])
     if st == "rail":
-        rail.append((l, nm, lv))
+        rail.append((l, nm, lv, c["sources"][i][0]["record_id"] or ""))
         continue
     stats[k] += l.length
     paved = (c["road_surface"][i] or [{}])[0].get("value")
@@ -305,6 +306,9 @@ for i, e in enumerate(edges):
     hw = float(np.clip(f - walk - .2, lo, hi)) if f < 28 else b
     e["hw"], e["free"] = round(hw * 16) / 16, f
     e["sw"] = 0.0 if e["k"] >= 5 else round(min(3.4, max(.75, f - hw - .1)) * 8) / 8   # en las laderas estrechas se camina pegado a las casas
+nodes = np.array(nodes, float)
+metro = linea1.trazado(rail, P)
+say("calzadas mas estrechas para dejar sitio a la berma y a los pilares:", linea1.separa(edges, metro["eje"]), "cruces apartados del viaducto:", linea1.aparta(edges, nodes, metro["eje"]))
 hw = np.array([e["hw"] for e in edges])
 say("medias calzadas (m), percentiles 5 50 95:", np.percentile(hw, [5, 50, 95]).round(2), "sin acera:", sum(e["sw"] == 0 for e in edges))
 
@@ -320,20 +324,22 @@ g, c = table("land", ["class", "names"])
 hit = np.nonzero(shapely.dwithin(P, g, 2))[0]
 trees = [(g[i].x, g[i].y) for i in hit if c["class"][i] == "tree"]
 peaks = [(name(c["names"][i]), g[i].x, g[i].y) for i in hit if c["class"][i] == "peak"]
-g, c = table("infrastructure", ["class", "names"])
+g, c = table("infrastructure", ["class", "names", "source_tags"])
 infra = collections.defaultdict(list)
 for i in np.nonzero(shapely.intersects(P, g))[0]:
     k = c["class"][i]
     if k in ("bus_stop", "traffic_signals", "power_tower", "bench", "crossing", "subway_station", "waste_basket", "fire_hydrant", "water_tower", "communication_tower", "wall", "platform", "viaduct", "bridge", "gate", "street_lamp"):
         infra[k].append((g[i], name(c["names"][i])))
+    if k == "platform" and dict(c["source_tags"][i] or []).get("railway") == "platform":
+        infra["anden"].append((g[i], name(c["names"][i])))
 say("suelo", collections.Counter(k for k, *_ in land), "| infraestructura", {k: len(v) for k, v in infra.items()})
 
 # ---- 7. Lugares y barrios ---------------------------------------------------------------------------------------------------------------
-g, c = table("place", ["names", "basic_category", "confidence", "operating_status", "taxonomy"])
-places = [dict(name=name(c["names"][i]), cat=c["basic_category"][i] or "", tax=(c["taxonomy"][i] or {}).get("primary") or "", conf=c["confidence"][i] or 0, x=g[i].x, z=g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if c["operating_status"][i] in (None, "open")]
+g, c = table("place", ["id", "names", "basic_category", "confidence", "operating_status", "taxonomy", "addresses", "sources"])
+places = [dict(id=c["id"][i], addr=((c["addresses"][i] or [{}])[0].get("freeform") or ""), src=c["sources"][i][0]["dataset"], name=name(c["names"][i]), cat=c["basic_category"][i] or "", tax=(c["taxonomy"][i] or {}).get("primary") or "", conf=c["confidence"][i] or 0, x=g[i].x, z=g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if c["operating_status"][i] in (None, "open")]
 g, c = table("division", ["names", "subtype"])
 hoods = [(name(c["names"][i]), c["subtype"][i], g[i].x, g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if name(c["names"][i])]
 say("lugares", len(places), "barrios", len(hoods))
 
-pickle.dump(dict(P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
+pickle.dump(dict(P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
 say("listo")

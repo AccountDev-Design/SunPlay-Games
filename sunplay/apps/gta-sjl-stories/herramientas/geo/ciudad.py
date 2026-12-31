@@ -15,6 +15,7 @@ from scipy.ndimage import gaussian_filter, gaussian_filter1d
 from scipy.spatial import cKDTree
 from shapely import LineString, MultiPoint, Point, Polygon, STRtree
 
+import linea1
 from comun import D, GX, GZ, HC, NHX, NHZ, SECTOR, SUB, W, Relief, smooth
 
 T0 = time.time()
@@ -365,28 +366,15 @@ for i in range(n):
 casa = {k: np.array(v) if k not in ("cls", "name", "src") else v for k, v in out.items()}
 say("edificios", len(casa["x"]), "(", int(casa["split"].sum()), "salen de partir plantas de varias casas )")
 
-# ---- 5. Linea 1: eje del viaducto, de Bayovar al rio ------------------------------------------------------------------------------------------------
-track = sorted([l for l, nm, _ in B["rail"] if l.length > 20000], key=lambda l: -l.length)[:2]
-ax = shapely.intersection(track[0], P.buffer(30))
-ax = max(getattr(ax, "geoms", [ax]), key=lambda l: l.length)
-other = track[1]
-c = shapely.get_coordinates(shapely.line_interpolate_point(ax, np.arange(0, ax.length, 12)))
-o = shapely.get_coordinates(shapely.line_interpolate_point(other, shapely.line_locate_point(other, shapely.points(c))))
-m = (c + o) / 2
-ok = np.hypot(*(c - o).T) < 14
-m = np.where(ok[:, None], m, c)
-m = np.column_stack([gaussian_filter1d(m[:, 0], 2, mode="nearest"), gaussian_filter1d(m[:, 1], 2, mode="nearest")])
-if m[0, 1] > m[-1, 1]:
-    m = m[::-1]                                     # de norte a sur
-axis = LineString(m)
-st = [(nm, float(axis.project(g)), g.x, g.y) for g, nm in B["infra"]["subway_station"]]
-st.sort(key=lambda q: q[1])
-ss = np.arange(0, axis.length, 24.0)
-c = shapely.get_coordinates(shapely.line_interpolate_point(axis, ss))
-gy = gaussian_filter1d(G(c[:, 0], c[:, 1]), 5, mode="nearest")
-up = 9.2 * smooth(-20, 210, ss)                     # sale del patio a ras de suelo y sube
-rail_y = gaussian_filter1d(gy + np.maximum(up, .4), 3, mode="nearest")
-say("Linea 1:", round(axis.length), "m;", [(q[0], round(q[1])) for q in st])
+# ---- 5. Linea 1: eje del viaducto, de la cola de via al otro lado del rio, ramal y patio de Bayovar --------------------------------------------------------
+MT = B["metro"]
+axis = MT["eje"]
+st = linea1.estaciones(MT, B["infra"], h, G)
+ss, rail_y, patio = linea1.rasante(MT, G, st)
+say("pendiente mayor de la via:", round(float(np.abs(np.diff(rail_y) / np.diff(ss)).max()) * 100, 1), "%")
+at_, vanos = linea1.pilares(MT, ss, rail_y, G, edges, st)
+say("Linea 1:", round(axis.length), "m; bajada al patio", round(MT["pendiente"] * 100, 1), "%;", [(q["name"], round(q["s"])) for q in st])
+say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1), "mayor", round(float(vanos.max()), 1), "; de mas de 40 m:", int((vanos > 40).sum()))
 
 # ---- La calzada, libre -----------------------------------------------------------------------------------------------------------------------------
 # Las calles y las casas salen de fuentes distintas y alguna se cruza. Se toman puntos a lo ancho de cada calzada: la casa que pisa la mitad central se quita, y la que
@@ -403,7 +391,8 @@ for i, e in enumerate(edges):
             for k in (-1, -.5, 0, .5, 1):
                 pts.append(p0 + np.array([-d0[1], d0[0]]) / n0 * k * (hw[i] + (.35 if e["k"] <= 4 else 0))), medio.append(abs(k) < .6)
 pts, medio = shapely.points(np.array(pts)), np.array(medio)
-fuera = np.zeros(len(casa["x"]), bool)
+fuera, quien = linea1.invaden(MT, st, casa)
+say("en el corredor del tren:", quien)
 for vuelta in range(4):
     X_, Z_, FX, FZ, W_, D_ = (np.asarray(casa[k], float) for k in ("x", "z", "fx", "fz", "w", "d"))
     r_, f_, o_ = np.column_stack([FZ, -FX]) * (W_ / 2)[:, None], np.column_stack([FX, FZ]) * (D_ / 2)[:, None], np.column_stack([X_, Z_])
@@ -420,8 +409,25 @@ for vuelta in range(4):
     casa["d"][asoma] *= .86
     fuera[asoma[(casa["w"][asoma] < 2.6) | (casa["d"][asoma] < 2.6)]] = True
 fuera[np.unique(h_)] = True
+# Duplicadas: dos fuentes vieron el mismo tejado. Si una tapa mas del 60 % de otra, sobra la pequena; si se muerden menos, la pequena cede fondo
+X_, Z_, FX, FZ, W_, D_ = (np.asarray(casa[k], float) for k in ("x", "z", "fx", "fz", "w", "d"))
+r_, f_, o_ = np.column_stack([FZ, -FX]) * (W_ / 2)[:, None], np.column_stack([FX, FZ]) * (D_ / 2)[:, None], np.column_stack([X_, Z_])
+plantas = shapely.polygons(np.stack([o_ + r_ + f_, o_ - r_ + f_, o_ - r_ - f_, o_ + r_ - f_], axis=1))
+i_, j_ = STRtree(plantas).query(plantas, predicate="intersects")
+m = (i_ < j_) & ~fuera[i_] & ~fuera[j_]
+i_, j_ = i_[m], j_[m]
+peq = np.where(W_[i_] * D_[i_] <= W_[j_] * D_[j_], i_, j_)
+come = shapely.area(shapely.intersection(plantas[i_], plantas[j_])) / (W_[peq] * D_[peq])
+fuera[peq[come > .6]] = True
+cede = np.unique(peq[(come > .12) & (come <= .6)])
+cede = cede[~fuera[cede]]
+nd_ = np.maximum(casa["d"][cede] * .74, np.minimum(casa["d"][cede], 3.0))
+casa["x"][cede] += np.asarray(casa["fx"])[cede] * (casa["d"][cede] - nd_) / 2     # la fachada no se mueve: se acorta por detras
+casa["z"][cede] += np.asarray(casa["fz"])[cede] * (casa["d"][cede] - nd_) / 2
+casa["d"][cede] = nd_
+say("duplicadas quitadas:", int((come > .6).sum()), "; recortadas por detras:", len(cede))
 for k in list(casa):
     casa[k] = [v for v, q in zip(casa[k], fuera) if not q] if isinstance(casa[k], list) else casa[k][~fuera]
 say("quitadas", int(fuera.sum()), "de", len(fuera))
-pickle.dump(dict(B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st), open(sys.argv[2], "wb"))
+pickle.dump(dict(B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
 say("listo")

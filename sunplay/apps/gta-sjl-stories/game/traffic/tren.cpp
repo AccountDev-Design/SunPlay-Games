@@ -3,6 +3,7 @@
 #include <cstring>
 #include "game/session.h"
 #include "game/vehicles/boarding.h"
+#include "src/metro.h"
 namespace gp4 {
 namespace {
 constexpr float kVel = 19.5f, kAce = 1.0f, kParada = 22, kVia = 2.05f, kPiso = 1.05f;   // m/s, m/s2, s; separacion al eje; piso del coche sobre el carril
@@ -20,15 +21,21 @@ float avance(float d, float t, float* v) {       // metros recorridos a los t se
 }
 }  // namespace
 bool Tren::begin(const WorldData* w, const Assets* c) {
-  w_ = w, cabina_ = c->find("tren_punta"), coche_ = c->find("tren_coche"), dentro_ = c->find("tren_dentro");
+  w_ = w, dentro_ = c->find("tren_dentro");
+  cabina_[0] = c->find("tren_punta"), coche_[0] = c->find("tren_coche"), cabina_[1] = c->find("tren_punta2"), coche_[1] = c->find("tren_coche2");
+  npv_ = 0;
+  for (int i = 0; i < w->nvia && npv_ < kVias; ++i) {   // la primera es el ramal: baja, entra y es tambien la via del medio
+    if (i == 0 || w->via[i].s < w->via[i - 1].s) pv_[npv_++].a = i;
+    pv_[npv_ - 1].b = i, pv_[npv_ - 1].largo = w->via[i].s;
+  }
   largo_ = w->rail[w->nrail - 1].s;
   n_ = std::min(w->nstation, 10);
-  for (int i = 0; i < n_; ++i) para_[i] = w->station[i].s;
+  for (int i = 0; i < n_; ++i) para_[i] = w->station[i].s + w->station[i].anden;   // el centro del anden, que no siempre es el de la cubierta
   std::sort(para_, para_ + n_);
   float t = 0;
   for (int i = 0; i < n_; ++i) llega_[i] = t, t += kParada + (i + 1 < n_ ? tiempo(para_[i + 1] - para_[i]) : 0);
   tramo_ = t, vuelta_ = 2 * t;                   // ida y vuelta
-  return cabina_ && coche_ && dentro_ && n_ >= 2;
+  return cabina_[0] && coche_[0] && cabina_[1] && coche_[1] && dentro_ && n_ >= 2;
 }
 Tren::Via Tren::at(float s, float lat) const {
   s = clampf(s, 0, largo_ - .01f);
@@ -59,28 +66,37 @@ int Tren::numero(const char* n) const {
   for (int i = 0; i < n_; ++i) if (const char* q = nombre(i); !strcmp(q, n) || (strlen(q) > strlen(n) && !strcmp(q + strlen(q) - strlen(n), n))) return i;
   return -1;
 }
-V3 Tren::entrada(int e, float* yaw) const {
-  const Via v = at(w_->station[e].s - 50, 0);
-  const V3 r{v.d.z, 0, -v.d.x}, p = v.p + r * 6.3f - v.d * 3.f;
-  if (yaw) *yaw = atan2f(v.d.x, v.d.z);
-  return {p.x, vi::mundo->terrain(p.x, p.z) + vi::kCurb, p.z};
+V3 Tren::entrada(int e, float* yaw) const {      // la boca del lado norte, que en las ocho estaciones queda en la berma
+  if (yaw) { const Via v = at(para_[e], 0); *yaw = atan2f(v.d.x, v.d.z); }
+  return vi::pieEscalera(e, true);
+}
+V3 Tren::llegada(int e, int dir, float* yaw) const {
+  const vi::Anden a = vi::andenDe(e);
+  const Via v = at(para_[e], 0);
+  const float z = (float)dir * (vi::kBorde + 1.5f);
+  if (yaw) *yaw = atan2f(v.d.z * (float)dir, -v.d.x * (float)dir);   // de espaldas a la via
+  return a.world({a.A, a.R, z});
+}
+bool Tren::enAnden(int e, V3 p) const {
+  const vi::Anden a = vi::andenDe(e);
+  const V3 q = a.local(p);
+  return fabsf(q.x - a.A) < a.H && fabsf(q.z) > vi::kBorde - .3f && fabsf(q.z) < 9 && fabsf(p.y - a.R) < 1.3f;
 }
 int Tren::estacion(V3 p) const {
   for (int i = 0; i < n_; ++i) {
     const WStation& q = w_->station[i];
-    if (fabsf(q.x - p.x) > 80 || fabsf(q.z - p.z) > 80) continue;
-    const Via v = at(q.s, 0);
-    const float a = (p.x - q.x) * v.d.x + (p.z - q.z) * v.d.z, b = (p.x - q.x) * v.d.z - (p.z - q.z) * v.d.x;
-    if (fabsf(a) > 30 && fabsf(a) < 58 && b > 2.5f && b < 11 && p.y < v.p.y - 3) return i;   // junto a una de las dos escaleras
+    if (fabsf(q.x - p.x) > 105 || fabsf(q.z - p.z) > 105) continue;
+    if (enAnden(i, p)) return i;
+    for (int k = 0; k < 2; ++k) if (const V3 e = vi::pieEscalera(i, k); fabsf(p.y - e.y) < 2.5f && (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z) < 3.6f * 3.6f) return i;
   }
   return -1;
 }
 void Tren::sube(int from, int to) {
   from_ = from, to_ = to, dir_ = w_->station[to].s > w_->station[from].s ? 1 : -1;
-  s_ = w_->station[from].s + (float)dir_ * kLargo * .5f, v_ = 0, espera_ = 2.2f, modo_ = Dentro, llego_ = saliendo_ = false;
+  s_ = para_[from] + (float)dir_ * kLargo * .5f, v_ = 0, espera_ = 2.2f, modo_ = Dentro, llego_ = saliendo_ = false;
   yaw_ = 0, pitch_ = -.05f;
 }
-float Tren::falta() const { return fabsf(w_->station[to_].s + (float)dir_ * kLargo * .5f - s_); }
+float Tren::falta() const { return fabsf(para_[to_] + (float)dir_ * kLargo * .5f - s_); }
 // Sentado junto a la ventana. La vista se mueve con el raton; el mundo se carga por donde va el tren
 void Tren::lleva(Session& S, float dt, const Input& in) {
   const float left = falta(), stop = v_ * v_ / (2 * kAce);
@@ -90,12 +106,13 @@ void Tren::lleva(Session& S, float dt, const Input& in) {
   marcha = v_ / kVel, sonando = true;
   const bool ya = (in.hit(A_USE) || in.hit(A_OK)) && espera_ <= 0;
   if ((left < .6f || ya) && !saliendo_) {        // llega, o se da por hecho el resto del camino
+    const bool encargo = pide_ >= 0;
     saliendo_ = true, llego_ = to_ == pide_ || pide_ < 0;
     if (ya) S.weather.setHour(S.weather.hour() + left / 17 / 60);
     if (llego_) pide_ = -1;
     float y;
-    const V3 e = entrada(to_, &y);
-    S.go(Session::Go::Place, -1, e + V3{0, .5f, 0}, y + PI);
+    const V3 e = encargo ? entrada(to_, &y) : llegada(to_, dir_, &y);   // en una mision, ya en la calle; por gusto, en el anden
+    S.go(Session::Go::Place, -1, e + V3{0, .5f, 0}, encargo ? y + PI : y);
   }
   const float coche = s_ - (float)dir_ * kCoche * 1.5f;   // en el segundo coche
   const Via v = at(coche, kVia * (float)dir_);
@@ -108,19 +125,46 @@ void Tren::lleva(Session& S, float dt, const Input& in) {
   S.cam.forced = true, S.cam.yaw = a;
   S.player.p = v.p + V3{0, kPiso, 0}, S.player.v = f * v_, S.player.yaw = atan2f(f.x, f.z);
 }
-void Tren::coche(Gfx& g, const WorldView& w, float s, int dir, float lat, bool punta, bool cola, float d) const {
-  // Cada coche se apoya en sus dos bogies: en las curvas gira entero, como los de verdad
-  const Via a = at(s + 6.3f, lat), b = at(s - 6.3f, lat);
+// Cada coche se apoya en sus dos bogies: en las curvas gira entero, como los de verdad. k: 0 la cabeza, kCoches - 1 la cola
+void Tren::coche(Gfx& g, const WorldView& w, const Via& a, const Via& b, int dir, bool rojo, int k, float d) const {
+  const bool punta = k == 0, cola = k == kCoches - 1;
   const V3 z = norm(a.p - b.p) * (cola ? -(float)dir : (float)dir), x = norm(cross({0, 1, 0}, z)), y = cross(z, x), m = (a.p + b.p) * .5f + V3{0, .35f, 0};
   if (!g.visible(m + V3{0, 2, 0}, 10)) return;
   M4 M;
   M.m[0] = x.x, M.m[1] = x.y, M.m[2] = x.z, M.m[4] = y.x, M.m[5] = y.y, M.m[6] = y.z, M.m[8] = z.x, M.m[9] = z.y, M.m[10] = z.z, M.m[12] = m.x, M.m[13] = m.y, M.m[14] = m.z;
-  g.draw((punta || cola ? cabina_ : coche_)->pick(d / w.lod()), M, nullptr, false, nullptr, 0, w.night() > .3f ? 30 : 0);
+  g.draw((punta || cola ? cabina_ : coche_)[rojo]->pick(d / w.lod()), M, nullptr, false, nullptr, 0, w.night() > .3f ? 30 : 0);
+}
+Tren::Via Tren::enPatio(int v, float s) const {
+  int i = pv_[v].a;
+  while (i + 2 <= pv_[v].b && w_->via[i + 1].s < s) ++i;
+  const WRail &a = w_->via[i], &b = w_->via[i + 1];
+  const float t = clampf((s - a.s) / fmaxf(b.s - a.s, .1f), 0, 1);
+  return {{mix(a.x, b.x, t), mix(a.y, b.y, t), mix(a.z, b.z, t)}, norm(V3{b.x - a.x, b.y - a.y, b.z - a.z})};
+}
+// Los que descansan en el patio: de dia tres, de noche casi todos. Cada uno en su via, contra el tope
+void Tren::patio(Gfx& g, const WorldView& w) const {
+  const V3 e = w.eye();
+  const float n = w.night();
+  for (int v = 0; v < npv_; ++v) {
+    if (v % 2 && n < .5f) continue;
+    const bool rojo = v == 3;
+    const float L = rojo ? 17.8f : kCoche, fin = pv_[v].largo - 9;
+    if (pv_[v].largo < L * kCoches + 60) continue;
+    for (int c = 0; c < kCoches; ++c) {
+      const float s = fin - ((float)c + .5f) * L;
+      const Via a = enPatio(v, s + 6.1f), b = enPatio(v, s - 6.1f);
+      const float d = len(a.p - e);
+      if (d < 620) coche(g, w, a, b, 1, rojo, c, d);
+    }
+  }
 }
 void Tren::draw(Gfx& g, const WorldView& w, People& people) {
   const V3 e = w.eye();
   if (!viaja()) sonando = false, marcha = 0;
+  if (npv_ && fabsf(w_->via[0].x - e.x) < 1100 && fabsf(w_->via[0].z - e.z) < 1100) patio(g, w);
   for (int k = 0; k < kTrenes; ++k) {
+    const bool rojo = ansaldo(k);
+    const float L = rojo ? 17.8f : kCoche;
     int dir;
     float v;
     const float s = donde(k, &dir, &v), mid = s;   // parado, el centro del tren queda en el centro del anden
@@ -130,11 +174,11 @@ void Tren::draw(Gfx& g, const WorldView& w, People& people) {
     if (d > 620) continue;
     if (d < 90 && v > 2) sonando = true, marcha = fmaxf(marcha, (1 - d / 90) * v / kVel);
     for (int c = 0; c < kCoches; ++c) {
-      const float at0 = mid + (float)dir * ((float)(kCoches - 1) * .5f - (float)c) * kCoche;
+      const float at0 = mid + (float)dir * ((float)(kCoches - 1) * .5f - (float)c) * L;
       const float dc = len(at(at0, kVia * (float)dir).p - e);
-      coche(g, w, at0, dir, kVia * (float)dir, c == 0, c == kCoches - 1, dc);
+      coche(g, w, at(at0 + 6.1f, kVia * (float)dir), at(at0 - 6.1f, kVia * (float)dir), dir, rojo, c, dc);
       if (w.night() > .3f && (c == 0 || c == kCoches - 1)) {   // faros delante, pilotos detras
-        const Via f = at(at0 + (float)dir * (c ? -1.f : 1.f) * kCoche * .5f, kVia * (float)dir);
+        const Via f = at(at0 + (float)dir * (c ? -1.f : 1.f) * L * .5f, kVia * (float)dir);
         const V3 r{f.d.z, 0, -f.d.x};
         for (float o : {.8f, -.8f}) const_cast<WorldView&>(w).halo(f.p + r * o + V3{0, 1.5f, 0}, c ? .7f : 1.6f, .9f, c ? HC_RED : HC_WHITE);
       }
@@ -143,8 +187,8 @@ void Tren::draw(Gfx& g, const WorldView& w, People& people) {
   if (modo_ == Dentro) {
     for (int c = 0; c < kCoches; ++c) {
       const float at0 = s_ - (float)dir_ * ((float)c + .5f) * kCoche;
-      if (c != 1) { coche(g, w, at0, dir_, kVia * (float)dir_, c == 0, c == kCoches - 1, 30); continue; }
-      const Via a = at(at0 + 6.3f, kVia * (float)dir_), b = at(at0 - 6.3f, kVia * (float)dir_);
+      const Via a = at(at0 + 6.1f, kVia * (float)dir_), b = at(at0 - 6.1f, kVia * (float)dir_);
+      if (c != 1) { coche(g, w, a, b, dir_, false, c, 30); continue; }
       const V3 z = norm(a.p - b.p) * (float)dir_, x = norm(cross({0, 1, 0}, z)), y = cross(z, x), m = (a.p + b.p) * .5f + V3{0, .35f, 0};
       M4 M;
       M.m[0] = x.x, M.m[1] = x.y, M.m[2] = x.z, M.m[4] = y.x, M.m[5] = y.y, M.m[6] = y.z, M.m[8] = z.x, M.m[9] = z.y, M.m[10] = z.z, M.m[12] = m.x, M.m[13] = m.y, M.m[14] = m.z;
@@ -164,13 +208,12 @@ void Tren::draw(Gfx& g, const WorldView& w, People& people) {
 void Tren::andenes(Gfx& g, const WorldView& w, People& people) const {
   const V3 e = w.eye();
   for (int i = 0; i < n_; ++i) {
-    const WStation& q = w_->station[i];
-    const Via c = at(q.s, 0);
+    const Via c = at(para_[i], 0);
     if (len(c.p - e) > 85 || e.y < c.p.y - 1) continue;
     for (int k = 0; k < 12; ++k) {
       const uint32_t h = vi::hash((uint32_t)(i * 31 + k), (uint32_t)(t_ / 90));
-      const float side = k & 1 ? 1.f : -1.f, at0 = q.s + (float)(h % 70) - 35;
-      const Via v = at(at0, side * (6.1f + (float)(h >> 8 & 7) * .2f));
+      const float side = k & 1 ? 1.f : -1.f, at0 = para_[i] + (float)(h % 84) - 42;
+      const Via v = at(at0, side * (4.7f + (float)(h >> 8 & 7) * .24f));
       const V3 p = v.p + V3{0, kPiso + .02f, 0};
       if (len(p - e) > 42 || !g.visible(p + V3{0, 1, 0}, 1)) continue;
       people.simple = len(p - e) > 12;

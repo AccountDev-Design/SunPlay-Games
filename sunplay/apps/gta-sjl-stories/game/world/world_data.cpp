@@ -4,6 +4,7 @@
 #include <cstring>
 #include <new>
 #include "gp4/pack.h"
+#include "src/metro.h"
 namespace gp4 {
 const char* const kZoneName[WZ_COUNT] = {"Zona comercial", "Eje comercial", "Urbanización", "Ladera", "Ribera", "Zona industrial", "Lomas", "Cerro", "Río Rímac", "Parque"};
 constexpr uint16_t C(int r, int g, int b) { return (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | b >> 3); }
@@ -38,17 +39,20 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WPage), sizeof(WGNode), sizeof(WGEdge), sizeof(WPoi), sizeof(WPlace), 1, 4, 4, 1, 1, 1, sizeof(WRail), sizeof(WStation)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WPage), sizeof(WGNode), sizeof(WGEdge), sizeof(WPoi), sizeof(WPlace), 1, 4, 4, 1, 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WLugar), sizeof(WCurva), sizeof(WPoli), sizeof(WPunto)};
   for (int i = 0; i < WS_COUNT; ++i)
-    if (h.sec[i].ofs % 4 || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
+    if (h.sec[i].ofs % 4 || h.sec[i].ofs > h.indexSize || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
   base = mem, hdr = w;
   page = at<WPage>(WS_SECTOR), gnode = at<WGNode>(WS_GNODE), ngnode = count(WS_GNODE), gedge = at<WGEdge>(WS_GEDGE), ngedge = count(WS_GEDGE);
   poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE), street = at<uint32_t>(WS_STREET), hoodName = at<uint32_t>(WS_HOODNAME);
   zone = at<uint8_t>(WS_ZONE), hood = at<uint8_t>(WS_HOOD), rail = at<WRail>(WS_RAIL), nrail = count(WS_RAIL), station = at<WStation>(WS_STATION), nstation = count(WS_STATION);
+  via = at<WRail>(WS_VIA), nvia = count(WS_VIA), lugar = at<WLugar>(WS_LUGAR), nlugar = count(WS_LUGAR), curva = at<WCurva>(WS_CURVA), ncurva = count(WS_CURVA), poli = at<WPoli>(WS_POLI), npoli = count(WS_POLI), punto = at<WPunto>(WS_PUNTO);
   const uint16_t* m = at<uint16_t>(WS_MAP);
   mapW = m[0], mapH = m[1], map = (const uint8_t*)(m + 2);
   if (count(WS_SECTOR) != kBig || count(WS_ZONE) != kSectors || count(WS_HOOD) != kSectors || count(WS_MAP) < 4 + mapW * mapH / 2 || nrail < 2) return "El índice de mundo.bin está dañado";
+  for (int i = 0; i < npoli; ++i) if ((uint64_t)poli[i].primero + poli[i].n > (uint64_t)count(WS_PUNTO)) return "El índice de mundo.bin está dañado";
+  vi::preparaMetro(station, nstation, rail, nrail);
   if (!first) return nullptr;
   node = (WNode*)bigAlloc(sizeof(WNode) * nnode), arm = (uint16_t*)bigAlloc(2 * kArms * nnode), edge = (WEdge*)bigAlloc(sizeof(WEdge) * nedge), pt = (WPt*)bigAlloc(sizeof(WPt) * kPages * kPt);
   prop = (WProp*)bigAlloc(sizeof(WProp) * nprop), spot = (WSpot*)bigAlloc(sizeof(WSpot) * nspot), box_ = (float(*)[4])bigAlloc((size_t)nedge * 16), net_ = (Net*)bigAlloc(sizeof(Net) * kPages);

@@ -24,7 +24,7 @@ inline bool raised(uint8_t g) { return (g >= G_SIDEWALK && g <= G_CONCRETE) || g
 inline bool wild(uint8_t g) { return g == G_WILD || g == G_ROCK || g == G_SAND || g == G_FOREST || g == G_LIMIT; }
 enum class Style : uint8_t {
   Tower, Twin, Octagon, Fins, Cross, Slab, Corner, Deco, Motel, Walkup, Row, House, Bungalow, Villa, Court, Mall, Shops, Hotel, Hospital, Civic, Warehouse, Factory, Tanks,
-  Garage, Office, Church, Hangar, Terminal, Control, Stilt, Gas, Lookout, Kiosk, Boatyard, Casa, Precaria, Colegio, Estacion, Mercado, Count
+  Garage, Office, Church, Hangar, Terminal, Control, Stilt, Gas, Lookout, Kiosk, Boatyard, Casa, Precaria, Colegio, Estacion, Mercado, Muro, Templo, Count
 };
 struct Building {
   float x, z, y;               // centro de la planta y cota de la planta baja
@@ -57,12 +57,18 @@ struct GroundPart {
 static_assert(sizeof(GroundPart) == 16, "GroundPart");
 struct Deck {                                    // tramo recto del viaducto
   float x0, z0, x1, z1, y0, y1, half;
-  uint8_t kind, flags;                           // kind: 4 viaducto. flags: 1 pilar en el extremo de salida
-  uint16_t at;                                   // numero de tramo desde Bayovar
+  uint8_t kind, flags;                           // kind: 4 viaducto de dos vias, 5 de una, 6 via a ras de suelo. flags: 1 pilar, y en <<1 a que decimo del tramo; 32 poste de catenaria
+  uint16_t at;                                   // numero de tramo desde el final de la cola de via; con el bit 15, ramal y patio
 };
 static_assert(sizeof(Deck) == 32, "Deck");
+enum : uint8_t { DK_VIADUCTO = 4, DK_UNA, DK_RAS };
+inline V3 pilar(const Deck& d) { const float t = (float)(d.flags >> 1 & 15) * .1f; return {d.x0 + (d.x1 - d.x0) * t, d.y0 + (d.y1 - d.y0) * t, d.z0 + (d.z1 - d.z0) * t}; }
 struct Box { float x0, z0, x1, z1, y0, y1; };    // volumen macizo en los ejes del edificio (la cota, absoluta)
 constexpr int kMaxBoxes = 12;
+int cajas(const Building& b, Box* o, int max);   // las de una estacion (metro.cpp)
+bool suelaMetro(float x, float z, float y, float& h);
+bool chocaMetro(V3& p, float r, float alto, V3* n, float* dep);
+int estacionDe(float x, float z, float margen);
 int layout(const Building& b, Box out[kMaxBoxes]);
 float floorHeight(Style s);
 inline float buildingHeight(const Building& b) { return (float)b.floors * floorHeight(b.style); }
@@ -89,6 +95,9 @@ struct Page {                                    // pagina leida de la unidad
   const PCasa* casa = nullptr;
   const uint16_t *casaOf = nullptr, *bin = nullptr, *binOf = nullptr;   // casaOf: por trozo; bin: por casilla de 39 m, con las que asoman de al lado
   const Deck* deck = nullptr;
+  const PLetrero* letrero = nullptr;
+  const char* texto = nullptr;
+  int nletrero = 0;
   int nnode = 0, nedge = 0, npt = 0, nprop = 0, nspot = 0, ncasa = 0, ntodas = 0, ndeck = 0;   // ntodas: con las copias de los sectores vecinos
   bool attach(int sector, int baseY, const uint8_t* blob, uint32_t size);
 };
@@ -167,6 +176,9 @@ class Mundo {
   Grupo* grupo_ = nullptr;
 };
 extern Mundo* mundo;
+extern const WStation* estaciones;              // las del indice, para las medidas de cada una
+extern int numEstaciones;
+constexpr uint8_t kPropio = 255;               // Building::sign de un edificio que lleva el letrero de un negocio de verdad (game/world/letreros)
 inline float minF2(float a, float b) { return a < b ? a : b; }
 inline float maxF2(float a, float b) { return a > b ? a : b; }
 inline uint32_t hash(uint32_t a, uint32_t b = 0) {

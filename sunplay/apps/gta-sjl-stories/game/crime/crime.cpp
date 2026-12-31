@@ -1036,6 +1036,7 @@ void CrimeSystem::update(float dt, const Input& in, bool control) {
     const float v = fabsf(P.speed());
     // Huir es correr porque se quiere: el empujon de un golpe o de un disparo no cuenta, o quedarse quieto no serviria para entregarse
     const bool anda = in.held & (1u << A_FORWARD | 1u << A_BACK | 1u << A_LEFT | 1u << A_RIGHT);
+    amenaza.tope = s_->edad < 2 ? Fuerza::Contener : Fuerza::Fuego;
     amenaza.update(dt, {wanted.stars(), police.seen(), isGun(gear) && ammo > 0 && P.car() < 0 && P.state == PState::Foot, provoke > 0, P.car() >= 0 ? v > 6 : anda && v > 2.6f});
   }
   police.update(dt);

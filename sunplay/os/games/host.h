@@ -41,6 +41,7 @@ class GameHost {
   int exitCode() const { return exit_; }
   std::string loadError() const { return error_; }
   const Game& game() const { return game_; }
+  bool savesMoved() const { return moved_; }   // al abrirlo, las partidas han pasado de la interna, llena, a la unidad del juego
   int saveSlot() const { return saveSlot_; }  // unidad donde guarda el juego en marcha
   uint32_t playedSeconds() const { return (uint32_t)(clock() / 1000000); }
   // Imagen del juego en pausa, para el fondo del menu
@@ -74,7 +75,7 @@ class GameHost {
   std::atomic<int> saveResult_{0}, tasks_{0};
   std::atomic<uint32_t> frames_{0};
   int exit_ = 0;
-  bool short_ = false;
+  bool short_ = false, moved_ = false;
   void* go_ = nullptr;           // despierta a quien espera en gate()
   void* over_ = nullptr;
   const uint16_t* volatile frozen_ = nullptr;

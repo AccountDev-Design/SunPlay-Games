@@ -75,7 +75,7 @@ class PackageFs : public FileSystem {
     const int w = where(d, q, false);
     return A->list(w, q, n, max);
   }
-  bool space(uint64_t& t, uint64_t& f) override { return A->space(SP_DIR_APP, &t, &f); }
+  bool space(uint64_t& t, uint64_t& f) override { return A->space(SP_DIR_SAVE, &t, &f); }   // la que importa es la unidad donde se guarda, que puede no ser la del juego
   const char* format() override { return "Unidad de"; }
 
  private:

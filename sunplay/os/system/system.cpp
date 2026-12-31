@@ -129,6 +129,7 @@ std::string System::play(const Game& g) {
     return e;
   }
   profiles.played(g.man.id, hal.now(), 0, true), saveProfiles();
+  if (host.savesMoved()) note(1, L("La memoria de la consola está llena: las partidas de este juego siguen en la unidad del juego. No se ha borrado nada.", "The console's memory is full: this game's saves continue on the game's drive. Nothing was deleted."));
   return "";
 }
 std::string System::pendingGame() { return std::move(pending_); }

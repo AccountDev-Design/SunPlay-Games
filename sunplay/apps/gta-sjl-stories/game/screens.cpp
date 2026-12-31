@@ -292,7 +292,7 @@ void Game::scrSettings() {
       snprintf(v, sizeof v, "%s", plat->version()), ui.item("Versión", v, false);
       ui.item("Partidas", "por perfil de SunPlay", false);
       uint64_t t = 0, f = 0;
-      if (plat->usb()->space(t, f)) snprintf(v, sizeof v, "%u MB libres", (unsigned)(f >> 20)), ui.item("Unidad", v, false);
+      if (plat->usb()->space(t, f)) snprintf(v, sizeof v, f < 10u << 20 ? "%u KB libres" : "%u MB libres", (unsigned)(f >> (f < 10u << 20 ? 10 : 20))), ui.item("Unidad de las partidas", v, false);
       snprintf(b, sizeof b, "%d vehículos, %d vecinos", Fleet::kCars, Folk::kPeople), ui.label(b);
       snprintf(b, sizeof b, "%.0f km2 y %d km de calles", 140.5, 1833), ui.label(b);
       ui.label("Juego de aficionado, hecho desde cero."), ui.label("Sin relación con Rockstar Games.");
@@ -795,7 +795,7 @@ void Game::scrHelp() {
     case 7: snprintf(body, sizeof body, "Alrededor tuyo viven 6.000 personas con casa, trabajo, horario, familia y amigos. En tu zona siempre son las mismas, y se acuerdan de cómo las tratas. Quien va acompañado va con los suyos.\n\nHablan de sus cosas y se oye al pasar. Para hablar con alguien, o con un agente de ronda, acércate y pulsa %s: solo entonces se escribe lo que te dicen.\n\nSi te pegas demasiado, les cortas el paso o las sigues, primero miran, luego se apartan, protestan y al final se van o piden ayuda.\nTambién hay 3.500 vehículos de 2.100 modelos, cada uno con su placa y su dueño: mototaxis, combis, camiones, buses.", key(0, A_USE)); break;
     case 8: snprintf(body, sizeof body, "Nadie sabe lo que nadie ve. Si alguien llama o te ve una patrulla, aparecen escudos, y el marco del minimapa late cuando la ves o la oyes cerca. Lo que se dicen por la emisora es cosa suya: fíjate en lo que hacen. Para despistarlos, sal de su vista y aléjate.\n\nPor poca cosa solo hay multa. Lo grave deja un expediente con lo que sabían: tu ropa, tu coche. Un agente que te vea igual se te queda mirando, pregunta por la emisora y acaba reconociéndote. Cambiarte o cambiar de coche despista; los días lo enfrían.\n\nEl teléfono, en Expediente, dice qué tienen. En la comisaría se paga y se cierra. Si te detienen pierdes las cargas, el botín y los objetos."); break;
     case 9: snprintf(body, sizeof body, "Quien queda aturdido suelta lo que lleva: la mano y %s para agacharte a recogerlo. El dinero va al bolsillo y lo demás a la mochila; en un bar lo compran.\n\nEn tiendas, cafés, gasolineras, bares y en el banco, mantén %s mirando a quien atiende. Sin nada en la mano muchos se niegan. No dejes de mirarlo mientras llena la bolsa y recógela en el mostrador.\n\nPuede haber un aviso silencioso: no te entretengas. El local cierra hasta la mañana siguiente, no te vende en unos días y sube los precios.", key(0, A_USE), key(1, A_BLOCK)); break;
-    case 10: snprintf(body, sizeof body, "Mateo crece en la casa de sus padres, en Huáscar, y más tarde alquila un cuarto en San Carlos. Con los años, la casa cambia.\n\nDentro: la cama para dormir y guardar, la nevera, la ducha, la tele, el armario con tu ropa, la mochila y el tablero con lo pendiente.\n\nDe niño y de adolescente, Mateo no pelea, no roba y no maneja: esa parte de la historia es para caminar y mirar."); break;
+    case 10: snprintf(body, sizeof body, "Mateo crece en la casa de sus padres, en Huáscar, y más tarde alquila un cuarto en San Carlos. Con los años, la casa cambia.\n\nDentro: la cama para dormir y guardar, la nevera, la ducha, la tele, el armario con tu ropa, la mochila y el tablero con lo pendiente.\n\nDe niño, Mateo ni pelea ni maneja: el prólogo es para caminar y mirar. Desde el capítulo 1 se pelea a mano limpia, y la policía responde: testigos, búsqueda, persecución y detención. Los carros y las armas llegan de adulto."); break;
     case 11: snprintf(body, sizeof body, "La partida se guarda sola en momentos tranquilos: el disquete de la esquina parpadea un instante. También puedes guardar en Pausa o en la cama, en cuatro ranuras.\n\nCada ranura tiene una copia. Si se corta la luz o se suelta la unidad mientras escribe, la anterior sigue bien."); break;
     default: snprintf(body, sizeof body, "Las cinemáticas y conversaciones se saltan con Esc. Las que ya viste están en Galería.\n\nEstudio fotográfico: %s %s %s %s para volar, ratón para mirar, rueda para el zoom, flechas para el filtro, %s para ocultar los datos e Intro o clic para disparar.\nLas fotos se guardan junto a tus partidas y se ven en Galería.", key(0, A_FORWARD), key(1, A_LEFT), key(2, A_BACK), key(3, A_RIGHT), key(4, A_HORN)); break;
   }
@@ -822,7 +822,11 @@ void Game::doPhoto(void* g) {  // tarea de almacenamiento: BMP de 16 bits, que a
   FileSystem& fs = *G.plat->usb();
   char p[48], t[48];
   photoPath(p, G.shotN_), snprintf(t, sizeof t, "gp4/partidas/foto.tmp");
-  bool ok = fs.mkdir("gp4") && fs.mkdir("gp4/partidas");
+  // Las fotos comparten unidad con las partidas, y en la memoria de la consola caben pocas: se deja siempre sitio para guardar
+  uint64_t total = 0, libre = 0;
+  const bool cabe = !fs.space(total, libre) || !total || libre > (uint64_t)(G.shotW_ * G.shotH_ * 2) * 2 + (512u << 10);
+  bool ok = cabe && fs.mkdir("gp4") && fs.mkdir("gp4/partidas");
+  G.shotFull_ = !cabe;
   if (fs.size(t) >= 0) fs.remove(t);
   const int W = G.shotW_, H = G.shotH_, h = ok ? fs.open(t, true) : -1;
   if (h >= 0) {
@@ -1003,7 +1007,7 @@ void Game::scrPhoto() {
     snprintf(b, sizeof b, "Filtro: %s", F[cam_.filter]), art.text(18, 217, b, Sand);
     snprintf(b, sizeof b, "%d mm", (int)(18 / tanf(cam_.fov * PI / 360))), art.text(140, 217, b, Dim);
     const int st = photoState_.load(std::memory_order_acquire);
-    art.textR(382, 217, st == 1 ? "Guardando..." : st == 2 ? "Guardada en la Galería" : st == 3 ? "No se pudo guardar" : "Intro disparar   Esc salir", st == 3 ? Coral : Dim);
+    art.textR(382, 217, st == 1 ? "Guardando..." : st == 2 ? "Guardada en la Galería" : st == 3 ? shotFull_ ? "No caben más fotos" : "No se pudo guardar" : "Intro disparar   Esc salir", st == 3 ? Coral : Dim);
     const float w = 400, h = 240;  // regla de los tercios
     for (int i = 1; i < 3; ++i) art.blend(w * (float)i / 3, 10, .8f, h - 40, White, 6), art.blend(10, h * (float)i / 3, w - 20, .8f, White, 6);
   }

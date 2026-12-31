@@ -7,6 +7,7 @@
 namespace gp4 {
 constexpr uint32_t kSaveMagic = 0x534C4A53, kSaveVersion = 1;  // "SJLS": no se confunde con las de GTA VI TSE
 constexpr int kSlots = 5;                                      // 0 = automatica
+enum class Guardado : uint8_t { Bien, SinUnidad, SinSitio, NoEscribe };   // en que acaba un guardado, para decirlo con palabras
 struct SaveData {
   // Solo se anade al final: una partida mas corta se completa con los valores de fabrica.
   struct Car {
@@ -69,12 +70,16 @@ class SaveSystem {
   bool write(int slot);                           // guarda el borrador; false si ya hay una escritura en marcha
   void poll();                                    // hilo del juego, cada imagen: recoge lo que ya ha terminado
   bool busy() const { return op_ != None; }
-  bool lastOk() const { return ok_; }
+  bool lastOk() const { return ok_ == Guardado::Bien; }
+  Guardado last() const { return ok_; }
+  static const char* aviso(Guardado g);           // lo que se le dice al jugador, y que puede hacer
+  static constexpr uint64_t kSitio = 96 << 10;     // libres que se piden antes de empezar: el temporal, la copia y lo que gasta la carpeta
   Slot& slot(int i) { return m_->slot[i]; }       // del hilo del juego: la otra tarea nunca escribe aqui
   int newest() const;                             // ranura mas reciente, o -1
 
   // Operaciones reales, en la tarea de almacenamiento (y en las pruebas). `t`: dos tampones de trabajo.
   static bool store(FileSystem& fs, int slot, const SaveData& d, uint32_t seq, SaveFile t[2]);
+  static Guardado porque(FileSystem& fs);         // tras un fallo: que ha pasado
   static bool fetch(FileSystem& fs, int slot, Slot& out, SaveFile t[2]);
 
  private:
@@ -90,7 +95,7 @@ class SaveSystem {
   FileSystem* fs_ = nullptr;
   enum Op : uint8_t { None, Scan, Write } op_ = None;
   std::atomic<bool> done_{false};
-  bool ok_ = true;
+  std::atomic<Guardado> ok_{Guardado::Bien};
   int target_ = 0;
   uint32_t seq_ = 0;
 };

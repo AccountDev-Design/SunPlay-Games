@@ -183,7 +183,7 @@ int main(int argc, char** argv) {
   mat(MT_SHOP, T_SHOPS), mat(MT_SIGN0, T_SIGN0, W, EM_NIGHT), mat(MT_SIGN1, T_SIGN1, W, EM_NIGHT), mat(MT_SIGN2, T_SIGN, W, EM_NIGHT), mat(MT_SIGN3, T_PARKING, W, EM_NIGHT), mat(MT_DOOR, T_DOOR), mat(MT_SHUTTER, T_GARAGE), mat(MT_PORTON, ex.porton), mat(MT_REJA, ex.reja, W, 0, true), mat(MT_ROPA, ex.ropa, W, 0, true);
   const uint16_t AW[4] = {rgb(230, 70, 70), rgb(60, 110, 176), rgb(250, 190, 70), rgb(66, 146, 84)};
   for (int i = 0; i < 4; ++i) mat((Mt)(MT_AWN0 + i), T_TUNNEL, AW[i], 0, true);
-  mat(MT_NEONP, T_NONE, rgb(255, 80, 180), EM_NIGHT), mat(MT_NEONC, T_NONE, rgb(70, 225, 240), EM_NIGHT), mat(MT_NEONA, T_NONE, rgb(255, 200, 70), EM_NIGHT), mat(MT_NEONG, T_NONE, rgb(120, 250, 170), EM_NIGHT), mat(MT_LAMP, T_NONE, rgb(255, 240, 206), EM_NIGHT), mat(MT_REDL, T_NONE, rgb(240, 40, 44), EM_NIGHT);
+  mat(MT_NEONP, T_NONE, rgb(255, 80, 180), EM_NIGHT), mat(MT_NEONC, T_NONE, rgb(70, 225, 240), EM_NIGHT), mat(MT_NEONA, T_NONE, rgb(255, 200, 70), EM_NIGHT), mat(MT_NEONG, T_NONE, rgb(120, 250, 170), EM_NIGHT), mat(MT_LAMP, T_NONE, rgb(255, 240, 206), EM_NIGHT), mat(MT_REDL, T_NONE, rgb(240, 40, 44), EM_NIGHT), mat(MT_CIELO, T_NONE, rgb(168, 172, 176), EM_ALWAYS);
   x.mat[MT_SHADOW] = {-1, x.mat[MT_STEEL].pal, (uint8_t)(CF_FLAT | CF_SHADOW), 32, 0};
   // ---- Carrocerias, ropa y piel ----
   const uint16_t PA[kPaints] = {rgb(190, 40, 44), rgb(238, 238, 236), rgb(40, 104, 160), rgb(52, 80, 66), rgb(40, 42, 50), rgb(156, 162, 170), rgb(226, 122, 48), rgb(28, 50, 96), rgb(96, 100, 108), rgb(206, 198, 180), rgb(110, 30, 40), rgb(80, 140, 150), rgb(236, 200, 80), rgb(122, 86, 60), rgb(200, 206, 212), rgb(120, 60, 110)};
@@ -303,6 +303,32 @@ int main(int argc, char** argv) {
   loose = true;
   // ---- Linea 1 ----
   add("tren_punta", lods(3, [&](int l) { return buildTren(ex, true, l); }), 40, 120, false), add("tren_coche", lods(3, [&](int l) { return buildTren(ex, false, l); }), 40, 120, false), add("tren_dentro", {buildTrenDentro()}, 0, 0, false);
+  add("tren_punta2", lods(3, [&](int l) { return buildTren(ex, true, l, true); }), 40, 120, false), add("tren_coche2", lods(3, [&](int l) { return buildTren(ex, false, l, true); }), 40, 120, false);
+  // ---- Letreros (game/world/letreros): texturas en blanco que se escriben jugando, y una paleta con fondo, letra y filo de cada clase ----
+  {
+    static const uint16_t LE[gp4::CL_COUNT][3] = {   // tienda, comida, mercado, farmacia, banco, salud, colegio, templo, hotel, grifo, taller, belleza, ocio, institucion, servicio, super, calle, estacion
+        {rgb(214, 58, 52), rgb(255, 250, 240), rgb(250, 208, 70)}, {rgb(250, 200, 40), rgb(176, 28, 30), rgb(176, 28, 30)}, {rgb(38, 110, 66), rgb(255, 250, 230), rgb(250, 208, 70)}, {rgb(244, 248, 246), rgb(16, 122, 72), rgb(16, 122, 72)}, {rgb(24, 58, 124), rgb(255, 255, 255), rgb(240, 130, 40)}, {rgb(240, 246, 250), rgb(22, 92, 156), rgb(206, 44, 48)},
+        {rgb(236, 232, 216), rgb(26, 48, 104), rgb(26, 48, 104)}, {rgb(250, 248, 240), rgb(48, 52, 92), rgb(170, 140, 70)}, {rgb(70, 40, 96), rgb(255, 236, 170), rgb(255, 236, 170)}, {rgb(228, 90, 30), rgb(255, 255, 255), rgb(255, 255, 255)}, {rgb(36, 40, 48), rgb(250, 206, 60), rgb(250, 206, 60)}, {rgb(222, 92, 150), rgb(255, 255, 255), rgb(255, 224, 238)},
+        {rgb(28, 30, 40), rgb(90, 226, 232), rgb(240, 80, 160)}, {rgb(20, 92, 58), rgb(255, 255, 255), rgb(230, 230, 220)}, {rgb(44, 96, 160), rgb(255, 255, 255), rgb(220, 232, 244)}, {rgb(230, 34, 40), rgb(255, 255, 255), rgb(255, 212, 50)}, {rgb(20, 88, 52), rgb(255, 255, 255), rgb(240, 244, 240)}, {rgb(28, 62, 52), rgb(255, 255, 255), rgb(92, 190, 104)}};
+    const std::vector<uint16_t> blanco(128 * 16, rgb(255, 255, 255));
+    Builder b;
+    int16_t t0 = -1;
+    for (int i = 0; i < 40; ++i) { const int16_t t = bk->addTexture(128, 16, blanco.data(), nullptr); if (!i) t0 = t; bk->tex[(size_t)t].levels = (uint8_t)std::min<int>(3, bk->tex[(size_t)t].levels); }
+    // Nueve clases por paleta; de cada una, seis tonos del fondo a la letra y el filo: Letreros::escribe
+    auto tabla = [&](uint8_t em, int mitad) {
+      Palette p{};
+      for (int c = 0; c < 9; ++c) for (int k = 0; k < 7; ++k) {
+        auto canal = [&](int j, uint16_t q) { return j == 0 ? (q >> 11) * 255.f / 31 : j == 1 ? (q >> 5 & 63) * 255.f / 63 : (q & 31) * 255.f / 31; };
+        const uint16_t* e = LE[mitad * 9 + c];
+        for (int j = 0; j < 3; ++j) p.rgb[c * 7 + k][j] = (uint8_t)(k == 6 ? canal(j, e[2]) : mix(canal(j, e[0]), canal(j, e[1]), (float)k / 5));
+      }
+      p.used = 63, p.emissive = em, bk->pal.push_back(p);
+      return (int)bk->pal.size() - 1;
+    };
+    b.mat.tex = t0, b.quad({-1, 0, 0}, {1, 0, 0}, {1, 1, 0}, {-1, 1, 0});
+    for (int k = 0; k < 4; ++k) b.mat.pal = tabla(k < 2 ? EM_NIGHT : EM_NONE, k & 1), b.quad({-1, 1.f + (float)k, 0}, {1, 1.f + (float)k, 0}, {1, 2.f + (float)k, 0}, {-1, 2.f + (float)k, 0});
+    add("letrero", {b.finish()}, 0, 0, false);
+  }
   // ---- Catalogo de coches ----
   std::ifstream cat(D + "coches.txt");
   struct Entry { std::string name; int kind, own; Prof p; CarTrait t; };

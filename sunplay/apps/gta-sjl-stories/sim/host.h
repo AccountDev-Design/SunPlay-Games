@@ -33,7 +33,7 @@ struct Partida {
   explicit Partida(const char* root) : fs(root) {
     auto die = [](const char* e) { puts(e), exit(1); };
     auto lap = [this](const char* n) { printf("  %-22s %6zu KB\n", n, (gUsed - last) >> 10), last = gUsed; };
-    if (!r.create(326)) die("motor");
+    if (!r.create(kMaxPal)) die("motor");
     lap("motor");
     if (const char* e = w.load(fs, "gp4/mundo.bin")) die(e);
     if (const char* e = w.loadFolk(fs, "gp4/poblacion.bin")) die(e);

@@ -3,6 +3,10 @@
 #include <cstdio>
 #include <cstring>
 #include "game/game.h"
+#include "game/ui/mapa.h"
+#include "gp4/frio.h"
+#include "game/world/letreros.h"
+#include "src/mundo.h"
 namespace gp4 {
 using namespace theme;
 namespace {
@@ -134,32 +138,41 @@ void Game::minimap(float X, float Y, float WW, float HH, float dt) {
     sx = (float)cx - fz * dx + fx * dz, sy = (float)cy - fx * dx - fz * dz;
     return sx >= 0 && sy >= 0 && sx < (float)w && sy < (float)h;
   };
-  // Linea 1, por encima de todo
-  for (int i = 0; i + 1 < world_->nrail; ++i) {
-    const WRail &u = world_->rail[i], &v = world_->rail[i + 1];
-    if (fabsf(u.x - p.x) > 260 || fabsf(u.z - p.z) > 260) continue;
-    float ax, ay, bx, by;
-    put(u.x, u.z, ax, ay), put(v.x, v.z, bx, by);
-    const int n = (int)fmaxf(fabsf(bx - ax), fabsf(by - ay)) + 1;
-    for (int k = 0; k <= n; ++k) if (const int qx = (int)(ax + (bx - ax) * (float)k / (float)n), qy = (int)(ay + (by - ay) * (float)k / (float)n); qx > 0 && qy > 0 && qx < w - 2 && qy < h - 1) h_.fill(x0 + qx, y0 + qy, 2, 1, rgb(60, 200, 130));
+  // Las calles cargadas, trazadas con su ancho y el borde suavizado: el suelo por casillas solo pone el color de fondo
+  {
+    const Lienzo L{h_, x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1};
+    const float lejos = (float)(w + h) * mpp * .6f;
+    for (int pasada = 0; pasada < 2; ++pasada)
+      for (int e = 0; e < WorldData::nedge; ++e) {
+        const WEdge& E = world_->edge[e];
+        if (!E.npt) continue;
+        const WPt *a = world_->pt + E.firstPt, *z = a + E.npt - 1;
+        if ((a->x < p.x - lejos && z->x < p.x - lejos) || (a->x > p.x + lejos && z->x > p.x + lejos) || (a->z < p.z - lejos && z->z < p.z - lejos) || (a->z > p.z + lejos && z->z > p.z + lejos)) continue;
+        const uint16_t c = pasada ? E.cls == WC_AVENUE ? rgb(232, 206, 134) : E.cls == WC_RURAL ? rgb(176, 160, 136) : rgb(204, 202, 210) : rgb(60, 58, 66);
+        const float g = fmaxf(E.hw * 2 / mpp, 1.6f) + (pasada ? 0 : 1.6f);
+        float ax, ay, bx, by;
+        put(a->x, a->z, ax, ay);
+        for (++a; a <= z; ++a, ax = bx, ay = by) put(a->x, a->z, bx, by), L.trazo(ax + (float)x0, ay + (float)y0, bx + (float)x0, by + (float)y0, g, c);
+      }
+    // Linea 1, por encima de todo: linea, ramal y patio
+    auto via = [&](const WRail& u, const WRail& v, float g) {
+      if (fabsf(u.x - p.x) > lejos + 30 || fabsf(u.z - p.z) > lejos + 30) return;
+      float ax, ay, bx, by;
+      put(u.x, u.z, ax, ay), put(v.x, v.z, bx, by);
+      L.trazo(ax + (float)x0, ay + (float)y0, bx + (float)x0, by + (float)y0, g, rgb(60, 200, 130));
+    };
+    for (int i = 0; i + 1 < world_->nrail; ++i) via(world_->rail[i], world_->rail[i + 1], fmaxf(2.f, 5 / mpp));
+    for (int i = 0; i + 1 < world_->nvia; ++i) if (world_->via[i + 1].s > world_->via[i].s) via(world_->via[i], world_->via[i + 1], 1.2f);
   }
   const Gps& g = s->gps;
   if (g.on && g.n > 1) {  // ruta: gruesa, recortada al recuadro
+    const Lienzo L{h_, x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1};
     float ax = (float)cx, ay = (float)cy;
-    bool in0 = true;
-    const int th = art.u(2.2f);
-    for (int i = g.first + 1; i < g.n; ++i) {
+    for (int i = g.first + 1; i < g.n && i < g.first + 90; ++i) {
       float bx, by;
-      const bool in1 = put(g.line[i].x, g.line[i].z, bx, by);
-      if (in0 || in1) {
-        const int n = (int)fmaxf(fabsf(bx - ax), fabsf(by - ay));
-        if (n < 700)
-          for (int k = 0; k <= n; ++k) {
-            const int qx = (int)(ax + (n ? (bx - ax) * (float)k / (float)n : 0)), qy = (int)(ay + (n ? (by - ay) * (float)k / (float)n : 0));
-            if (qx >= 1 && qy >= 1 && qx < w - th && qy < h - th) h_.fill(x0 + qx, y0 + qy, th, th, kRoute);
-          }
-      } else if (i > g.first + 60) break;
-      ax = bx, ay = by, in0 = in1;
+      put(g.line[i].x, g.line[i].z, bx, by);
+      L.trazo(ax + (float)x0, ay + (float)y0, bx + (float)x0, by + (float)y0, 2.6f * art.k(), kRoute);
+      ax = bx, ay = by;
     }
   }
   auto icon = [&](float wx, float wz, Icon k, uint16_t c, bool stick) {
@@ -336,7 +349,7 @@ void Game::hud(float dt) {
 // ---- Mapa completo ---------------------------------------------------------------------------------------------
 void Game::scrMap() {
   const Session& S = *s;
-  if (in_.wheel > 0 || in_.hit(A_ZOOMIN)) mapZoom_ = fminf(9, mapZoom_ * 1.35f);
+  if (in_.wheel > 0 || in_.hit(A_ZOOMIN)) mapZoom_ = fminf(26, mapZoom_ * 1.35f);
   if (in_.wheel < 0 || in_.hit(A_ZOOMOUT)) mapZoom_ = fmaxf(.175f, mapZoom_ / 1.35f);
   const bool full = mapFull_ > .5f;
   if (in_.hit(A_VEHICLE)) mapFull_ = full ? 0 : 1;
@@ -351,77 +364,91 @@ void Game::scrMap() {
   if (in_.touchX >= 0) mapX_ += (in_.touchX / art.k() - CX) * mpu, mapZ_ += (in_.touchY / art.k() - CY) * mpu;
   mapX_ = clampf(mapX_, 0, kWorldW), mapZ_ = clampf(mapZ_, 0, kWorldD);
   ui.pointer = false;
-  const int32_t d = (int32_t)(mpp / kMapScale * 65536);
-  int32_t mz = (int32_t)((mapZ_ - CY * mpu) / kMapScale * 65536);
-  const int mh = world_->mapH;
-  for (int j = 0; j < h_.h; ++j, mz += d) {
-    uint16_t* o = h_.px + j * h_.w;
-    int32_t mx = (int32_t)((mapX_ - CX * mpu) / kMapScale * 65536);
-    for (int i = 0; i < h_.w; ++i, mx += d) o[i] = (mx | mz) < 0 || mz >> 16 >= mh ? WorldData::kMapColor[0] : world_->mapAt(mx >> 16, mz >> 16);
-  }
+  // Todo se traza a la escala del momento: nada que ampliar, nada que se pixele
+  const Lienzo lz{h_, 0, 0, h_.w, h_.h};
+  const Mapa::Vista vista{mapX_, mapZ_, CX * art.k(), CY * art.k(), mpp};
+  Mapa::fondo(lz, *world_, vista), Mapa::calles(lz, *world_, vista);
   auto put = [&](float x, float z, float& sx, float& sy) {
     sx = CX + (x - mapX_) / mpu, sy = CY + (z - mapZ_) / mpu;
     return sx > 5 && sy > 5 && sx < 395 && sy < 235;
   };
-  float sx, sy, ax = 0, ay = 0;
+  float sx, sy;
   if (S.gps.on)
-    for (int i = S.gps.first; i < S.gps.n; ++i) {
-      put(S.gps.line[i].x, S.gps.line[i].z, sx, sy);
-      if (i > S.gps.first && fabsf(sx) < 2000 && fabsf(sy) < 2000 && fabsf(ax) < 2000 && fabsf(ay) < 2000)
-        for (int k = 0; k < 2; ++k) h_.line(art.u(ax) + k, art.u(ay), art.u(sx) + k, art.u(sy), kRoute), h_.line(art.u(ax), art.u(ay) + k, art.u(sx), art.u(sy) + k, kRoute);
-      ax = sx, ay = sy;
+    for (int i = S.gps.first + 1; i < S.gps.n; ++i) {
+      const auto &a = S.gps.line[i - 1], &b = S.gps.line[i];
+      lz.trazo(vista.X(a.x), vista.Y(a.z), vista.X(b.x), vista.Y(b.z), 4.4f, Night, 22), lz.trazo(vista.X(a.x), vista.Y(a.z), vista.X(b.x), vista.Y(b.z), 3, kRoute);
     }
-  // De cerca, las calles de verdad: el plano solo tiene un punto cada 24 m
-  if (mapZoom_ > 1.3f) {
-    const float hw = 205 * mpu, hh = 125 * mpu;
-    auto far = [&](const WGNode& n) { return fabsf((float)n.x * .5f - mapX_ - (200 - CX) * mpu) > hw || fabsf((float)n.z * .5f - mapZ_) > hh; };
-    for (int e = 0; e < world_->ngedge; ++e) {
-      const WGEdge& E = world_->gedge[e];
-      const WGNode &a = world_->gnode[E.a], &b = world_->gnode[E.b];
-      if (far(a) && far(b)) continue;
-      float px, py, qx, qy;
-      put((float)a.x * .5f, (float)a.z * .5f, px, py), put((float)b.x * .5f, (float)b.z * .5f, qx, qy);
-      const uint16_t c = E.flags & 2 ? rgb(250, 226, 140) : E.flags & 4 ? rgb(214, 208, 190) : rgb(166, 164, 172);
-      h_.line((int)px, (int)py, (int)qx, (int)qy, c);
-      if (E.flags & 2 && mapZoom_ > 2) h_.line((int)px + 1, (int)py, (int)qx + 1, (int)qy, c);
-    }
-  }
   // Barrios de lejos; calles con nombre de cerca
-  static V3 barrio[128];
+  static V3 barrio[128] GP4_FRIO;
   static int nbarrio = 0;
   if (!nbarrio) {                                 // el centro de cada uno, una sola vez
     for (int k = 0; k < kSectors; ++k) if (const int b = world_->hood[k]; b && b < 128) { V3& q = barrio[b]; q.x += ((float)(k % kSectorsX) + .5f) * kSectorSize, q.z += ((float)(k / kSectorsX) + .5f) * kSectorSize, q.y += 1; nbarrio = nbarrio > b ? nbarrio : b; }
     for (V3& q : barrio) if (q.y > 0) q.x /= q.y, q.z /= q.y;
   }
-  struct Box4 { float x0, y0, x1, y1; } used[26];
+  struct Box4 { float x0, y0, x1, y1; } used[64];
   int nused = 0;
   auto room = [&](const char* t, float x, float y) {  // sin pisar otro rotulo
     const float w = art.width(t) / 2 + 2;
     const Box4 b{x - w, y - 5, x + w, y + 6};
     for (int i = 0; i < nused; ++i) if (b.x0 < used[i].x1 && b.x1 > used[i].x0 && b.y0 < used[i].y1 && b.y1 > used[i].y0) return false;
-    if (nused < 26) used[nused++] = b;
+    if (nused < 64) used[nused++] = b;
     return true;
   };
   if (mapZoom_ < 2.4f) {
     for (int pass = 0; pass < 2; ++pass)           // primero los mas extensos
       for (int b = 1; b <= nbarrio; ++b) if (barrio[b].y > 0 && (barrio[b].y > 34) == !pass && (pass == 0 || mapZoom_ > .5f)) if (const char* t = world_->str(world_->hoodName[b]); put(barrio[b].x, barrio[b].z, sx, sy) && room(t, sx, sy)) art.shade(sx - art.width(t) / 2, sy - 6, t, White, F_TEXT, 28);
-  } else {
-    uint16_t seen[14];
+  }
+  // Estaciones: su nombre, desde bastante lejos
+  if (mapZoom_ > .55f) for (int i = 0; i < world_->nstation; ++i) if (const WStation& q = world_->station[i]; put(q.x, q.z, sx, sy)) {
+    const char* t = world_->str(q.name);
+    if (mapZoom_ < 1.6f && !strncmp(t, "Estación ", 10)) t += 10;
+    if (room(t, sx, sy + 9)) art.shade(sx - art.width(t) / 2, sy + 4, t, rgb(150, 240, 190), F_TEXT, 32);
+  }
+  if (mapZoom_ >= 1.5f) {                          // calles: las avenidas primero, y cada nombre en el tramo mas centrado de los que se ven
+    struct Rot { uint16_t name; uint8_t c; float x, y, d; } rot[40];
     int n = 0;
-    for (int e = 0; e < world_->ngedge && n < 14; ++e) {
+    const float R = 215 * mpu;
+    for (int e = 0; e < world_->ngedge; ++e) {
       const WGEdge& E = world_->gedge[e];
-      if (!E.name || E.len < (E.flags & 6 ? 60 : mapZoom_ > 5 ? 50 : 1 << 20) * 8) continue;
+      const int c = E.flags & 2 ? 0 : E.flags & 4 ? 1 : 2;
+      if (!E.name || (c == 2 && mapZoom_ < 4) || (c == 1 && mapZoom_ < 2.2f)) continue;
       const WGNode &a = world_->gnode[E.a], &b = world_->gnode[E.b];
-      if (!put(((float)a.x + (float)b.x) * .25f, ((float)a.z + (float)b.z) * .25f, sx, sy) || (!full && sx > 290)) continue;
-      bool dup = false;
-      for (int k = 0; k < n; ++k) dup |= seen[k] == E.name;
-      const char* t = world_->str(world_->street[E.name]);
-      if (dup || !room(t, sx, sy)) continue;
-      seen[n++] = E.name;
-      art.shade(sx - art.width(t) / 2, sy - 5, t, Sand, F_TEXT, 26);
+      const float x = ((float)a.x + (float)b.x) * .25f, z = ((float)a.z + (float)b.z) * .25f;
+      if (fabsf(x - mapX_) > R || fabsf(z - mapZ_) > R || !put(x, z, sx, sy) || (!full && sx > 286) || sy < 28 || sy > 214) continue;
+      const float d = fabsf(sx - CX) + fabsf(sy - CY) * 1.4f - (float)E.len * .02f;
+      int k = 0;
+      while (k < n && rot[k].name != E.name) ++k;
+      if (k < n) { if (d < rot[k].d) rot[k].x = sx, rot[k].y = sy, rot[k].d = d; continue; }
+      if (n < 40) { rot[n++] = {E.name, (uint8_t)c, sx, sy, d}; continue; }
+      for (int q = 0; q < 40; ++q) if (rot[q].c > c || (rot[q].c == c && rot[q].d > d + 60)) { rot[q] = {E.name, (uint8_t)c, sx, sy, d}; break; }
+    }
+    std::sort(rot, rot + n, [](const Rot& a, const Rot& b) { return a.c != b.c ? a.c < b.c : a.d < b.d; });
+    for (int k = 0; k < n; ++k) {
+      const char* t = world_->str(world_->street[rot[k].name]);
+      if (room(t, rot[k].x, rot[k].y)) art.shade(rot[k].x - art.width(t) / 2, rot[k].y - 5, t, rot[k].c == 0 ? rgb(255, 236, 170) : rot[k].c == 1 ? Sand : White, F_TEXT, 32);
     }
   }
-  for (int i = 0; i < world_->nstation; ++i) if (const WStation& q = world_->station[i]; put(q.x, q.z, sx, sy)) art.fill(sx - 2, sy - 2, 5, 5, White), art.fill(sx - 1, sy - 1, 3, 3, rgb(60, 200, 130));
+  // Lugares de verdad: colegios, templos, mercados, centros de salud e instituciones de todo el distrito; de cerca, tambien los negocios de las paginas cargadas
+  const char* sitio = nullptr;
+  float dsitio = 10;
+  auto marca = [&](float x, float z, int clase, const char* t, bool texto) {
+    if (!put(x, z, sx, sy) || (!full && sx > 292)) return;
+    const float r = mapZoom_ > 5 ? 2.6f : 1.8f;
+    lz.disco(sx * art.k(), sy * art.k(), (r + 1) * art.k(), Night), lz.disco(sx * art.k(), sy * art.k(), r * art.k(), Mapa::colorClase(clase));
+    if (texto && sy > 26 && sy < 212 && room(t, sx, sy + 8)) art.shade(sx - art.width(t) / 2, sy + 3, t, Mapa::colorClase(clase), F_TEXT, 30);
+    if (const float d = fabsf(sx - CX) + fabsf(sy - CY); d < dsitio) dsitio = d, sitio = t;
+  };
+  if (mapZoom_ > 1.1f) for (int i = 0; i < world_->nlugar; ++i) {
+    const WLugar& q = world_->lugar[i];
+    const int c = (int)(q.nombre >> 24);
+    if (mapZoom_ < 2.6f && (c == CL_COLEGIO || c == CL_TEMPLO || c == CL_SALUD)) continue;
+    marca((float)q.x * .5f, (float)q.z * .5f, c, world_->str(q.nombre & 0xFFFFFF), mapZoom_ > 3.4f);
+  }
+  if (mapZoom_ > 7) for (int k = 0; k < vi::kPages; ++k) {
+    const vi::Page& P = vi::mundo->slot(k);
+    if (P.sector < 0) continue;
+    for (int i = 0; i < P.nletrero; ++i) if (const PLetrero& l = P.letrero[i]; l.clase < CL_CALLE && l.clase != CL_COLEGIO && l.clase != CL_TEMPLO && l.clase != CL_INSTITUCION) marca(P.X + (float)l.x * (1 / 64.f), P.Z + (float)l.z * (1 / 64.f), l.clase, P.texto + l.texto, mapZoom_ > 11);
+  }
   float best = 9 * mpu;
   const char* name = nullptr;
   int pin = -1;
@@ -472,6 +499,7 @@ void Game::scrMap() {
   }
   // Cursor
   for (int k = 4; k < 11; ++k) art.fill(CX - (float)k, CY, 1, .9f, White), art.fill(CX + (float)k, CY, 1, .9f, White), art.fill(CX, CY - (float)k, .9f, 1, White), art.fill(CX, CY + (float)k, .9f, 1, White);
+  if (!name) name = sitio;
   if (!name) {
     int e = -1;                                    // la calle mas cercana al cursor, en toda la red
     float bd = 60 * 60;
@@ -495,6 +523,8 @@ void Game::scrMap() {
     auto row = [&](Icon i, uint16_t c, const char* t) { art.iconHalf(313, y, i, c), art.text(321, y - 6, t, Dim), y += 9.7f; };
     for (const Place& q : kPlace) if (strcmp(q.type, "depto")) row(q.icon, q.color, q.label);
     row(I_STAR, Gold, "Historia"), row(I_EYE, Teal, "Lugar visto"), row(I_PIN, Teal, "Marcador");
+    static const uint8_t LC[4] = {CL_COLEGIO, CL_TEMPLO, CL_MERCADO, CL_ESTACION};
+    for (int i = 0; i < 4 && y < 226; ++i) lz.disco(313 * art.k(), y * art.k(), 2.6f * art.k(), Mapa::colorClase(LC[i])), art.text(321, y - 6, Mapa::nombreClase(LC[i]), Dim), y += 9.7f;
   }
   const char* help = mapPick_ ? "Intro elegir   + - zoom   Esc cancelar" : "Intro marcar   + - zoom   R tu sitio   F ampliar";
   if (!full) art.round(6, 220, 290, 14, Night, 23), art.text(12, 221.5f, help, Dim);

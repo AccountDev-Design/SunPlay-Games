@@ -1,0 +1,22 @@
+elemento,largo_m,largo_anden_m,ancho_m,estado,verificacion
+Estación Bayóvar,118,109,6.6 y 6.2,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación Santa Rosa,123,101,9.6 y 8.2,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación San Martín,141,115,9.5 y 6.0,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación San Carlos,118,105,7.8 y 6.2,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación Los Postes,126,121,6.4 y 9.3,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación Los Jardines,148,113,5.3 y 5.3,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación Pirámide del Sol,126,118,10.2 y 6.2,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Estación Caja de Agua,124,118,4.4 y 4.4,6 revisado,"sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"
+Viaducto principal,10875,,9.2,6 revisado,"trazado: OpenStreetMap; cabezal de 7,5 x 1,7 x 1,5 m: publicado; altura: estimada"
+Pilares,452,,,5 construido,uno por vano de 24 m; el sitio exacto de cada uno no consta en los datos: estimado
+Cola de vía al norte de Bayóvar,287,,9.2,6 revisado,trazado: OpenStreetMap
+Ramal de bajada al patio,483,,5.0,6 revisado,"trazado: OpenStreetMap; rasante: estimada, menos del 4 %"
+"Patio de Bayóvar, vía 2",359,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 3",331,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 4",307,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 5",280,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 6",233,,,6 revisado,trazado: OpenStreetMap
+Tren Alstom Metropolis 9000,102,,2.71,5 construido,"medidas, seis coches y colores blanco y verde: publicados; forma del frente y puertas: estimadas"
+Tren AnsaldoBreda MB-300,107,,2.85,5 construido,"medidas, seis coches y color rojo: publicados; lo demas, estimado"
+Catenaria,,,,5 construido,"aerea, 1500 V: publicado; postes: estimados"
+Edificios e instalaciones del patio,,,,2 identificado,"hay edificios en los datos, sin decir cual es cual"

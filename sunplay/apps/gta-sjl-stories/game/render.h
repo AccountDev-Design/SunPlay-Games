@@ -18,6 +18,7 @@ struct ScreenMode {
 constexpr int kScreenModes = 1, kScreenDefault = 0, kScreenFull = 0;
 constexpr ScreenMode kScreenMode[kScreenModes] = {{400, 240, "400 x 240"}};
 constexpr int kScreenW = 400, kScreenH = 240;     // el lienzo; tambien es el tope: no existe nada mayor
+constexpr int kMaxPal = 332;   // tablas de luz enteras; las paletas de un solo color, unas cien, comparten dos
 struct Renderer {
   Gfx* gfx = nullptr;
   GfxBuffers buf;

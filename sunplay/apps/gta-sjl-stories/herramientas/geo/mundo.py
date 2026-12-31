@@ -22,8 +22,10 @@ import shapely.prepared
 from PIL import Image, ImageDraw
 from shapely import LineString, Point, Polygon, STRtree, box
 
+import linea1
 import locales
-from comun import CELL, D, GX, GZ, HC, NHX, NHZ, SECTOR, SUB, W, Relief, smooth
+import lugares
+from comun import CELL, D, E0, GX, GZ, HC, N0, NHX, NHZ, SECTOR, SUB, W, Relief, smooth
 
 T0 = time.time()
 say = lambda *a: print(f"[{time.time() - T0:5.1f}]", *a, flush=True)
@@ -37,7 +39,7 @@ M_STREET, M_AVENUE, M_ASPHALT, M_CROSSWALK, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD,
 RAISED = (G_SIDEWALK, G_PLAZA, G_PARK, G_YARD, G_CONCRETE, G_PITCH)
 PLANAR = (M_ASPHALT, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD, M_CONCRETE, M_PITCH)
 SC = {M_ASPHALT: 10, M_SIDEWALK: 4, M_PLAZA: 7, M_PARK: 9, M_YARD: 8, M_CONCRETE: 9, M_PITCH: 24, M_RURAL: 8}
-STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado".split()
+STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo".split()
 ST = {n: i for i, n in enumerate(STYLES)}
 PROPS = "Lamp Lamp2 Palm0 Palm1 Tree Tree2 Pine Bush Bench Bin Hydrant Signal Stop BusStop Pole Fence Container Tank Crane Umbrella Fountain Rock Table Sign Chimney Boat Kiosk Barrier Pool Swing Hedge Lighthouse Billboard Cone".split()
 PK = {n: i for i, n in enumerate(PROPS)}
@@ -177,21 +179,19 @@ for p in markets:
         style[i], fl[i] = ST["Mercado"], 1
 sign = np.zeros(M, int)
 gone = np.zeros(M, bool)
-rail_p = axis.buffer(6.5)
-shapely.prepare(rail_p)
-gone |= shapely.contains_xy(rail_p, x, z)           # nada debajo del eje del viaducto
-# Estaciones: sus plantas se quitan y se pone la estacion entera sobre el eje
+# Estaciones: cada una con el largo, los andenes y las cubiertas que tiene de verdad (linea1.estaciones)
 stations = []
-for nm, s, sx, sz in C["stations"]:
-    a, b = np.array(axis.interpolate(max(0, s - 20)).coords[0]), np.array(axis.interpolate(s + 20).coords[0])
+for n_, e_ in enumerate(C["stations"]):
+    s = e_["s"]
+    a, b = np.array(axis.interpolate(s - 20).coords[0]), np.array(axis.interpolate(s + 20).coords[0])
     u = (b - a) / np.hypot(*(b - a))
     q = np.array(axis.interpolate(s).coords[0])
     y = float(np.interp(s, *C["rail"]))
-    e0, e1 = np.array(axis.interpolate(max(0, s - 51)).coords[0]), np.array(axis.interpolate(s - 49).coords[0])   # pie de la escalera, como Tren::entrada
-    d0 = (e1 - e0) / np.hypot(*(e1 - e0))
-    pie = np.array(axis.interpolate(s - 50).coords[0]) + np.array([d0[1], -d0[0]]) * 6.3 - d0 * 3.0
-    stations.append(dict(name=nm, x=q[0], z=q[1], ux=u[0], uz=u[1], y=y, s=s, ex=float(pie[0]), ez=float(pie[1])))
-    gone |= (np.abs((x - q[0]) * u[0] + (z - q[1]) * u[1]) < 58) & (np.abs((x - q[0]) * u[1] - (z - q[1]) * u[0]) < 13)
+    k = e_["largo"] / 2 - 9.0                          # pie de la escalera, como Tren::entrada
+    d0 = np.array(axis.interpolate(s - k + 1).coords[0]) - np.array(axis.interpolate(s - k - 1).coords[0])
+    d0 /= np.hypot(*d0)
+    pie = np.array(axis.interpolate(s - k).coords[0]) + np.array([d0[1], -d0[0]]) * 6.3 - d0 * 4.2
+    stations.append(dict(name=e_["name"], x=q[0], z=q[1], ux=u[0], uz=u[1], y=y, s=s, ex=float(pie[0]), ez=float(pie[1]), n=n_, largo=e_["largo"], landen=e_["landen"], anden=e_["anden"] - s, der=e_["der"], izq=e_["izq"]))
 add = collections.defaultdict(list)
 
 
@@ -201,7 +201,7 @@ def extra(px, pz, w, d, f, st, floors, lk=0, sg=0, y=None):
 
 
 for q in stations:
-    extra(q["x"], q["z"], 100, 19, (q["uz"], -q["ux"]), "Estacion", 1, y=float(G(q["x"], q["z"])))
+    extra(q["x"], q["z"], round(q["largo"]), 21, (q["uz"], -q["ux"]), "Estacion", 1, lk=q["n"], y=float(G(q["x"], q["z"])))
 pois, places, texts = locales.elegir(dict(x=x, z=z, w=w_, d=d_, fx=fx, fz=fz, fl=fl, row=row, style=style, area=area, gone=gone, sign=sign, edge=cedge, look=look, seed=seed), ST, B["places"], stations, G, K, cons, hz)
 suyos = {n for n, *_ in locales.PLACES}
 andables = np.nonzero((K <= 4) & (sw >= .75))[0]
@@ -223,6 +223,92 @@ def vereda(nm, a, b):
 
 
 places = [vereda(*q) for q in places]
+# ---- 2b. Establecimientos con su nombre: del dato al edificio, y letreros (lugares.py) ----------------------------------------------------------------
+from pyproj import Transformer
+_inv = Transformer.from_crs(32718, 4326, always_xy=True)
+lonlat = lambda a, b: _inv.transform(E0 + a, N0 - b)
+extras_ = []
+for k, g, n in B["land"]:                              # colegios con su terreno, de OpenStreetMap
+    if k == "school" and n and g.area > 60:
+        c = g.representative_point()
+        extras_.append(dict(id="osm", name=n, cat="school", tax="", conf=1.0, x=c.x, z=c.y, addr="", src="OpenStreetMap", poly=g))
+for n, c_, a, b in C["edificios"]:                      # edificios con nombre propio
+    extras_.append(dict(id="osm", name=n, cat=c_ or "", tax="", conf=.99, x=a, z=b, addr="", src="OpenStreetMap"))
+nums = lugares.numeracion(B["places"], "Jr. Júpiter", 105)
+if nums:                                               # lo ha indicado el autor del juego con su direccion; el sitio sale de la numeracion de la calle
+    extras_.insert(0, dict(id="autor", name="IASD Los Ángeles", cat="christian_place_of_worship", tax="", conf=1.0, x=nums[0][1], z=nums[0][2], addr="Jr. Júpiter 105", src="direccion indicada por el autor; sitio estimado por la numeracion"))
+LUG, tirados = lugares.reune(B["places"], extras_)
+ename = [edges[e]["name"] for e in cedge]
+solido = ~gone & (sign == 0) & (row | (area > 200))
+SITIO, MOTIVO = lugares.coloca(LUG, dict(x=x, z=z, w=w_, d=d_, fx=fx, fz=fz, fl=fl, row=row, area=area), ename, solido, K)
+say("lugares con nombre", len(LUG), "con edificio", int((SITIO >= 0).sum()), "descartados", dict(tirados))
+for p, i in zip(LUG, SITIO):
+    if i < 0:
+        continue
+    k, casa_ = p["clase"], style[i] in (ST["Casa"], ST["Precaria"])
+    if style[i] == ST["Precaria"]:
+        style[i] = ST["Casa"]
+    if k == "templo":
+        if area[i] > 55 and casa_ and min(w_[i], d_[i]) > 5:
+            style[i], fl[i] = ST["Templo"], 1
+        look[i] = look[i] & 7
+    elif k == "colegio":
+        if area[i] > 150 and style[i] in (ST["Casa"], ST["Warehouse"], ST["Mall"], ST["Office"]):
+            style[i], fl[i] = ST["Colegio"], int(np.clip(fl[i], 1, 4))
+        elif casa_:
+            look[i] = (look[i] & 7 or 1) if look[i] & 3 else 1   # pintado; con puerta y sin negocio
+    elif k == "super" and area[i] > 260:
+        style[i], fl[i] = ST["Mall"], int(np.clip(fl[i], 1, 4))
+    elif k == "salud" and area[i] > 420:
+        style[i], fl[i] = ST["Hospital"], int(np.clip(fl[i], 2, 6))
+    elif k == "grifo" and area[i] > 90:
+        style[i], fl[i] = ST["Gas"], 1
+    elif k == "mercado" and area[i] > 260:
+        style[i], fl[i] = ST["Mercado"], 1
+    elif k in ("servicio", "institucion", "salud"):
+        look[i] = look[i] & 7 | (2 if k == "salud" else look[i] >> 3 & 3) << 3
+    elif casa_:
+        look[i] = look[i] & 7 | 2 << 3                 # planta baja de negocio
+    sign[i] = 255                                      # lleva letrero propio: no se le pone el de relleno
+# Muros: los que trae el dato, el cerco de cada colegio y el del patio de maniobras. Donde ya hay casa, calle o puerta, no
+muros = [(g if g.geom_type != "Polygon" else g.exterior, 0) for g, _ in B["infra"]["wall"]]
+muros += [(q.exterior, 1) for k, g, n in B["land"] if k == "school" and g.area > 250 for q in pieces(g, 200)]
+patio_ = [g for k, g, n in B["land"] if n == "Patio de Maniobras Bayóvar"]
+assert patio_, "falta el terreno del patio de maniobras"
+muros += [(q.exterior, 2) for g in patio_ for q in pieces(g)]
+solidas = STRtree(shapely.polygons([[(x[i] + sx * fz[i] * w_[i] / 2 + sz * fx[i] * d_[i] / 2, z[i] - sx * fx[i] * w_[i] / 2 + sz * fz[i] * d_[i] / 2) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for i in range(M)]))
+vivas = np.nonzero(~gone)[0]
+corr = linea1.corredor(C["metro"], C["stations"])
+nm_, muro_de = 0, {}
+for g, tipo in muros:
+    libre = g.simplify(.6)
+    if not shapely.contains(P, libre):
+        continue
+    for i in solidas.query(libre.buffer(1.2)):
+        if not gone[i]:
+            libre = shapely.difference(libre, solidas.geometries[i].buffer(.35))
+    for i in [i for i in e_tree.query(libre.buffer(9)) if K[i] <= 5]:
+        libre = shapely.difference(libre, line[i].buffer(hw[i] + min(.9, sw[i]) + .2, cap_style="flat"))
+    libre = shapely.difference(libre, corr)
+    for l in [q for q in getattr(shapely.line_merge(libre) if libre.geom_type == "MultiLineString" else libre, "geoms", [libre]) if q.geom_type in ("LineString", "LinearRing") and q.length > 2]:
+        c = shapely.get_coordinates(l)
+        for a, b in zip(c, c[1:]):
+            L_ = math.dist(a, b)
+            for j in range(max(1, math.ceil(L_ / 14))):
+                n_ = max(1, math.ceil(L_ / 14))
+                p, q = a + (b - a) * j / n_, a + (b - a) * (j + 1) / n_
+                m_, t_ = (p + q) / 2, (b - a) / max(L_, 1e-6)
+                if L_ / n_ < 1.0:
+                    continue
+                f_ = np.array([-t_[1], t_[0]])
+                i = int(e_tree.query_nearest(Point(m_))[0])   # la cara pintada, hacia la calle
+                w = np.array(line[i].interpolate(line[i].project(Point(m_))).coords[0]) - m_
+                if f_ @ w < 0:
+                    f_ = -f_
+                muro_de.setdefault((id(g), tipo), []).append((float(np.hypot(*w)), len(add["x"]), m_, f_, L_ / n_))
+                extra(m_[0], m_[1], L_ / n_, 1.0, f_, "Muro", 1, lk=tipo)
+                nm_ += 1
+say("muros:", nm_, "tramos")
 keep = ~gone
 POI_I = {p["i2"] for p in pois if p["i2"] >= 0}
 cols = dict(x=x, z=z, w=w_, d=d_, fx=fx, fz=fz, st=style, fl=fl, look=look, sign=sign, seed=seed)
@@ -233,6 +319,12 @@ M = len(cols["x"])
 front = np.column_stack([cols["x"] + cols["fx"] * cols["d"] / 2, cols["z"] + cols["fz"] * cols["d"] / 2])
 sidev = np.column_stack([cols["fz"], -cols["fx"]]) * (cols["w"] * .4)[:, None]
 cy = np.max([G(front[:, 0] + sidev[:, 0] * k, front[:, 1] + sidev[:, 1] * k) for k in (-1, 0, 1)], axis=0)
+# En ladera, el zocalo que baja hasta el terreno mide nueve metros como mucho (kZocalo, en src/fachadas.cpp): si el desnivel bajo la planta es mayor, la casa se entierra por arriba en vez de quedar en el aire
+F0, R0 = np.column_stack([cols["fx"], cols["fz"]]), np.column_stack([cols["fz"], -cols["fx"]])
+bajo = np.min([G(cols["x"] + (F0[:, 0] * cols["d"] * a + R0[:, 0] * cols["w"] * b) / 2, cols["z"] + (F0[:, 1] * cols["d"] * a + R0[:, 1] * cols["w"] * b) / 2) for a in (-1, 0, 1) for b in (-1, 0, 1)], axis=0)
+hunde = cy > bajo + 8.2
+cy = np.minimum(cy, bajo + 8.2)
+say("en ladera muy inclinada, apoyadas mas abajo:", int(hunde.sum()))
 cy = np.where(np.isnan(yset), cy, yset)
 cs = np.array([secof(a, b) for a, b in zip(cols["x"], cols["z"])])
 ex = (np.abs(cols["fz"]) * cols["w"] + np.abs(cols["fx"]) * cols["d"]) / 2
@@ -274,7 +366,118 @@ r_tree = STRtree(rects)
 kerbed = np.zeros(M, bool)
 near_e = np.concatenate([cedge[keep], np.zeros(M - keep.sum(), int)])
 kerbed[:keep.sum()] = kerb[cedge[keep]]
-say("edificios", M, collections.Counter(STYLES[i] for i in cols["st"]).most_common(12), "locales", len(pois), "lugares", len(places))
+say("edificios", M, collections.Counter(STYLES[i] for i in cols["st"]).most_common(14), "locales", len(pois), "lugares", len(places))
+
+# ---- 2c. Letreros: x, z, y (centro del borde de abajo), giro, ancho, alto, clase, senas (1: por las dos caras, 2: con poste), texto ------------------------------
+def revuelve(a, b=0):                                   # vi::hash
+    h = (a * 2654435761 & 0xFFFFFFFF) ^ ((b + 0x9E3779B9 & 0xFFFFFFFF) * 2246822519 & 0xFFFFFFFF)
+    h = (h ^ h >> 15) * 2246822519 & 0xFFFFFFFF
+    return h ^ h >> 13
+
+
+def semilla(i):                                        # la de Mundo::casa: con ella se sabe si el segundo piso vuela sobre la acera
+    k = int(cs[i])
+    px, pz = (int(np.clip(round((cols[c][i] - o) * 64), -32000, 32000)) for c, o in (("x", k % GX * SECTOR), ("z", k // GX * SECTOR)))
+    return revuelve(int(cols["seed"][i]) | (px & 0xFFFF) << 16, pz & 0xFFFF)
+
+
+LETREROS, nuevo = [], np.cumsum(keep) - 1
+letrero = lambda a, b, y, yaw, w, h, k, sg, t: LETREROS.append((a, b, y, yaw, min(w, 15.9), min(h, 3.9), lugares.CL[k], sg, lugares.corto(t)))
+inquilinos = collections.defaultdict(list)
+en_muro = {}
+for p, i in zip(LUG, SITIO):
+    g = p.get("poly")
+    m_ = [q for q in (muro_de.get(j) for j in ((id(r), 1) for r, t in muros if t == 1 and g is not None and r.distance(g) < .01 and shapely.contains(g.buffer(1), r))) if q]
+    m_ = sorted(q for l in m_ for q in l if q[4] > 4.5 and q[0] < 30)
+    if m_:                                             # el nombre del colegio, pintado en su muro, en el pano mas cercano a la calle
+        _, j, c, f, L_ = m_[0]
+        w = min(L_ - .5, 8.5, 1.6 + .42 * len(p["rot"]))
+        letrero(c[0] + f[0] * .16, c[1] + f[1] * .16, float(G(c[0], c[1])) + 1.35, math.atan2(f[0], f[1]), w, w / 8, p["clase"], 0, p["rot"])
+        en_muro[p["rot"]] = 1
+    elif i >= 0:
+        inquilinos[int(nuevo[i])].append(p)
+for i, l in inquilinos.items():
+    f, r, W_, D_, y0, st_ = F_[i], R_[i], float(cols["w"][i]), float(cols["d"][i]), float(cy[i]), int(cols["st"][i])
+    o, yaw, sd = c_[i] + f * D_ / 2, math.atan2(f[0], f[1]), semilla(i)
+    vuela = st_ == ST["Casa"] and cols["fl"][i] > 1 and (sd >> 14 & 3) and W_ > 4 and (int(cols["look"][i]) >> 3 & 3)
+    abajo = max(1, min(len(l), int(W_ / 4.2)))
+    for n, p in enumerate(l):
+        k, big = p["clase"], p["clase"] in ("super", "salud", "colegio", "mercado")
+        if n < abajo:
+            hueco = W_ / abajo
+            u, tope = -W_ / 2 + hueco * (n + .5), hueco - .3
+            if st_ == ST["Casa"]:
+                y, d, alto = 2.27, .10, .46
+                if W_ > 5.5 and abajo == 1 and int(cols["look"][i]) >> 3 & 3 == 2:   # sobre el escaparate
+                    a_, b_ = W_ * .06, W_ * (.5 + .3 * (revuelve(sd, 9) >> 8) / 16777216)
+                    u, tope = -W_ / 2 + (a_ + b_) / 2, b_ - a_
+            elif st_ == ST["Gas"]:
+                u, tope, y, d, alto = -W_ / 2 + W_ * .23, W_ * .44, 4.68, .06, .56
+            elif st_ in (ST["Mall"], ST["Mercado"]):
+                y, d, alto = 3.05, .18, 1.2 if st_ == ST["Mall"] else .8
+            elif st_ in (ST["Shops"], ST["Corner"], ST["Office"]):
+                y, d, alto = 3.12, .16, .62
+            elif st_ == ST["Templo"]:
+                y, d, alto = 2.78, .12, .55
+            elif st_ == ST["Muro"]:
+                continue
+            else:
+                y, d, alto = 2.85, .16, .8
+        elif cols["fl"][i] > 1 and st_ == ST["Casa"]:
+            u, tope, y, d, alto = 0, W_ - .4, 2.95 + .62 * (n - abajo), .64 if vuela else .10, .5
+        else:
+            continue
+        w = min(tope, alto * 8, 1.1 + .30 * len(p["rot"]) * (alto / .46))
+        if w < 1.1:
+            continue
+        q = o + r * u + f * d
+        letrero(q[0], q[1], y0 + y, yaw, w, min(alto, max(.26, w / 5.2)), k, 0, p["rot"])
+n_loc = len(LETREROS)
+# Placas de calle en las esquinas: una por calle con nombre y cruce, paralela a la calle
+CORTO = (("Avenida", "Av."), ("Jirón", "Jr."), ("Jiron", "Jr."), ("Calle", "Ca."), ("Pasaje", "Psje."), ("Prolongación", "Prol."))
+for n in range(N):
+    if len(arms[n]) < 3:
+        continue
+    visto = set()
+    for e, end in arms[n]:
+        t = edges[e]["name"]
+        if not t or t in visto or K[e] > 4 or (sw[e] < .75 and hw[e] < 2.6):
+            continue
+        visto.add(t)
+        l = line[e] if not end else LineString(list(line[e].coords)[::-1])
+        s = min(l.length * .4, trim[e][end] + 1.2)
+        a, b = offset(l, s, hw[e] + min(.8, sw[e] * .6))
+        if axis.distance(Point(a, b)) < 2 or not shapely.contains_xy(P, a, b):
+            continue
+        ix, iz = offset(l, s, 0)
+        for q, c in CORTO:
+            if t.startswith(q + " "):
+                t = c + t[len(q):]
+        letrero(a, b, float(G(a, b)) + 2.35, math.atan2(ix - a, iz - b), min(2.2, .55 + .085 * len(t)), .27, "calle", 3, t[:42])
+n_cal = len(LETREROS) - n_loc
+# Estaciones: el nombre en los dos andenes, en las dos bocas y por fuera, hacia cada calzada
+for q in stations:
+    en = lambda s: np.array(axis.interpolate(s).coords[0])
+    for s in np.arange(-q["landen"] / 2 + 9, q["landen"] / 2 - 4, 26.0):
+        for lado in (1, -1):
+            a, b = en(q["s"] + q["anden"] + s), en(q["s"] + q["anden"] + s + .5)
+            d = (b - a) / np.hypot(*(b - a))
+            v = np.array([d[1], -d[0]]) * lado               # hacia fuera de la via
+            y = float(np.interp(q["s"] + q["anden"] + s, *C["rail"])) + 1.05
+            borde = (q["izq"][1] if lado > 0 else -q["der"][1])
+            m_ = a + v * (min(borde, 7.2) - .42)
+            letrero(m_[0], m_[1], y + 1.75, math.atan2(-v[0], -v[1]), 3.4, .44, "estacion", 0, q["name"])
+    for s in (-q["largo"] / 2 + 14, q["largo"] / 2 - 14):
+        for lado in (1, -1):
+            a, b = en(q["s"] + s), en(q["s"] + s + .5)
+            d = (b - a) / np.hypot(*(b - a))
+            v = np.array([d[1], -d[0]]) * lado
+            m_ = a + v * ((q["izq"][1] if lado > 0 else -q["der"][1]) + .12)
+            letrero(m_[0], m_[1], float(np.interp(q["s"] + s, *C["rail"])) + .1, math.atan2(v[0], v[1]), 9.6, 1.2, "estacion", 0, "Estación " + q["name"])
+say("letreros: de locales", n_loc, "placas de calle", n_cal, "de estaciones", len(LETREROS) - n_loc - n_cal)
+RO = collections.defaultdict(list)
+for q in LETREROS:
+    RO[secof(q[0], q[1])].append(q)
 
 # ---- 3. Red de rutas del GPS: todo el distrito, cruce a cruce ---------------------------------------------------------------------
 streets = [""] + sorted({e["name"] for e in edges} - {""})
@@ -292,6 +495,22 @@ def base_y(k):
 
 
 BASEY = [base_y(k) for k in range(GX * GZ)]
+
+
+def sin_peto(a, b, otro, medio):
+    """Lado de un tramo de tablero en el que otro va pegado: alli no hay peto. 64 izquierda, 128 derecha, segun vi::Deck."""
+    m = Point((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+    z = otro.distance(m)
+    if z > linea1.ANCHO + linea1.ANCHO1 + .1:
+        return 0
+    if z < medio:
+        return 64 | 128
+    q, L = otro.interpolate(otro.project(m)), max(1e-6, math.dist(a, b))
+    d = ((b[0] - a[0]) / L, (b[1] - a[1]) / L)
+    return 64 if (q.x - m.x) * d[1] - (q.y - m.y) * d[0] > 0 else 128
+
+
+en_anden = lambda s: 64 | 128 if any(abs(s - q["s"] - q["anden"]) < q["landen"] / 2 - 2 for q in stations) else 0
 
 
 def split_relief(T, mat, wal, tol):
@@ -701,19 +920,35 @@ def page(k):
     prb = b"".join(struct.pack("<hhhBBBB", int(round((a - X0) * 64)), int(round((b - Z0) * 64)), int(np.clip(round((float(G(a, b)) + lift(a, b) - Y0) * 64), -32700, 32700)), kk, int(round(yy / 2 / math.pi * 256)) % 256, int(round(s * 64)), v) for a, b, kk, yy, s, v in props)
     spb = b"".join(struct.pack("<hhhH", int(round((a - X0) * 64)), int(round((b - Z0) * 64)), int(np.clip(round((float(G(a, b)) - Y0) * 64), -32700, 32700)), int(round(yy / 2 / math.pi * 65536)) & 65535) for a, b, yy in spots)
     per = lambda L: np.searchsorted([sub_of(p[0], p[1]) for p in L], np.arange(17)).astype(np.uint16).tobytes()
-    # ---- viaducto
+    # ---- viaducto: el eje, con su pilar donde cabe (flags: 1 pilar, <<1 en que decimo del tramo; 32 catenaria), el ramal y las vias del patio
     db = bytearray()
     ss, yy = C["rail"]
     if axis.dwithin(S, 30):
         for j in range(len(ss) - 1):
             a, b = axis.interpolate(ss[j]), axis.interpolate(ss[j + 1])
             if inS((a.x + b.x) / 2, (a.y + b.y) / 2):
-                pil = yy[j] - float(G(a.x, a.y)) > 4 and all(l.distance(a) > hw[i] + 1.4 for i, l in ((i, line[i]) for i in e_tree.query(a.buffer(14))))
-                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], 4.6, 4, int(pil), j)
+                f = C["pilar"][j]
+                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], linea1.ANCHO, linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
+    for n_, (pts, sv, sube) in enumerate(C["patio"]):
+        for j in range(len(pts) - 1):
+            a, b = pts[j], pts[j + 1]
+            if inS((a[0] + b[0]) / 2, (a[1] + b[1]) / 2):
+                alto = a[2] - float(G(a[0], a[1]))
+                una = sube and max(alto, b[2] - float(G(b[0], b[1]))) > 1.7
+                pil = una and j % 2 == 0 and alto > 2.4 and all(l.distance(Point(a[:2])) > hw[i] + 1.1 for i, l in ((i, line[i]) for i in e_tree.query(Point(a[:2]).buffer(9))))
+                db += struct.pack("<7fBBH", a[0], a[1], b[0], b[1], a[2], b[2], linea1.ANCHO1 if una else 2.1, linea1.UNA if una else linea1.TERRAPLEN, int(pil) | (32 if j % 4 == 0 and n_ % 2 == 0 else 0) | (sin_peto(a, b, axis, linea1.ANCHO - .5) if una else 0), 0x8000 | n_ << 8 | j)
+    # ---- letreros
+    rb_, rt_, rto = bytearray(), bytearray(), {}
+    for a, b, y, yw, w, h, kl, sg, t in sorted(RO.get(k, []), key=lambda q: (sub_of(q[0], q[1]), q[8])):
+        if t not in rto:
+            rto[t] = len(rt_)
+            rt_ += t.encode() + b"\0"
+        rb_ += struct.pack("<hhhHBBBBHH", int(np.clip(round((a - X0) * 64), -32000, 32000)), int(np.clip(round((b - Z0) * 64), -32000, 32000)), int(np.clip(round((y - Y0) * 64), -32700, 32700)), int(round(yw / 2 / math.pi * 65536)) & 65535, int(np.clip(round(w * 16), 4, 255)), int(np.clip(round(h * 64), 4, 255)), kl, sg, rto[t], 0)
+    assert len(rt_) < 65536
     hc = np.round((H[k // GX * 52:k // GX * 52 + 53, k % GX * 52:k % GX * 52 + 53] - Y0) * 32)
     hc = np.clip(hc, -32700, 32700).astype(np.int16)
     body = [((cell[:, 0::2] | cell[:, 1::2] << 4).astype(np.uint8).tobytes(), 1), (hc.tobytes(), 2), (bytes(VB + UB), 4), (bytes(PB), 16), (np.array(partof, np.uint32).tobytes(), 4), (struct.pack("<I", len(UB) // 4) + bytes(IB), 1),
-            (bytes(nb), 12), (np.array(ab, np.uint16).tobytes(), 2), (bytes(eb), 20), (bytes(pb), 6), (prb, 10), (per(props), 2), (spb, 8), (per(spots), 2), (bytes(casas), 16), (casaof.tobytes(), 2), (binl.tobytes(), 2), (binof.tobytes(), 2), (bytes(db), 32)]
+            (bytes(nb), 12), (np.array(ab, np.uint16).tobytes(), 2), (bytes(eb), 20), (bytes(pb), 6), (prb, 10), (per(props), 2), (spb, 8), (per(spots), 2), (bytes(casas), 16), (casaof.tobytes(), 2), (binl.tobytes(), 2), (binof.tobytes(), 2), (bytes(db), 32), (bytes(rb_), 16), (bytes(rt_), 1)]
     blob, tb = bytearray(8 * len(body)), b""
     for q, u in body:
         blob += b"\0" * (-len(blob) % 8)
@@ -722,7 +957,7 @@ def page(k):
         blob += q
     blob[:len(tb)] = tb
     blob += b"\0" * (-len(blob) % 16)
-    return k, bytes(blob), {i: q for i, q in index_of.items() if i in POI_I and cs[i] == k}, dict(nodos=len(by_n[k]), tramos=len(by_e[k]), puntos=npt, objetos=len(props), plazas=len(spots), casas=len(own), ecos=len(echo), tri=len(tris), suelo=len(VB) + len(UB) + len(IB) + len(PB), pagina=len(blob)), cell[::4, ::4].copy()
+    return k, bytes(blob), {i: q for i, q in index_of.items() if i in POI_I and cs[i] == k}, dict(nodos=len(by_n[k]), tramos=len(by_e[k]), puntos=npt, objetos=len(props), plazas=len(spots), casas=len(own), ecos=len(echo), letreros=len(rb_) // 16, vias=len(db) // 32, tri=len(tris), suelo=len(VB) + len(UB) + len(IB) + len(PB), pagina=len(blob)), cell[::4, ::4].copy()
 
 
 # ---- 5. Una pagina lejana: relieve cada 39 m, que hay y las masas de casas -----------------------------------------------------------------
@@ -812,7 +1047,7 @@ def main():
     # ---- indice
     ofs = lambda t: texts.add(t)
     gn = np.round(nodes * 2).astype(np.uint16)
-    ge = b"".join(struct.pack("<HHHHB B", e["a"], e["b"], int(min(65535, round(length[i] * 8))), street_i[e["name"]], int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2, int(round(vel[i] * 8))) for i, e in enumerate(edges))
+    ge = b"".join(struct.pack("<HHHHB B", e["a"], e["b"], int(min(65535, round(length[i] * 8))), street_i[e["name"]], int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2 | min(31, int(round(hw[i] * 2))) << 3, int(round(vel[i] * 8))) for i, e in enumerate(edges))
     zb = (zone | 0).astype(np.uint8).tobytes()
     KINDS = locales.KINDS
     poib = b"".join(struct.pack("<IIii4f", ofs(p["name"]), ofs(p["kind"]), index_of.get(p["i2"], -1), KINDS.index(p["kind"]), *p["door"], p["yaw"]) for p in pois)
@@ -825,9 +1060,50 @@ def main():
     # mapa del distrito: 24 m por punto, 4 bits
     mapa = distrito(small)
     railb = b"".join(struct.pack("<ffff", *axis.interpolate(s).coords[0], y, s) for s, y in zip(*C["rail"]))
-    stb = b"".join(struct.pack("<Iffff", ofs("Estación " + q["name"]), q["x"], q["y"], q["z"], q["s"]) for q in stations)
+    stb = b"".join(struct.pack("<I11f", ofs("Estación " + q["name"]), q["x"], q["y"], q["z"], q["s"], q["largo"], q["anden"], q["landen"], q["der"][0], q["der"][1], q["izq"][0], q["izq"][1]) for q in stations)
+    viab = b"".join(struct.pack("<ffff", p[0], p[1], p[2], s) for pts, sv, _ in C["patio"] for p, s in zip(pts, sv))
+    # Lo que ensena el mapa en todo el distrito: solo lo que sirve para orientarse. Los comercios, de la pagina cargada
+    ORDEN = {"super": 0, "mercado": 1, "salud": 2, "institucion": 3, "colegio": 4, "templo": 5}
+    lugb, nl = b"", collections.Counter()
+    for p, i in zip(LUG, SITIO):
+        if p["clase"] not in ORDEN or (i < 0 and "poly" not in p) or p["conf"] < (.75 if p["clase"] in ("salud", "colegio", "templo") else .6):
+            continue
+        nl[p["clase"]] += 1
+        lugb += struct.pack("<HHI", int(p["x"] * 2), int(p["z"] * 2), ofs(p["rot"]) | lugares.CL[p["clase"]] << 24)
+    say("lugares en el mapa", dict(nl))
+    # Curvas: los dos codos de cada tramo que se aparta mas de un metro de la recta, contados desde sus tercios, en 0,75 m
+    gm = b""
+    for i, l in enumerate(line):
+        a, b = nodes[edges[i]["a"]], nodes[edges[i]["b"]]
+        c = shapely.get_coordinates(l)
+        if len(c) < 3:
+            continue
+        def lejano(p, q, m):                             # el vertice que mas se aparta de la recta p-q
+            d = (q - p) / max(np.hypot(*(q - p)), 1e-6)
+            t = np.clip((m - p) @ d, 0, np.hypot(*(q - p)))
+            return np.hypot(*(m - p - t[:, None] * d).T)
+        z = lejano(a, b, c)
+        if z.max() < 1.0:
+            continue
+        k = int(z.argmax())                              # los dos codos que mejor resumen la curva
+        z1, z2 = lejano(a, c[k], c[:k + 1]), lejano(c[k], b, c[k:])
+        j = int(z1.argmax()) if z1.max() > z2.max() else k + int(z2.argmax())
+        q = [c[min(j, k)], c[max(j, k)]]
+        gm += struct.pack("<Hbbbb", i, *[int(np.clip(round(v / .75), -127, 127)) for w, t in zip(q, (1 / 3, 2 / 3)) for v in w - (a + (b - a) * t)])
+    # Contornos: distrito, rio, parques, lozas, colegios, patio
+    polis, puntos = b"", b""
+    CP = {"park": 1, "cemetery": 1, "pitch": 2, "plaza": 3, "school": 4}
+    lista = [(0, q, 6.0) for q in pieces(P)] + [(5, q, 2.0) for q in pieces(river.intersection(P.buffer(200)), 200)] + [(6, q, 1.0) for g in patio_ for q in pieces(g)]
+    lista += [(CP[k], q, 1.0) for k, g, n in B["land"] if k in CP and not (k == "park" and g.area > 400000) for q in pieces(g, 180)]
+    for k, q, tol in lista:
+        c = shapely.get_coordinates(q.exterior.simplify(tol))[:-1]
+        c = np.clip(np.round(c * 2), 0, 65535).astype(np.uint16)
+        if len(c) < 3 or len(c) > 4000:
+            continue
+        polis += struct.pack("<IHH", len(puntos) // 4, len(c), k)
+        puntos += c.tobytes()
     head = 32
-    secs = [(b"\0" * 24 * GX * GZ, 24), (gn.tobytes(), 4), (ge, 10), (poib, 32), (plb, 16), (None, 1), (names, 4), (hoodb, 4), (zb, 1), (hood.tobytes(), 1), (mapa, 1), (railb, 16), (stb, 20)]
+    secs = [(b"\0" * 24 * GX * GZ, 24), (gn.tobytes(), 4), (ge, 10), (poib, 32), (plb, 16), (None, 1), (names, 4), (hoodb, 4), (zb, 1), (hood.tobytes(), 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (lugb, 8), (gm, 6), (polis, 8), (puntos, 4)]
     secs[5] = (texts.bytes(), 1)
     out, table = bytearray(head + 8 * len(secs)), b""
     for p, u in secs:
@@ -852,39 +1128,36 @@ def main():
     out[o0:o0 + len(tab)] = tab
     out[32:32 + len(table)] = table
     most = max(map(len, near.values()))
-    out[:32] = struct.pack("<8I", 0x314C4A53, 1, index, 0, len(out), most, len(secs), max(len(f) for f, _ in far.values()))
+    out[:32] = struct.pack("<8I", 0x314C4A53, 2, index, 0, len(out), most, len(secs), max(len(f) for f, _ in far.values()))
     out[12:16] = struct.pack("<I", zlib.crc32(out[:index]))
     open(sys.argv[2], "wb").write(out)
-    open(sys.argv[2].replace("mundo.bin", "rotulos.txt"), "w", encoding="utf8").write("\n".join(p["rotulo"] or " " for p in pois) + "\n")
+    open(str(__import__("pathlib").Path(sys.argv[2]).parent / "rotulos.txt"), "w", encoding="utf8").write("\n".join(p["rotulo"] or " " for p in pois) + "\n")
     say(f"{len(out) / 1e6:.1f} MB; indice {index / 1024:.0f} KB, pagina mayor {most / 1024:.0f} KB, lejana mayor {max(len(f) for f, _ in far.values())} bytes; {len(near)} sectores")
+    if solo is None:
+        cat = __import__("pathlib").Path(__file__).resolve().parents[5] / "docs/data/sjl_establecimientos.csv"
+        lugares.catalogo(cat, LUG, [0 if p["rot"] in en_muro else i for p, i in zip(LUG, SITIO)], ["en su muro" if p["rot"] in en_muro else m for p, m in zip(LUG, MOTIVO)], tirados, lonlat)
     if len(sys.argv) > 3 and sys.argv[3].endswith(".png"):
         PAL = np.array([[150, 128, 100], [120, 104, 88], [70, 70, 76], [120, 120, 126], [176, 172, 164], [190, 180, 160], [96, 140, 74], [170, 156, 134], [160, 158, 152], [70, 110, 140], [196, 120, 90], [150, 124, 92], [180, 164, 132], [44, 92, 50], [60, 56, 52], [90, 130, 100]], np.uint8)
         Image.fromarray(PAL[small]).save(sys.argv[3])
 
 
 def distrito(small):
-    """Mapa entero a 24 m por punto, dos por byte. Colores: herramientas/geo/LEEME.md"""
-    WM, HM = W // 24 + 1 & ~1, D // 24 + 1 & ~1
-    gx, gz = np.meshgrid((np.arange(WM) + .5) * 24, (np.arange(HM) + .5) * 24)
-    c = small[np.clip((gz / 9).astype(int), 0, small.shape[0] - 1), np.clip((gx / 9).astype(int), 0, small.shape[1] - 1)]
+    """Fondo del mapa a 48 m por punto, dos por byte: relieve y mancha urbana. Las calles, el tren y los contornos los traza la consola con la red de verdad."""
+    F_ = 48
+    WM, HM = W // F_ + 2 & ~1, D // F_ + 2 & ~1
+    gx, gz = np.meshgrid((np.arange(WM) + .5) * F_, (np.arange(HM) + .5) * F_)
     ins = shapely.contains_xy(P, gx, gz)
-    h = G(gx, gz)
-    sh = G(gx - 24, gz - 24) - G(gx + 24, gz + 24)
-    m = np.where(sh > 7, 3, np.where(sh < -7, 1, 2))
-    m[np.isin(c, (G_BUILDING, G_YARD, G_SIDEWALK, G_CONCRETE))] = 4
-    m[np.isin(c, (G_PARK, G_PITCH))] = 5
+    cuenta = np.zeros((7, HM, WM))                       # lo que mas hay en cada cuadro, no lo que cae en su centro
+    for a in range(5):
+        for b in range(5):
+            x_, z_ = np.clip(((gx + (a - 2) * 9) / 9).astype(int), 0, small.shape[1] - 1), np.clip(((gz + (b - 2) * 9) / 9).astype(int), 0, small.shape[0] - 1)
+            c = small[z_, x_]
+            cuenta[4] += np.isin(c, (G_BUILDING, G_YARD, G_SIDEWALK, G_CONCRETE, G_ROAD, G_CROSS, G_PLAZA, G_PARK, G_PITCH))
+            cuenta[2] += np.isin(c, (G_WILD, G_ROCK, G_SAND, G_RURAL, G_LIMIT)) * 1.2
+    sh = G(gx - 48, gz - 48) - G(gx + 48, gz + 48)
+    m = np.where(sh > 13, 3, np.where(sh < -13, 1, 2))
+    m[cuenta[4] > cuenta[2]] = 4
     m[~ins] = 0
-    m[c == G_WATER] = 6
-    im = Image.fromarray(m.astype(np.uint8), "L")
-    d3 = ImageDraw.Draw(im)
-    for lo, col, wd in ((4, 7, 1), (3, 8, 1), (2, 9, 1), (1, 10, 2), (0, 10, 2)):
-        for i in np.nonzero(K == lo)[0]:
-            if lo == 4 and length[i] < 45:
-                continue
-            d3.line([(a / 24, b / 24) for a, b in line[i].coords], fill=col, width=wd)
-    d3.line([(a / 24, b / 24) for a, b in axis.coords], fill=11, width=2)
-    d3.line([(a / 24, b / 24) for a, b in (max(getattr(P, "geoms", [P]), key=lambda g: g.area)).exterior.coords], fill=12, width=2)
-    m = np.array(im)
     return struct.pack("<HH", WM, HM) + (m[:, 0::2] | m[:, 1::2] << 4).astype(np.uint8).tobytes()
 
 

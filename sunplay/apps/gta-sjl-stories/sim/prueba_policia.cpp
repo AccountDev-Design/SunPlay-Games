@@ -1,5 +1,5 @@
 // El sistema policial: con que fuerza responden, equipo, estados de los agentes, helicopteros y descenso con cuerdas.
-//   prueba_policia CARPETA [parte 0..7] [CAPTURAS]
+//   prueba_policia CARPETA [parte 0..8] [CAPTURAS]
 #include "host.h"
 #include <algorithm>
 #include <set>
@@ -494,6 +494,77 @@ static void calma(Partida& P) {
   check(gUsed == mem, "sin pedir memoria nueva");
   g.dice();
 }
+// ---- 8. El capitulo 1: con dieciseis anos ya hay peleas y policia; en el prologo, con nueve, no ----
+static int vecino(Partida& P, float lejos) {     // el civil a pie mas cercano
+  int b = -1;
+  for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& q = P.s.crowd.ped[i]; q.on && q.up() && q.role == Role::Civil && !q.riding() && fabsf(q.p.y - P.s.player.p.y) < 2 && flat(q.p, P.s.player.p) < lejos) b = i, lejos = flat(q.p, P.s.player.p);
+  return b;
+}
+static void capitulo1(Partida& P) {
+  puts("Capitulo 1: Mateo, con dieciseis anos");
+  Session& s = P.s;
+  Guardia g;
+  auto pega = [&](int i, float t) {              // se le planta delante y le da al boton de siempre
+    const float hp = s.crowd.ped[i].hp;
+    float menos = hp;
+    for (int k = 0; k < (int)(t / DT); ++k) {
+      const Ped& q = s.crowd.ped[i];
+      const V3 d = q.p - s.player.p;
+      Input in;
+      if (flat(q.p, s.player.p) > 1.1f) in.held |= 1u << A_FORWARD | 1u << A_RUN;
+      s.cam.yaw = atan2f(d.x, d.z);
+      if (k % 14 == 0) in.held |= 1u << A_ATTACK, in.pressed |= 1u << A_ATTACK;
+      P.frame(in, DT, k % 4 == 0), g.mira(P);
+      if (!q.on) break;
+      menos = fminf(menos, q.hp);
+    }
+    return hp - menos;
+  };
+  int probados = 0, pegados = 0, sabidos = 0, detenido = 0, armas = 0, letal = 0, perseguido = 0, maximo = 0, limpio = 0;
+  for (int n = 0; n < 4; ++n) {
+    empieza(P, n & 1 ? kCentro : kCalle, 12, 1200 + n), s.crece(1);
+    int v = -1;
+    for (int k = 0; k < 30 * 25 && (v = vecino(P, 9)) < 0; ++k) P.frame({}, DT, k % 4 == 0);
+    if (v < 0) continue;
+    ++probados;
+    agente(P, 16), agente(P, 19, Role::Police, 2.2f);
+    pegados += pega(v, 7) > 0;
+    sabidos += s.crime.wanted.stars() > 0;
+    for (int k = 0; k < 30 * 70 && !s.crime.busted; ++k) {   // corre un rato y al final se queda quieto
+      Input in;
+      if (k < 240) in.held |= 1u << A_FORWARD | 1u << A_RUN;
+      P.frame(in, DT, k % 4 == 0), g.mira(P);
+      armas += armados(P), letal += s.crime.amenaza.letal(), maximo = std::max(maximo, s.crime.wanted.stars());
+      perseguido += s.crime.wanted.phase == Wanted::Phase::Pursuit;
+    }
+    detenido += s.crime.busted;
+    s.crime.clear(), limpio += !s.crime.wanted.stars() && !s.crime.busted;
+  }
+  check(probados >= 3 && pegados == probados, "puede pegar a cualquier vecino", "%.0f de %.0f", pegados, probados);
+  check(sabidos >= probados - 1, "la policia se entera", "%.0f de %.0f", sabidos, probados);
+  check(perseguido > 60, "lo persiguen", "%.0f s", perseguido * DT);
+  check(detenido >= probados - 1, "y lo detienen", "%.0f de %.0f", detenido, probados);
+  check(limpio == probados, "despues queda libre y sin cuentas en marcha");
+  // Con un agente, y con la busqueda al maximo
+  empieza(P, kCalle, 13, 1240), s.crece(1);
+  const int a = agente(P, 1.6f);
+  agente(P, 8, Role::Police, 2);
+  s.crowd.ped[a].hp = 300;
+  const float quita = pega(a, 6);
+  s.crime.sabe(Crime::KnockOutCop), s.crime.sabe(Crime::KnockOutCop), s.crime.wanted.set(5, s.player.p);
+  for (int k = 0; k < 30 * 20; ++k) { s.player.health = 100; if (s.crime.busted) s.crime.clear(); P.frame({}, DT, k % 4 == 0), g.mira(P), armas += armados(P), letal += s.crime.amenaza.letal(), maximo = std::max(maximo, s.crime.wanted.stars()); }
+  check(quita > 0, "tambien a un agente", "%.0f de dano", quita);
+  check(!armas && !letal && maximo <= 3, "nunca le apuntan: tres estrellas y bastones, como mucho", "%.0f armas, %.0f estrellas", armas, maximo);
+  // El prologo sigue siendo tranquilo
+  empieza(P, kCalle, 12, 1250), s.crece(0);
+  int v = -1;
+  for (int k = 0; k < 30 * 25 && (v = vecino(P, 9)) < 0; ++k) P.frame({}, DT, k % 4 == 0);
+  const float nino = v >= 0 ? pega(v, 4) : 0;
+  s.crime.commit(Crime::Assault, s.player.p), P.frame({}), P.frame({});
+  check(nino == 0 && !s.crime.wanted.stars(), "en el prologo, con nueve anos, ni peleas ni policia");
+  s.crece(2);
+  g.dice();
+}
 int main(int argc, char** argv) {
   if (argc < 2) return puts("prueba_policia CARPETA [parte] [CAPTURAS]"), 2;
   const int part = argc > 2 ? atoi(argv[2]) : -1;
@@ -503,8 +574,8 @@ int main(int argc, char** argv) {
   if (part == 0) return gFail != 0;
   static Partida P(argv[1]);
 
-  void (*const F[])(Partida&) = {leves, graves, pistola, niveles, helicoptero, descenso, calma};
-  for (int i = 0; i < 7; ++i) if (part < 0 || part == i + 1) F[i](P);
+  void (*const F[])(Partida&) = {leves, graves, pistola, niveles, helicoptero, descenso, calma, capitulo1};
+  for (int i = 0; i < 8; ++i) if (part < 0 || part == i + 1) F[i](P);
   printf(gFail ? "%d MAL\n" : "Todo bien\n", gFail);
   return gFail != 0;
 }

@@ -24,6 +24,7 @@ enum Mt : uint8_t {
   MT_SHOP, MT_SIGN0, MT_SIGN1, MT_SIGN2, MT_SIGN3, MT_DOOR, MT_SHUTTER, MT_PORTON, MT_REJA, MT_AWN0, MT_AWN1, MT_AWN2, MT_AWN3, MT_ROPA,
   // Luz propia de noche
   MT_NEONP, MT_NEONC, MT_NEONA, MT_NEONG, MT_LAMP, MT_REDL,
+  MT_CIELO,                                                                         // cielo raso de las estaciones: siempre iluminado
   MT_SHADOW, MT_COUNT
 };
 struct MatRef { int16_t tex; uint16_t pal; uint8_t flags, alpha; uint16_t flags2; };

@@ -10,6 +10,7 @@
 #include "game/npc/multitud.h"
 #include "game/traffic/caravana.h"
 #include "game/traffic/tren.h"
+#include "game/world/letreros.h"
 #include "game/player/player.h"
 #include "game/render.h"
 #include "gp4/hud.h"
@@ -73,6 +74,7 @@ class Session {
   Weather weather;
   Vehicles cars;
   Traffic traffic;
+  Letreros letreros;                       // nombres de negocios, calles y estaciones
   Tren tren;                               // la Linea 1
   Caravana caravana;                       // el resto del trafico que se ve
   Siluetas siluetas;
