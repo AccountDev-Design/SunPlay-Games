@@ -1,0 +1,67 @@
+# GTA San Juan de Lurigancho Stories: qué se reutiliza y qué es nuevo
+
+El juego es una tercera capa: GTA Retro P4 → GTA VI The Single Edition → SJL. Para cada archivo se usa el de SJL si existe; si no, el de GTA VI; si no, el
+común. Lo decide `sunplay/apps/gta-sjl-stories/fuentes.mk`. **No se ha modificado ningún archivo de los otros juegos, del motor ni de SunPlay OS.**
+
+## Auditoría
+
+De las 28.336 líneas de juego de GTA VI, **26.704 se usan tal cual (el 94 %)**: 83 archivos enteros y la mayor parte de otros 49 que SJL sustituye.
+
+| Sistema | Reutilizado | Nuevo o cambiado |
+|---|---|---|
+| Dibujo, luces, cielo, clima | Todo | Las filas que tapan las franjas de cine no se pintan |
+| Animaciones, ragdoll, puertas, física, daños | Todo | La mototaxi: tres ruedas y pasajeros detrás |
+| Interfaz, menús, minimapa, iconos | 93 % | Una sola resolución, soles, abreviaturas *Av.*, *Jr.*, página de favores y de la Línea 1 |
+| Delitos, estrellas, persecuciones, detención | 98 % | Quedarse quieto sirve para entregarse aunque te empujen |
+| Tráfico y carriles | 89 % | Cruces de hasta ocho calles, calles estrechas, y atascos que se deshacen solos |
+| Vecinos, multitud, diálogos | 97 % | Acera según la calle; un vecino distinto en cada parte del distrito |
+| Mundo, carga y colisiones | 60 a 90 % | Páginas para un mapa diez veces mayor |
+| Guardado | 99 % | Edad de Mateo, 62 misiones y favores. Carpeta e identificador propios |
+| GPS global, Línea 1 | — | Nuevos |
+| Mapa, protagonista, historia, misiones, voces, uniformes y patrulleros | **Nada** | Todo nuevo |
+
+## Inventario
+
+| Recurso | Cantidad | Origen |
+|---|---|---|
+| Modelos civiles | 1.980 | Catálogo de GTA VI, escogidos por cuotas: muchos compactos, furgonetas y buses; ninguna autocaravana |
+| Mototaxis | 120 | Nuevas |
+| Camionetas PNP | 6, más 26 patrulleros del catálogo rotulados | Blanco y verde, barra de luces, sirena |
+| Uniformes PNP | Verde olivo, gorra, chaleco con rótulo a la espalda | Nuevos. **Genéricos**: no copian insignias oficiales |
+| Personajes de la historia | 24, con Mateo en tres edades | Nuevos, sobre el esqueleto común |
+| Interiores | Casa de los Salazar, cuarto de Mateo, centro de reinserción y tren, nuevos; el resto, de GTA VI | |
+| Texturas | Ladrillo, calamina, rejas, portones, pistas parchadas, losa | Repintadas por código |
+| Música y efectos | De GTA VI | |
+
+Los modelos no llevan marcas reales.
+
+## Vecinos
+
+- 6.000 con familia, trabajo, horario y memoria. En otra parte del distrito, el mismo número es otra persona.
+- Tres niveles: hasta 40 personas completas cerca; hasta 440 más sencillas alrededor, dibujadas como imágenes a partir de cierta distancia; el resto, solo su agenda.
+- Hay más gente en mercados, estaciones y paraderos, y según la hora.
+- **Límite:** los oficios vienen de GTA VI. Hay vendedores en la calle, pero no puestos distintos para cada producto.
+
+## Tráfico
+
+- 3.500 vehículos con dueño. Los cercanos (22 a 40) conducen con semáforos, prioridades y adelantamientos; los de lejos, por carriles simplificados.
+- Por los pasajes de menos de 5,8 m pasan sobre todo mototaxis y motos.
+- Si una avenida ya no avanza, dejan de llegar carros hasta que se despeja.
+
+## Sonido
+
+Música, efectos y voces se mezclan en su propia tarea. Prioridad: historia, Mateo, sucesos, charla. Las voces de historia se leen del USB al decirse, en
+bloques de 68 KB que se reutilizan. Las de calle van en cuatro bancos y se oyen por cercanía. **Lo que hablan los vecinos entre sí se oye, pero no se escribe.**
+
+## Licencias
+
+| Qué | Licencia |
+|---|---|
+| Mapa | ODbL 1.0 y las de [25](25_gta_sjl_mapa.md). `mundo.bin` es una base derivada: se distribuye bajo ODbL |
+| Voces: Supertonic 2 | Código MIT, modelo OpenRAIL-M |
+| Voces: Kokoro 1.0 | Apache 2.0 |
+| Voces: Piper es_MX «ald» | Dominio público |
+| Letra Figtree | SIL OFL 1.1 |
+| Todo lo demás | Propio |
+
+«GTA» es marca de Take-Two Interactive, sin relación con este proyecto. Antes de distribuirlo en público, cámbiale el nombre.

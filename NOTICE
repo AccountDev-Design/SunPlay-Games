@@ -70,3 +70,25 @@ GTA VI The Single Edition (sunplay/apps/gta-vi-single/)
     es_AR "daniela" (high), de larcanio, a partir de OpenSLR 61 (Google):
       CC BY-SA 4.0. Las frases grabadas con esta voz se distribuyen con la
       misma licencia.
+
+GTA San Juan de Lurigancho Stories (sunplay/apps/gta-sjl-stories/)
+  Proyecto personal de aficionado. Historia, personajes, misiones, dialogos,
+  arte y voces son propios; no se usa ningun material de Rockstar Games ni de
+  Take-Two Interactive, que no tienen relacion con el juego ni lo respaldan.
+  "Grand Theft Auto" y "GTA" son marcas de Take-Two Interactive.
+  Mapa (gp4/mundo.bin): base de datos derivada de Overture Maps 2026-12-16.0,
+    que se distribuye bajo ODbL 1.0. No contiene datos de Google Maps.
+    (c) colaboradores de OpenStreetMap, ODbL 1.0
+      (https://www.openstreetmap.org/copyright).
+    Google Open Buildings, Microsoft ML Buildings y TomTom, en Overture Maps:
+      ODbL 1.0. Esri Community Maps: CC BY 4.0.
+    Lugares: Overture Maps Foundation, Meta, Microsoft (CDLA-Permissive 2.0) y
+      Foursquare (Apache-2.0).
+    Relieve: (c) DLR e.V. 2010-2014 y (c) Airbus Defence and Space GmbH
+      2014-2018, provisto bajo COPERNICUS por la Union Europea y la ESA; todos
+      los derechos reservados. Copernicus DEM GLO-30.
+  Letra: Figtree, SIL Open Font License 1.1.
+  Voces: grabaciones generadas por ordenador con sherpa-onnx (Apache-2.0) y los
+    modelos Supertonic 2 (codigo MIT, modelo OpenRAIL-M), Kokoro 1.0
+    (Apache-2.0) y Piper es_MX "ald" (dominio publico). Ninguna voz imita a una
+    persona real.

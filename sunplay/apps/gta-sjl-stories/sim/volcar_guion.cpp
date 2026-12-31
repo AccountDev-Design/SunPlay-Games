@@ -17,6 +17,8 @@ int main() {
       if (q->op == Op::Edad) edad = q->k;
       if (q->op == Op::Say) printf("%d\t%s\n", character(strcmp(q->a, "Mateo") ? q->a : Yo[edad]).voice, q->b);
     }
+  for (int f = 0; f < kFavores; ++f)
+    for (const Step* q = kFavor[f].step; q->op != Op::End; ++q) if (q->op == Op::Say) printf("%d\t%s\n", character(q->a).voice, q->b);
   for (int s = 0; s < kScenes; ++s)
     for (int t = 0; t < kScene[s].ntake; ++t)
       if (const Take& k = kScene[s].take[t]; k.line) printf("%d\t%s\n", character(kScene[s].actor[k.actor].who).voice, k.line);

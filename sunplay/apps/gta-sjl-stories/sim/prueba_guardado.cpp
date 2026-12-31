@@ -121,6 +121,17 @@ int main(int, char** argv) {
   CHECK(a->nfolk == b->nfolk, "vecinos con memoria: %d y %d", a->nfolk, b->nfolk);
   CHECK(!memcmp(a->goods, b->goods, sizeof a->goods) && a->goods[0][(int)Good::Watch] == 3, "los objetos recogidos no vuelven");
   CHECK(!memcmp(a->shops, b->shops, sizeof a->shops) && b->cases[0].state == 1 && b->cases[0].poi == 6 && b->cases[0].fine == a->cases[0].fine && s.crime.cases.closed(6, s.weather.day(), s.weather.hour()), "los expedientes y los locales no vuelven");
+  {  // dormir y guardar en casa: al cargar aparece delante de su puerta
+    const int casa = s.world->poiNamed("Casa de los Salazar");
+    s.go(Session::Go::Enter, casa), A.settle();
+    CHECK(s.inside() == casa && g.saveSlot(2, false), "no guarda dentro de casa");
+    for (int i = 0; i < 60; ++i) A.frame({}, false);
+    g.toMenu(), A.wait(1);
+    CHECK(g.loadSlot(2), "no carga lo guardado en casa");
+    A.settle();
+    const V3 q = s.where();
+    CHECK(hypotf(q.x - s.poi(casa).x, q.z - s.poi(casa).z) < 15, "guardo en casa y aparece en %.0f %.0f", q.x, q.z);
+  }
   printf("ida y vuelta: %zu bytes por partida, %d vehiculos y %d vecinos fuera de lo normal\n%s\n", sizeof(SaveFile), a->nfleet, a->nfolk, bad ? "MAL" : "OK");
   return bad != 0;
 }

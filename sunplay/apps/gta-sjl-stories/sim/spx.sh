@@ -4,7 +4,7 @@
 # El guion es el de sunplay/tests/spx/juego_qemu.cpp; aqui solo cambian la lista de archivos (el distrito no cabe en las direcciones de GTA VI) y el identificador.
 set -e; T=$(realpath -m "${1:-/tmp/sjl_spx}"); cd "$(dirname "$0")/../../.."; mkdir -p "$T"
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf-}; P=$(realpath ../build/apps/gta-sjl-stories/paquete)
-LISTA="mundo.bin:0x90000000 coches.bin:0x93800000 comun.gp4:0x94E00000 interiores.bin:0x95300000 interfaz.bin:0x95400000 figuras.bin:0x95500000 audio.gp4:0x95800000 poblacion.bin:0x95E00000 voces.bin:0x96000000 voces_1.voz:0x96E00000 voces_2.voz:0x97400000 voces_3.voz:0x97800000 voces_4.voz:0x97B00000"
+LISTA="mundo.bin:0x90000000 coches.bin:0x93800000 comun.gp4:0x94E00000 interiores.bin:0x95300000 interfaz.bin:0x95400000 figuras.bin:0x95500000 audio.gp4:0x95800000 poblacion.bin:0x95E00000 voces.bin:0x96000000 voces_1.voz:0x97000000 voces_2.voz:0x97600000 voces_3.voz:0x97A00000 voces_4.voz:0x97D00000"
 CARGA=""; TABLA=""
 for f in $LISTA; do
   TABLA="$TABLA{\"gp4/${f%:*}\", (uint8_t*)${f#*:}, $(stat -Lc %s "$P/gp4/${f%:*}")}, "; CARGA="$CARGA -device loader,force-raw=on,file=$P/gp4/${f%:*},addr=${f#*:}"

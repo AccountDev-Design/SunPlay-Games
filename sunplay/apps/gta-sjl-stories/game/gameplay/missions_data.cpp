@@ -618,6 +618,83 @@ const Step N5[] = {  // Mirar hacia adelante
     D("Mateo", "La que está prendida."), SIGUE, FIN};
 const Step N6[] = {CINE(31), FIN};                     // La normalidad
 
+// ==== FAVORES DEL BARRIO: aparte de la historia. Los dos primeros solo antes de que todo se tuerza =============================================
+const Step Fa0[] = {  // Una vuelta con papa
+    IR(CASA, "Ver a papá en casa", 6), VIENE(CASA, "Julio"), HABLAN,
+    D("Julio", "El cobrador no vino y yo ya no puedo manejar y cobrar a la vez. ¿Me haces la tarde?"),
+    D("Mateo", "Una vuelta, pa. Después tengo que ver a alguien."),
+    D("Julio", "Una vuelta, entonces. La plata que se gana así tarda más, pero llega sola a la casa."), SIGUE,
+    AUTO(CASA, "la combi de papá", COMBI), SUBE("Subir a la combi"), {Op::Pick, nullptr, "Esperar a papá"},
+    IR("#Mercado La Unión", "Dejar pasajeros en el mercado La Unión", 18, EN_ESE), D("Mateo", "¿Nunca te aburres de la misma ruta?"), D("Julio", "La ruta es la misma. La gente no."),
+    IR(OVALO, "Seguir hasta el óvalo de Bayóvar", 18, EN_ESE), IR(CASA, "Volver a casa", 18, EN_ESE),
+    D("Julio", "Veinticinco soles. Cuéntalos: ninguno te va a venir a buscar."), FIN};
+const Step Fa1[] = {  // Un mandado de mama
+    IR(CASA, "Ver a mamá en casa", 6), VIENE(CASA, "Carmen"), HABLAN,
+    D("Carmen", "Llévale esta olla a Don Hilario, al taller. Le prometí un ají de gallina el día que me arregló la refrigeradora."),
+    D("Mateo", "Estoy apurado, ma."), D("Carmen", "Todos estamos apurados. La olla, no."), SIGUE,
+    IR(TALLER, "Llevar la olla al taller", 8), VIENE(TALLER, "Don Hilario"), HABLAN,
+    D("Don Hilario", "¿Y tú, muchacho? ¿En qué andas?"), D("Mateo", "En nada, Don Hilario. Cosas."),
+    D("Don Hilario", "Cosas. Conocí a varios que andaban en cosas. Aquí siempre hay una escoba libre, por si te cansas."), SIGUE, FIN};
+const Step Fa2[] = {  // Lucero sale tarde
+    HORA(20.5f, 22.5f), IR("#Estación San Martín", "Esperar a Lucero en la estación San Martín", 8), VIENE("#Estación San Martín", "Lucero"), HABLAN,
+    D("Lucero", "No tenías que venir. Son seis cuadras."), D("Mateo", "Son seis cuadras con dos postes de luz. Las conté."),
+    D("Lucero", "Cuando no estabas las caminaba contando pasos. Quinientos once."), SIGUE,
+    ACOMPANA(), IR("#Mercado Municipal Canto Grande", "Acompañar a Lucero hasta el mercado", 9, A_PIE), HABLAN, D("Lucero", "Llegamos. No conté ni uno."), SIGUE, FIN};
+const Step Fa3[] = {  // Agua para la ladera
+    IR("#Subida a Mariátegui", "Ir a la subida a Mariátegui", 8), VIENE("#Subida a Mariátegui", "Vecina"), HABLAN,
+    D("Vecina", "El camión del agua no sube hace tres días. Y mi rodilla no baja."), D("Mateo", "¿Cuántos bidones son, señora?"),
+    D("Vecina", "Seis. Y los del costado, otros seis. Una pide por una y termina pidiendo por la cuadra."), SIGUE,
+    AUTO("#Subida a Mariátegui", "la camioneta de la junta vecinal", CAMIONETA), SUBE("Subir a la camioneta"),
+    IR("#Mercado 11 de enero", "Llenar los bidones junto al mercado 11 de enero", 18, EN_ESE), D("Mateo", "Abajo el agua sale del caño. Arriba se cuenta por bidones."),
+    IR("#Subida a Mariátegui", "Subir el agua a la ladera", 18, EN_ESE), HABLAN, D("Vecina", "Dios se lo pague, joven. Y si se demora, le pago yo con un caldo el sábado."), SIGUE, FIN};
+const Step Fa4[] = {  // La olla comun
+    IR(JULIA, "Ir a la bodega de Doña Julia", 6), VIENE(JULIA, "Doña Julia"), HABLAN,
+    D("Doña Julia", "En el cerro cocinan para sesenta. Hoy tienen olla, leña y ganas. Les falta qué echarle."), D("Mateo", "¿Qué traigo?"),
+    D("Doña Julia", "Papa, zanahoria y fideo. En el mercado La Unión ya dejé pagado. Di que vas de mi parte."), SIGUE,
+    AUTO(JULIA, "la camioneta del taller", CAMIONETA), SUBE("Subir a la camioneta"), IR("#Mercado La Unión", "Recoger las bolsas en el mercado La Unión", 18, EN_ESE),
+    IR(ESCALERA, "Llevarlas a la escalera del cerro", 20), VIENE(ESCALERA, "Vecina"), HABLAN,
+    D("Vecina", "¿De parte de Doña Julia? Pase, pase. Aquí nadie come sin que coma el que trajo."), D("Mateo", "Gracias, señora. Pero primero pelo papas."), SIGUE, FIN};
+const Step Fa5[] = {  // El turno de Chato
+    IR("Paradero Los Halcones", "Ver a Chato en su paradero", 8), VIENE("Paradero Los Halcones", "Chato"), HABLAN,
+    D("Chato", "Tengo fiebre, mano, y la letra de la mototaxi vence el viernes. ¿Me haces tres carreras?"), D("Mateo", "¿Todavía la debes?"),
+    D("Chato", "Cuatro cuotas. Cuando termine, saco otra y te contrato. Vas a ver."), SIGUE,
+    AUTO("Paradero Los Halcones", "la mototaxi de Chato", MOTOTAXI), SUBE("Subir a la mototaxi"),
+    IR("#Mercado La Unión", "Primera carrera: al mercado La Unión", 18, EN_ESE), IR(OVALO, "Segunda carrera: al óvalo", 18, EN_ESE), IR("Grifo Bayóvar", "Tercera carrera: al grifo Bayóvar", 18, EN_ESE),
+    IR("Paradero Los Halcones", "Devolverle la mototaxi a Chato", 18, EN_ESE), HABLAN, D("Chato", "Veintisiete soles y la moto entera. Te ganaste un emoliente, causa."), SIGUE, FIN};
+const Step Fa6[] = {  // Nico sale hoy
+    IR("#Estación Caja de Agua", "Esperar a Nico en la estación Caja de Agua", 8), VIENE("#Estación Caja de Agua", "Nico"), HABLAN,
+    D("Nico", "Viniste, chibolo. Pensé que eso se decía por decir."), D("Mateo", "Usted me enseñó a contar tablas. Lo mínimo es contar con alguien."),
+    D("Nico", "Mi hija vive por el parque Sayhuite. Tiene dos hijos que no conozco. No sé si quiero que me abran."), D("Mateo", "Yo espero afuera. Si no abren, igual se vuelve acompañado."), SIGUE,
+    AUTO("#Estación Caja de Agua", "el carro prestado de Don Hilario", VIEJO), SUBE("Subir al carro"), {Op::Pick, nullptr, "Esperar a Nico"},
+    IR("#Parque Sayhuite", "Llevar a Nico al parque Sayhuite", 18, EN_ESE), D("Nico", "Es esa puerta. La verde. Hay una bicicleta chiquita."), D("Mateo", "Levante la cabeza, don Nico. El suelo ya lo limpiamos."),
+    PAUSA(2.5f), D("Nico", "Me abrió, Mateo. No dijo nada. Pero abrió."), FIN};
+const Step Fa7[] = {  // Pichanga del domingo
+    HORA(16, 18), IR(LOSA, "Ir a la losa con los muchachos", 7), VIENE(LOSA, "Chato"), HABLAN,
+    D("Chato", "Nos falta uno, como siempre. ¿Tapas tú o tapo yo?"), D("Mateo", "Tapo yo. Y esta vez me quedo hasta que oscurezca."), SIGUE, PAUSA(3), HABLAN,
+    D("Chato", "¡Con la cara la sacaste! Siete a cinco. Perdimos, pero con honor."), D("Mateo", "Mañana, la revancha."), SIGUE, FIN};
+const Step Fa8[] = {  // Vacunas a Mangomarca
+    IR("Juguería La Selvática", "Ver a Valeria en la juguería", 7), VIENE("Juguería La Selvática", "Valeria"), HABLAN,
+    D("Valeria", "Tengo que llevar esta caja de vacunas a Mangomarca antes de que se caliente. ¿En qué andas?"), D("Mateo", "En la camioneta del taller. Tengo una hora."),
+    D("Valeria", "Con media alcanza. Y sin baches, por favor: esto no es cemento."), SIGUE,
+    AUTO("Juguería La Selvática", "la camioneta del taller", CAMIONETA), SUBE("Subir a la camioneta"), {Op::Pick, nullptr, "Esperar a Valeria"}, {Op::Fragile, nullptr, "La caja se golpeó demasiado.", 45},
+    IR("#Mercado Mangomarca", "Llevar las vacunas a Mangomarca", 18, EN_ESE), HABLAN, D("Valeria", "Cuarenta chicos en la cola. ¿Ves? Nadie pregunta quién manejó."),
+    D("Mateo", "Mejor. Así no tengo que explicar nada."), D("Valeria", "A mí sí me puedes explicar. Cuando quieras."), SIGUE, FIN};
+const Step Fa9[] = {  // Doscientos sesenta domingos
+    HORA(10, 13), IR(CASA, "Visitar a mamá", 6), VIENE(CASA, "Carmen"), HABLAN,
+    D("Carmen", "Llegas justo. Vamos al parque, que tu papá ya se adelantó y no quiere decir que nos está esperando."), SIGUE,
+    ACOMPANA(), IR("#Parque Túpac Amaru", "Caminar con mamá al parque Túpac Amaru", 9, A_PIE), HABLAN,
+    D("Carmen", "¿Sabes cuántos domingos hay en cinco años? Doscientos sesenta."), D("Mateo", "Ma..."), D("Carmen", "Este es el primero que no cuento."), SIGUE, FIN};
+const Step Fa10[] = {  // Sillas con nombre
+    IR(TALLER, "Ver al profesor Ramírez en el taller", 8), VIENE(TALLER, "Profesor Ramírez"), HABLAN,
+    D("Profesor Ramírez", "Salazar. Los muchachos terminaron seis sillas y un comedor de San Carlos las compra. Me falta quien las lleve."), D("Mateo", "¿Las hicieron adentro?"),
+    D("Profesor Ramírez", "Adentro se hacen. Afuera se sientan. Ese es todo el truco."), SIGUE,
+    AUTO(TALLER, "la camioneta con las sillas", CAMIONETA), SUBE("Subir a la camioneta"), {Op::Fragile, nullptr, "Las sillas llegaron rotas.", 45},
+    IR("#Mercado San Carlos", "Llevar las sillas al mercado San Carlos", 18, EN_ESE), D("Mateo", "Debajo de cada una hay un nombre tallado. El mío fue el primero."), FIN};
+const Step Fa11[] = {  // Barro, agua y paciencia
+    IR("#Mercado Mangomarca", "Ver al profesor Ramírez en Mangomarca", 8), VIENE("#Mercado Mangomarca", "Profesor Ramírez"), HABLAN,
+    D("Profesor Ramírez", "Traigo a los muchachos a ver las ruinas y me falta un guía que llegue puntual."), D("Mateo", "Yo solo sé que están ahí."),
+    D("Profesor Ramírez", "Así empieza todo el que sabe. Aquí ya vivía gente hace cientos de años. Barro, agua y paciencia. ¿Te suena?"), D("Mateo", "A mi mamá levantando el cuarto del fondo."), SIGUE,
+    ACOMPANA(), IR("#Parque Sayhuite", "Caminar con el profesor al parque Sayhuite", 9, A_PIE), HABLAN, D("Profesor Ramírez", "El que construye deja algo. El que rompe, también. Tú ya conoces las dos."), SIGUE, FIN};
 const char* const Q0[] = {"#Losa del barrio", "Bodega Doña Julia", "#Parque Túpac Amaru", "#Mercado La Unión", "Bar El Rinconcito", "#Óvalo de Bayóvar"};
 const char* const Q1[] = {"#Óvalo de Bayóvar", "#Estación Santa Rosa", "Galería Canto Grande", "#Estación San Martín", "#Estación San Carlos"};
 const char* const Q2[] = {"#Puente nuevo", "#Estación Caja de Agua", "#Parque Nicolini", "Minimarket Zárate", "#Parque Sayhuite", "#Mercado Mangomarca"};
@@ -637,6 +714,11 @@ const Mission kMission[] = {
     {"Una nueva oportunidad laboral", TALLER, "Don Hilario busca socio.", K1, 0, 9}, {"Un nuevo comienzo", TALLER, "Un letrero pintado a mano.", K2, 50, 9}, {"Un día en la ciudad", "#Estación San Carlos", "Un día sin pedir perdón a nadie.", K3, 0, 9}, {"Recuperar la confianza", CASA, "La combi de papá vuelve a la ruta.", K4, 60, 9}, {"Una celebración familiar", CASA, "Una torta que Mateo debe hace años.", K5, 0, 9}, {"Decisiones para el futuro", ESCALERA, "Lo que quieres, no lo que debes.", K6, 0, 9},
     {"Un nuevo día", CUARTO, "Desayuno y al taller.", N1, 0, 10}, {"Los pequeños detalles", CUARTO, "Un día de trabajo.", N2, 0, 10}, {"Una visita especial", TALLER, "Alguien llega en tren.", N3, 0, 10}, {"El lugar de siempre", CASA, "La losa del barrio.", N4, 0, 10}, {"Mirar hacia adelante", CASA, "Contar las luces.", N5, 0, 10}, {"La normalidad", JULIA, "Un día cualquiera.", N6, 500, 10}};
 const int kMissions = (int)(sizeof kMission / sizeof kMission[0]);
+const Favor kFavor[] = {{"Una vuelta con papá", "La combi se quedó sin cobrador.", Fa0, 25, 10, 16}, {"Un mandado de mamá", "Una olla para Don Hilario.", Fa1, 0, 10, 16}, {"Lucero sale tarde", "Seis cuadras de noche.", Fa2, 0, 32, 99},
+                        {"Agua para la ladera", "El camión no sube hace tres días.", Fa3, 20, 33, 99}, {"La olla común", "Sesenta almuerzos en el cerro.", Fa4, 0, 34, 99}, {"El turno de Chato", "Tres carreras y una cuota.", Fa5, 27, 36, 99},
+                        {"Nico sale hoy", "Alguien tiene que esperarlo.", Fa6, 0, 37, 99}, {"La pichanga", "Falta uno, como siempre.", Fa7, 0, 41, 99}, {"Las vacunas", "Valeria tiene media hora.", Fa8, 30, 42, 99},
+                        {"260 domingos", "Visitar a mamá.", Fa9, 0, 44, 99}, {"Sillas con nombre", "El taller del profesor Ramírez.", Fa10, 60, 46, 99}, {"Barro y paciencia", "Las ruinas de Mangomarca.", Fa11, 0, 50, 99}};
+const int kFavores = (int)(sizeof kFavor / sizeof kFavor[0]);
 const Circuit kCircuit[] = {{"Vuelta a Bayóvar", PASOS(Q0), 300}, {"Próceres de punta a punta", PASOS(Q1), 500}, {"Zárate y Mangomarca", PASOS(Q2), 500}, {"Hasta el fin de la pista", PASOS(Q3), 700}, {"Campoy", PASOS(Q4), 500}};
 const int kCircuits = 5;
 const Spot kSpot[] = {{"Mirador de Huáscar", "De aquí se ve el distrito entero. Y de noche, más.", MIRADOR}, {"Escalera del cerro", "Doscientos escalones con vista.", ESCALERA}, {"Óvalo de Bayóvar", "Todo San Juan pasa por aquí.", OVALO}, {"Parque Zonal Huiracocha", "Sombra, patos y cometas.", "#Parque Zonal Huiracocha"},

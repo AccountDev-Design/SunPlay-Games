@@ -129,6 +129,18 @@ void Missions::retry() {
     startTaxi();
   else if (lastJob_ == JobKind::Delivery)
     startDelivery();
+  else if (lastJob_ == JobKind::Favor)
+    s_->player.health = 100, startFavor(lastIndex_), skip_ = true;
+}
+bool Missions::startFavor(int i) {
+  if (active() || i < 0 || i >= kFavores || !favorAbierto(i) || s_->edad < 2) return false;
+  cleanup();
+  failed_ = false;
+  job = JobKind::Favor, index = i;
+  reward_ = kFavor[i].reward;
+  st_ = kFavor[i].step;
+  enter();
+  return true;
 }
 bool Missions::startStory(int i) {
   if (active() || i < 0 || !available(i)) return false;
@@ -186,7 +198,7 @@ bool Missions::curb(float a, float b, V3& p, V3 from) {
 }
 bool Missions::startTaxi() {
   if (active()) return false;
-  if (!s_->player.driving() || s_->cars[s_->player.car()].kind != CarKind::Taxi) return false;
+  if (!s_->player.driving() || !llevaGente(s_->cars[s_->player.car()].kind)) return false;
   cleanup();
   failed_ = false;
   const V3 at = s_->player.pos();
@@ -285,6 +297,8 @@ void Missions::finish() {
     ++fares;
   } else if (j == JobKind::Delivery)
     ++parcels;
+  else if (j == JobKind::Favor)
+    favores |= 1u << i;
   s_->eco.earn(reward_);
   if (j == JobKind::Story) {
     done |= 1ull << i;

@@ -19,6 +19,9 @@ fotogramas por segundo son una estimación, no una medida.
 > **Tercer juego:** [GTA VI The Single Edition](docs/13_gta_vi_single_edition.md), mundo abierto de 14 km² con campaña y
 > voces. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` a una memoria USB. Probado solo en simulación.
 
+> **Cuarto juego:** [GTA San Juan de Lurigancho Stories](docs/24_gta_sjl_stories.md), el distrito limeño a escala real y la vida de Mateo
+> Salazar en 62 misiones. Copia `sunplay/bin/gta-sjl-stories-1.0.0.spg` a una memoria USB. Probado solo en simulación.
+
 ## Llevarlo a la placa
 
 ```
@@ -79,6 +82,11 @@ pantalla.
 | [21 GTA VI: policía](docs/21_gta_vi_policia.md) | Qué fuerza usan, pistola, estados de los agentes, helicópteros y descenso con cuerdas |
 | [22 GTA VI: resolución global](docs/22_gta_vi_resolucion_global.md) | Una sola resolución para todo, cuánto cuesta cada una, qué frena y pruebas físicas |
 | [23 GTA VI: hacia los 30 estables](docs/23_gta_vi_30_fps.md) | Qué frenaba el motor, qué se ha cambiado, tiempos de antes y después y qué falta |
+| [24 GTA San Juan de Lurigancho Stories](docs/24_gta_sjl_stories.md) | El cuarto juego: controles, estado real, qué falta, pruebas físicas y cómo se compila |
+| [25 SJL: el mapa](docs/25_gta_sjl_mapa.md) | Fuentes, licencias, qué es exacto y qué estimado, sectores y Línea 1 |
+| [26 SJL: la historia](docs/26_gta_sjl_historia.md) | Personajes, 62 misiones, favores, decisiones y voces |
+| [27 SJL: memoria y rendimiento](docs/27_gta_sjl_rendimiento.md) | Tiempos estimados, PSRAM y banco de medida |
+| [28 SJL: qué se reutiliza](docs/28_gta_sjl_reutilizacion.md) | Auditoría, inventario, vecinos, tráfico, sonido y licencias |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

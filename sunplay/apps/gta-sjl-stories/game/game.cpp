@@ -294,7 +294,7 @@ void Game::capture(SaveData& d) const {
   const Armory::Memo& M = S.crime.armory.memo;
   d.stashes = S.crime.arsenal.found, d.shopClosed = M.closed, d.shopGrudge[0] = M.grudge[0], d.shopGrudge[1] = M.grudge[1], d.shopIncidents = M.incidents;
   d.hour = S.weather.hour(), d.day = S.weather.day(), d.sky = (int)S.weather.sky(), d.played = played;
-  d.missions = (uint32_t)mis->done, d.missions2 = (uint32_t)(mis->done >> 32), d.spots = mis->spots, d.races = mis->races, d.scenes = scenesSeen, d.home = S.homeStage;
+  d.missions = (uint32_t)mis->done, d.missions2 = (uint32_t)(mis->done >> 32), d.spots = mis->spots, d.races = mis->races, d.favores = mis->favores, d.scenes = scenesSeen, d.home = S.homeStage;
   for (int i = 0; i < SC_COUNT; ++i) d.choice[i] = mis->choice[i];
   for (int i = 0; i < 8; ++i) d.best[i] = mis->best[i], d.pin[i] = pin_[i];
   d.fares = mis->fares, d.parcels = mis->parcels, d.arrests = S.crime.stats.arrests, d.escapes = S.crime.stats.escapes;
@@ -306,6 +306,7 @@ void Game::capture(SaveData& d) const {
   d.nfleet = S.cars.fleet.save(d.fleet, 90), d.nfolk = S.crowd.folk.save(d.folk, 500);
 }
 void Game::restore(const SaveData& d) {
+  s->fondo();                                    // lo que quedaba a medias del menu, con su camara: antes, y no encima de lo que se carga
   Session& S = *s;
   auto good = [](float v, float lo, float hi, float def) { return v >= lo && v <= hi ? v : def; };  // tambien rechaza NaN
   auto heroIn = [&](const SaveData::Hero& h, Economy& e) {
@@ -323,7 +324,7 @@ void Game::restore(const SaveData& d) {
   s->dialogo.calla(Prio::Cine);
   S.intro = false, S.cam.forced = false, S.weather.frozen = false;
   S.cars.clear(), S.cars.fleet.reset(), S.crowd.clear(), S.crowd.folk.reset();
-  S.cars.fleet.restore(d.fleet, d.nfleet < 0 ? 0 : d.nfleet > 90 ? 90 : d.nfleet), S.crowd.folk.restore(d.folk, d.nfolk < 0 ? 0 : d.nfolk > 500 ? 500 : d.nfolk);
+  S.cars.fleet.restore(d.fleet, d.nfleet < 0 ? 0 : d.nfleet > 90 ? 90 : d.nfleet), S.crowd.folk.restore(d.folk, d.nfolk < 0 ? 0 : d.nfolk > 500 ? 500 : d.nfolk, {d.hero[0].x, 0, d.hero[0].z});
   S.edad = d.edad < 0 || d.edad > 2 ? 2 : d.edad;
   const SaveData::Hero &h = d.hero[S.hero], &o = d.hero[S.hero ^ 1];
   S.other = Session::HeroState{};
@@ -363,7 +364,7 @@ void Game::restore(const SaveData& d) {
     const int i = id >= 0 && id < Fleet::kCars ? S.cars.bring(id, at, d.lyaw, CarMode::Loose) : S.cars.spawn({(CarKind)d.last.kind, d.last.model < kModels ? d.last.model : kNoModel}, d.last.paint, at, d.lyaw, CarMode::Loose);
     if (i >= 0) S.cars[i].health = good(d.last.health, 0, 100, 60), S.cars[i].fuel = good(d.last.fuel, 0, 1, .5f), S.cars[i].paint = d.last.paint & 15, S.cars[i].owned = d.last.on >= 2, S.cars[i].garage = (int8_t)(d.last.on >= 2 && d.last.on < 10 ? d.last.on - 2 : -1), S.cars[i].tuned = d.last.tuned, S.cars[i].brake = 1, S.cars[i].used = true;
   }
-  mis->done = (uint64_t)d.missions | (uint64_t)d.missions2 << 32, mis->spots = d.spots & ((1u << kSpots) - 1), mis->races = (uint16_t)d.races;
+  mis->done = (uint64_t)d.missions | (uint64_t)d.missions2 << 32, mis->spots = d.spots & ((1u << kSpots) - 1), mis->races = (uint16_t)d.races, mis->favores = d.favores & ((1u << kFavores) - 1);
   for (int i = 0; i < SC_COUNT; ++i) mis->choice[i] = d.choice[i] < 3 ? d.choice[i] : 0;
   for (int i = 0; i < 8; ++i) mis->best[i] = d.best[i], pin_[i] = d.pin[i];
   mis->fares = d.fares, mis->parcels = d.parcels, scenesSeen = d.scenes;

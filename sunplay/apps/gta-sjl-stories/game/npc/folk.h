@@ -77,7 +77,7 @@ class Folk {
   Memo* memo = nullptr;
   struct Saved { uint16_t id; uint8_t mood, fear, met, last, day, talks; };
   int save(Saved* o, int max) const;
-  void restore(const Saved* in, int n);
+  void restore(const Saved* in, int n, V3 donde);   // donde: el sitio de la partida, que decide quien es cada numero
 
  private:
   void agenda(int i, float hour, int day);

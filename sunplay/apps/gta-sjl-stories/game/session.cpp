@@ -353,12 +353,17 @@ int Session::taxi() {
 
 // Unos pasos por delante de la puerta: deja sitio a la camara. Si hay algo en medio, menos.
 V3 Session::outside(const WPoi& q) const {
+  // Se pregunta por la calle estando aun dentro (al salir, y al guardar en casa): la sala no pinta nada aqui
+  auto& sala = const_cast<Collision&>(col).room;
+  const auto dentro = sala;
+  sala = {};
   const V3 at{q.x, q.y, q.z}, d{-sinF(q.yaw), 0, -cosF(q.yaw)};
   const float k = col.ray(at + V3{0, 1, 0}, at + V3{0, 1, 0} + d * 3.4f, .3f);
   V3 p = at + d * fmaxf(0, 3.4f * k - .6f);
   GroundHit g;
   p.y = (col.ground(p.x, p.z, q.y + 2, g) ? g.y : q.y) + .1f;
   col.push(p, .32f, 1.7f);  // un banco o una farola justo delante
+  sala = dentro;
   return p;
 }
 void Session::arrive() {  // la pantalla esta en negro: se hace el cambio

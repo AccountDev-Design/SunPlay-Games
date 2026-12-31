@@ -306,7 +306,12 @@ int Folk::save(Saved* o, int max) const {
   }
   return n;
 }
-void Folk::restore(const Saved* in, int n) {
+void Folk::restore(const Saved* in, int n, V3 donde) {
+  // El menu deja la camara en otra parte del distrito: sin esto, al empezar a andar cada numero pareceria otra persona y se borraria lo recien cargado
+  for (int i = 0; i < kPeople; ++i) {
+    const V3 h = torusPoint(w_->folk[i].home, donde);
+    vuelta_[i] = (uint8_t)((int)(h.x / kTorusSize) << 4 | (int)(h.z / kTorusSize));
+  }
   for (int k = 0; k < n; ++k)
     if (in[k].id < kPeople) memo[in[k].id] = {in[k].mood, in[k].fear, in[k].met, in[k].last, -1, in[k].day, in[k].talks};
 }

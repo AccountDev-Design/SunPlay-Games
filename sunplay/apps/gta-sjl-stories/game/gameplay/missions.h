@@ -63,7 +63,16 @@ const Character& character(const char* name);
 // Decisiones de la historia: cambian escenas, encuentros y el final
 enum StoryChoice : uint8_t { SC_CASACA, SC_TESTIGO, SC_CHATO, SC_FUTURO, SC_COUNT };
 
-enum class JobKind : uint8_t { None, Story, Taxi, Delivery, Race };
+enum class JobKind : uint8_t { None, Story, Taxi, Delivery, Race, Favor };
+// Favores del barrio: ayudar a un vecino, un encargo, una visita, la historia de alguien mas. Cada etapa de la vida de Mateo tiene los suyos
+struct Favor {
+  const char *title, *brief;
+  const Step* step;
+  int reward;
+  uint8_t desde, hasta;                 // misiones que hay que llevar; a partir de `hasta` ya paso el momento
+};
+extern const Favor kFavor[];
+extern const int kFavores;
 class Missions {
  public:
   bool begin(Session* s) { return s_ = s, guia_.begin(&s->traffic); }
@@ -71,8 +80,13 @@ class Missions {
   void update(float dt, const Input& in);   // con la partida en marcha
   bool startStory(int i);
   bool startTaxi();
+  static bool llevaGente(const ModelKind& k) { return k == CarKind::Taxi || catalogue.trimovil(k); }   // taxi o mototaxi
   bool startDelivery();
   bool startRace(int circuit);
+  bool startFavor(int i);
+  bool favorAbierto(int i) const { return llevadas() >= kFavor[i].desde && llevadas() < kFavor[i].hasta && !(favores >> i & 1); }
+  bool favorPasado(int i) const { return llevadas() >= kFavor[i].hasta && !(favores >> i & 1); }
+  int llevadas() const { int n = 0; while (n < kMissions && done >> n & 1) ++n; return n; }   // misiones seguidas que lleva la historia
   void abort(const char* why);              // cancelar o fallar
   void retry();                             // tras un fallo
   void giveUp() { failed_ = false; }
@@ -107,6 +121,7 @@ class Missions {
   uint64_t done = 0;
   uint32_t spots = 0;             // superadas y lugares vistos
   uint16_t races = 0;                       // circuitos ganados
+  uint32_t favores = 0;                     // favores hechos
   uint8_t choice[SC_COUNT] = {};            // 0 sin decidir, 1 primera opcion, 2 segunda
   float best[8] = {};                       // mejores tiempos
   int fares = 0, parcels = 0;

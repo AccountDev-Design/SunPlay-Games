@@ -18,10 +18,13 @@ const char* span(float sec, char (&b)[N]) { return snprintf(b, N, "%d h %02d min
 const char* Game::clock(char (&b)[16]) const { return snprintf(b, sizeof b, "%d:%02d", (int)s->weather.hour(), (int)(s->weather.hour() * 60) % 60), b; }
 int Game::percent(const SaveData& d) {
   int n = 0, sp = 0, rc = 0;
-  for (int i = 0; i < kMissions; ++i) n += d.missions >> i & 1;
+  const uint64_t hechas = (uint64_t)d.missions | (uint64_t)d.missions2 << 32;
+  for (int i = 0; i < kMissions; ++i) n += hechas >> i & 1;
+  int fa = 0;
+  for (int i = 0; i < kFavores; ++i) fa += d.favores >> i & 1;
   for (int i = 0; i < kSpots; ++i) sp += d.spots >> i & 1;
   for (int i = 0; i < kCircuits; ++i) rc += d.races >> i & 1;
-  return n * 70 / kMissions + sp * 14 / kSpots + rc * 12 / kCircuits + (d.fares > 4 ? 2 : 0) + (d.parcels > 4 ? 2 : 0);
+  return n * 66 / kMissions + fa * 10 / kFavores + sp * 11 / kSpots + rc * 9 / kCircuits + (d.fares > 4 ? 2 : 0) + (d.parcels > 4 ? 2 : 0);
 }
 
 // ---- Arranque ------------------------------------------------------------------------------------------------
@@ -101,7 +104,7 @@ void Game::pageGame(float x, float y, float w) {
   // Lo pendiente
   float q = y + 42;
   if (mis->active()) {
-    art.text(x + 12, q, mis->index >= 0 && mis->job == JobKind::Story ? kMission[mis->index].title : "Trabajo en marcha", White, F_HEAD), q += 16;
+    art.text(x + 12, q, mis->index >= 0 && mis->job == JobKind::Story ? kMission[mis->index].title : mis->index >= 0 && mis->job == JobKind::Favor ? kFavor[mis->index].title : "Trabajo en marcha", White, F_HEAD), q += 16;
     if (mis->objective) q = art.wrap(x + 12, q, w * .5f - 18, mis->objective, Dim) + 4;
   } else
     if (const int o = mis->offered(); o >= 0) {
@@ -397,8 +400,8 @@ void Game::scrPhone() {
   const float X = 252, Y = 12;
   art.round(X, Y, 138, 216, 0, 30), art.round(X + 4, Y + 4, 130, 208, c565(30, 22, 52), 32);
   art.text(X + 12, Y + 7, clock(b), Dim), art.textR(X + 126, Y + 7, cash(e.money, v), Green);
-  static const char* const T[7] = {"Teléfono", "Trabajos", "Mis vehículos", "Mochila", "Circuitos", "Expediente", "Línea 1"};
-  art.text(X + 12, Y + 20, T[page_ % 7], Sand, F_HEAD);
+  static const char* const T[8] = {"Teléfono", "Trabajos", "Mis vehículos", "Mochila", "Circuitos", "Expediente", "Línea 1", "Favores"};
+  art.text(X + 12, Y + 20, T[page_ % 8], Sand, F_HEAD);
   ui.list(X + 6, Y + 40, 122, 11, 15.2f);
   const bool free = !mis->active() && S.inside() < 0, calm = !S.crime.wanted.stars();
   auto home = [&] { if (ui.item("Volver") || ui.back()) page_ = 0; };
@@ -419,9 +422,10 @@ void Game::scrPhone() {
     } else if (ui.back() || (in_.hit(A_PHONE) && t_ > .1f)) close();
   } else if (page_ == 1) {
     if (ui.item("Reparto", nullptr, free)) { if (mis->startDelivery()) go(Screen::Play); else note("Ahora no hay pedidos por aquí"); }
-    else if (ui.item("Taxista", nullptr, free && S.player.driving() && S.cars[S.player.car()].kind == CarKind::Taxi)) { if (mis->startTaxi()) go(Screen::Play); }
+    else if (ui.item("Taxista", nullptr, free && S.player.driving() && Missions::llevaGente(S.cars[S.player.car()].kind))) { if (mis->startTaxi()) go(Screen::Play); }
+    else if (ui.item("Favores del barrio", ">", free && S.edad == 2)) page_ = 7;
     else if (ui.item("Circuitos", ">", free)) page_ = 4;
-    ui.label("Para el taxi hace falta uno.");
+    ui.label("Taxi: auto o mototaxi.");
     home();
   } else if (page_ == 2) {
     carsPage(25, false);
@@ -473,6 +477,16 @@ void Game::scrPhone() {
       }
     }
     if (screen == Screen::Phone && (ui.item("No viajar") || ui.back())) close();
+  } else if (page_ == 7) {                       // favores: los que tocan en esta etapa, y los que ya se hicieron
+    int n = 0;
+    for (int i = 0; i < kFavores && screen == Screen::Phone; ++i) {
+      const bool hecho = mis->favores >> i & 1, abierto = mis->favorAbierto(i);
+      if (!hecho && !abierto) continue;
+      ++n;
+      if (ui.item(kFavor[i].title, hecho ? "hecho" : nullptr, abierto && free) && mis->startFavor(i)) { note(kFavor[i].brief), go(Screen::Play); break; }
+    }
+    if (!n) ui.label("Nadie necesita nada ahora.");
+    if (screen == Screen::Phone) home();
   } else {
     for (int i = 0; i < kCircuits; ++i) {
       if (mis->best[i] > 0) snprintf(v, sizeof v, "%d:%02d", (int)mis->best[i] / 60, (int)mis->best[i] % 60); else snprintf(v, sizeof v, "-");
@@ -775,7 +789,7 @@ void Game::scrHelp() {
     case 1: snprintf(body, sizeof body, "%s: subir o bajar.\n%s y %s: acelerar y frenar.\n%s: freno de mano. %s: bocina. %s: luces.\nFlechas izquierda y derecha: cambiar de emisora.\n\nCada modelo tiene su peso, su motor y su agarre. Los golpes se acumulan: primero pierde fuerza, luego echa humo y al final no arranca. En un taller queda como nuevo, y si te atascas o vuelcas aparece el icono de la grúa. También puedes salir y empujarlo hasta ponerlo en pie.\nEl depósito se llena en las gasolineras.", key(0, A_VEHICLE), key(1, A_FORWARD), key(2, A_BACK), key(3, A_BRAKE), key(4, A_HORN), key(5, A_LIGHTS)); break;
     case 2: snprintf(body, sizeof body, "En el borde derecho aparece un icono por cada cosa que se puede hacer ahí mismo, con su tecla.\n\nPuerta y %s: entrar. Coche y %s: conducir. Bocadillo y %s: hablar. Teléfono y %s. Mapa y %s.\n\n%s + %s oculta o muestra los iconos. La combinación se cambia en Configuración, Controles, y se recuerda.", key(0, A_USE), key(1, A_VEHICLE), key(0, A_USE), key(2, A_PHONE), key(3, A_MAP), cfg.hudMod ? keyName(cfg.hudMod) : "", key(4, A_USE)), snprintf(k[5], sizeof k[5], "%s", keyName(cfg.hudKey)); break;
     case 3: snprintf(body, sizeof body, "%s abre el mapa de los 140 km2 del distrito: calles, barrios, estaciones, locales, tu posición y lo pendiente.\n\nArrastra con el ratón o las flechas. La rueda acerca. Intro pone un marcador y traza la ruta; otra vez Intro sobre él lo quita. Caben ocho.\n%s: pantalla completa.\n\nEl minimapa gira contigo y se puede cambiar de tamaño o quitar en Configuración, Subtítulos e iconos.", key(0, A_MAP), key(1, A_VEHICLE)); break;
-    case 4: snprintf(body, sizeof body, "%s abre el teléfono: pedir un taxi o tu coche, trabajos de reparto y de taxista, circuitos, la mochila, la tienda y la cámara.\n\nEn el taxi eliges el destino en el mapa. Si no quieres esperar, el icono de salir salta el viaje.", key(0, A_PHONE)); break;
+    case 4: snprintf(body, sizeof body, "%s abre el teléfono: pedir un taxi o tu coche, trabajos de reparto, de taxista y de mototaxista, favores del barrio, circuitos, la mochila, la tienda y la cámara.\n\nEn el taxi eliges el destino en el mapa. Si no quieres esperar, el icono de salir salta el viaje.", key(0, A_PHONE)); break;
     case 5: snprintf(body, sizeof body, "El tren cruza el distrito por el viaducto de la avenida Próceres, de Bayóvar a Caja de Agua, con sus ocho estaciones.\n\nAl pie de cualquier escalera, %s: elige a dónde vas y siéntate junto a la ventana. El ratón mueve la vista; el barrio pasa de verdad. Si tienes apuro, %s otra vez y ya llegaste.\n\nCuesta 2 soles y no hay tráfico.", key(0, A_USE), key(1, A_USE)); break;
     case 6: snprintf(body, sizeof body, "Las historias empiezan en la estrella. Los personajes te dicen qué hacer: escucha o lee los subtítulos.\n\nSi se te olvida, está en Pausa, Partida. También se puede activar un recordatorio breve en Configuración, Jugabilidad.\n\nSi algo sale mal: flecha circular para repetir, aspa para dejarlo.\nHay decisiones que cambian lo que viene después."); break;
     case 7: snprintf(body, sizeof body, "Alrededor tuyo viven 6.000 personas con casa, trabajo, horario, familia y amigos. En tu zona siempre son las mismas, y se acuerdan de cómo las tratas. Quien va acompañado va con los suyos.\n\nHablan de sus cosas y se oye al pasar. Para hablar con alguien, o con un agente de ronda, acércate y pulsa %s: solo entonces se escribe lo que te dicen.\n\nSi te pegas demasiado, les cortas el paso o las sigues, primero miran, luego se apartan, protestan y al final se van o piden ayuda.\nTambién hay 3.500 vehículos de 2.100 modelos, cada uno con su placa y su dueño: mototaxis, combis, camiones, buses.", key(0, A_USE)); break;

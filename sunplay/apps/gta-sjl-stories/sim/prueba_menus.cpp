@@ -85,6 +85,30 @@ int main(int argc, char** argv) {
   C.tap(A_CANCEL);
   g.mis->abort("prueba"), C.wait(.5f, true), shot("fallo"), C.tap(A_VEHICLE);
   CHECK(!g.mis->failed(), "no se puede dejar la mision fallida");
+  {  // Trabajos: con la historia avanzada, la lista de favores; y en una mototaxi, el de mototaxista
+    const uint64_t antes = g.mis->done;
+    g.mis->done = (1ull << 50) - 1, g.s->crece(2), C.settle();
+    C.tap(A_PHONE), C.wait(.2f);
+    for (int i = 0; i < 12 && GameTest::page(g) != 1; ++i) { row(3), C.tap(A_OK); if (GameTest::page(g) != 1) break; }
+    C.wait(.2f, true), shot("trabajos");
+    CHECK(GameTest::page(g) == 1, "no se abre Trabajos (pagina %d)", GameTest::page(g));
+    row(2), C.tap(A_OK), C.wait(.2f, true), shot("favores");
+    CHECK(GameTest::page(g) == 7, "no se abren los favores (pagina %d)", GameTest::page(g));
+    C.tap(A_CANCEL), C.tap(A_CANCEL);
+    while (g.screen != Screen::Play && C.frames < 90000) C.tap(A_CANCEL);
+    const int moto = g.s->deliver(ModelKind{CarKind::Hatch, 1980}, 2, 100, 1);
+    CHECK(moto >= 0, "no hay sitio para la mototaxi");
+    if (moto >= 0) {
+      CHECK(!g.mis->startTaxi(), "a pie no se es taxista");
+      g.s->player.p = g.s->cars.door(moto);
+      for (int i = 0; i < 300 && !g.s->player.driving(); ++i) C.frame({}), i % 40 == 0 ? C.tap(A_VEHICLE) : (void)0;
+      CHECK(g.s->player.driving() && g.mis->startTaxi(), "no se puede trabajar de mototaxista");
+      C.wait(1, true), shot("mototaxista");
+      g.mis->abort("prueba"), g.mis->giveUp();
+      for (int i = 0; i < 300 && g.s->player.driving(); ++i) C.frame({}), i % 40 == 0 ? C.tap(A_VEHICLE) : (void)0;
+    }
+    g.mis->done = antes, g.s->crece(0), C.settle();
+  }
   // Tiendas: todas, por dentro
   int shops = 0;
   for (int i = 0; i < g.s->world->npoi; ++i) {
@@ -104,6 +128,7 @@ int main(int argc, char** argv) {
     if (g.screen == Screen::Shop) C.tap(A_CANCEL);
     C.settle(6);
     if (g.s->inside() >= 0) g.s->go(Session::Go::Leave, -1), CHECK(C.settle(), "%s: no se sale", ty);
+    CHECK(hypotf(g.s->where().x - g.s->poi(i).x, g.s->where().z - g.s->poi(i).z) < 15, "%s: sale a %.0f %.0f y su puerta esta en %.0f %.0f", ty, g.s->where().x, g.s->where().z, g.s->poi(i).x, g.s->poi(i).z);
     ++shops;
   }
   printf("tipos de local: %d\n", shops);
@@ -133,7 +158,8 @@ int main(int argc, char** argv) {
   // Guardar, volver al menu y continuar
   C.settle();
   const V3 p0 = g.s->where();
-  g.s->crowd.folk.remember(123, Memory::Hurt, 1);
+  g.s->crowd.folk.remember(123, Memory::Hurt, g.s->weather.day());
+  CHECK(p0.x > 100 && p0.z > 100, "esta fuera del distrito: %.0f %.0f", p0.x, p0.z);
   CHECK(g.saveSlot(2, false), "no guarda"), C.wait(1);
   g.toMenu(), C.wait(2, true), shot("menu_partida");
   CHECK(g.saves.newest() == 2, "la ranura guardada no aparece (%d)", g.saves.newest());

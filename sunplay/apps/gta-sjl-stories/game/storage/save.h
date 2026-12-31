@@ -49,6 +49,7 @@ struct SaveData {
   int32_t shopIncidents = 0;
   uint32_t missions2 = 0;                // misiones de la 32 en adelante
   int32_t edad = 2;                      // 0 nino, 1 adolescente, 2 adulto
+  uint32_t favores = 0;
 };
 struct SaveFile {
   uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data

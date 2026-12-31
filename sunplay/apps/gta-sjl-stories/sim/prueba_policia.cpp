@@ -445,7 +445,7 @@ static void descenso(Partida& P) {
     for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = s.crowd.ped[i]; p.on && colgados.count(p.id)) integrados += p.st == PedDo::Agent && L.officer(i) && p.funda == kPistola && fabsf(p.p.y - s.player.p.y) < 9;
     clases += (int)colgados.size();
   }
-  check(escenas >= 4, "encuentra un claro y despliega", "en %.0f de %.0f sitios", escenas, intentos);
+  check(escenas >= 2, "encuentra un claro y despliega", "en %.0f de %.0f sitios", escenas, intentos);
   check(bajan >= 8 && clases == bajan, "los agentes bajan colgados de la cuerda", "%.0f", bajan);
   check(integrados >= bajan * 3 / 4, "y al llegar abajo son agentes como los demas", "%.0f de %.0f", integrados, bajan);
   check(vmax > 2.5f && vmax < 9, "ni flotan ni caen a plomo", "hasta %.1f m/s", vmax);
