@@ -1,0 +1,150 @@
+@banco 4 policia
+[poli.alto]
+orden: ¡Alto, Policía Nacional!
+orden: ¡Policía! ¡No se mueva!
+orden: ¡Alto ahí!
+orden: ¡Deténgase, joven!
+orden: ¡Policía Nacional del Perú, alto!
+orden: ¡Quieto, quieto!
+orden: ¡Pare el vehículo!
+orden: ¡Hasta ahí nomás!
+[poli.alto.firme]
+grito: ¡Al suelo, ahora!
+orden: ¡Última advertencia!
+grito: ¡Suelte eso! ¡Suéltelo!
+orden: ¡No empeore las cosas!
+grito: ¡Al piso, al piso!
+orden: ¡Está rodeado!
+orden: ¡No haga una tontería!
+grito: ¡Tírese al suelo!
+[poli.manos]
+orden: ¡Las manos donde las vea!
+orden: ¡Manos arriba, despacio!
+orden: Manos a la cabeza. Tranquilo.
+orden: ¡Levante las manos!
+orden: Dese la vuelta, despacio.
+orden: Eso es. Quieto ahí.
+[poli.detiene]
+calma: Queda detenido. Tiene derecho a guardar silencio.
+orden: Está intervenido. Acompáñenos a la comisaría.
+calma: Tranquilo, ya terminó.
+orden: Suba a la patrulla, cuidado con la cabeza.
+[poli.sospecha]
+duda: Un momento, joven. ¿A dónde se dirige?
+calma: Buenas noches. ¿Todo en orden?
+duda: Se parece a la descripción.
+calma: Circule, por favor.
+duda: ¿Ese carro es suyo?
+[poli.papeles]
+calma: Sus documentos, por favor.
+orden: DNI y tarjeta de propiedad.
+[poli.calma]
+calma: Buenas, vecino. Todo tranquilo por acá.
+calma: Cualquier cosa, llame al ciento cinco.
+alegre: Buenos días. Que tenga buen día.
+calma: Estamos de ronda nomás.
+[poli.noche]
+calma: Mejor vaya a su casa, que ya es tarde.
+calma: Camine por la avenida, que está iluminada.
+[poli.multa]
+calma: Le voy a poner una papeleta. Con calma la próxima.
+orden: Exceso de velocidad. Firme aquí.
+[poli.accidente]
+orden: ¡Abran paso, que viene la ambulancia!
+preocupado: ¿Me escucha? No se mueva, ya viene la ayuda.
+orden: Circulen, circulen, por favor.
+[poli.robo]
+orden: ¡Suelte la bolsa!
+grito: ¡Robo en curso, cúbreme!
+orden: ¡Salga con las manos en alto!
+orden: ¡Nadie se mueva de aquí!
+[poli.persigue]
+grito: ¡Se va por la derecha!
+aviso: ¡Que no llegue a la avenida!
+grito: ¡Alto o lo intervengo!
+aviso: ¡Corre, corre, por el pasaje!
+aviso: ¡Se metió a la escalera!
+grito: ¡No tiene a dónde ir!
+aviso: ¡Cierra por el otro lado!
+[poli.pierde]
+enojo: Lo perdimos. Peina la cuadra.
+duda: ¿Lo ves? Yo no lo veo.
+enojo: Se nos fue entre las casas.
+calma: Revisa los techos.
+duda: Estaba aquí hace un segundo.
+enojo: Este conoce el barrio mejor que nosotros.
+[poli.ultimo]
+aviso: ¡Aquí, aquí lo tengo!
+aviso: ¡Ahí está!
+grito: ¡Lo veo, lo veo!
+[poli.gente]
+orden: ¡Todos adentro, por favor!
+orden: Señora, métase a su casa.
+calma: Tranquilos, ya está controlado.
+orden: ¡Despejen la vereda!
+calma: No se acerquen, por favor.
+orden: ¡Atrás, atrás!
+calma: Gracias por avisar, vecino.
+[poli.companero]
+aviso: ¡Cúbreme!
+aviso: Tú por la izquierda.
+calma: Pide apoyo.
+aviso: ¡Voy contigo!
+calma: Despacio, no te confíes.
+aviso: ¡Atento a la puerta!
+calma: Yo hablo con él, tú mira los costados.
+[poli.companero.responde]
+calma: Copiado.
+aviso: ¡Voy!
+calma: Te cubro.
+calma: Entendido, compañero.
+aviso: ¡Dale, dale!
+[poli.charla]
+calma: ¿Y tu hija, ya dio el examen?
+duda: ¿Otra vez nos toca la madrugada?
+calma: Hoy es quincena. Va a haber movimiento.
+alegre: Ayer me invitaron emoliente por cuidar la cuadra.
+calma: Ya casi acaba el turno.
+[poli.charla.responde]
+alegre: Mejor así, que esté tranquilo.
+calma: Toca madera, compañero.
+calma: Un rato más y relevo.
+alegre: Yo invito el café.
+[radio.pide]
+radio: Central, necesito apoyo en mi ubicación.
+radio: Unidad en persecución, solicito refuerzos.
+[radio.robo]
+radio: Central, robo en curso, un sospechoso.
+radio: Asalto a negocio, unidades cercanas.
+radio: Vehículo robado, sale hacia la avenida Próceres.
+[radio.pie]
+radio: Sospechoso a pie, entre las casas.
+radio: Va corriendo cerro arriba.
+[radio.coche]
+radio: Sospechoso en vehículo, dirección sur.
+radio: Lo sigo por Canto Grande, no para.
+[radio.sospecha]
+radio: Central, voy a verificar un sospechoso.
+radio: Verificando identidad, espere.
+[radio.detenido]
+radio: Central, un detenido. Todo en orden.
+radio: Intervenido el sospechoso, vamos a la comisaría.
+[radio.perdido]
+radio: Central, lo perdimos de vista.
+radio: Negativo, ya no hay contacto.
+[radio.herido]
+radio: Central, ambulancia a mi posición, urgente.
+[central.responde]
+radio(15): Copiado, unidad en camino.
+radio(15): Recibido. Va apoyo.
+radio(15): Enterada. Mantenga la posición.
+radio(15): Copiado, tres minutos.
+[central.robo]
+radio(15): Atención, unidades de San Juan de Lurigancho: robo reportado.
+radio(15): A todas las unidades, posible asalto. Acudan con cautela.
+[central.busca]
+radio(15): Se busca sospechoso, última vez visto cerca de la avenida.
+radio(15): Atención, revisen paraderos y estaciones.
+[central.calma]
+radio(15): Sin novedad en el sector.
+radio(15): Todo tranquilo. Sigan con la ronda.

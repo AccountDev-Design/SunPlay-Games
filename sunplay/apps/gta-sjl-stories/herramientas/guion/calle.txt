@@ -1,0 +1,234 @@
+@banco 1 calle
+[saludo]
+alegre: ¡Buenos días, vecino!
+calma: Buenas, buenas.
+alegre: ¡Habla, causa!
+calma: Buenas tardes, joven.
+alegre: ¿Qué fue, mano? ¿Todo bien?
+calma: Hola, ¿cómo le va?
+alegre: ¡Qué tal, qué tal!
+calma: Buenas noches, tenga cuidado.
+[saludo.respuesta]
+alegre: Todo tranquilo, gracias a Dios.
+calma: Ahí, pues, en la lucha.
+alegre: ¡Bien, bien! Trabajando, ¿y tú?
+calma: Normal nomás. Con calor.
+alegre: ¡Hola! Qué gusto verte.
+calma: Aquí, esperando que baje el sol.
+[saludo.amigo]
+alegre: ¡Oe, qué milagro!
+alegre: ¡Causa! ¿Dónde te habías metido?
+sorpresa: ¡Miren quién se dignó a aparecer!
+alegre: ¡Mi hermano! Justo hablaba de ti.
+alegre: ¡Comadre! ¿Cómo están los chicos?
+alegre: ¡Vecina linda! Pase, pase.
+sorpresa: ¡No te creo! ¿Tú por aquí?
+alegre: Oye, ¿y mi gaseosa? Me debes desde el domingo.
+[despedida]
+alegre: Ya, pues, nos vemos al rato.
+calma: Cuídate mucho, mano.
+alegre: ¡Chau, chau! Saludos a tu mamá.
+calma: Me voy, que se me va la combi.
+alegre: Me timbras cuando llegues.
+calma: Vaya con cuidado, vecino.
+[platica]
+alegre: Y entonces me dijo que no, ¿tú crees?
+calma: La papa ha subido otra vez. Todo sube menos el sueldo.
+alegre: Mi hijo ingresó a la universidad. ¡Ingresó!
+duda: Dicen que van a arreglar la pista. Dicen lo mismo cada año.
+calma: Ayer me fui a Zárate y tardé una hora y media.
+alegre: El domingo hay pollada en mi cuadra, no faltes.
+preocupado: Mi mamá sigue con la presión alta.
+calma: Mi primo se compró una mototaxi. Ahora trabaja para el banco.
+alegre: ¿Probaste el ceviche de la esquina? Una locura.
+duda: ¿Será verdad que van a poner agua todo el día?
+[telefono]
+calma: Sí, mami, ya estoy llegando. Dos cuadras.
+enojo: Te dije en la estación, no en el paradero.
+alegre: ¡Ya ingresé! ¡Que sí, que ya vi la lista!
+preocupado: ¿Y qué dijo el doctor? ¿Pero está bien?
+calma: Estoy en el tren, no te escucho bien.
+enojo: Al toque me dijiste. Hace una hora me dijiste al toque.
+alegre: Separa sitio, que ya bajo del cerro.
+nervioso: No, no, espérame, estoy a cinco minutos. Diez, máximo.
+calma: Compra culantro. Y un limón, si alcanza.
+duda: ¿Aló? ¿Aló? Se corta.
+sorpresa: ¿Que se casó? ¿Con quién se casó?
+calma: Ya, te yapeo en la noche.
+[jugador.cerca]
+duda: ¿Buscas a alguien?
+calma: Permiso, joven.
+duda: ¿Te conozco de algún lado?
+alegre: Pasa, pasa, hay sitio.
+nervioso: Oye, no tan pegado, pe.
+calma: Dígame, joven, ¿qué se le ofrece?
+[jugador.mira]
+duda: ¿Qué miras, causa?
+nervioso: ¿Tengo algo en la cara?
+enojo: ¿Se te perdió uno igualito?
+duda: Ese chico me suena.
+[jugador.paso]
+calma: Con permisito.
+enojo: ¡Oe, fíjate, pe!
+calma: Pase nomás.
+sorpresa: ¡Uy! Casi me haces botar el jugo.
+enojo: La vereda es de todos, ¿ah?
+[jugador.choca]
+enojo: ¡Oye! ¿No ves por dónde andas?
+sorpresa: ¡Mi emoliente!
+enojo: ¿Qué te pasa, mano?
+nervioso: ¡Cuidado, cuidado!
+enojo: Ni perdón dice.
+[jugador.sigue]
+nervioso: Oiga, ¿me está siguiendo?
+miedo: Ya, ya, llévate lo que quieras, pero no me sigas.
+enojo: Voltea para otro lado, ¿sí?
+nervioso: Voy a entrar a esta bodega, mejor.
+[jugador.ayuda]
+alegre: Gracias, joven. Ya no quedan muchos así.
+alegre: ¡Qué buena gente! Dios lo bendiga.
+sorpresa: ¿En serio? Gracias, causa.
+calma: Muy amable, de verdad.
+[jugador.adios]
+calma: Que le vaya bien.
+alegre: ¡Nos vemos, mano!
+calma: Suerte, joven.
+alegre: Vuelve cuando quieras, pe.
+[rencor]
+enojo: Tú otra vez no.
+enojo: Me acuerdo de ti. Y no para bien.
+nervioso: Contigo no quiero problemas.
+enojo: Sigue tu camino, nomás.
+[gracias]
+alegre: ¡Gracias, vecino!
+calma: Le agradezco, joven.
+alegre: ¡Te pasaste, causa!
+alegre: Mil gracias, de corazón.
+[susto]
+miedo: ¡Ay, Dios mío!
+grito: ¡Corran, corran!
+miedo: ¡Mi hijita, ven acá!
+grito: ¡Auxilio! ¡Policía!
+sorpresa: ¡Qué ha sido eso!
+miedo: ¡Al suelo, al suelo!
+grito: ¡Cierren la reja!
+miedo: ¡Vámonos de aquí, ya!
+[huida]
+miedo: ¡Yo no vi nada!
+grito: ¡Sube, sube, arranca!
+miedo: ¡No me haga nada!
+grito: ¡Ladrón! ¡Agárrenlo!
+[dolor]
+grito: ¡Ay! ¡Mi pierna!
+enojo: ¡Au! ¿Estás loco?
+miedo: No puedo pararme...
+nervioso: Llamen a una ambulancia, por favor.
+[testigo]
+nervioso: Fue ese. El que va corriendo.
+preocupado: Pobre señor, trabajaba todo el día.
+enojo: ¡Ya no se puede ni caminar tranquilo!
+calma: Yo lo vi todo, jefe. Todo.
+nervioso: No te metas, no te metas.
+[testigo.choque]
+sorpresa: ¡Uy, qué golpazo!
+enojo: Se pasó la luz roja, yo lo vi.
+preocupado: ¿Hay heridos? ¿Alguien llamó?
+calma: Todos los días lo mismo en esta esquina.
+[testigo.robo]
+grito: ¡Se llevan el carro!
+nervioso: Le robaron en pleno día.
+enojo: ¡Choro! ¡Suéltalo!
+miedo: No mires, sigue caminando.
+grito: ¡Vecinos, salgan todos!
+[ciudadano.policia]
+nervioso: Jefe, por allá se fue. Con polo negro.
+calma: Buenas noches, suboficial.
+enojo: ¿Y recién llegan?
+preocupado: Oficial, hace una hora que los llamamos.
+calma: Aquí todo tranquilo, capitán.
+alegre: Gracias por pasar, jefe.
+[llama]
+nervioso: ¿Aló, ciento cinco? Vengan rápido.
+miedo: Sí, señorita, en la avenida, frente al mercado.
+nervioso: Serenazgo, por favor, es urgente.
+nervioso: Manden a alguien, están peleando.
+[esperar]
+calma: Ya debe estar viniendo.
+enojo: Media hora parado acá.
+duda: ¿Será que se olvidó?
+[esperar.bus]
+enojo: Pasan tres llenas y ninguna para.
+calma: La mía es la que va por Próceres.
+duda: Disculpe, ¿esta va hasta Bayóvar?
+[esperar.fila]
+enojo: Oiga, la cola empieza allá atrás.
+calma: Avanza, avanza, que ya nos toca.
+duda: ¿Usted es la última?
+enojo: Uno solo atendiendo, qué tal raza.
+calma: Paciencia, que el pan sale a las cinco.
+[esperar.alguien]
+duda: Quedamos a las cuatro. A las cuatro peruanas, seguro.
+calma: Ahí viene. No, no es.
+enojo: Si no llega en cinco minutos, me voy.
+[familia.cuida]
+preocupado: Dame la mano para cruzar.
+enojo: ¡No te adelantes tanto!
+calma: Abrígate, que en la noche baja el frío.
+preocupado: ¿Trajiste la chompa?
+enojo: Si te caes, no me vengas a llorar.
+alegre: Ya, uno más y nos vamos a la casa.
+[trabajo]
+calma: Hoy salgo a las seis. Si Dios quiere.
+enojo: Otra vez turno doble.
+alegre: ¡Hoy pagan!
+calma: Desde las cuatro de la mañana en pie.
+[publico]
+alegre: ¡Bravo, maestro!
+alegre: ¡Otra, otra!
+calma: Toca bonito el joven.
+sorpresa: ¡Qué tal voz!
+[artista]
+alegre: Gracias, público. Una colaboración para el pasaje.
+alegre: La siguiente va para los que trabajan de noche.
+calma: Un huaynito para los que extrañan su tierra.
+alegre: ¡Un, dos, tres, y!
+[escaparate]
+duda: ¿Cuánto estará eso?
+alegre: Está bonito. ¿Me lo compro?
+sorpresa: ¿Ciento veinte? ¿Por eso?
+calma: En el mercado lo encuentras a mitad de precio.
+duda: Mira, tienen de tu talla.
+alegre: En diciembre lo ponen en oferta.
+[calor]
+calma: Qué tal bochorno.
+enojo: Con este sol ni ganas de salir.
+alegre: Una raspadilla, ¿sí o no?
+calma: El sol del cerro quema el doble.
+[lluvia]
+sorpresa: ¿Lluvia? ¿Acá?
+alegre: ¡Está garuando! Mete la ropa.
+preocupado: Que no llueva fuerte, que la quebrada baja.
+calma: Garúa de Lima: no moja, pero enfría.
+nervioso: ¡Tapa los cables!
+duda: ¿Trajiste casaca? Yo tampoco.
+[noche]
+calma: Ya es tarde. Mejor por la avenida.
+preocupado: Vámonos juntos, que está oscuro.
+alegre: ¡La noche recién empieza, causa!
+calma: Qué bonito se ve el cerro con las luces.
+nervioso: Apúrate, que ya no pasan carros.
+calma: Un emoliente y a dormir.
+[parque]
+alegre: ¡Pásala, pásala!
+calma: Aquí corre un airecito rico.
+alegre: Cuando yo era chico esto era pura arena.
+calma: Regaron el pasto. Milagro.
+[playa]
+calma: Qué rico sol.
+alegre: ¡Al agua!
+[aviso]
+aviso: ¡Cuidado con el carro!
+aviso: ¡Oe, tu mochila! ¡Está abierta!
+aviso: ¡Atrás, atrás!
+aviso: ¡No cruce ahí, señora!
+aviso: ¡Agua va!

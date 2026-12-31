@@ -1,0 +1,167 @@
+@banco 2 charlas
+[charla.familia.calle]
+A calma: ¿Compraste el pan?
+B sorpresa: ¡Uy! Se me pasó.
+A enojo: Todos los días se te pasa.
+B alegre: Ya, ya, regreso al toque.
+
+A alegre: Tu tía viene el domingo desde Huancayo.
+B duda: ¿Con los cinco primos?
+A alegre: Con los cinco primos y un costal de papas.
+
+A preocupado: Tu hermano no contesta desde anoche.
+B calma: Está con turno de madrugada, mamá.
+A preocupado: Igual que timbre, pues.
+
+A calma: Cuando llegamos, aquí no había ni agua ni luz.
+B sorpresa: ¿Y cómo hacían?
+A alegre: Entre todos. Así se levantó cada casa.
+
+A alegre: Este año techamos el segundo piso.
+B duda: Eso dijiste el año pasado.
+A alegre: Pero ahora ya tengo los fierros.
+
+A enojo: ¿Otra vez con el celular en la calle?
+B calma: Estoy viendo la hora, papá.
+A preocupado: Guárdalo. La hora te la digo yo.
+
+[charla.pareja.calle]
+A alegre: ¿Te acuerdas dónde nos conocimos?
+B alegre: En la combi. Me pisaste.
+A calma: Y te pedí disculpas todo el camino.
+
+A duda: ¿En qué piensas?
+B calma: En que alcance para el cuarto propio.
+A alegre: Va a alcanzar. De a poquitos.
+
+A enojo: Dijiste que ibas a salir temprano.
+B preocupado: Se malogró el tren, te juro.
+A enojo: Se malogra todos los viernes.
+
+A alegre: ¿Vamos al parque o a la pollería?
+B duda: ¿Y si vamos a los dos?
+A alegre: Por eso me casé contigo.
+
+[charla.amigos.calle]
+A alegre: ¿Viste el partido?
+B enojo: Ni me hables, mano. En el último minuto.
+A alegre: Te dije que no apostaras.
+
+A sorpresa: ¡No sabes lo que me pasó!
+B duda: A ver, ¿ahora qué hiciste?
+A nervioso: Le mandé el audio a mi jefe.
+B alegre: ¡Qué palta! ¿El audio de ayer?
+
+A calma: Estoy pensando en dejar la chamba.
+B preocupado: ¿Y de qué vas a vivir, causa?
+A alegre: Voy a poner mi carrito de emoliente. En serio.
+
+A alegre: Mi primo ya tiene su mototaxi propia.
+B calma: Propia del banco, querrás decir.
+A alegre: Bueno, el asiento ya es suyo.
+
+A duda: ¿El sábado hay pichanga?
+B alegre: A las siete en la losa. El que pierde paga la gaseosa.
+A alegre: Ya sabes que voy por el agua, entonces.
+
+A preocupado: Ayer le robaron a mi cuñado en el paradero.
+B enojo: Está complicado, mano. ¿Él está bien?
+A calma: Sí. Solo se llevaron el susto y el celular.
+
+A alegre: ¿Ya comiste?
+B calma: Un pan con palta a las seis.
+A alegre: Vamos, te invito un menú. Hoy hay seco.
+
+A calma: ¿Sigues estudiando de noche?
+B calma: Me falta un ciclo.
+A alegre: Un ciclo no es nada, causa. Aguanta.
+
+[charla.trabajo.calle]
+A enojo: Me descontaron por llegar diez minutos tarde.
+B calma: Era el tráfico de Próceres, ¿no?
+A enojo: Era el tráfico de siempre.
+
+A alegre: Me hicieron contrato.
+B sorpresa: ¿Con planilla y todo?
+A alegre: Con planilla, seguro y gratificación.
+
+A calma: Hoy vendí todo antes de las once.
+B alegre: ¡Qué suerte! Yo sigo con medio saco.
+A calma: Mañana cámbiame de esquina, a ver.
+
+A duda: ¿Quién abre mañana?
+B calma: Yo. Vivo más cerca.
+A alegre: Te debo una. Te debo varias.
+
+[charla.todos.calle]
+A duda: Disculpe, ¿por dónde queda la estación?
+B calma: Derecho hasta la avenida, y donde vea las columnas, ahí.
+A alegre: Muchas gracias.
+
+A calma: Dicen que van a asfaltar hasta arriba.
+B duda: Dicen, dicen. En elecciones dicen.
+A calma: Algún día será, pues.
+
+A preocupado: Otra vez cortaron el agua.
+B calma: Hasta las seis, dijeron.
+A enojo: ¿Las seis de qué día?
+
+A alegre: ¿Cuánto está la arroba?
+B calma: Para usted, el mismo precio que para todos.
+A alegre: ¡Ay, vecina! Algo de rebaja.
+
+A calma: Mi hija trabaja en el hospital ahora.
+B alegre: ¡Qué orgullo, vecina!
+A alegre: Primera profesional de la familia.
+
+A sorpresa: ¿Ya cerró la bodega?
+B calma: Abre a las cinco. Fue a traer mercadería.
+A calma: Entonces espero aquí, a la sombrita.
+
+A alegre: ¿Y ese perro es suyo?
+B calma: Es de la cuadra. Come en seis casas.
+A alegre: Vive mejor que yo.
+
+[charla.todos.noche]
+A calma: Qué tranquila está la noche.
+B duda: No lo digas muy fuerte.
+A alegre: Tienes razón, toco madera.
+
+A alegre: ¿Un caldito de gallina antes de dormir?
+B alegre: Con su huevo y su canchita.
+A calma: Así sí se duerme bien.
+
+A preocupado: ¿Escuchaste eso?
+B calma: Es el tren, que ya es el último.
+A calma: Entonces ya son más de las diez.
+
+[charla.todos.lluvia]
+A sorpresa: ¡Está lloviendo de verdad!
+B alegre: Una vez al año no hace daño.
+A preocupado: Al techo de calamina sí.
+
+A preocupado: Ojalá no baje la quebrada.
+B calma: Allá arriba ya están poniendo costales.
+A calma: Vamos a dar una mano, entonces.
+
+[charla.todos.parque]
+A calma: Aquí mi abuelo jugaba sapo.
+B alegre: ¿Y ganaba?
+A alegre: Nunca. Pero invitaba.
+
+A alegre: Mira, están ensayando la danza.
+B calma: Es para el aniversario del barrio.
+A alegre: Este año ganamos, vas a ver.
+
+[charla.todos.tienda]
+A duda: ¿Tiene sencillo de veinte?
+B calma: Deje ver. Le falta un sol nomás.
+A alegre: Se lo dejo mañana, vecina. Palabra.
+
+A calma: ¿Me fía hasta el quince?
+B duda: ¿El quince de qué mes?
+A alegre: ¡Ay, casera! Me conoce demasiado.
+
+[charla.todos.playa]
+A calma: Bonito día.
+B alegre: De los que no hay.

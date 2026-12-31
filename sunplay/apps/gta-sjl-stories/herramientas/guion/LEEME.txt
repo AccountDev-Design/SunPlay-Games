@@ -1,0 +1,2 @@
+Guion de la calle de San Juan de Lurigancho. Mismo formato que el de GTA VI TSE (herramientas/guion/LEEME.txt de aquel juego); los textos son nuevos.
+Cada archivo se graba en un banco (gp4/voces_<numero>.voz) con herramientas/voces.sh. Para anadir frases basta con editar estos archivos.

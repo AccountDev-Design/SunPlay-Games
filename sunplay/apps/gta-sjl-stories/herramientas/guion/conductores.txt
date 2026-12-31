@@ -1,0 +1,117 @@
+@banco 3 conductores
+[bocina]
+enojo: ¡Avanza, pe! ¡Verde, verde!
+enojo: ¡Oe, tu carril!
+enojo: ¡Muévete, que llevo pasajeros!
+aviso: ¡Cuidado, mototaxi!
+enojo: ¿Dónde sacaste el brevete?
+enojo: ¡Al costado, al costado!
+[atraviesa]
+grito: ¡Oye! ¿Quieres que te maten?
+enojo: ¡Por el puente peatonal, pues!
+sorpresa: ¡Uf! Por un pelito.
+enojo: ¡Mira a los dos lados!
+[choque]
+enojo: ¡Mi parachoques! ¿Quién paga esto?
+enojo: ¡Baja, baja, vamos a hablar!
+nervioso: ¿Están bien? ¿Todos bien?
+enojo: ¡Recién lo saqué del taller!
+sorpresa: ¡Pero si estaba parado!
+enojo: ¿Tienes SOAT? ¡Dime que tienes SOAT!
+[robo.miedo]
+miedo: Ya, ya, tranquilo. Llévatelo.
+miedo: No me hagas nada, tengo hijos.
+nervioso: Está bien, está bien, ya salgo.
+miedo: Las llaves están puestas, tranquilo.
+miedo: Por favor, joven, por favor.
+[robo.duda]
+duda: ¿Me estás hablando a mí?
+duda: ¿Es una broma?
+nervioso: Causa, piénsalo bien.
+duda: Este carro ni frenos tiene, mano.
+nervioso: Me falta pagar doce cuotas de esto.
+[robo.resiste]
+enojo: ¡Este carro no se toca!
+enojo: ¡Ni loco! ¡Es mi trabajo!
+enojo: ¡Sal de mi puerta!
+grito: ¡Vecinos! ¡Ayúdenme!
+[robo.arranca]
+nervioso: ¡Agárrense!
+nervioso: ¡Yo me voy, yo me voy!
+enojo: ¡Hoy no, causa!
+miedo: ¡Arranca, arranca, arranca!
+nervioso: ¡Chau, chau!
+grito: ¡Suelta la puerta!
+nervioso: ¡Nos vamos, sujétense!
+enojo: ¡Conmigo no!
+[robo.abre]
+miedo: Ya abro, ya abro.
+nervioso: Tranquilo, no veo nada, no digo nada.
+miedo: ¿Me dejas sacar mi mochila?
+nervioso: Está sin gasolina, te aviso.
+enojo: Qué tal concha, de día y todo.
+miedo: Ya, ya bajo, no empujes.
+nervioso: Mi celular nomás, mi celular nomás.
+enojo: Te vas a acordar de mí.
+[robo.grito]
+grito: ¡Me roban! ¡Me roban el carro!
+grito: ¡Policía! ¡Ayuda!
+grito: ¡Agárrenlo! ¡Choro!
+grito: ¡Llamen al ciento cinco!
+[robo.protesta]
+enojo: ¡Con eso doy de comer a mi familia!
+enojo: ¡Trabaja, pe! ¡Trabaja!
+enojo: ¡Ya vas a ver, ya anoté tu cara!
+enojo: ¡Sinvergüenza!
+preocupado: ¿Y ahora cómo llego a mi casa?
+enojo: ¡Todo el barrio te va a conocer!
+[robo.sube]
+nervioso: ¿Por qué te subes? ¿Quién eres?
+miedo: ¿Qué quieres? No tengo nada.
+sorpresa: ¡Oiga! ¡Este carro está ocupado!
+nervioso: Esto no es taxi, joven.
+miedo: Bájate, por favor.
+enojo: ¡Fuera de aquí!
+[robo.nervios]
+nervioso: Respira, respira, no pasa nada.
+miedo: Me tiemblan las manos.
+nervioso: No arranca, ¡no arranca!
+nervioso: Tranquilo, tranquilo, ya encuentro el botón.
+miedo: Dios mío, Dios mío.
+[robo.despues]
+preocupado: Se llevó hasta la silla del bebé.
+enojo: ¡Y recién lavado!
+nervioso: ¿Alguien vio la placa? ¡Es mi placa!
+preocupado: Mi señora me mata.
+[pasajero.miedo]
+miedo: ¡Yo me bajo aquí!
+miedo: ¡Mamá!
+nervioso: ¡Haz lo que dice!
+[pasajero.abre]
+miedo: ¡Salgo, salgo!
+nervioso: ¡Vámonos, déjalo!
+miedo: Ya bajé, ya bajé.
+nervioso: ¡Corre, corre!
+[pasajero.fuera]
+enojo: ¡Abusivo!
+miedo: ¿Estás bien? ¿Te hizo algo?
+grito: ¡Que alguien llame!
+preocupado: Mis bolsas se quedaron adentro.
+[pandilla.mira]
+duda(6,8,11): ¿Y este quién es?
+calma(6,8,11): Estás en cuadra ajena, causa.
+[pandilla.pelea]
+enojo(6,8,11): ¡Ya fuiste!
+enojo(6,8,11): ¡A ver, pues, a ver!
+[dependiente.no]
+enojo: Aquí no hay nada para ti.
+enojo: ¡Fuera de mi negocio!
+[dependiente.cede]
+miedo: Llévatelo todo, no me hagas daño.
+nervioso: Ya, ya, está abierta la caja.
+miedo: Tranquilo, joven, tranquilo.
+nervioso: Es la venta de todo el día.
+[dependiente.resiste]
+enojo: ¡Treinta años trabajando para que vengas tú!
+grito: ¡Vecinos! ¡Vecinos!
+enojo: ¡Conmigo no, muchacho!
