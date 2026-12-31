@@ -178,6 +178,20 @@ static void flow() {  // instalar, jugar, menu rapido, desconexion, salir
   // Desinstalar desde la biblioteca
   CHECK((c.key(0x3B), c.pick("Opciones")) && c.pick("Desinstalar") && c.pick("Desinstalar"));
   CHECK(c.until([&] { return c.sys.library.games().empty(); }) && fs::exists("int/SunPlay/partidas/p1/prueba/partida.sav") && !c.hal.misuse);
+  // Sin sitio en la interna, se guarda en la unidad del juego: al sacarla no se ofrece guardar
+  fs::remove_all("int/SunPlay/partidas");
+  std::ofstream("int/SunPlay/partidas") << "";
+  c.sys.vols.attach(drive("usb0", DriveKind::Usb, "SUNPLAY_USB", 2));  // se desconecto mas arriba
+  CHECK(c.until([&] { return !c.sys.library.packages().empty(); }));
+  JobState j;
+  CHECK(c.sys.installer.install(c.sys.library.packages()[0], 1, j).empty()), c.run(300), c.key(0x3B);
+  tg.frames = 0, CHECK(c.pick("Jugar") && c.until([&] { return tg.frames > 5; }));
+  CHECK(fs::exists("usb0/SunPlay/partidas/p1/prueba"));
+  c.sys.vols.lost("usb0"), c.sys.vols.detach("usb0");
+  CHECK(c.until([&] { return c.u.quickOpen() && c.sys.host.state() == GameHost::State::Paused; }));
+  c.run(300);
+  CHECK(!c.u.focusOn("Guardar el progreso"));
+  CHECK(c.pick("Salir al menú principal") && c.until([&] { return !c.sys.host.active(); }) && !c.hal.misuse);
 }
 static void frozen() {  // un juego colgado no se lleva la consola
   Con c;

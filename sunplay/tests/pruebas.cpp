@@ -355,7 +355,74 @@ static void formats() {
     id(b, d, w);  // valores absurdos: ni se cuelga ni lee fuera
   }
 }
+// Si la interna no admite la carpeta de partidas, se usa la unidad del juego (USB o MicroSD).
+static void fallbackSaves() {
+  for (const DriveKind kind : {DriveKind::Usb, DriveKind::Sd}) {
+    clean();
+    fs::remove_all("sd"), fs::create_directories("sd/SunPlay");
+    fs::copy("../juego.spg", "sd/juego.spg");
+    if (kind == DriveKind::Usb) fs::rename("sd/juego.spg", "usb0/juego.spg");
+    Rig g;
+    System& s = *g.s;
+    const char* const root = kind == DriveKind::Usb ? "usb0" : "sd";
+    const DriveInfo info = drive(root, kind, "Juegos", kind == DriveKind::Usb ? 2 : 4);
+    const int slot = kind == DriveKind::Usb ? 1 : s.vols.attach(info);
+    CHECK(g.until([&] { return !g.pkg().path.empty() && g.pkg().slot == slot; }));
+    JobState j;
+    CHECK(s.installer.install(g.pkg(), slot, j).empty());
+    g.hal.native["prueba"] = (void*)test_game_main;
+    Game q;
+    CHECK(s.library.find("prueba", q));
+    const std::string own = std::string(root) + "/SunPlay/partidas", mine = own + "/p1/prueba";
+    auto play = [&] {
+      tg.frames = 0, tg.events = 0;
+      const std::string e = s.play(q);
+      return e.empty() && g.until([&] { return tg.frames > 5; });
+    };
+    auto pause = [&] { return s.host.pause(), g.until([&] { return s.host.state() == GameHost::State::Paused; }); };
+    auto save = [&] { return s.host.save() && g.until([&] { return s.host.state() == GameHost::State::Paused; }) && s.host.saveResult() == SP_OK; };
+    auto quit = [&] {
+      s.host.quit();
+      const bool ok = g.until([&] { return s.host.state() == GameHost::State::Ended; }) && s.gameClosed();
+      return g.settle(), ok;
+    };
+    spill("int/SunPlay/partidas", "");  // un archivo en su sitio: en la interna no se puede crear la carpeta
+    // Ni en la interna ni en la del juego: aviso, sin abrir
+    spill(own, "");
+    CHECK(!s.play(q).empty() && !s.host.active());
+    fs::remove(own);
+    CHECK(play() && pause() && save() && fs::exists(mine + "/partida.sav"));
+    // Errores de escritura: el guardado falla y lo de antes sigue ahi
+    const std::string before = slurp(mine + "/partida.sav");
+    power(0);
+    CHECK(!save());
+    power();
+    CHECK(slurp(mine + "/partida.sav") == before);
+    CHECK(quit() && s.saves.check(s.vols.at(slot), 1, "prueba") == Saves::Health::Good);
+    // Con la interna ya libre se sigue en la unidad, donde esta la partida
+    fs::remove("int/SunPlay/partidas");
+    CHECK(play() && tg.loaded == 1 && !fs::exists("int/SunPlay/partidas/p1/prueba"));
+    // Se saca la unidad jugando: no se puede guardar ni se crea nada en la interna
+    s.vols.lost(root), s.vols.detach(root);
+    CHECK(g.until([&] { return tg.events >> SP_EV_STORAGE_LOST & 1; }) && pause() && !save());
+    CHECK(quit() && !fs::exists("int/SunPlay/partidas/p1/prueba") && slurp(mine + "/partida.sav") == before);
+    CHECK(!s.play(q).empty() && !s.host.active() && !fs::exists("int/SunPlay/partidas/p1/prueba"));
+    s.vols.attach(info);
+    CHECK(g.until([&] { return s.library.find("prueba", q) && q.state == Game::State::Ready; }) && play() && tg.loaded == 1 && quit());
+    // Un cambio de carpeta cortado (.old) en la unidad tambien cuenta, y se termina
+    fs::rename(mine, mine + ".old");
+    CHECK(play() && tg.loaded == 1 && fs::exists(mine) && !fs::exists("int/SunPlay/partidas/p1/prueba") && quit());
+    CHECK(!g.hal.misuse);
+    // Sin nada que lo impida y sin partidas previas, la interna, como siempre
+    fs::remove_all(own);
+    CHECK(s.saves.home(s.settings, slot, 1, "prueba") == &s.vols.at(0));
+    s.settings.savesOn = 1;
+    CHECK(s.saves.home(s.settings, slot, 1, "prueba") == &s.vols.at(slot));
+    s.settings.savesOn = 0;
+  }
+}
 static void savesTest() {
+  fallbackSaves();
   clean();
   Rig g;
   System& s = *g.s;

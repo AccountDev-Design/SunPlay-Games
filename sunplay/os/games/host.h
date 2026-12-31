@@ -41,6 +41,7 @@ class GameHost {
   int exitCode() const { return exit_; }
   std::string loadError() const { return error_; }
   const Game& game() const { return game_; }
+  int saveSlot() const { return saveSlot_; }  // unidad donde guarda el juego en marcha
   uint32_t playedSeconds() const { return (uint32_t)(clock() / 1000000); }
   // Imagen del juego en pausa, para el fondo del menu
   const uint16_t* frozen(int& w, int& h) const { return w = vw_, h = vh_, frozen_; }

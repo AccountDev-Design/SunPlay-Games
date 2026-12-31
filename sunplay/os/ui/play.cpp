@@ -182,7 +182,7 @@ void Ui::driveLostPage() {
   row(z, 88, 452, L("Salir al menú principal", "Quit to main menu"), nullptr, [this] { CLICK, sys.host.quit(); }, &img_ico_energia_18);
   wrapped(z, 2, 140, 440, L("Lo que ya estaba guardado sigue en su sitio. Lo que no se llegó a guardar antes de desconectarla no se puede recuperar.", "What was already saved is safe. Anything that was not saved before unplugging cannot be recovered."), f12, c::Faint);
   live_ = [this, st, sv, retry] {
-    const bool canSave = sys.host.state() == GameHost::State::Paused && (sys.settings.savesOn == 0 || sys.vols.at(sys.host.game().slot).ready());
+    const bool canSave = sys.host.state() == GameHost::State::Paused && sys.vols.at(sys.host.saveSlot()).ready();
     enable(sv, canSave);
     if (sys.host.state() == GameHost::State::Quitting) return lv_label_set_text(st, L("Cerrando el juego...", "Closing the game..."));
     if (sys.vols.at(sys.host.game().slot).ready()) return retry();  // la misma unidad ha vuelto: se comprueba sola
