@@ -133,6 +133,29 @@ for c, f, r in zip(C[viv][::3], F[viv][::3], R[viv][::3]):
 dice(aire < 9, "ninguna casa flota: el zocalo siempre llega al terreno", f"la que mas necesita {aire:.1f} m; llega a 9")
 dice(hondo < .003 * len(C[viv][::3]), "fachada algo enterrada: menos del 0,3 %, en laderas extremas", f"{hondo} de {len(C[viv][::3])} miradas")
 
+# Destinos con nombre: que entre el ultimo cruce del GPS y el sitio no haya un muro. La misma regla que game/gameplay/gps.cpp
+A_, B_ = gn[[e[0] for e in ge]], gn[[e[1] for e in ge]]
+grado = np.bincount([v for e in ge for v in e[:2]], minlength=len(gn))
+mu = C[C[:, 7] == 39]
+mr = np.column_stack([np.cos(mu[:, 3]), -np.sin(mu[:, 3])]) * mu[:, 4:5] / 2
+muros = STRtree(shapely.linestrings(np.stack([mu[:, :2] - mr, mu[:, :2] + mr], 1)))
+tapados = []
+for n_, x_, z_ in [(texto(q[0]), q[1], q[3]) for q in tabla(S_PLACE, "<I3f")] + [(texto(q[0]), q[4], q[6]) for q in tabla(S_POI, "<IIii4f")]:
+    q = np.array([x_, z_])
+    d = np.hypot(*(gn - q).T)
+    k = int(d.argmin())
+    if grado[k] == 1:
+        ab = B_ - A_
+        t = np.clip(((q - A_) * ab).sum(1) / np.maximum((ab ** 2).sum(1), 1e-6), 0, 1)
+        l_ = np.hypot(*(A_ + ab * t[:, None] - q).T)
+        l_[[i for i, e in enumerate(ge) if k in e[:2]]] = 1e9
+        i = int(l_.argmin())
+        if l_[i] < d[k]:
+            k = ge[i][0] if t[i] < .5 else ge[i][1]
+    if len(muros.query(LineString([gn[k], q]), predicate="crosses")):
+        tapados.append(n_)
+dice(len(tapados) <= 2, "a los destinos se llega sin topar con un muro", "salvo recintos con porton: " + ", ".join(tapados) if tapados else "")
+
 print("Linea 1")
 eje = LineString(rail[:, :2])
 dice(len(est) == 8 and len({texto(q[0]) for q in est}) == 8, "ocho estaciones con su nombre", ", ".join(texto(q[0])[9:] for q in est))

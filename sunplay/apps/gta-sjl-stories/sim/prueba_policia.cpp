@@ -530,10 +530,9 @@ static void capitulo1(Partida& P) {
     if (v < 0) continue;
     ++probados;
     agente(P, 16), agente(P, 19, Role::Police, 2.2f);
-    const V3 de = s.player.p, el = s.crowd.ped[v].p;
-    const float dano = pega(v, 7);
+    float dano = pega(v, 7);
+    for (int otra = 0; otra < 2 && !(dano > 0); ++otra) if (const int w = vecino(P, 12); w >= 0) dano = pega(w, 7);   // el primero puede salir corriendo
     pegados += dano > 0;
-    if (!(dano > 0)) printf("       sitio %d: el en (%.1f %.1f), a %.1f m; acaba a %.1f m en (%.1f %.1f), estado %d\n", n, el.x, el.z, flat(de, el), flat(s.player.p, s.crowd.ped[v].p), s.player.p.x, s.player.p.z, (int)s.crowd.ped[v].st);
     sabidos += s.crime.wanted.stars() > 0;
     for (int k = 0; k < 30 * 70 && !s.crime.busted; ++k) {   // corre un rato y al final se queda quieto
       Input in;

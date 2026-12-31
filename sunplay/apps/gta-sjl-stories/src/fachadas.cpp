@@ -113,6 +113,11 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
     for (int j = i; j < e; ++j) { const Q& q = q_[order_[j]]; mn = minF2(mn, dot(axis, norm(cross(q.p[1] - q.p[0], q.p[2] - q.p[0])))); }
     c.coneSin = 255;
     if (!(m.flags & CF_TWOSIDED) && mn > .15f) c.ax = (int8_t)(axis.x * 127), c.ay = (int8_t)(axis.y * 127), c.az = (int8_t)(axis.z * 127), c.coneSin = (uint8_t)minF2(254, sqrtf(1 - mn * mn) * 254 + 6);
+    if (c.coneSin != 255 && c.r > 0) {             // el grosor a lo largo del eje, para descartarlo de espaldas aunque sea muy largo (Gfx::processObject)
+      float fondo = 0;
+      for (int j = i; j < e; ++j) for (const V3& p : q_[order_[j]].p) fondo = maxF2(fondo, dot(mid - p, axis));
+      c.flags2 = (uint16_t)((c.flags2 & ~(31 << 3)) | (int)minF2(31, 2 + fondo / c.r * 30) << 3);
+    }
     c.nv = (uint16_t)(nv - base), c.nt = (uint16_t)((ni - c.iofs) / 3);
     cuadra(c, v + c.vofs, ix + c.iofs, sc, 1);
     i = e;

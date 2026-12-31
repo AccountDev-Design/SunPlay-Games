@@ -33,7 +33,7 @@ ninguna petición. No hay ningún porcentaje total, porque sería inventado.
 | Calles sin nombre en los datos | 959 km | 2 | El nombre. Se construyen y no se rotulan |
 | Placas de calle | 11.192 | 5 | — |
 | Viviendas y edificios | 275.600 | 5 el sitio y la planta · 2 la fachada | Aspecto, alturas (solo 577 constan) y colores |
-| Muros de colegios, cementerios y recintos | 5.505 tramos | 5 | — |
+| Muros de colegios, cementerios y recintos | 5.379 tramos | 5 | El dato no trae todas las puertas: 108 están donde pasa la calle más cercana |
 | Colegios | 997 de 1.002 | 5 | Fachada real |
 | Iglesias y templos | 337 de 340 | 5 | Fachada real |
 | Salud | 737 de 740 | 5 | Fachada real |

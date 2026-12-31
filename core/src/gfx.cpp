@@ -1203,7 +1203,16 @@ GP4_HOT void Gfx::processObject(const Object& o, Core& core, uint8_t* scratch) {
     }
     if (c.coneSin != 255 && uniform) {
       const V3 d{c.cx - eye.x, c.cy - eye.y, c.cz - eye.z};
+#ifdef GP4_SJL
+      // Bits 3 a 7 de flags2: cuanto se acerca el grupo a quien mira, a lo largo de su eje, en 1/30 del radio (mas uno; 0, no se sabe). Una pared de 60 m tiene
+      // una esfera de 30 y casi ningun grosor: con la esfera no se descartaba nunca
+      const float sn = c.coneSin * (1 / 254.f);
+      const int fondo = c.flags2 >> 3 & 31;
+      const float tope = fondo ? len(d) * sn + c.r * ((float)(fondo - 1) * (1 / 30.f) + sn) : len(d) * sn + c.r;
+      if ((d.x * c.ax + d.y * c.ay + d.z * c.az) * (1 / 127.f) >= tope) {
+#else
       if ((d.x * c.ax + d.y * c.ay + d.z * c.az) * (1 / 127.f) >= len(d) * (c.coneSin * (1 / 254.f)) + c.r) {
+#endif
         ++core.st.clustersCulled;
         continue;
       }
