@@ -26,6 +26,7 @@ void Lienzo::punto(int x, int y, uint16_t c, int a) const {
   uint16_t& q = h.px[y * h.w + x];
   q = a >= 32 ? c : mezcla(q, abre(c), a);
 }
+static inline int piso(float v) { const int i = (int)v; return i - ((float)i > v); }   // floorf() no es una instruccion en el P4
 void Lienzo::trazo(float ax, float ay, float bx, float by, float w, uint16_t c, int al) const {
   const float r = w * .5f + 1;
   if (std::max(ax, bx) < (float)x0 - r || std::min(ax, bx) > (float)x1 + r || std::max(ay, by) < (float)y0 - r || std::min(ay, by) > (float)y1 + r) return;
@@ -39,14 +40,14 @@ void Lienzo::trazo(float ax, float ay, float bx, float by, float w, uint16_t c, 
   const int u0 = alto ? y0 : x0, u1 = alto ? y1 : x1, v0 = alto ? x0 : y0, v1 = alto ? x1 : y1;
   const float cabo = w > 2 ? w * .22f : 0;                   // las puntas se alargan un poco: en los codos no queda muesca
   const float a0 = ax - cabo, a1 = bx + cabo;
-  const int i0 = std::max(u0, (int)floorf(a0)), i1 = std::min(u1 - 1, (int)floorf(a1));
+  const int i0 = std::max(u0, piso(a0)), i1 = std::min(u1 - 1, piso(a1));
   const uint32_t col = abre(c);
   const int paso = alto ? h.w : 1, otro = alto ? 1 : h.w;
   for (int i = i0; i <= i1; ++i) {
     const float px = (float)i + .5f, y = ay + (clampf(px, ax, bx) - ax) * m, lado = std::min(1.f, std::min((float)(i + 1) - a0, a1 - (float)i));   // lo que cubre de esta columna
     if (lado <= 0) continue;
     const float lo = y - e, hi = y + e;
-    const int j0 = std::max(v0, (int)floorf(lo)), j1 = std::min(v1 - 1, (int)floorf(hi));
+    const int j0 = std::max(v0, piso(lo)), j1 = std::min(v1 - 1, piso(hi));
     const int F = lado < 1 ? (int)((float)fuerza * lado) : fuerza;
     uint16_t* q = h.px + i * paso + j0 * otro;
     for (int j = j0; j <= j1; ++j, q += otro) {

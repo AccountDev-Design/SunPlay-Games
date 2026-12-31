@@ -68,8 +68,8 @@ T, ss, y = C["metro"], *C["rail"]
 f = []
 for q in C["stations"]:
     f.append([f"Estación {q['name']}", f"{q['largo']:.0f}", f"{q['landen']:.0f}", f"{q['izq'][1] - q['izq'][0]:.1f} y {q['der'][0] - q['der'][1]:.1f}", "6 revisado", "sitio, largo, andenes y planta de la cubierta: OpenStreetMap; altura, forma de la cubierta y escaleras: estimadas"])
-f.append(["Viaducto principal", f"{T['eje'].length:.0f}", "", "9.2", "6 revisado", "trazado: OpenStreetMap; cabezal de 7,5 x 1,7 x 1,5 m: publicado; altura: estimada"])
-f.append(["Pilares", str(int((C['pilar'] >= 0).sum())), "", "", "5 construido", "uno por vano de 24 m; el sitio exacto de cada uno no consta en los datos: estimado"])
+f.append(["Viaducto principal", f"{T['eje'].length:.0f}", "", "9.2", "6 revisado", "trazado: OpenStreetMap; en el mundo, los 10 660 m de dentro del distrito; cabezal de 7,5 x 1,7 x 1,5 m: publicado; altura: estimada"])
+f.append(["Pilares", str(int((C['pilar'] >= 0).sum())), "", "", "5 construido", "uno por vano de 24 m; en el mundo, 446 (los otros quedan fuera del distrito) contando los 3 del ramal; el sitio exacto de cada uno no consta en los datos: estimado"])
 f.append(["Cola de vía al norte de Bayóvar", f"{T['nudo']:.0f}", "", "9.2", "6 revisado", "trazado: OpenStreetMap"])
 f.append(["Ramal de bajada al patio", f"{T['ramal'].length:.0f}", "", "5.0", "6 revisado", "trazado: OpenStreetMap; rasante: estimada, menos del 4 %"])
 f += [[f"Patio de Bayóvar, vía {i + 2}", f"{l.length:.0f}", "", "", "6 revisado", "trazado: OpenStreetMap"] for i, l in enumerate(T["patio"])]

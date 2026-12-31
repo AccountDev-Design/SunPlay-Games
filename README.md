@@ -20,7 +20,7 @@ fotogramas por segundo son una estimación, no una medida.
 > voces. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` a una memoria USB. Probado solo en simulación.
 
 > **Cuarto juego:** [GTA San Juan de Lurigancho Stories](docs/24_gta_sjl_stories.md), el distrito limeño a escala real y la vida de Mateo
-> Salazar en 62 misiones. Copia `sunplay/bin/gta-sjl-stories-1.0.0.spg` a una memoria USB. Probado solo en simulación.
+> Salazar en 62 misiones. Copia `sunplay/bin/gta-sjl-stories-1.1.0.spg` a una memoria USB. Probado solo en simulación.
 
 ## Llevarlo a la placa
 
@@ -87,6 +87,7 @@ pantalla.
 | [26 SJL: la historia](docs/26_gta_sjl_historia.md) | Personajes, 62 misiones, favores, decisiones y voces |
 | [27 SJL: memoria y rendimiento](docs/27_gta_sjl_rendimiento.md) | Tiempos estimados, PSRAM y banco de medida |
 | [28 SJL: qué se reutiliza](docs/28_gta_sjl_reutilizacion.md) | Auditoría, inventario, vecinos, tráfico, sonido y licencias |
+| [29 SJL: registro de cobertura](docs/29_gta_sjl_cobertura.md) | Qué hay construido de cada calle, barrio, negocio y estación, y qué falta |
 | [10 Criminalidad y policía](docs/10_criminalidad.md) | Reglas, pruebas y lo que falta probar en la placa |
 | [07 Arquitectura](docs/07_arquitectura.md) | Cómo está organizado el código y cómo ampliarlo |
 | [Registro](docs/registro.md) | Problemas con su solución, decisiones y checkpoints |

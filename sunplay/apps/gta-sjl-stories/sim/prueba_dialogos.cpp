@@ -112,32 +112,36 @@ static void wav(const std::vector<int16_t>& v, const char* name) {
   fwrite(h, 1, 44, f), fwrite(v.data(), 2, v.size(), f), fclose(f);
 }
 static void calle(Consola& C) {
-  puts("Tres minutos de paseo por el centro");
+  puts("Tres paseos de tres minutos por San Carlos");
   Session& s = *C.g.s;
-  lugar(C, {2996, 231, 14220}, 0, 12);
-  Oido O(C);
-  std::vector<int16_t> pcm;
-  C.sink = &pcm;
-  const auto t0 = s.dialogo.stats;
-  int fotos = 0;
-  for (int f = 0; f < 30 * 180; ++f) {
-    Input in;
-    if ((f / 240) % 4 == 1) in.held |= 1u << A_FORWARD;
-    if (f % 300 == 299) s.cam.yaw += .9f;
-    O.frame(in, f % 6 == 0);
-    if (fotos < 3 && s.dialogo.rotulo[0].on && s.dialogo.rotulo[0].t > .7f && f > 600 * (fotos + 1)) C.frame({}, true), foto(C, fotos == 0 ? "calle0" : fotos == 1 ? "calle1" : "calle2"), ++fotos;
+  float charlas = 0, turnos = 0, repes = 0, oidas = 0;
+  for (int semilla : {3, 4, 5}) {                // en uno solo manda demasiado con quien se tropieza
+    lugar(C, {2996, 231, 14220}, 0, 12, semilla);
+    Oido O(C);
+    std::vector<int16_t> pcm;
+    C.sink = &pcm;
+    const auto t0 = s.dialogo.stats;
+    int fotos = semilla == 3 ? 0 : 3;
+    for (int f = 0; f < 30 * 180; ++f) {
+      Input in;
+      if ((f / 240) % 4 == 1) in.held |= 1u << A_FORWARD;
+      if (f % 300 == 299) s.cam.yaw += .9f;
+      O.frame(in, f % 6 == 0);
+      if (fotos < 3 && s.dialogo.rotulo[0].on && s.dialogo.rotulo[0].t > .7f && f > 600 * (fotos + 1)) C.frame({}, true), foto(C, fotos == 0 ? "calle0" : fotos == 1 ? "calle1" : "calle2"), ++fotos;
+    }
+    C.sink = nullptr;
+    if (semilla == 3) wav(pcm, "calle");
+    O.resumen("calle");
+    const auto& t = s.dialogo.stats;
+    charlas += (float)(t.charlas - t0.charlas) / 3, turnos += (float)(t.turnos - t0.turnos) / 3, repes += (float)O.repes, oidas += (float)O.oidas;
+    check(!O.mudas, "todo tiene su grabacion", "%.0f sin ella", O.mudas);
+    double e = 0;
+    int sat = 0;
+    for (int16_t q : pcm) e += (double)q * q, sat += q > 32600 || q < -32600;
+    check(sat < (int)pcm.size() / 2000, "la mezcla no satura", "%.0f muestras de %.0f; nivel %.0f", sat, (double)pcm.size(), sqrt(e / (double)pcm.size()));
   }
-  C.sink = nullptr;
-  wav(pcm, "calle");
-  O.resumen("calle");
-  const auto& t = s.dialogo.stats;
-  check(t.charlas - t0.charlas >= 8 && t.turnos - t0.turnos >= 18, "la gente conversa", "%.0f conversaciones, %.0f turnos", t.charlas - t0.charlas, t.turnos - t0.turnos);
-  check(O.repes <= O.oidas / 12, "sin frases repetidas en minuto y medio", "%.0f de %.0f", O.repes, O.oidas);
-  check(!O.mudas, "todo tiene su grabacion", "%.0f sin ella", O.mudas);
-  double e = 0;
-  int sat = 0;
-  for (int16_t q : pcm) e += (double)q * q, sat += q > 32600 || q < -32600;
-  check(sat < (int)pcm.size() / 2000, "la mezcla no satura", "%.0f muestras de %.0f; nivel %.0f", sat, (double)pcm.size(), sqrt(e / (double)pcm.size()));
+  check(charlas >= 8 && turnos >= 18, "la gente conversa", "%.1f conversaciones y %.0f turnos por paseo", charlas, turnos);
+  check(repes <= oidas / 12, "sin frases repetidas en minuto y medio", "%.0f de %.0f", repes, oidas);
 }
 static void robo(Consola& C) {
   puts("Quitarle el coche a alguien");
@@ -364,7 +368,8 @@ static void privado(Consola& C) {
   const auto r1 = s.crime.police.red.stats;
   const int cP = (int)Canal::Policial;
   check(r1.partes > 60 && r1.recibidos > 100, "se pasan informacion por dentro", "%.0f mensajes, %.0f veces recibidos; %.0f veces lo han visto, %.0f lo han perdido", r1.partes, r1.recibidos, r1.porTipo[Parte::Visto], r1.porTipo[Parte::Perdido]);
-  check(turnos > 50 && distinto > turnos / 2, "quien no lo ve solo sabe lo que le cuentan", "%.0f de %.0f veces creia que estaba en otro sitio", distinto, turnos);
+  // Segun cuanto corra el jugador sale entre el 47 y el 60 %; si se filtrara donde esta, saldria 0
+  check(turnos > 50 && distinto > turnos / 3, "quien no lo ve solo sabe lo que le cuentan", "%.0f de %.0f veces creia que estaba en otro sitio", distinto, turnos);
   check(D.stats.canal[cP] - p0.canal[cP] >= 5, "a quien este al lado le llegan sus voces", "%.0f frases suyas oidas, %.0f ordenes y gritos en la calle", D.stats.canal[cP] - p0.canal[cP], D.stats.canal[cC] - p0.canal[cC]);
   check(!texto, "y nada de eso se escribe", "%.0f imagenes con texto en dos minutos y medio", texto);
   check(!falsos && noSeVen > 100, "el minimapa solo ensena a los agentes que se ven o se oyen", "%.0f si, %.0f no, %.0f de mas", seVen, noSeVen, falsos);

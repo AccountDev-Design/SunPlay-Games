@@ -41,6 +41,7 @@ const char* Helicoptero::nombre(St s) {
 }
 float Helicoptero::techo(V3 q, float r) const {
   const vi::Mundo& M = *vi::mundo;
+  if (r <= 9) return M.tejado(q.x, q.z, r);      // cerca, para posarse o soltar a alguien, hace falta el tejado de verdad
   float y = M.ground(q.x, q.z, 1e4f);
   for (int p = 0; p < vi::kPages; ++p) {
     const vi::Page& P = M.slot(p);

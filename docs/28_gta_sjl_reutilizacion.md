@@ -1,21 +1,30 @@
 # GTA San Juan de Lurigancho Stories: qué se reutiliza y qué es nuevo
 
 El juego es una tercera capa: GTA Retro P4 → GTA VI The Single Edition → SJL. Para cada archivo se usa el de SJL si existe; si no, el de GTA VI; si no, el
-común. Lo decide `sunplay/apps/gta-sjl-stories/fuentes.mk`. **No se ha modificado ningún archivo de los otros juegos, del motor ni de SunPlay OS.**
+común. Lo decide `sunplay/apps/gta-sjl-stories/fuentes.mk`.
+
+La 1.0.0 no modificó ningún archivo ajeno. **La 1.1.0 sí toca cinco cosas compartidas**, todas por los dos errores que no dejaban abrir o guardar:
+
+| Archivo | Cambio | A quién afecta |
+|---|---|---|
+| `sunplay/sdk/module.ld`, `core/include/gp4/frio.h`, `core/src/gfx.cpp`, `sunplay/apps/gta-vi-single/motor/relleno.cpp` | Tablas de poco uso, de la memoria interna a la PSRAM. Es el arreglo que GTA VI ya tiene en su rama `claude/vibrant-ride-4pwlco` | A GTA VI, cuando se vuelva a construir. Su paquete publicado no cambia |
+| `sunplay/os/saves/`, `os/games/`, `os/system/` | Si la memoria interna está llena, las partidas van a la unidad del juego; y mensajes que dicen qué falla | A todos los juegos, al grabar el firmware nuevo |
 
 ## Auditoría
 
 De las 28.336 líneas de juego de GTA VI, **26.704 se usan tal cual (el 94 %)**: 83 archivos enteros y la mayor parte de otros 49 que SJL sustituye.
 
+Los porcentajes se midieron en la 1.0.0.
+
 | Sistema | Reutilizado | Nuevo o cambiado |
 |---|---|---|
 | Dibujo, luces, cielo, clima | Todo | Las filas que tapan las franjas de cine no se pintan |
 | Animaciones, ragdoll, puertas, física, daños | Todo | La mototaxi: tres ruedas y pasajeros detrás |
-| Interfaz, menús, minimapa, iconos | 93 % | Una sola resolución, soles, abreviaturas *Av.*, *Jr.*, página de favores y de la Línea 1 |
-| Delitos, estrellas, persecuciones, detención | 98 % | Quedarse quieto sirve para entregarse aunque te empujen |
+| Interfaz, menús, minimapa, iconos | 93 % | Una sola resolución, soles, abreviaturas *Av.*, *Jr.*, página de favores y de la Línea 1. Mapa vectorial |
+| Delitos, estrellas, persecuciones, detención | 98 % | Quedarse quieto sirve para entregarse aunque te empujen. Fuerza limitada con un menor. El helicóptero mide los tejados casa por casa |
 | Tráfico y carriles | 89 % | Cruces de hasta ocho calles, calles estrechas, y atascos que se deshacen solos |
 | Vecinos, multitud, diálogos | 97 % | Acera según la calle; un vecino distinto en cada parte del distrito |
-| Mundo, carga y colisiones | 60 a 90 % | Páginas para un mapa diez veces mayor |
+| Mundo, carga y colisiones | 60 a 90 % | Páginas para un mapa diez veces mayor, estaciones por las que se camina, letreros con nombres reales |
 | Guardado | 99 % | Edad de Mateo, 62 misiones y favores. Carpeta e identificador propios |
 | GPS global, Línea 1 | — | Nuevos |
 | Mapa, protagonista, historia, misiones, voces, uniformes y patrulleros | **Nada** | Todo nuevo |
@@ -33,7 +42,7 @@ De las 28.336 líneas de juego de GTA VI, **26.704 se usan tal cual (el 94 %)**:
 | Texturas | Ladrillo, calamina, rejas, portones, pistas parchadas, losa | Repintadas por código |
 | Música y efectos | De GTA VI | |
 
-Los modelos no llevan marcas reales.
+Los vehículos no llevan marcas reales. Los trenes son los dos de la Línea 1. Los letreros sí llevan el nombre de establecimientos reales, sin sus logotipos.
 
 ## Vecinos
 

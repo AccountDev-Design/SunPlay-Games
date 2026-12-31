@@ -128,6 +128,10 @@ st_tree, st_w = STRtree([l for l, *_ in stairs]), {"steps": 1.2, "pedestrian": 1
 e_tree, n_tree = STRtree(line), STRtree(shapely.points(nodes))
 LK = {"park": (M_PARK, G_PARK), "pitch": (M_PITCH, G_PITCH), "school": (M_CONCRETE, G_CONCRETE), "plaza": (M_PLAZA, G_PLAZA), "cemetery": (M_PARK, G_PARK), "medical": (M_CONCRETE, G_CONCRETE), "retail": (M_CONCRETE, G_CONCRETE)}
 land = [(k, g, n) for k, g, n in B["land"] if k in LK and g.area > 25 and not (k == "park" and g.area > 400000)]
+# Alrededor de las bocas de cada estacion, la berma es una explanada de losas: por alli se entra y se sale
+for q in C["stations"]:
+    m_ = q["s"]
+    land.append(("plaza", shapely.ops.substring(axis, q["anden"] - q["landen"] / 2 - 34, q["anden"] + q["landen"] / 2 + 34).buffer(9, cap_style="flat"), "estacion"))
 land.sort(key=lambda q: {"school": 0, "medical": 0, "retail": 0, "cemetery": 1, "park": 2, "plaza": 3, "pitch": 4}[q[0]])
 l_tree = STRtree([g for _, g, _ in land])
 river = shapely.union_all([g if "Polygon" in g.geom_type else g.buffer(5) for k, g, _ in B["water"] if k in ("river", "stream", "pond") or (k == "canal" and g.length > 300)]).intersection(box(0, 0, W, D))
@@ -279,16 +283,25 @@ muros += [(q.exterior, 2) for g in patio_ for q in pieces(g)]
 solidas = STRtree(shapely.polygons([[(x[i] + sx * fz[i] * w_[i] / 2 + sz * fx[i] * d_[i] / 2, z[i] - sx * fx[i] * w_[i] / 2 + sz * fz[i] * d_[i] / 2) for sx, sz in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for i in range(M)]))
 vivas = np.nonzero(~gone)[0]
 corr = linea1.corredor(C["metro"], C["stations"])
-nm_, muro_de = 0, {}
+nm_, muro_de, portones = 0, {}, 0
+puertas = STRtree([q for q, _ in B["infra"]["gate"]])
 for g, tipo in muros:
     libre = g.simplify(.6)
     if not shapely.contains(P, libre):
         continue
-    for i in solidas.query(libre.buffer(1.2)):
-        if not gone[i]:
-            libre = shapely.difference(libre, solidas.geometries[i].buffer(.35))
-    for i in [i for i in e_tree.query(libre.buffer(9)) if K[i] <= 5]:
-        libre = shapely.difference(libre, line[i].buffer(hw[i] + min(.9, sw[i]) + .2, cap_style="flat"))
+    cerco, largo_ = libre.is_ring, libre.length
+    for i in puertas.query(libre.buffer(2)):               # las puertas que trae el dato
+        libre = shapely.difference(libre, puertas.geometries[i].buffer(2.1))
+    for i in [i for i in e_tree.query(libre.buffer(9)) if K[i] <= 5]:   # con el remate redondo: una calle que muere en un muro es una entrada
+        libre = shapely.difference(libre, line[i].buffer(hw[i] + min(.9, sw[i]) + .2))
+    casas_ = [solidas.geometries[i] for i in solidas.query(libre.buffer(1.2)) if not gone[i]]
+    if cerco and tipo != 2 and libre.length > largo_ - 2:  # cerrado del todo: el porton, en el punto libre mas cercano a una calle
+        q = shapely.line_interpolate_point(g, np.arange(1, largo_, 1.5))
+        lejos = shapely.distance(q, line[e_tree.query_nearest(q, all_matches=False)[1]]) + 1e3 * (shapely.distance(q, shapely.union_all(casas_)) < 2.6 if casas_ else 0)
+        libre = shapely.difference(libre, q[int(np.argmin(lejos))].buffer(1.9))
+        portones += 1
+    for h_ in casas_:
+        libre = shapely.difference(libre, h_.buffer(.35))
     libre = shapely.difference(libre, corr)
     for l in [q for q in getattr(shapely.line_merge(libre) if libre.geom_type == "MultiLineString" else libre, "geoms", [libre]) if q.geom_type in ("LineString", "LinearRing") and q.length > 2]:
         c = shapely.get_coordinates(l)
@@ -308,7 +321,7 @@ for g, tipo in muros:
                 muro_de.setdefault((id(g), tipo), []).append((float(np.hypot(*w)), len(add["x"]), m_, f_, L_ / n_))
                 extra(m_[0], m_[1], L_ / n_, 1.0, f_, "Muro", 1, lk=tipo)
                 nm_ += 1
-say("muros:", nm_, "tramos")
+say("muros:", nm_, "tramos; portones estimados:", portones)
 keep = ~gone
 POI_I = {p["i2"] for p in pois if p["i2"] >= 0}
 cols = dict(x=x, z=z, w=w_, d=d_, fx=fx, fz=fz, st=style, fl=fl, look=look, sign=sign, seed=seed)
@@ -510,6 +523,7 @@ def sin_peto(a, b, otro, medio):
     return 64 if (q.x - m.x) * d[1] - (q.y - m.y) * d[0] > 0 else 128
 
 
+bajo_techo = lambda s: any(abs(s - q["s"]) < q["largo"] / 2 + 1 for q in stations)   # en la estacion el hilo cuelga de la cubierta: sin postes
 en_anden = lambda s: 64 | 128 if any(abs(s - q["s"] - q["anden"]) < q["landen"] / 2 - 2 for q in stations) else 0
 
 
@@ -905,7 +919,7 @@ def page(k):
         prop(g.x, g.y, "Tank", 0, 1.6, force=True)
     for kk, g, _ in lk:
         q = inter(g, S)
-        if q.is_empty or kk not in ("park", "cemetery", "plaza"):
+        if q.is_empty or kk not in ("park", "cemetery", "plaza") or _ == "estacion":
             continue
         pp = shapely.prepared.prep(q.buffer(-1.6))
         for _ in range(int(min(q.area / 95, 90))):
@@ -928,7 +942,7 @@ def page(k):
             a, b = axis.interpolate(ss[j]), axis.interpolate(ss[j + 1])
             if inS((a.x + b.x) / 2, (a.y + b.y) / 2):
                 f = C["pilar"][j]
-                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], linea1.ANCHO, linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
+                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], linea1.ANCHO, linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 and not bajo_techo(ss[j]) else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
     for n_, (pts, sv, sube) in enumerate(C["patio"]):
         for j in range(len(pts) - 1):
             a, b = pts[j], pts[j + 1]

@@ -290,6 +290,19 @@ static bool lejos(const PCasa& q, const Page& P, float x, float z, float r) {
   const float u = q.floors & 128 ? .5f : .125f, w = (float)q.w * u, d = (float)q.d * u, dx = P.X + (float)q.x * (1 / 64.f) - x, dz = P.Z + (float)q.z * (1 / 64.f) - z, R = r + w + d;
   return dx * dx + dz * dz > (w * w + d * d) + r * (r + 2 * (w + d)) && dx * dx + dz * dz > R * R * .5f;
 }
+float Mundo::tejado(float x, float z, float r) const {
+  float y = ground(x, z, 1e4f);
+  cerca(x - r, z - r, x + r, z + r, [&](int id, const PCasa& q, const Page& P) {
+    if (lejos(q, P, x, z, r)) return false;
+    const Building b = casa(id);
+    const V3 a = b.local({x, 0, z});
+    Box c[kMaxBoxes];
+    const int n = layout(b, c);
+    for (int i = 0; i < n; ++i) if (c[i].y1 > y && a.x > c[i].x0 - r && a.x < c[i].x1 + r && a.z > c[i].z0 - r && a.z < c[i].z1 + r) y = c[i].y1;
+    return false;
+  });
+  return y;
+}
 bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   bool hit = false;
   const float lo = p.y + .45f, hi = p.y + h;

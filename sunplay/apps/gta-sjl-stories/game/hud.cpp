@@ -107,63 +107,98 @@ void Game::subtitles() {
   if (cfg.subtitles) s->dialogo.draw(art, cfg.subSize, cfg.subBack, film.playing());
 }
 // Minimapa: gira con la camara (o con el norte arriba). Sin letras.
-void Game::minimap(float X, float Y, float WW, float HH, float dt) {
-  const V3 p = s->where();
-  const Camera cam = s->cam.camera();
-  const float a = cam.at.x - cam.eye.x, b = cam.at.z - cam.eye.z, l = sqrtf(a * a + b * b);
-  const float fx = cfg.mapNorth ? 0 : l > .01f ? a / l : 0, fz = cfg.mapNorth ? -1 : l > .01f ? b / l : 1;  // adelante; la derecha es (-fz, fx)
-  static float zoom = 3;
-  const float want = s->player.car() >= 0 ? 3.1f + clampf(fabsf(s->player.speed()) / 40, 0, 1) * 2.6f : 2.1f;  // metros por unidad
-  zoom += (want - zoom) * fminf(1, dt * 2);
-  const int x0 = art.u(X), y0 = art.u(Y), w = art.u(X + WW) - x0, h = art.u(Y + HH) - y0;
-  const float mpp = zoom / art.k();
-  const int cx = w / 2, cy = s->player.car() >= 0 && !cfg.mapNorth ? h * 2 / 3 : h / 2;
+// El plano pequeno se dibuja en dos imagenes, primero el suelo y despues las calles, en un lienzo aparte; cada imagen copia el ultimo terminado. Lo que
+// va encima (ruta, marcas, policia) se coloca con la posicion y el giro de ese plano, asi que nada baila. Son 15 planos por segundo y la mitad de coste
+namespace {
+struct Plano { V3 p; float fx, fz, mpp; int cx, cy, w, h; };
+constexpr int kPlanoMax = 104 * 70;
+GP4_FRIO uint16_t planoPx[2][kPlanoMax];
+GP4_FRIO Plano plano[2];
+int planoVe = 0, planoPaso = 0;                  // cual se ve; que toca dibujar en el otro: 0 suelo, 1 calles
+float planoT = -1;
+void planoSuelo(const WorldData& W, const Plano& q, uint16_t* px) {
   // Lo cargado se pinta con el suelo de verdad, celda a celda; mas alla, con el plano del distrito
   static const uint16_t Suelo[16] = {rgb(120, 104, 82), rgb(96, 84, 68), rgb(196, 194, 200), rgb(210, 208, 214), rgb(128, 124, 122), rgb(140, 134, 126), rgb(92, 134, 80), rgb(88, 84, 86), rgb(112, 110, 112), rgb(64, 108, 140), rgb(74, 70, 76), rgb(170, 160, 146), rgb(146, 132, 106), rgb(92, 134, 80), rgb(34, 36, 42), rgb(76, 126, 110)};
   const vi::Page* page = nullptr;
-  for (int j = 0; j < h; ++j) {
-    const float t = (float)(cy - j);
-    const int cut = j == 0 || j == h - 1 ? 1 : 0;
-    float wx = p.x + (fz * (float)(cx - cut) + fx * t) * mpp, wz = p.z + (-fx * (float)(cx - cut) + fz * t) * mpp;
-    uint16_t *o = h_.px + (y0 + j) * h_.w + x0 + cut, *const e = o + w - cut * 2;
-    for (; o != e; ++o, wx -= fz * mpp, wz += fx * mpp) {
+  for (int j = 0; j < q.h; ++j) {
+    const float t = (float)(q.cy - j), sx = q.fz * q.mpp, sz = q.fx * q.mpp;
+    float wx = q.p.x + q.fz * (float)q.cx * q.mpp + q.fx * t * q.mpp, wz = q.p.z - q.fx * (float)q.cx * q.mpp + q.fz * t * q.mpp;
+    for (uint16_t *o = px + j * q.w, *const e = o + q.w; o != e; ++o, wx -= sx, wz += sz) {
       if (!page || wx < page->X || wz < page->Z || wx >= page->X + kBigSize || wz >= page->Z + kBigSize) page = vi::mundo->pageAt(wx, wz);
-      if (!page) { *o = world_->mapAt((int)(wx * (1 / kMapScale)), (int)(wz * (1 / kMapScale))); continue; }
+      if (!page) { *o = W.mapAt((int)(wx * (1 / kMapScale)), (int)(wz * (1 / kMapScale))); continue; }
       const uint32_t k = (uint32_t)((int)((wz - page->Z) * (1 / vi::kCell)) * vi::kSecCells + (int)((wx - page->X) * (1 / vi::kCell)));
       *o = Suelo[page->cell[k >> 1] >> ((k & 1) << 2) & 15];
     }
   }
+}
+// Las calles cargadas, trazadas con su ancho y el borde suavizado: el suelo por casillas solo pone el color de fondo
+void planoCalles(const WorldData& W, const Plano& q, uint16_t* px) {
+  const Lienzo L{Hud{px, q.w, q.h}, 0, 0, q.w, q.h};
+  const float inv = 1 / q.mpp, a = -q.fz * inv, b = q.fx * inv, c = -q.fx * inv, d = -q.fz * inv;
+  auto put = [&](float wx, float wz, float& sx, float& sy) { wx -= q.p.x, wz -= q.p.z, sx = (float)q.cx + a * wx + b * wz, sy = (float)q.cy + c * wx + d * wz; };
+  const float lx = (float)std::max(q.cx, q.w - q.cx), ly = (float)std::max(q.cy, q.h - q.cy), R = sqrtf(lx * lx + ly * ly) * q.mpp;   // hasta la esquina mas alejada
+  uint16_t ve[260];
+  int n = 0;
+  for (int e = 0; e < WorldData::nedge && n < 260; ++e) {
+    const WEdge& E = W.edge[e];
+    if (!E.npt) continue;
+    const WPt *u = W.pt + E.firstPt, *z = u + E.npt - 1;
+    const float r = R + E.hw + 4;
+    if (std::max(u->x, z->x) < q.p.x - r || std::min(u->x, z->x) > q.p.x + r || std::max(u->z, z->z) < q.p.z - r || std::min(u->z, z->z) > q.p.z + r) continue;
+    ve[n++] = (uint16_t)e;
+  }
+  for (int pasada = 0; pasada < 2; ++pasada)
+    for (int k = 0; k < n; ++k) {
+      const WEdge& E = W.edge[ve[k]];
+      const WPt *u = W.pt + E.firstPt, *z = u + E.npt - 1;
+      const uint16_t color = pasada ? E.cls == WC_AVENUE ? rgb(232, 206, 134) : E.cls == WC_RURAL ? rgb(176, 160, 136) : rgb(204, 202, 210) : rgb(60, 58, 66);
+      const float g = fmaxf(E.hw * 2 * inv, 1.6f) + (pasada ? 0 : 1.6f);
+      float ax, ay, bx, by;
+      put(u->x, u->z, ax, ay);
+      for (++u; u <= z; ++u, ax = bx, ay = by) put(u->x, u->z, bx, by), L.trazo(ax, ay, bx, by, g, color);
+    }
+  // Linea 1, por encima de todo: linea, ramal y patio
+  auto via = [&](const WRail& u, const WRail& v, float g) {
+    if (fabsf(u.x - q.p.x) > R + 30 || fabsf(u.z - q.p.z) > R + 30) return;
+    float ax, ay, bx, by;
+    put(u.x, u.z, ax, ay), put(v.x, v.z, bx, by), L.trazo(ax, ay, bx, by, g, rgb(60, 200, 130));
+  };
+  for (int i = 0; i + 1 < W.nrail; ++i) via(W.rail[i], W.rail[i + 1], fmaxf(2.f, 5 * inv));
+  for (int i = 0; i + 1 < W.nvia; ++i) if (W.via[i + 1].s > W.via[i].s) via(W.via[i], W.via[i + 1], 1.2f);
+}
+}  // namespace
+void Game::minimap(float X, float Y, float WW, float HH, float dt) {
+  const V3 yo = s->where();
+  const Camera cam = s->cam.camera();
+  const float a = cam.at.x - cam.eye.x, b = cam.at.z - cam.eye.z, l = sqrtf(a * a + b * b);
+  static float zoom = 3;
+  const float want = s->player.car() >= 0 ? 3.1f + clampf(fabsf(s->player.speed()) / 40, 0, 1) * 2.6f : 2.1f;  // metros por unidad
+  zoom += (want - zoom) * fminf(1, dt * 2);
+  const int x0 = art.u(X), y0 = art.u(Y), w = art.u(X + WW) - x0, h = std::min(art.u(Y + HH) - y0, kPlanoMax / w);
+  // adelante es (fx, fz); la derecha, (-fz, fx)
+  const Plano ya{yo, cfg.mapNorth ? 0 : l > .01f ? a / l : 0, cfg.mapNorth ? -1 : l > .01f ? b / l : 1, zoom / art.k(), w / 2, s->player.car() >= 0 && !cfg.mapNorth ? h * 2 / 3 : h / 2, w, h};
+  const Plano& antes = plano[planoVe];
+  if (planoT < 0 || time_ < planoT || time_ - planoT > .2f || antes.w != w || antes.h != h || antes.cy != ya.cy || flat(antes.p, yo) > 30) {   // recien abierto, o un salto: entero
+    plano[planoVe] = ya, planoPaso = 0;
+    planoSuelo(*world_, ya, planoPx[planoVe]), planoCalles(*world_, ya, planoPx[planoVe]);
+  } else if (const int o = planoVe ^ 1; !planoPaso)
+    plano[o] = ya, planoSuelo(*world_, ya, planoPx[o]), planoPaso = 1;
+  else
+    planoCalles(*world_, plano[o], planoPx[o]), planoVe = o, planoPaso = 0;
+  planoT = time_;
+  for (int j = 0; j < h; ++j) {
+    const int cut = j == 0 || j == h - 1 ? 1 : 0;
+    memcpy(h_.px + (y0 + j) * h_.w + x0 + cut, planoPx[planoVe] + j * w + cut, (size_t)(w - cut * 2) * 2);
+  }
+  const Plano& q_ = plano[planoVe];
+  const V3 p = q_.p;
+  const float fx = q_.fx, fz = q_.fz, mpp = q_.mpp;
+  const int cx = q_.cx, cy = q_.cy;
   auto put = [&](float wx, float wz, float& sx, float& sy) {
     const float dx = (wx - p.x) / mpp, dz = (wz - p.z) / mpp;
     sx = (float)cx - fz * dx + fx * dz, sy = (float)cy - fx * dx - fz * dz;
     return sx >= 0 && sy >= 0 && sx < (float)w && sy < (float)h;
   };
-  // Las calles cargadas, trazadas con su ancho y el borde suavizado: el suelo por casillas solo pone el color de fondo
-  {
-    const Lienzo L{h_, x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1};
-    const float lejos = (float)(w + h) * mpp * .6f;
-    for (int pasada = 0; pasada < 2; ++pasada)
-      for (int e = 0; e < WorldData::nedge; ++e) {
-        const WEdge& E = world_->edge[e];
-        if (!E.npt) continue;
-        const WPt *a = world_->pt + E.firstPt, *z = a + E.npt - 1;
-        if ((a->x < p.x - lejos && z->x < p.x - lejos) || (a->x > p.x + lejos && z->x > p.x + lejos) || (a->z < p.z - lejos && z->z < p.z - lejos) || (a->z > p.z + lejos && z->z > p.z + lejos)) continue;
-        const uint16_t c = pasada ? E.cls == WC_AVENUE ? rgb(232, 206, 134) : E.cls == WC_RURAL ? rgb(176, 160, 136) : rgb(204, 202, 210) : rgb(60, 58, 66);
-        const float g = fmaxf(E.hw * 2 / mpp, 1.6f) + (pasada ? 0 : 1.6f);
-        float ax, ay, bx, by;
-        put(a->x, a->z, ax, ay);
-        for (++a; a <= z; ++a, ax = bx, ay = by) put(a->x, a->z, bx, by), L.trazo(ax + (float)x0, ay + (float)y0, bx + (float)x0, by + (float)y0, g, c);
-      }
-    // Linea 1, por encima de todo: linea, ramal y patio
-    auto via = [&](const WRail& u, const WRail& v, float g) {
-      if (fabsf(u.x - p.x) > lejos + 30 || fabsf(u.z - p.z) > lejos + 30) return;
-      float ax, ay, bx, by;
-      put(u.x, u.z, ax, ay), put(v.x, v.z, bx, by);
-      L.trazo(ax + (float)x0, ay + (float)y0, bx + (float)x0, by + (float)y0, g, rgb(60, 200, 130));
-    };
-    for (int i = 0; i + 1 < world_->nrail; ++i) via(world_->rail[i], world_->rail[i + 1], fmaxf(2.f, 5 / mpp));
-    for (int i = 0; i + 1 < world_->nvia; ++i) if (world_->via[i + 1].s > world_->via[i].s) via(world_->via[i], world_->via[i + 1], 1.2f);
-  }
   const Gps& g = s->gps;
   if (g.on && g.n > 1) {  // ruta: gruesa, recortada al recuadro
     const Lienzo L{h_, x0 + 1, y0 + 1, x0 + w - 1, y0 + h - 1};

@@ -17,7 +17,7 @@ salen también los textos que se graban.
 | Edad | Misiones | Qué cambia |
 |---|---|---|
 | 9 años | 1 a 3 | Cuerpo y voz de niño. No conduce, no pelea y no lleva nada en la mano |
-| Adolescente | 4 a 9 | Otro cuerpo y otra voz. Tampoco conduce ni pelea |
+| Adolescente, 16 años | 4 a 9 | Otro cuerpo y otra voz. Ya puede pelear con cualquiera, y la policía responde: hasta tres estrellas y siempre con las manos o el bastón, nunca con pistola. Todavía no conduce ni lleva armas |
 | Adulto | 10 en adelante | Todo abierto |
 
 De la 23 a la 29 está en el **Centro de reinserción**, un lugar inventado que no existe en el mapa: solo se llega por la historia.

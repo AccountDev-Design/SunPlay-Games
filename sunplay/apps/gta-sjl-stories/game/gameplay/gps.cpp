@@ -44,13 +44,38 @@ void Gps::start(V3 p, float heading, bool driving) {
   const V3 f{sinF(heading), 0, cosF(heading)};
   float best = 1e18f;
   from_ = -1;
+  // En una calle de un solo sentido, siempre por el cruce hacia el que va, mire a donde mire el coche: si no, al maniobrar la ruta cambiaba de lado a cada rato
+  V3 sale = p;
+  bool unica = false, delante = false;           // delante: el destino esta mas alla en esta misma calle
+  if (float s, st; driving) {
+    if (const int e = w_->nearestEdge(p.x, p.z, 12, &s, nullptr, p.y); e >= 0 && w_->edge[e].oneway && s > 8 && w_->edge[e].len - s > 8) {
+      const WPt& q = w_->pt[w_->edge[e].firstPt + w_->edge[e].npt - 1u];
+      sale = {q.x, q.y, q.z}, unica = true, delante = w_->nearestEdge(to.x, to.z, 30, &st) == e && st > s;
+    }
+  }
   for (int i = 0; i < w_->ngnode; ++i) {
-    const float dx = gx(w_->gnode[i]) - p.x, dz = gz(w_->gnode[i]) - p.z, d2 = dx * dx + dz * dz;
+    const float dx = gx(w_->gnode[i]) - sale.x, dz = gz(w_->gnode[i]) - sale.z, d2 = dx * dx + dz * dz;
     if (d2 > 400 * 400) continue;
-    const float d = sqrtf(d2), k = d * (driving && d > 6 ? 1.6f - .6f * (dx * f.x + dz * f.z) / d : 1);
+    const float d = sqrtf(d2), k = d * (driving && !unica && d > 6 ? 1.6f - .6f * (dx * f.x + dz * f.z) / d : 1);
     if (k < best) best = k, from_ = i;
   }
-  goal_ = w_->nearestNode(to.x, to.z);
+  if (to.x != meta_.x || to.z != meta_.z) {      // el mismo destino, el mismo cruce: no se busca otra vez
+    meta_ = to;
+    goal_ = w_->nearestNode(to.x, to.z);
+    // Si el cruce mas cercano es el fondo de un callejon, puede haber un muro entre los dos: mejor la calle que pasa por delante
+    if (goal_ >= 0 && first_[goal_ + 1] - first_[goal_] == 1) {
+      const auto lejos = [&](float x, float z) { return (x - to.x) * (x - to.x) + (z - to.z) * (z - to.z); };
+      float cerca = lejos(gx(w_->gnode[goal_]), gz(w_->gnode[goal_]));
+      for (int e = 0, fondo = goal_; e < w_->ngedge; ++e) {
+        const WGEdge& E = w_->gedge[e];
+        if (E.a == fondo || E.b == fondo) continue;
+        const float ax = gx(w_->gnode[E.a]), az = gz(w_->gnode[E.a]), ux = gx(w_->gnode[E.b]) - ax, uz = gz(w_->gnode[E.b]) - az;
+        const float t = clampf(((to.x - ax) * ux + (to.z - az) * uz) / fmaxf(ux * ux + uz * uz, 1e-6f), 0, 1), d = lejos(ax + ux * t, az + uz * t);
+        if (d < cerca) cerca = d, goal_ = t < .5f ? E.a : E.b;
+      }
+    }
+  }
+  if (delante) goal_ = from_, meta_ = {-1, 0, -1};
   busca_ = from_ >= 0 && goal_ >= 0;
   if (!busca_) return;
   turno_ = mia_ = this;
@@ -82,6 +107,17 @@ bool Gps::step(int budget) {
   }
   return false;
 }
+int Gps::codos(int e, bool vuelta, Pt out[2]) const {
+  int lo = 0, hi = w_->ncurva;
+  while (lo < hi) { const int m = (lo + hi) / 2; if (w_->curva[m].tramo < e) lo = m + 1; else hi = m; }
+  if (lo >= w_->ncurva || w_->curva[lo].tramo != e) return 0;
+  const WCurva& q = w_->curva[lo];
+  const WGNode &a = w_->gnode[w_->gedge[e].a], &b = w_->gnode[w_->gedge[e].b];
+  const float ax = gx(a), az = gz(a), ux = gx(b) - ax, uz = gz(b) - az;
+  const Pt p{ax + ux / 3 + (float)q.ax * .75f, az + uz / 3 + (float)q.az * .75f}, r{ax + ux * 2 / 3 + (float)q.bx * .75f, az + uz * 2 / 3 + (float)q.bz * .75f};
+  out[0] = vuelta ? r : p, out[1] = vuelta ? p : r;
+  return 2;
+}
 void Gps::finish() {
   suelta(), n = 0, first = 0;
   if (goal_ != from_ && !(done_[goal_ >> 3] >> (goal_ & 7) & 1)) {    // sin camino: al menos, hacia donde queda
@@ -89,7 +125,8 @@ void Gps::finish() {
     return;
   }
   int len = 1;
-  for (int u = goal_; u != from_; ++len) { const WGEdge& E = w_->gedge[prev_[u]]; u = E.a == u && E.b != u ? E.b : E.a; }
+  Pt k[2];
+  for (int u = goal_; u != from_; ++len) { const int e = prev_[u]; len += codos(e, false, k); const WGEdge& E = w_->gedge[e]; u = E.a == u && E.b != u ? E.b : E.a; }
   // Si no cabe entera, se guarda el principio: al avanzar se vuelve a calcular
   const int most = kMaxLine - 2, skip = len > most ? len - most : 0;
   n = len - skip + 1;
@@ -97,12 +134,15 @@ void Gps::finish() {
   for (;;) {
     if (s++ >= skip) line[i] = {gx(w_->gnode[u]), gz(w_->gnode[u])}, name_[i] = u == from_ ? (uint16_t)0 : w_->gedge[prev_[u]].name, --i;
     if (u == from_ || i < 1) break;
-    const WGEdge& E = w_->gedge[prev_[u]];
+    const int e = prev_[u];
+    const WGEdge& E = w_->gedge[e];
     u = E.a == u && E.b != u ? E.b : E.a;
+    for (int c = codos(e, E.a != u, k); c-- > 0 && i > 0;) if (s++ >= skip) line[i] = k[c], name_[i] = E.name, --i;
+    if (i < 1) break;
   }
   line[0] = {at_.x, at_.z}, name_[0] = 0;
   if (!skip && n < kMaxLine) {                   // el ultimo cruce puede quedar pasado el destino: se corta delante de el
-    if (n > 2) {
+    if (n > 1) {
       const Pt a = line[n - 2], b = line[n - 1];
       const float dx = b.x - a.x, dz = b.z - a.z, l2 = dx * dx + dz * dz, t = l2 > 1 ? ((to.x - a.x) * dx + (to.z - a.z) * dz) / l2 : 1;
       if (t < 1 && fabsf((to.x - a.x) * dz - (to.z - a.z) * dx) < 25 * sqrtf(l2)) { if (t > 0) line[n - 1] = {a.x + dx * t, a.z + dz * t}; else --n; }

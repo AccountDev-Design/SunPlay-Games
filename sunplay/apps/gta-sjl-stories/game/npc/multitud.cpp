@@ -692,13 +692,16 @@ bool Multitud::promote(int i, Crowd& C, const Crowd::Context& c, bool force) {
   (void)c;
   return true;
 }
+// Quien esta en otro nivel (en el anden, y el jugador en la calle, o al reves) cuenta como si estuviera 14 m mas lejos: los personajes completos son pocos, y son
+// para quien se puede tocar y oir. Los de arriba se siguen viendo, en su version sencilla
+static float otroNivel(const V3& p, const V3& yo) { return fabsf(p.y - yo.y) > 3.5f ? 14.f : 0.f; }
 bool Multitud::demote(int i, Crowd& C, float out) {
   const Crowd::Context& c = ctx_;
   const bool walking = c.playerCar < 0;
   const bool force = out <= 0;                   // hace falta el hueco: vale casi cualquiera, tambien quien huye
   auto ok = [&](const Ped& p) {
     if (!p.on || p.folk < 0 || p.role != Role::Civil || p.foe != kNobody || p.stay || p.extra || p.caido >= 0 || p.hp < 60 || p.mine || p.st == PedDo::Down) return false;
-    if (!force && (flat(p.p, c.focus) < out || (walking && flat(p.p, c.camera) < out) || p.scare > .2f || p.mute > 0 || p.stage)) return false;
+    if (!force && (flat(p.p, c.focus) + otroNivel(p.p, c.focus) < out || (walking && flat(p.p, c.camera) + otroNivel(p.p, c.focus) < out) || p.scare > .2f || p.mute > 0 || p.stage)) return false;
     if (force && (p.st == PedDo::Panic || p.st == PedDo::Flee || p.st == PedDo::Watch || p.st == PedDo::Call || p.st == PedDo::Shelter || p.st == PedDo::Cower || p.st == PedDo::Startle || p.st == PedDo::Dodge)) return true;
     return p.st == PedDo::Walk || p.st == PedDo::Corner || p.st == PedDo::WaitCross || p.st == PedDo::Cross || p.st == PedDo::Idle || p.st == PedDo::Talk || p.st == PedDo::Sit || p.st == PedDo::Roam || p.st == PedDo::With;
   };
@@ -765,14 +768,14 @@ void Multitud::exchange(const Crowd::Context& c, Crowd& C) {
   for (int z = 0; z < 2; ++z) {
     int best = -1;
     float bd = in;
-    for (int i = 0; i < top_; ++i) if (g[i].folk >= 0 && g[i].d < bd) bd = g[i].d, best = i;
+    for (int i = 0; i < top_; ++i) if (g[i].folk >= 0 && g[i].d < bd) if (const float d = g[i].d + otroNivel(g[i].p, c.focus); d < bd) bd = d, best = i;
     if (best < 0) return;
     if (g[best].lead >= 0) best = g[best].lead;
     if (n + g[best].n > most + 2) {              // no caben mas: si esta encima, deja el sitio el que este mas lejos
       if (bd > 5) return;
       int far = -1;
       float fd = fmaxf(bd + 5, 12);
-      for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = C.ped[i]; p.on && p.lead < 0 && flat(p.p, c.focus) > fd) fd = flat(p.p, c.focus), far = i;
+      for (int i = 0; i < Crowd::kMax; ++i) if (const Ped& p = C.ped[i]; p.on && p.lead < 0 && flat(p.p, c.focus) + otroNivel(p.p, c.focus) > fd) fd = flat(p.p, c.focus) + otroNivel(p.p, c.focus), far = i;
       if (far < 0 || !demote(far, C, bd + 4)) return;
     }
     if (!promote(best, C, c)) return;

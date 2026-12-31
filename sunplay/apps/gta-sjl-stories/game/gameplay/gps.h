@@ -35,6 +35,7 @@ class Gps {
   bool step(int budget);    // true: ha terminado, con ruta o sin ella
   void finish();
   void push(int node, uint32_t f);
+  int codos(int e, bool vuelta, Pt out[2]) const;   // los codos de un tramo curvo, en el sentido en que se recorre: 0, 1 o 2
   Traffic* t_ = nullptr;
   const WorldData* w_ = nullptr;
   // Las tablas de la busqueda son de todos: busca uno cada vez
@@ -46,6 +47,7 @@ class Gps {
   struct Item { uint16_t f, node; };
   static inline Item* heap_ = nullptr;
   int nheap_ = 0, goal_ = -1, from_ = -1;
+  V3 meta_{-1, 0, -1};                           // el destino para el que se busco goal_
   bool busca_ = false, drove_ = false, recta_ = false;
   V3 at_;
   float wait_ = 0, off_ = 0;

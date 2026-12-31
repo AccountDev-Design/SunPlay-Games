@@ -49,19 +49,30 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   // separan por orientacion: lo que da la espalda se descarta de golpe
   // Los tableros de la autopista, antes que las rampas y que el terreno que tapan: asi no se pinta dos veces
   auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt + 2) << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
-  std::sort(order_, order_ + n_, [&](uint16_t a, uint16_t b) { return key(a) < key(b); });
+  // Dentro de cada material, por casillas de 20 m en zigzag: los grupos salen compactos y lo que queda fuera de la vista se descarta entero. Sin esto, las
+  // piezas de una estacion iban mezcladas de punta a punta y habia que transformarlas todas
+  auto zona = [&](uint16_t i) { const V3& p = q_[i].p[0]; const int z = (int)clampf((p.z + 160) * .05f, 0, 15), x = (int)clampf((p.x + 160) * .05f, 0, 15); return z << 4 | (z & 1 ? 15 - x : x); };
+  std::sort(order_, order_ + n_, [&](uint16_t a, uint16_t b) {
+    const uint32_t u = key(a), v = key(b);
+    if (u >> 16 != v >> 16) return u < v;
+    const int m = zona(a), n = zona(b);
+    return m != n ? m < n : a < b;
+  });
   V3 lo = q_[0].p[0], hi = lo;
   for (int i = 0; i < n_; ++i)
     for (const V3& p : q_[i].p) lo = {minF2(lo.x, p.x), minF2(lo.y, p.y), minF2(lo.z, p.z)}, hi = {maxF2(hi.x, p.x), maxF2(hi.y, p.y), maxF2(hi.z, p.z)};
   const float ext = maxF2(maxF2(maxF2(fabsf(lo.x), fabsf(hi.x)), maxF2(fabsf(lo.y), fabsf(hi.y))), maxF2(fabsf(lo.z), fabsf(hi.z)));
   const float sc = ext * 1.001f / 32767, inv = 1 / sc;
   auto group = [&](int i) { return key(order_[i]) >> 16; };
+  // Donde acaba el grupo que empieza en i: hasta 48 piezas, y con seis ya no se estira mas de 24 m
+  auto fin = [&](int i) {
+    const V3& p = q_[order_[i]].p[0];
+    int e = i + 1;
+    for (; e < n_ && group(e) == group(i) && e - i < 48; ++e) if (const V3& q = q_[order_[e]].p[0]; e - i >= 6 && (fabsf(q.x - p.x) > 24 || fabsf(q.z - p.z) > 24)) break;
+    return e;
+  };
   int ncl = 0;
-  for (int i = 0; i < n_;) {
-    int e = i;
-    while (e < n_ && group(e) == group(i) && e - i < 48) ++e;
-    ++ncl, i = e;
-  }
+  for (int i = 0; i < n_; i = fin(i)) ++ncl;
   const uint32_t need = (uint32_t)(n_ * 4 * (int)sizeof(PVtx) + ncl * (int)sizeof(Cluster) + n_ * 6 + 16);
   if (need > room) return 0;
   PVtx* v = (PVtx*)out;
@@ -71,8 +82,7 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   uint32_t nv = 0, ni = 0;
   int k = 0;
   for (int i = 0; i < n_; ++k) {
-    int e = i;
-    while (e < n_ && group(e) == group(i) && e - i < 48) ++e;
+    const int e = fin(i);
     Cluster& c = cl[k];
     const MatRef& m = mat_[q_[order_[i]].mt];
     c = Cluster{};

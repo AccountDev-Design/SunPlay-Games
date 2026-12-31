@@ -1,5 +1,5 @@
 // Los favores del barrio, de principio a fin, con el mismo robot que juega la campana.
-//   prueba_favores RAIZ [PRIMERO ULTIMO]
+//   prueba_favores RAIZ [PRIMERO ULTIMO]      MINUTOS=40: mas tiempo para cada uno
 #include "bot.h"
 #include "consola.h"
 int main(int argc, char** argv) {
@@ -11,6 +11,7 @@ int main(int argc, char** argv) {
   Session& s = *g.s;
   Missions& m = *g.mis;
   int bad = 0;
+  const int minutos = getenv("MINUTOS") ? atoi(getenv("MINUTOS")) : 20;   // lo que se le deja al robot para cada uno
   m.abort(""), m.giveUp();
   // Cada uno en su etapa: ni antes ni cuando ya paso el momento
   for (int i = 0; i < kFavores; ++i) {
@@ -34,7 +35,7 @@ int main(int argc, char** argv) {
     Input in;
     int f = 0, fails = 0;
     const int before = s.eco.earned;
-    for (; f < 30 * 60 * 20 && !(m.favores >> k & 1); ++f) {
+    for (; f < 30 * 60 * minutos && !(m.favores >> k & 1); ++f) {
       bot.update(1 / 30.f, g, in);
       Input n = in;
       n.held |= bot.taps, n.pressed = bot.taps;

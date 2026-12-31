@@ -101,7 +101,8 @@ static V3 calle() {                              // SITIO="x y z": otro sitio qu
   if (const char* e = getenv("SITIO")) sscanf(e, "%f %f %f", &p.x, &p.y, &p.z);
   return p;
 }
-static const V3 kCentro{4423, 271, 12390}, kCalle = calle();
+static const V3 kCentro{4423, 271, 12390}, kCalle = calle();   // kCentro: dentro de la estacion Santa Rosa
+static const V3 kEsquina{4457, 270, 12408};                    // la acera de enfrente
 static int agente(Partida& P, float d, Role r = Role::Police, float a = 0) {
   Session& s = P.s;
   V3 q = s.player.p + V3{sinf(a) * d, 0, cosf(a) * d};
@@ -401,7 +402,7 @@ static void descenso(Partida& P) {
   Guardia g;
   int bajan = 0, escenas = 0, intentos = 0, integrados = 0, clases = 0;
   float dura = 0, vmax = 0;
-  const V3 S[] = {kCalle, kCentro, {3159, 246, 12913}, {5019, 304, 11384}, {3105, 215, 16650}};
+  const V3 S[] = {kCalle, kEsquina, {3159, 246, 12913}, {5019, 304, 11384}, {3105, 215, 16650}};
   std::set<int> modos;
   for (int n = 0; n < 5; ++n) {
     empieza(P, S[n], n == 1 ? 21.5f : 12, 900 + n);
@@ -439,6 +440,7 @@ static void descenso(Partida& P) {
       if (H && H->st == Helicoptero::St::Recoge && !foto3) foto3 = true, t1 = f * DT;
     }
     s.cam.forced = false;
+    printf("       sitio %.0f %.0f: %s\n", S[n].x, S[n].z, t0 >= 0 ? "despliega" : "no hay claro");
     if (t0 >= 0) ++escenas, dura = fmaxf(dura, t1 - t0);
     bajan += L.stats.roped - b0;
     anda(P, 2, {}, &g, 3);
@@ -522,13 +524,16 @@ static void capitulo1(Partida& P) {
   };
   int probados = 0, pegados = 0, sabidos = 0, detenido = 0, armas = 0, letal = 0, perseguido = 0, maximo = 0, limpio = 0;
   for (int n = 0; n < 4; ++n) {
-    empieza(P, n & 1 ? kCentro : kCalle, 12, 1200 + n), s.crece(1);
+    empieza(P, n & 1 ? kEsquina : kCalle, 12, 1200 + n), s.crece(1);
     int v = -1;
     for (int k = 0; k < 30 * 25 && (v = vecino(P, 9)) < 0; ++k) P.frame({}, DT, k % 4 == 0);
     if (v < 0) continue;
     ++probados;
     agente(P, 16), agente(P, 19, Role::Police, 2.2f);
-    pegados += pega(v, 7) > 0;
+    const V3 de = s.player.p, el = s.crowd.ped[v].p;
+    const float dano = pega(v, 7);
+    pegados += dano > 0;
+    if (!(dano > 0)) printf("       sitio %d: el en (%.1f %.1f), a %.1f m; acaba a %.1f m en (%.1f %.1f), estado %d\n", n, el.x, el.z, flat(de, el), flat(s.player.p, s.crowd.ped[v].p), s.player.p.x, s.player.p.z, (int)s.crowd.ped[v].st);
     sabidos += s.crime.wanted.stars() > 0;
     for (int k = 0; k < 30 * 70 && !s.crime.busted; ++k) {   // corre un rato y al final se queda quieto
       Input in;

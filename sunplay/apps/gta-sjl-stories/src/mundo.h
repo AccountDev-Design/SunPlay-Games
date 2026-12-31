@@ -148,6 +148,7 @@ class Mundo {
   float ground(float x, float z, float y, int* deck = nullptr) const;   // superficie pisable mas alta por debajo de y + 1
   V3 normal(float x, float z) const;
   bool collide(V3& p, float r, float h, V3* n = nullptr, float* depth = nullptr) const;
+  float tejado(float x, float z, float r) const; // lo mas alto que hay a menos de r, casa por casa; sin nada, el suelo
   bool algoCerca(V3 p, float r) const;           // puede haber algo que empuje a menos de r; ante la duda, si
   bool ray(V3 o, V3 d, float far, Hit* h = nullptr) const;
   static constexpr float kTreeCell = 7.5f;
