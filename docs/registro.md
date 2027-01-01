@@ -101,6 +101,7 @@ recorridos largos.
 | Todo el contenido generado por código | Sin recursos de terceros, y se puede regenerar idéntico |
 | Memoria USB solo en FAT32 | Es lo único que lee el controlador de Espressif. Los demás formatos se explican, no se formatean |
 | Unidad y teclado en conectores distintos | El controlador de Espressif no admite teclados a través de un concentrador rápido: [01](01_auditoria_hardware.md) |
+| Los `.spg` de más de 100 MB, en GitHub Releases | El repositorio no los admite y partirlos obligaba a juntarlos a mano: [24](24_gta_lima_city.md#publicar-una-versión) |
 | Sin descarga por red | La conectividad de la placa no está comprobada |
 | La historia, sin armas ni violencia | No las necesita. El sistema de criminalidad, pedido después, es aparte y de fantasía |
 | Atropellar o tumbar no mueve dinero | Pedido expreso: las consecuencias son policiales |

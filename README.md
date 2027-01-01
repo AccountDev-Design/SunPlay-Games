@@ -20,8 +20,9 @@ fotogramas por segundo son una estimación, no una medida.
 > voces. Copia `sunplay/bin/gta-vi-single-edition-1.7.0.spg` a una memoria USB. Probado solo en simulación.
 
 > **Cuarto juego:** [GTA Lima City](docs/24_gta_lima_city.md), seis distritos de Lima Este a escala real, unidos en un solo mapa, y la vida
-> de Mateo Salazar en 62 misiones. Es la continuación de GTA San Juan de Lurigancho Stories y abre sus partidas. `python sunplay/tools/partir.py juntar`
-> crea `build/gta-lima-city-2.0.0.spg`; cópialo a una memoria USB. Probado solo en simulación.
+> de Mateo Salazar en 62 misiones. Es la continuación de GTA San Juan de Lurigancho Stories y abre sus partidas. Copia
+> [`gta-lima-city-2.0.0.spg`](https://github.com/AccountDev-Design/SunPlay-Games/releases/download/gta-lima-city-2.0.0/gta-lima-city-2.0.0.spg) a una memoria USB
+> ([si el enlace aún no responde](docs/24_gta_lima_city.md#descargar)). Probado solo en simulación.
 
 ## Llevarlo a la placa
 

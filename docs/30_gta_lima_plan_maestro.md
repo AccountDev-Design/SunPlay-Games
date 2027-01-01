@@ -44,7 +44,7 @@ Ya ha funcionado una vez: de los 724 sectores de San Juan de Lurigancho, 671 son
 | Raíz: avenidas, límites, nombres | **Sí.** 300 KB hoy | Con los 50 serán del orden de 1 MB. Habrá que partir la red de avenidas en dos niveles antes de la etapa 4 |
 | Reja | Hoy, 92 × 56 sectores | La final, 148 × 224. El programa ya compila con ella; a partir de 65 km de lado, la raíz guarda posiciones cada 2 m |
 | Archivo del mapa | Sí. 173 MB, 81 comprimidos | Del orden de 500 MB. Cabe en FAT32 y en la memoria USB |
-| Paquete en GitHub | Sí | Va en trozos de 90 MB (`sunplay/tools/partir.py`) |
+| Paquete en GitHub | Sí | Un solo `.spg` en GitHub Releases, que admite hasta 2 GB (`sunplay/tools/publicar.py`) |
 
 **Crecer hacia el norte y el oeste corre el origen.** Las coordenadas se cuentan desde la esquina noroeste, y las etapas 2, 4 y 6 pasan de ella. Hay que correrla un número entero de
 cuadros de 8 sectores: el contenido de las páginas no cambia, pero las partidas guardan posiciones. Al abrir una partida anterior habrá que sumarles ese mismo desplazamiento. Está

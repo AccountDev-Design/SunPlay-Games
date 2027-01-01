@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Guarda en trozos un paquete de mas de 100 MB, que es lo que GitHub admite por archivo, y lo vuelve a juntar.
 
+Para repartir un juego no hace falta: publicar.py sube el .spg entero a GitHub Releases. Los trozos son el respaldo dentro del repositorio, y
+de ellos sale el archivo entero cuando se publica desde la web de GitHub (.github/workflows/publicar.yml).
+
   python sunplay/tools/partir.py partir build/gta-lima-city-2.0.0.spg      deja en sunplay/bin: gta-lima-city-2.0.0.spg.parte1, .parte2... y .sha256
   python sunplay/tools/partir.py juntar                                    junta todos los que haya en sunplay/bin y deja cada .spg en build/
   python sunplay/tools/partir.py juntar gta-lima-city-2.0.0 [CARPETA]      solo ese, en CARPETA (por ejemplo, la memoria USB: E:\\)

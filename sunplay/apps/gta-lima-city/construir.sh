@@ -2,13 +2,15 @@
 # Construye gta-lima-city-VERSION.spg: modulo, ciudad, recursos, voces, portada e icono en un solo archivo.
 #   apps/gta-lima-city/construir.sh [SALIDA.spg] [--clave privada.pem]
 #   apps/gta-lima-city/construir.sh --modulo      solo compila el modulo
+#   apps/gta-lima-city/construir.sh --publicar    ademas, publica el .spg entero en GitHub Releases y comprueba la descarga (sunplay/tools/publicar.py)
 # Recursos: Python 3 con numpy, scipy, pillow, shapely 2.1, pyarrow y pyproj, y g++. Modulo: el compilador de ESP-IDF 5.5 (en el PATH, en /opt/esp o en CROSS).
 # Los datos geograficos se descargan la primera vez (herramientas/geo/generar.sh, unos 450 MB en build/lima). Las voces, si no estan grabadas, se toman del ultimo
 # paquete de GTA SJL Stories en sunplay/bin: la historia es la misma. Para grabarlas otra vez, herramientas/voces.sh.
-# El paquete pasa de los 100 MB que admite GitHub por archivo: sunplay/tools/partir.py lo guarda en trozos y lo vuelve a juntar.
+# El paquete pasa de los 100 MB que admite el repositorio por archivo: va entero en GitHub Releases, no en sunplay/bin.
 set -e; D=$(cd "$(dirname "$0")" && pwd); R=$(cd "$D/../../.." && pwd); B=$R/build/apps/gta-lima-city; P=$B/paquete; O=${DATOS:-$R/build/lima/datos}
 V=$(python3 -c "import json;print(json.load(open('$D/manifest.json'))['version'])")
 SOLO=; if [ "$1" = --modulo ]; then SOLO=1; shift; fi
+PUB=; if [ "$1" = --publicar ]; then PUB=1; shift; fi
 OUT=$R/build/gta-lima-city-$V.spg; if [ -n "$1" ] && [[ $1 != --* ]]; then OUT=$(realpath -m "$1"); shift; fi
 mkdir -p "$P/gp4" "$O"; cd "$R"; S=${D#"$R/"}
 lista() { printf 'R := .\nA := %s\ninclude %s/fuentes.mk\nx: ; @echo $(%s)\n' "$S" "$S" "$1" | make -s -f - x; }
@@ -38,3 +40,4 @@ for f in audio.gp4 coches.bin comun.gp4 figuras.bin interfaz.bin interiores.bin 
 cp "$D/manifest.json" "$D/arte/icon.png" "$D/arte/cover.png" "$P"
 python3 "$R/sunplay/tools/spg.py" crear "$P" "$OUT" "$@"
 ls -l "$OUT"
+[ -z "$PUB" ] || python3 "$R/sunplay/tools/publicar.py" "$OUT"

@@ -1,0 +1,28 @@
+# Publica un paquete guardado en trozos en sunplay/bin como un unico .spg en GitHub Releases. Se lanza a mano: Actions, Publicar paquete, Run workflow.
+# Desde un PC que ya tiene el .spg basta con: python sunplay/tools/publicar.py build/JUEGO-VERSION.spg
+name: Publicar paquete
+on:
+  workflow_dispatch:
+    inputs:
+      paquete:
+        description: Juego y version, como en sunplay/bin
+        required: true
+        default: gta-lima-city-2.0.0
+permissions:
+  contents: write
+concurrency: publicar
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PAQUETE: ${{ inputs.paquete }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Juntar los trozos y comprobar el SHA-256
+        run: python3 sunplay/tools/partir.py juntar "$PAQUETE"
+      - name: Publicar y comprobar la descarga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -u sunplay/tools/publicar.py "build/$PAQUETE.spg" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash

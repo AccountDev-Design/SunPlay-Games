@@ -40,9 +40,22 @@ reales aparecen como parte del lugar y no respaldan el juego. Antes de distribui
 La historia, las voces, los vehículos y la Línea 1 no cambian. Las 62 misiones siguen pasando en San Juan de Lurigancho: **los distritos nuevos son para recorrer, trabajar, comprar y meterse en
 líos; no tienen misiones propias todavía.**
 
+## Descargar
+
+**[gta-lima-city-2.0.0.spg](https://github.com/AccountDev-Design/SunPlay-Games/releases/download/gta-lima-city-2.0.0/gta-lima-city-2.0.0.spg)**
+
+| | |
+|---|---|
+| Tamaño | 136.564.518 bytes |
+| SHA-256 | `b639c974ec1ec5edd3b0f50c7b578896430d1dd0e693c2f5f23283eb5bee584d` |
+| Comprobarlo en Windows | `certutil -hashfile gta-lima-city-2.0.0.spg SHA256` |
+
+El enlace funciona desde que se [publica la versión](#publicar-una-versión). Si responde «Not Found», todavía no se ha hecho: mientras tanto, `python sunplay/tools/partir.py juntar` crea el mismo
+archivo en `build/` con el respaldo en dos trozos de `sunplay/bin`.
+
 ## Jugar
 
-1. En el PC, junta el paquete: `python sunplay/tools/partir.py juntar`. Crea `build/gta-lima-city-2.0.0.spg` (137 MB). Va en trozos porque GitHub no admite archivos de más de 100 MB.
+1. En el PC, [descarga](#descargar) `gta-lima-city-2.0.0.spg` (137 MB). Es un solo archivo: no hay que juntar ni descomprimir nada.
 2. Cópialo a una memoria USB en FAT32 con tabla MBR.
 3. Conéctala. En SunPlay OS, *Instalar o agregar juego*, la propia memoria como destino, y *Jugar*.
 
@@ -133,6 +146,24 @@ sunplay/apps/gta-lima-city/herramientas/geo/generar.sh   # solo el mapa
 sunplay/apps/gta-lima-city/herramientas/voces.sh    # grabar las voces otra vez
 make -C sunplay/apps/gta-lima-city/sim -j4          # pruebas, en build/sim_lima
 ```
+
+## Publicar una versión
+
+El `.spg` va entero a GitHub Releases, que admite hasta 2 GB por archivo. Al repositorio no se sube. Hace falta [`gh`](https://cli.github.com) con la sesión abierta (`gh auth login`).
+
+```
+sunplay/apps/gta-lima-city/construir.sh --publicar               # construye y publica
+python sunplay/tools/publicar.py build/gta-lima-city-2.0.0.spg   # publica uno ya construido
+python sunplay/tools/publicar.py comprobar gta-lima-city-2.0.0   # lo descarga otra vez y repasa su SHA-256
+```
+
+Para una versión nueva: cambia `version` en `manifest.json`, sube el código a GitHub, publica y cambia el enlace y el SHA-256 de [Descargar](#descargar). El programa revisa el paquete, lo sube a un
+borrador, lo hace público y lo descarga sin contraseña. Solo escribe `PUBLICADO` si tamaño y SHA-256 coinciden; si no, lo devuelve a borrador. Una versión publicada no se sustituye.
+
+**Sin PC**, desde la web de GitHub: *Actions → Publicar paquete → Run workflow*. Junta los trozos que haya en `sunplay/bin` y hace lo mismo. Es el camino de la 2.0.0, y el de cualquier versión
+construida donde no se pueda usar `gh`: se guarda antes con `partir.py partir` y de juntarla se encarga GitHub.
+
+## Contenido del paquete
 
 | Dentro del `.spg` | MB | |
 |---|---|---|
