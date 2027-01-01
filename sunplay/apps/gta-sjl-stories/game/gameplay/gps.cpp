@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 namespace gp4 {
+static float flat(V3 a, V3 b) { const float x = a.x - b.x, z = a.z - b.z; return sqrtf(x * x + z * z); }
 bool Gps::begin(Traffic* t) {
   t_ = t, w_ = t->lanes.w;
   const int N = w_->numCruces();
@@ -17,8 +18,12 @@ void Gps::clear() {
 }
 void Gps::set(V3 q, const char* s) {
   to = q, name = s ? s : "", on = true;
-  wait_ = 0, n = 0, off_ = 0, suelta(), lejana_ = false;
-  const_cast<WorldData*>(w_)->pide(quien_, to.x - kMeta, to.z - kMeta, to.x + kMeta, to.z + kMeta);
+  wait_ = 0, n = 0, off_ = 0, suelta(), lejana_ = false, espera_ = 0;
+}
+void Gps::pide(V3 p) {
+  WorldData& w = const_cast<WorldData&>(*w_);
+  if (flat(p, to) < kPasillo) w.pidePasillo(quien_, p.x, p.z, to.x, to.z, kMeta);
+  else w.pidePasillo(quien_, to.x, to.z, to.x, to.z, kMeta);
 }
 const char* Gps::calle(uint32_t o) const {
   if (!(o & kMain)) return w_->str(o);
@@ -30,7 +35,7 @@ void Gps::push(int node, uint32_t f) {
   heap_[nheap_++] = {(uint16_t)std::min<uint32_t>(f, 65535), (uint16_t)node};
   std::push_heap(heap_, heap_ + nheap_, [](const Item& a, const Item& b) { return a.f > b.f; });
 }
-void Gps::start(V3 p, float heading, bool driving) {
+void Gps::start(V3 p, float heading, bool driving, bool sigue) {
   if (turno_ && turno_ != this) { wait_ = .1f; return; }   // esta buscando otro
   at_ = p, drove_ = driving, recta_ = false;
   const float direct = sqrtf((p.x - to.x) * (p.x - to.x) + (p.z - to.z) * (p.z - to.z));
@@ -40,16 +45,33 @@ void Gps::start(V3 p, float heading, bool driving) {
     return;
   }
   // Las calles de donde se sale y las del destino tienen que haber llegado. Si tardan mas de un segundo y medio, se sale con lo que haya
-  const_cast<WorldData*>(w_)->pide(quien_, to.x - kMeta, to.z - kMeta, to.x + kMeta, to.z + kMeta);
-  if (!w_->tengo(p.x - 300, p.z - 300, p.x + 300, p.z + 300) || (!w_->tengo(to.x - kMeta, to.z - kMeta, to.x + kMeta, to.z + kMeta) && (espera_ += .1f) < 1.5f)) { wait_ = .1f; return; }
-  espera_ = 0, ++plans, expanded = 0;
+  pide(p);
+  if (!w_->tengo(p.x - 300, p.z - 300, p.x + 300, p.z + 300) || (!w_->cubierto(quien_) && (espera_ += .1f) < 2.f)) { wait_ = .1f; return; }
+  espera_ = 0, ++plans, expanded = 0, ncabo_ = 0;
+  bool delante = false;                          // el destino esta mas alla en esta misma calle
+  if (sigue && n > 2) {                          // un cruce de la propia ruta, entre 30 y 250 m por delante: lo que hay hasta el no cambia
+    float l = 0;
+    V3 u = p;
+    for (int i = first + 1; i < n - 1 && ncabo_ < kCabo && l < 250; ++i) {
+      const V3 q{line[i].x, p.y, line[i].z};
+      l += flat(u, q), u = q;
+      cabo_[ncabo_] = line[i], caboN_[ncabo_++] = name_[i];
+      if (l < 30) continue;
+      int mejor = -1;
+      float bd = 9;                              // la red principal redondea al metro
+      w_->hojasCerca(q.x - 4, q.z - 4, q.x + 4, q.z + 4, [&](const Hoja& h) { for (int k = 0; k < h.nnode; ++k) { const float dx = h.X(k) - q.x, dz = h.Z(k) - q.z, d = dx * dx + dz * dz; if (d < bd) bd = d, mejor = (int)h.base + k; } });
+      if (mejor >= 0) { from_ = mejor; goto meta; }
+    }
+    ncabo_ = 0;
+  }
+  {
   // Se sale por el cruce que queda por delante, no por el que se acaba de dejar atras
   const V3 f{sinF(heading), 0, cosF(heading)};
   float best = 1e18f;
   from_ = -1;
   // En una calle de un solo sentido, siempre por el cruce hacia el que va, mire a donde mire el coche: si no, al maniobrar la ruta cambiaba de lado a cada rato
   V3 sale = p;
-  bool unica = false, delante = false;           // delante: el destino esta mas alla en esta misma calle
+  bool unica = false;
   if (float s, st; driving) {
     if (const int e = w_->nearestEdge(p.x, p.z, 12, &s, nullptr, p.y); e >= 0 && w_->edge[e].oneway && s > 8 && w_->edge[e].len - s > 8) {
       const WPt& q = w_->pt[w_->edge[e].firstPt + w_->edge[e].npt - 1u];
@@ -64,6 +86,8 @@ void Gps::start(V3 p, float heading, bool driving) {
       if (k < best) best = k, from_ = (int)h.base + i;
     }
   });
+  }
+meta:
   if (to.x != meta_.x || to.z != meta_.z || vuelta_ != w_->vuelta) {      // el mismo destino con las mismas hojas, el mismo cruce: no se busca otra vez
     meta_ = to;
     goal_ = w_->nearestNode(to.x, to.z);
@@ -188,7 +212,8 @@ void Gps::finish() {
     len += 1 + puntos(u, e, k, 255, nom), lejana_ |= (e & kMain) != 0;
     if ((u = otro(u, e)) < 0) { n = 0; return; }   // no debe pasar
   }
-  const int most = kMaxLine - 2, skip = len > most ? len - most : 0;
+  const int nc = std::max(0, ncabo_ - 1);        // el ultimo del cabo es el cruce de salida, que ya esta en el camino
+  const int most = kMaxLine - 2 - nc, skip = len > most ? len - most : 0;
   n = len - skip + 1;
   int i = n - 1, u = meta, s = 0;
   auto pon = [&](float x, float z, uint32_t nm) { if (s++ >= skip && i > 0) line[i] = {x, z}, name_[i] = nm, --i; };
@@ -203,6 +228,10 @@ void Gps::finish() {
     u = otro(u, e);
   }
   line[0] = {at_.x, at_.z}, name_[0] = 0;
+  if (nc) {
+    memmove(line + 1 + nc, line + 1, sizeof(Pt) * (size_t)(n - 1)), memmove(name_ + 1 + nc, name_ + 1, sizeof name_[0] * (size_t)(n - 1));
+    memcpy(line + 1, cabo_, sizeof(Pt) * (size_t)nc), memcpy(name_ + 1, caboN_, sizeof name_[0] * (size_t)nc), n += nc;
+  }
   if (skip) lejana_ = true;
   if (!skip && meta == goal_ && n < kMaxLine) {  // el ultimo cruce puede quedar pasado el destino: se corta delante de el
     if (n > 1) {
@@ -252,8 +281,9 @@ void Gps::update(float dt, V3 p, float heading, bool driving) {
   // Lo que se hizo por la red principal se afina segun van llegando las calles de por delante. Mientras, sigue valiendo la linea que hay
   const bool afina = lejana_ && corte_ != w_->vuelta && w_->tengo(p.x - 1100, p.z - 1100, p.x + 1100, p.z + 1100);
   if (((off_ > 1.2f || (first > 380 && n > 440) || afina) && wait_ <= 0) || (recta_ && away > 140 && wait_ <= 0)) {   // se ha salido de la ruta, o se acaba el trozo que cabia
+    const bool fuera = off_ > 1.2f || recta_;
     off_ = 0, wait_ = 2;
-    start(p, heading, driving);
+    start(p, heading, driving, !fuera);
     return;
   }
   // Lo que queda y el primer giro claro

@@ -83,8 +83,22 @@ struct WorldData {
   void quitaHoja(int slot);
   // Lo que alguien necesita ademas de lo que rodea al jugador: el cargador lo trae y lo conserva mientras se pida. quien: 0 el destino del GPS, 1 el mapa, 2 una ruta de mision
   enum { Q_GPS, Q_MAPA, Q_GUIA, Q_COUNT };
-  struct Pedido { bool on = false; float x0 = 0, z0 = 0, x1 = 0, z1 = 0; } pedido[Q_COUNT];
-  void pide(int quien, float x0, float z0, float x1, float z1) { pedido[quien] = {true, x0, z0, x1, z1}; }
+  struct Pedido { bool on = false; float x0 = 0, z0 = 0, x1 = 0, z1 = 0, r = 0; } pedido[Q_COUNT];   // r 0: el recuadro; si no, lo que queda a menos de r del segmento
+  void pide(int quien, float x0, float z0, float x1, float z1) { pedido[quien] = {true, x0, z0, x1, z1, 0}; }
+  void pidePasillo(int quien, float ax, float az, float bx, float bz, float r) { pedido[quien] = {true, ax, az, bx, bz, r}; }
+  template <class F> void hojasDe(const Pedido& P, F f) const {   // f(hoja, metros a su centro): las que cubre un pedido
+    const float cx = (P.x0 + P.x1) / 2, cz = (P.z0 + P.z1) / 2, lx = fminf(P.x0, P.x1) - P.r, hx = fmaxf(P.x0, P.x1) + P.r, lz = fminf(P.z0, P.z1) - P.r, hz = fmaxf(P.z0, P.z1) + P.r, dx = P.x1 - P.x0, dz = P.z1 - P.z0, l2 = fmaxf(dx * dx + dz * dz, 1);
+    for (int j = lz < 0 ? 0 : (int)(lz / kHojaSize); j < kHojasZ && (float)j * kHojaSize <= hz; ++j)
+      for (int i = lx < 0 ? 0 : (int)(lx / kHojaSize); i < kHojasX && (float)i * kHojaSize <= hx; ++i) {
+        const float x = ((float)i + .5f) * kHojaSize, z = ((float)j + .5f) * kHojaSize;
+        if (P.r > 0) {
+          const float t = clampf(((x - P.x0) * dx + (z - P.z0) * dz) / l2, 0, 1), px = fabsf(P.x0 + dx * t - x), pz = fabsf(P.z0 + dz * t - z), ex = fmaxf(0, px - kHojaSize / 2), ez = fmaxf(0, pz - kHojaSize / 2);
+          if (ex * ex + ez * ez > P.r * P.r) continue;
+        }
+        f(j * kHojasX + i, sqrtf((x - cx) * (x - cx) + (z - cz) * (z - cz)));
+      }
+  }
+  bool cubierto(int quien) const { bool si = true; if (pedido[quien].on) hojasDe(pedido[quien], [&](int h, float) { si &= hojaDe(h) != nullptr; }); return si; }
   void noPide(int quien) { pedido[quien].on = false; }
   bool tengo(float x0, float z0, float x1, float z1) const;   // estan todas las hojas de ese recuadro
   // ---- Cruces para las rutas: los de las hojas cargadas, y detras los de la red principal ----

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Baja los datos geograficos abiertos de San Juan de Lurigancho y deja solo lo que cae en su recuadro.
+"""Baja los datos geograficos abiertos de un territorio y deja solo lo que cae en su recuadro (territorios.py).
 
-    python3 descargar.py CARPETA [VERSION]
+    TERRITORIO=este python3 descargar.py CARPETA [VERSION]
 
   Overture Maps  (calles, conexiones, edificios, lugares, limites, usos del suelo): ODbL, CDLA-Permissive y CC0 segun la fuente
   Copernicus DEM GLO-30 (relieve de 30 m)
@@ -20,10 +20,12 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
+from territorios import T
+
 BASE = "https://overturemaps-us-west-2.s3.amazonaws.com/"
 DEM = "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_S{0}_00_W077_00_DEM/Copernicus_DSM_COG_10_S{0}_00_W077_00_DEM.tif"
 DEM2 = DEM.replace("W077", "W078")
-BOX = (-77.07, -12.07, -76.86, -11.80)            # oeste, sur, este, norte
+BOX = T["recuadro"]                                # oeste, sur, este, norte
 TYPES = ["divisions/type=division_area", "divisions/type=division", "transportation/type=segment", "transportation/type=connector", "buildings/type=building",
          "places/type=place", "base/type=infrastructure", "base/type=land_use", "base/type=water", "base/type=land"]
 

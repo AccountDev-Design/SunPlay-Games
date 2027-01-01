@@ -22,6 +22,8 @@ const char* Manifest::parse(const std::string& text) {
   const Json &r = j["requires"], &v = j["video"];
   psramKb = (uint32_t)std::clamp<int64_t>(r["psram_kb"].integer(), 0, 1 << 20), fastKb = (uint32_t)std::clamp<int64_t>(r["fast_kb"].integer(), 0, 1 << 20);
   keyboard = r["keyboard"].boolean(), mouse = r["mouse"].boolean();
+  previous.clear();                                // nombres que tuvo antes: sus partidas siguen valiendo
+  for (const Json& p : j["previous"].items()) if (previous.size() < 4 && safeId(p.str()) && strlen(p.str()) <= 40 && !id.is(p.str())) previous.emplace_back(p.str());
   videoW = (int)v["w"].integer(), videoH = (int)v["h"].integer(), videoSync = v["system_resolution"].boolean();
   if (!safeId(id) || name.empty() || version.empty() || strlen(j["id"].str()) > 40) return BAD_PACKAGE;
   if (strcmp(j["arch"].str(), "esp32p4") && strcmp(j["arch"].str(), "any")) return L("El paquete es para otro procesador.", "The package is for another processor.");

@@ -23,6 +23,9 @@ class Saves {
   // interna no se puede escribir (llena o danada). En ese caso las partidas que hubiera alli se COPIAN a la del juego,
   // sin borrar nada, y desde entonces se usan esas: queda una marca. `moved`: acaba de pasar.
   Volume* home(const Settings& s, int gameSlot, int profile, const char* game, bool* moved = nullptr);
+  // Un juego que ha cambiado de nombre: si con el nuevo no hay partidas y con uno de los de antes si, se COPIAN a la carpeta del nuevo, en la misma unidad o, si
+  // alli no caben, en la del juego. Las de antes no se tocan. true: acaba de pasar
+  bool inherit(int gameSlot, int profile, const char* game, const std::vector<Str<41>>& previous);
   static constexpr uint64_t kRoom = 128 << 10;                       // lo que necesita un juego para guardar con seguridad
   static bool writable(Volume& v, const std::string& dir);           // hay sitio, y un archivo de prueba se escribe y se relee
   void mend(Volume& v, int profile, const char* game);               // termina un cambio de carpeta cortado

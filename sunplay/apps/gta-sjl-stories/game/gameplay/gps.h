@@ -31,10 +31,11 @@ class Gps {
 
  private:
   static constexpr int kHeap = 6000;
-  static constexpr float kMeta = 500;             // alrededor del destino, calle a calle
+  static constexpr float kMeta = 500, kPasillo = 6500;   // alrededor del destino, calle a calle; y si no esta mas lejos que esto, todo el camino
   void suelta() { if (busca_ && turno_ == mia_) turno_ = nullptr; busca_ = false; }
   const Gps* mia_ = nullptr;
-  void start(V3 p, float heading, bool driving);
+  void start(V3 p, float heading, bool driving, bool sigue = false);   // sigue: se afina la ruta que ya se lleva, desde un punto de ella algo mas adelante
+  void pide(V3 p);
   bool step(int budget);    // true: ha terminado, con ruta o sin ella
   void finish();
   void push(int node, uint32_t f);
@@ -56,6 +57,10 @@ class Gps {
   uint32_t vuelta_ = 0;                             // hojas con las que se empezo a buscar
   int cerca_ = -1;                                  // el cruce alcanzado mas cercano al destino, por si no hay camino entero
   float cercaD_ = 0;
+  static constexpr int kCabo = 24;
+  Pt cabo_[kCabo];                                  // al afinar: de donde se esta al punto del que sale la busqueda
+  uint32_t caboN_[kCabo];
+  int ncabo_ = 0;
   uint32_t corte_ = 0;                              // hojas que habia cuando se hizo la ruta: si llegan las que faltaban, se rehace
   struct Item { uint16_t f, node; };
   static inline Item* heap_ = nullptr;

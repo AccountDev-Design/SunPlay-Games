@@ -290,6 +290,7 @@ std::string GameHost::launch(const Game& g, const Settings& cfg, const Profile& 
   if (active()) return L("Ya hay un juego abierto.", "A game is already open.");
   if (g.state != Game::State::Ready || g.slot < 0) return L("El juego no está disponible.", "The game is not available.");
   game_ = g, cfg_ = cfg, profile_ = who.id, profileName_ = who.name, moved_ = false;
+  sv_.saves->inherit(g.slot, who.id, g.man.id, g.man.previous);
   Volume *v = &sv_.vols->at(g.slot), *s = sv_.saves->home(cfg, g.slot, who.id, g.man.id, &moved_);
   if (!s || !s->ready()) return L("No hay dónde guardar las partidas: no responde ni la memoria de la consola ni la unidad del juego.", "There is nowhere to store the saves: neither the console's memory nor the game's drive responds.");
   saveDir_ = Saves::dir(who.id, g.man.id), saveSlot_ = s->slot();

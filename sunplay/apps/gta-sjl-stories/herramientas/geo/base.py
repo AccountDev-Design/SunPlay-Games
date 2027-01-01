@@ -268,7 +268,7 @@ for a, b, c_, s in raw:
 edges = []
 for a, b, l, s in out:
     n = max(1, math.ceil(l.length / 230))
-    while n < 12 and max(shapely.hausdorff_distance(q, LineString([q.coords[0], q.coords[-1]])) for q in (shapely.ops.substring(l, k / n, (k + 1) / n, normalized=True) for k in range(n))) > 9:
+    while n < 12 and max(shapely.hausdorff_distance(q, LineString([q.coords[0], q.coords[-1]])) for q in (shapely.ops.substring(l, k / n, (k + 1) / n, normalized=True) for k in range(n))) > (9 if CLAVE == "sjl" else 6.5):
         n += 1                                     # las curvas, en trozos casi rectos: el GPS va de cruce en cruce
     if a == b:
         n = max(n, 3)                              # una vuelta que empieza y acaba en el mismo cruce

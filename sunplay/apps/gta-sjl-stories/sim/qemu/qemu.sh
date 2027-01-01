@@ -1,5 +1,5 @@
 #!/bin/bash
-# Coste estimado de GTA San Juan de Lurigancho Stories con el codigo maquina del P4 en QEMU. No es una medida de la placa.
+# Coste estimado de GTA Lima City con el codigo maquina del P4 en QEMU. No es una medida de la placa.
 #   sim/qemu/qemu.sh SALIDA                      las situaciones de juego (0 a 13)
 #   sim/qemu/qemu.sh SALIDA solo "0 7"           solo esas
 #   sim/qemu/qemu.sh SALIDA solo "20 21 22 23 24 25 26 27"   el banco de conduccion (game/opt/banco), con el coste de cada subsistema
@@ -11,7 +11,7 @@
 #   Todo a 400x240: el juego no tiene otra resolucion.   FIJO=1: sin detalle automatico
 #   LENTO=235: ciclos por instruccion en centesimas (170 si no se dice): un P4 mas lento, para ver el detalle automatico apurado
 #   CALOR=120 N=90: imagenes antes de medir y medidas
-set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=${DATOS:-$R/build/sjl/datos}; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
+set -e; O=$(realpath -m "$1"); cd "$(dirname "$0")/../.."; A=$PWD; R=$(realpath ../../..); U=${DATOS:-$R/build/lima/datos}; mkdir -p "$O"; cd "$R"; S=${A#"$R/"}
 X=${CROSS:-$(ls -d /opt/esp/tools/tools/riscv32-esp-elf/*/riscv32-esp-elf/bin | tail -1)/riscv32-esp-elf}
 P=""; [ "$2" = perfil ] && P="-DPROFILE"; [ "$2" = objetos ] && P="-DOBJETOS"; [ "$2" = memoria ] && P="-DMAPA"; D=$O/o$P; mkdir -p "$D"
 lista() { printf 'R := .\nA := %s\ninclude %s/fuentes.mk\nx: ; @echo $(%s)\n' "$S" "$S" "$1" | make -s -f - x; }
@@ -40,7 +40,7 @@ fi
 corre() ( # escena nombre
   mkdir -p "$O/r$2"; cd "$O/r$2"; python3 -c "import struct,sys;open('arg','wb').write(struct.pack('<6I',*map(int,sys.argv[1:])))" "$1" "${N:-90}" "${CALOR:-150}" "${MODO:-2}" "${FIJO:-0}" "${LENTO:-0}"
   L="-device loader,force-raw=on,file=$O"
-  timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 512M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0x90000000 $L/coches.bin.q,addr=0x93800000 $L/comun.gp4.q,addr=0x94E00000 $L/interiores.bin.q,addr=0x95300000 $L/interfaz.bin.q,addr=0x95400000 $L/figuras.bin.q,addr=0x95500000 $L/audio.gp4.q,addr=0x95800000 $L/poblacion.bin.q,addr=0x95E00000 $L/voces.bin.q,addr=0x96000000 $L/voces_1.voz.q,addr=0x97000000 $L/voces_2.voz.q,addr=0x97600000 $L/voces_3.voz.q,addr=0x97A00000 $L/voces_4.voz.q,addr=0x97D00000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
+  timeout "${TO:-300}" qemu-system-riscv32 -M virt -m 1024M -cpu rv32 -icount shift=0 -semihosting $G -nographic -bios none -kernel "$D/juego" $L/mundo.bin.q,addr=0xA0000000 $L/coches.bin.q,addr=0x93800000 $L/comun.gp4.q,addr=0x94E00000 $L/interiores.bin.q,addr=0x95300000 $L/interfaz.bin.q,addr=0x95400000 $L/figuras.bin.q,addr=0x95500000 $L/audio.gp4.q,addr=0x95800000 $L/poblacion.bin.q,addr=0x95E00000 $L/voces.bin.q,addr=0x96000000 $L/voces_1.voz.q,addr=0x97000000 $L/voces_2.voz.q,addr=0x97600000 $L/voces_3.voz.q,addr=0x97A00000 $L/voces_4.voz.q,addr=0x97D00000 -device loader,force-raw=on,file=arg,addr=0x9FF00000 > salida.txt 2>&1 || true )
 export -f corre; export O D
 H="situacion;imagen;media ms;peor;lentas;logica;preparar;geometria;relleno;interfaz;triangulos;detalle"
 T="situacion;p95;p99;trafico us;max;coches;max;dinamica;max;suelo;max;paredes;max;contactos;max;vecinos;max;efectos;max;completa;simple;dormidos"

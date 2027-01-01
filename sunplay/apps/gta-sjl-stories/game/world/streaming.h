@@ -35,7 +35,7 @@ class Streamer {
  public:
   static constexpr int kSec = vi::kPages, kPieces = 150;
   static constexpr uint32_t kFarBytes = 190 << 10;
-  static constexpr uint32_t kHojaBytes = 560 << 10;  // hojas del indice: unas 16 del centro, o 40 de las afueras
+  static constexpr uint32_t kHojaBytes = 480 << 10;  // hojas del indice. Lo peor que se puede pedir hoy, centro y un pasillo de 6,5 km: 435 KB
   static constexpr float kHojaCerca = 1500;          // alrededor del jugador siempre estan las calles hasta aqui
   static constexpr uint32_t kCarBytes = 800 << 10;   // para todas las piezas de coches: unos 8 de cerca, 20 a media distancia y 90 lejos
   bool begin(FileSystem* fs, WorldData* w, const Assets* common);

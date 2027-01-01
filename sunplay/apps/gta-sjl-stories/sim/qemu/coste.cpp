@@ -1,4 +1,4 @@
-// GTA San Juan de Lurigancho Stories con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en varias
+// GTA Lima City con el codigo maquina RISC-V del P4 dentro de QEMU: cuenta instrucciones por fase en varias
 // situaciones. El tiempo es una ESTIMACION (instrucciones x 1,7 / 360 MHz; geometria y relleno entre dos nucleos, franja a
 // franja, y un 14 % mas lentos cuando trabajan a la vez). No es una medida de la placa.
 #include <cmath>
@@ -37,7 +37,7 @@ void* fastAlloc(size_t n) {
   return fastUsed += n, pool + fastUsed - n;
 }
 }  // namespace gp4
-static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0x90000000}, {"gp4/coches.bin", 0x93800000}, {"gp4/comun.gp4", 0x94E00000}, {"gp4/interiores.bin", 0x95300000}, {"gp4/interfaz.bin", 0x95400000}, {"gp4/figuras.bin", 0x95500000}, {"gp4/audio.gp4", 0x95800000}, {"gp4/poblacion.bin", 0x95E00000}, {"gp4/voces.bin", 0x96000000}, {"gp4/voces_1.voz", 0x97000000}, {"gp4/voces_2.voz", 0x97600000}, {"gp4/voces_3.voz", 0x97A00000}, {"gp4/voces_4.voz", 0x97D00000}};
+static const struct { const char* name; uint32_t at; } kFile[] = {{"gp4/mundo.bin", 0xA0000000}, {"gp4/coches.bin", 0x93800000}, {"gp4/comun.gp4", 0x94E00000}, {"gp4/interiores.bin", 0x95300000}, {"gp4/interfaz.bin", 0x95400000}, {"gp4/figuras.bin", 0x95500000}, {"gp4/audio.gp4", 0x95800000}, {"gp4/poblacion.bin", 0x95E00000}, {"gp4/voces.bin", 0x96000000}, {"gp4/voces_1.voz", 0x97000000}, {"gp4/voces_2.voz", 0x97600000}, {"gp4/voces_3.voz", 0x97A00000}, {"gp4/voces_4.voz", 0x97D00000}};
 struct MemFs : FileSystem {  // antes de cada archivo, su tamano
   int find(const char* p) { for (int i = 0; i < (int)(sizeof kFile / sizeof *kFile); ++i) if (!strcmp(kFile[i].name, p)) return i; return -1; }
   uint32_t len(int i) { return *(const uint32_t*)(uintptr_t)kFile[i].at; }
@@ -155,7 +155,16 @@ static const Place L[] = {
     {"fin de la pista", {10540, 640, 4400}, 0, 10, 25, 0, Sky::Clear, {}},                 {"-", {}, 0, 0, 0, 2, Sky::Clear, {}},
     // El banco (game/opt/banco): 20 a 27
     {"banco: avenida densa", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: mercado", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: pasajes", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: a fondo", {}, 0, 0, 0, 6, Sky::Clear, {}},
-    {"banco: cerro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: persecucion", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: en corro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: choques", {}, 0, 0, 0, 6, Sky::Clear, {}}};
+    {"banco: cerro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: persecucion", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: en corro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: choques", {}, 0, 0, 0, 6, Sky::Clear, {}},
+    // Los distritos del este: 28 a 35
+    {"Ovalo Santa Anita, al volante", {7678, 256, 21951}, 0, 12, 0, 1, Sky::Clear, {12479, 356, 18763}},
+    {"Carretera Central en Vitarte, a pie", {12479, 357, 18763}, 0, 13, 25, 0, Sky::Clear, {}},
+    {"Huaycan, a pie", {23325, 609, 17464}, 0, 14, 25, 0, Sky::Clear, {}},
+    {"Chosica, a pie", {37033, 855, 8576}, 0, 15, 25, 0, Sky::Clear, {}},
+    {"Evitamiento, a fondo", {4923, 228, 19906}, 0, 16, 0, 1, Sky::Clear, {6335, 236, 22000}},
+    {"Salamanca, a pie", {5058, 201, 24189}, 0, 17, 25, 0, Sky::Clear, {}},
+    {"cerro El Agustino, a pie", {3954, 206, 21748}, 0, 12, 25, 0, Sky::Clear, {}},
+    {"mercado mayorista, al volante", {9522, 297, 20373}, 0, 13, 0, 1, Sky::Clear, {7041, 252, 21237}}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {

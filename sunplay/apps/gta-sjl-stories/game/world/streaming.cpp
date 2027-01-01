@@ -120,15 +120,9 @@ void Streamer::hojas(V3 p, V3 q) {
     for (int i = 0; i < n; ++i) if (need[i].id == h) { need[i].d = std::min(need[i].d, d); return; }
     if (n < 96) need[n++] = {(int16_t)h, d};
   };
-  auto caja = [&](float x0, float z0, float x1, float z1, auto f) {
-    for (int j = std::max(0, (int)(z0 / kHojaSize)); j <= std::min(kHojasZ - 1, (int)(z1 / kHojaSize)); ++j) for (int i = std::max(0, (int)(x0 / kHojaSize)); i <= std::min(kHojasX - 1, (int)(x1 / kHojaSize)); ++i) f(j * kHojasX + i);
-  };
   constexpr float R = kHojaCerca;
-  caja(p.x - R, p.z - R, p.x + R, p.z + R, [&](int h) { const float d = std::min(dist(p, h), dist(q, h) + 200); if (d < R) mas(h, d < 950 ? d : 3000 + d); });
-  for (int k = 0; k < WorldData::Q_COUNT; ++k) if (const WorldData::Pedido& P = w_->pedido[k]; P.on) {
-    const V3 c{(P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2};
-    caja(P.x0, P.z0, P.x1, P.z1, [&](int h) { mas(h, (k == WorldData::Q_MAPA ? 1000 : 6000) + std::min(1900.f, dist(c, h) * .3f)); });
-  }
+  w_->hojasDe({true, p.x, p.z, p.x, p.z, R}, [&](int h, float) { const float d = std::min(dist(p, h), dist(q, h) + 200); if (d < R) mas(h, d < 950 ? d : 3000 + d); });
+  for (int k = 0; k < WorldData::Q_COUNT; ++k) if (w_->pedido[k].on) w_->hojasDe(w_->pedido[k], [&](int h, float d) { mas(h, (k == WorldData::Q_MAPA ? 1000 : 6000) + std::min(1900.f, d * .25f)); });
   std::sort(need, need + n, [](const N& a, const N& b) { return a.d < b.d; });
   stats.hojasFaltan = 0;
   bool puesta = false;

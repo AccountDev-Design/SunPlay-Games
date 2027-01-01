@@ -30,11 +30,16 @@ int Game::percent(const SaveData& d) {
 // ---- Arranque ------------------------------------------------------------------------------------------------
 void Game::scrBoot() {
   if (!artOk_.load(std::memory_order_acquire)) return;
-  const float t = t_, a = smooth(.5f, 1.3f, t), b = smooth(1.5f, 2.2f, t);
+  const float t = t_, fin = portada_ ? smooth(2.7f, 3.1f, t) : 0, a = smooth(.5f, 1.3f, t) * (1 - fin), b = smooth(1.5f, 2.2f, t) * (1 - fin);
+  if (const int k = (int)(smooth(3.1f, 4.0f, t) * 32); portada_ && k > 0) {   // la portada, desde negro
+    for (int i = 0; i < h_.w * h_.h; ++i) { const uint32_t c = portada_[i], q = ((c | c << 16) & 0x07E0F81F) * (uint32_t)k >> 5 & 0x07E0F81F; h_.px[i] = (uint16_t)(q | q >> 16); }
+    art.fill(100, 230, 200, 1.4f, c565(40, 30, 60)), art.fill(100, 230, 200 * clampf((float)loadPct_.load() / 100, 0, 1), 1.4f, c565(255, 190, 90));
+    return;
+  }
   art.picture(200, 96, P_SMARK, (int)(a * 32));
   art.picture(200, 148, P_SUNPLAY, (int)(b * 32));
   const float p = clampf((float)loadPct_.load() / 100, 0, 1);  // comprobacion y carga: una linea fina bajo el logotipo
-  if (t > 1.8f) art.fill(150, 178, 100, 1.2f, c565(40, 36, 60)), art.fill(150, 178, 100 * p, 1.2f, Coral);
+  if (t > 1.8f && fin <= 0) art.fill(150, 178, 100, 1.2f, c565(40, 36, 60)), art.fill(150, 178, 100 * p, 1.2f, Coral);
 }
 // ---- Menu principal ------------------------------------------------------------------------------------------
 void Game::scrMain() {
@@ -1053,7 +1058,7 @@ void Game::scrBench() {
 // ---- Creditos, fallos -------------------------------------------------------------------------------------------------------------------
 void Game::scrCredits() {
   static const char* const T[] = {
-      "*San Juan de Lurigancho", "*Stories", "", "El precio de crecer", "SunPlay Games", "", "#Historia, mundo, motor, arte y música", "Hechos para esta edición", "", "#Con", "Mateo Salazar", "Carmen, Julio y Lucero", "Chato", "Doña Julia", "Don Hilario Quispe", "Valeria", "Nico y el profesor Ramírez", "Doctora Paredes", "Suboficial Rojas", "Capitana Medina", "Tío Beto", "Kike", "y los vecinos de San Juan de Lurigancho", "",
+      "*Lima City", "", "El precio de crecer", "SunPlay Games", "", "#Historia, mundo, motor, arte y música", "Hechos para esta edición", "", "#Con", "Mateo Salazar", "Carmen, Julio y Lucero", "Chato", "Doña Julia", "Don Hilario Quispe", "Valeria", "Nico y el profesor Ramírez", "Doctora Paredes", "Suboficial Rojas", "Capitana Medina", "Tío Beto", "Kike", "y los vecinos de San Juan de Lurigancho", "",
       "#El distrito", "Calles, edificios y lugares: Overture Maps,", "con datos de colaboradores de", "OpenStreetMap (ODbL), Google Open Buildings", "y Microsoft (ODbL)", "Relieve: Copernicus GLO-30, © DLR e.V.", "y © Airbus Defence and Space GmbH,", "facilitado por la UE y la ESA", "Pisos, colores y lo que no estaba en", "los datos son aproximaciones", "",
       "#Voces", "Generadas por ordenador", "Supertonic 2, de Supertone (OpenRAIL-M),", "Kokoro, de hexgrad (Apache-2.0)", "y Piper «ald» (es_MX), rmcpantoja,", "dominio público", "Ninguna imita a una persona real", "", "#Letra", "Figtree, de Erik Kennedy, SIL OFL 1.1", "", "#Motor",
       "gp4, con ideas de a3d (Apache-2.0)", "Corre en ESP32-P4 sobre SunPlay OS", "", "#Aviso", "Proyecto personal de aficionado.", "Historia, personajes, comercios y diálogos", "son ficticios. El distrito es real; lo que", "aquí pasa, no.", "«Grand Theft Auto» y «GTA» son marcas de", "Take-Two Interactive. Este juego no está", "afiliado a Rockstar Games ni a Take-Two,", "ni cuenta con su respaldo, y no usa", "ningún material suyo.", "Tampoco tiene relación con la PNP, la", "Línea 1 ni la municipalidad.", "", "", "Gracias por jugar."};

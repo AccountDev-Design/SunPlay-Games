@@ -454,9 +454,37 @@ static void fullInternal() {
   CHECK(play()); CHECK(s.host.saveSlot() == 1 && !s.host.savesMoved()); CHECK(save()); CHECK(quit());
   g.hal.room.erase("int");
 }
+// Un juego cambia de nombre: la primera vez hereda una copia de las partidas de antes, y las de antes no se tocan
+static void renamedGame() {
+  clean();
+  Manifest m;
+  CHECK(!m.parse(R"({"format":1,"id":"nuevo","name":"N","version":"2.0.0","arch":"any","exec":"a","icon":"b","cover":"c","previous":["viejo","nuevo","../malo","otro"]})"));
+  CHECK(m.previous.size() == 2 && m.previous[0].is("viejo") && m.previous[1].is("otro"));
+  Rig g;
+  System& s = *g.s;
+  CHECK(g.until([&] { return s.vols.at(1).ready(); }));
+  const std::string in = "int/SunPlay/partidas/p1/", own = "usb0/SunPlay/partidas/p1/";
+  CHECK(!s.saves.inherit(1, 1, "nuevo", m.previous) && !fs::exists(in + "nuevo"));   // sin nada que heredar
+  fs::create_directories(in + "viejo/sub"), spill(in + "viejo/a.sav", "uno"), spill(in + "viejo/sub/b.sav", "dos");
+  CHECK(!s.saves.inherit(1, 2, "nuevo", m.previous));   // las de otro perfil no son suyas
+  CHECK(s.saves.inherit(1, 1, "nuevo", m.previous) && slurp(in + "nuevo/a.sav") == "uno" && slurp(in + "nuevo/sub/b.sav") == "dos" && slurp(in + "viejo/a.sav") == "uno");
+  spill(in + "viejo/a.sav", "sigue jugando al viejo");
+  CHECK(!s.saves.inherit(1, 1, "nuevo", m.previous) && slurp(in + "nuevo/a.sav") == "uno");   // solo una vez
+  // Las de antes se habian pasado a la unidad del juego: valen las de alli, y alli se quedan
+  fs::remove_all(in + "nuevo"), fs::create_directories(own + "viejo"), spill(own + "viejo/a.sav", "buena"), spill(own + "viejo/.aqui", "1");
+  CHECK(s.saves.inherit(1, 1, "nuevo", m.previous) && slurp(own + "nuevo/a.sav") == "buena" && !fs::exists(in + "nuevo"));
+  CHECK(s.saves.home(s.settings, 1, 1, "nuevo") == &s.vols.at(1));
+  // No caben en la interna: a la unidad del juego
+  fs::remove_all(own + "nuevo"), fs::remove_all(own + "viejo");
+  uint64_t t, f;
+  g.hal.space("int", t, f), g.hal.room["int"] = t - f;
+  CHECK(s.saves.inherit(1, 1, "nuevo", m.previous) && slurp(own + "nuevo/sub/b.sav") == "dos" && !fs::exists(in + "nuevo") && !fs::exists(in + "nuevo.new"));
+  g.hal.room.erase("int");
+}
 static void savesTest() {
   fallbackSaves();
   fullInternal();
+  renamedGame();
   clean();
   Rig g;
   System& s = *g.s;

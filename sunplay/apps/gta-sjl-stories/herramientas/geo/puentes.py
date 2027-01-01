@@ -42,11 +42,12 @@ def eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say):
                 m[j] |= abs(d @ q[j]) > .9 * np.hypot(*d) * np.hypot(*q[j])
         if m.any():
             est[i] = m
-    # Cruces sobre un tablero: los que tienen una calle que llega a ellos ya elevada
-    sobre = np.zeros(len(nodes), bool)
+    # Cruces sobre un tablero: los que tienen estructura a los dos lados. Con una sola, es el estribo: esta en el suelo, con las demas calles
+    sobre = np.zeros(len(nodes), int)
     for i, m in est.items():
         for end, n in ((0, edges[i]["a"]), (-1, edges[i]["b"])):
-            sobre[n] |= m[end]
+            sobre[n] += bool(m[end])
+    sobre = sobre > 1
     for n in fijos:
         sobre[n] = False
     libre = lambda n: n not in fijos and (sobre[n] or len(arms[n]) == 2)     # su cota puede subir

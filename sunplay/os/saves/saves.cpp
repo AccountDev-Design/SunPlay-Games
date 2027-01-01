@@ -46,6 +46,35 @@ Volume* Saves::home(const Settings& s, int gameSlot, int p, const char* g, bool*
   if (own->isDir(d.c_str()) || own->isDir(old.c_str())) return own;
   return in->mkdirs(d.c_str()) && writable(*in, d) ? in : own;
 }
+bool Saves::inherit(int gameSlot, int p, const char* g, const std::vector<Str<41>>& previous) {
+  Volume* const at[2] = {vols_.internal(), gameSlot >= 0 ? &vols_.at(gameSlot) : nullptr};
+  auto there = [&](const char* id) -> Volume* {
+    for (Volume* v : at) if (v && v->ready() && (v->isDir(dir(p, id).c_str()) || v->isDir((dir(p, id) + ".old").c_str()))) return v;
+    return nullptr;
+  };
+  if (previous.empty() || there(g)) return false;
+  for (const auto& b : previous) {
+    if (!there(b)) continue;
+    // Si se pasaron de la interna a la del juego, las buenas son las de alli: lo dice la marca
+    Volume* from = at[1] && at[1]->ready() && at[1]->size((dir(p, b) + kHere).c_str()) >= 0 ? at[1] : there(b);
+    mend(*from, p, b);
+    uint64_t need = kRoom, total, free;              // lo que ocupan, y sitio para que el juego siga guardando
+    std::function<void(const std::string&, int)> walk = [&](const std::string& d, int depth) {
+      std::vector<Entry> l;
+      if (depth > 6 || !from->list(d.c_str(), l)) return;
+      for (const Entry& e : l) if (e.dir) walk(d + "/" + e.name, depth + 1); else need += e.size + 4096;
+    };
+    walk(dir(p, b), 0);
+    for (Volume* to : {from, at[1]}) {
+      if (!to || !to->ready() || (to->space(total, free) && free < need)) continue;
+      const std::string d = dir(p, g), tmp = d + ".new";
+      if (removeTree(*to, tmp) && copyTree(*from, dir(p, b), *to, tmp) && to->rename(tmp.c_str(), d.c_str())) return true;
+      removeTree(*to, tmp);
+    }
+    return false;                                  // no cabe en ningun sitio: el juego empieza de cero, y las de antes siguen donde estaban
+  }
+  return false;
+}
 void Saves::mend(Volume& v, int p, const char* g) {
   for (const std::string& d : {dir(p, g), backupDir(p, g)})
     if (!v.isDir(d.c_str()) && v.isDir((d + ".old").c_str())) v.rename((d + ".old").c_str(), d.c_str());

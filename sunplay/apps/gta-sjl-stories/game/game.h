@@ -147,6 +147,7 @@ class Game {
   int depth_ = 0, page_ = 0, restoreSel_ = -1;
   int trenDe_ = 0;                               // estacion en la que esta al abrir la lista de la Linea 1
   const char* note_ = nullptr;
+  const uint16_t* portada_ = nullptr;            // la portada, mientras carga: de prestado, como los logotipos
   float noteT_ = 0;
   // carga
   uint8_t *common_ = nullptr, *artMem_ = nullptr;

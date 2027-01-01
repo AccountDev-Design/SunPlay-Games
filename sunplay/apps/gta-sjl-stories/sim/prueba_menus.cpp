@@ -20,7 +20,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < 40; ++i) { char b[48]; snprintf(b, sizeof b, "gp4/partidas/foto%02d.bmp", i), C.fs.remove(b); }
   g.instant = false;
   if (!g.begin(&C)) return puts("sin memoria"), 1;
-  for (int i = 0; i < 400 && g.screen == Screen::Boot; ++i) { C.frame({}); if (i == 70) shot("arranque"); }
+  for (int i = 0; i < 400 && g.screen == Screen::Boot; ++i) { C.frame({}); if (i == 70) shot("arranque"); if (i == 150) shot("portada"); }
   CHECK(g.screen == Screen::Intro, "tras cargar no empieza la presentacion (%s)", g.error ? g.error : "");
   C.wait(3, true), shot("presentacion");
   C.tap(A_PAUSE);

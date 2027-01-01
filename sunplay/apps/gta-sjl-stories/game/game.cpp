@@ -120,7 +120,7 @@ static uint8_t* readAll(FileSystem& fs, const char* path, size_t& n, std::atomic
   return ok ? m : nullptr;
 }
 // El juego de letras e iconos de una resolucion, sobre el que hubiera. Mientras se lee, artOk_ es falso y nadie dibuja letra
-static bool leeLetra(FileSystem& fs, int mode, uint8_t*& mem, uint8_t* logos, size_t sitio, size_t& n) {
+static bool leeLetra(FileSystem& fs, int mode, uint8_t*& mem, uint8_t* logos, size_t sitio, size_t& n, uint32_t* portada = nullptr) {
   Art::Index x;
   const int f = fs.open("gp4/interfaz.bin", false);
   if (f < 0) return false;
@@ -129,7 +129,7 @@ static bool leeLetra(FileSystem& fs, int mode, uint8_t*& mem, uint8_t* logos, si
   ok = ok && mem;
   auto lee = [&](uint32_t at, uint32_t size, uint8_t* to) { for (uint32_t o = 0; ok && o < size; o += 1 << 15) { const uint32_t k = size - o < 1 << 15 ? size - o : 1 << 15; ok = fs.read(f, at + o, to + o, k) == (int32_t)k; } };
   if (ok) lee(x.set[mode].at, x.set[mode].size, mem), n = x.set[mode].size;
-  if (ok && logos && x.set[mode].logoSize <= sitio) lee(x.set[mode].logoAt, x.set[mode].logoSize, logos);
+  if (ok && logos && x.set[mode].logoSize <= sitio) lee(x.set[mode].logoAt, x.set[mode].logoSize, logos), portada && x.set[mode].pad && x.set[mode].pad + kScreenW * kScreenH * 2u <= x.set[mode].logoSize ? (void)(*portada = x.set[mode].pad) : (void)0;
   return fs.close(f), ok;
 }
 void Game::doArt(void* g) {
@@ -146,7 +146,9 @@ void Game::doLoad(void* g) {
   size_t n = 0;
   // Los logotipos solo se ven mientras carga: de prestado, en la memoria de los triangulos, que aun no hacen falta
   uint8_t* const logos = (uint8_t*)G.r.buf.tris;
-  if (!leeLetra(fs, G.r.mode, G.artMem_, logos, (size_t)G.r.buf.maxTris * sizeof(STri), n) || !G.art.open(G.artMem_, n)) e = "No se puede leer interfaz.bin"; else G.art.logos(logos);
+  uint32_t donde = 0;
+  if (!leeLetra(fs, G.r.mode, G.artMem_, logos, (size_t)G.r.buf.maxTris * sizeof(STri), n, &donde) || !G.art.open(G.artMem_, n)) e = "No se puede leer interfaz.bin"; else G.art.logos(logos);
+  if (!e && donde) G.portada_ = (const uint16_t*)(logos + donde);
   G.artSet_ = G.r.mode;
   G.artOk_ = !e;
   if (!e && !(G.common_ = readAll(fs, "gp4/comun.gp4", n, &G.loadPct_, 2, 48))) e = "No se puede leer comun.gp4";
@@ -171,7 +173,7 @@ bool Game::finishLoading() {
   mis->begin(s);
   s->letreros.fuente(&art);
   s->view.recorta(*r.gfx);
-  art.logos(nullptr);
+  art.logos(nullptr), portada_ = nullptr;
   loaded_ = true;
   ioOn_.store(true, std::memory_order_release);
   saves.scan();
@@ -923,7 +925,7 @@ void Game::avanza(float dt, const Input& in) {
   switch (screen) {
     case Screen::Boot:
       if (loadStep_.load(std::memory_order_acquire) == 3) error = loadError_, go(Screen::Fatal);
-      else if (loadStep_.load(std::memory_order_acquire) == 2 && (instant || t_ > 4.6f)) {
+      else if (loadStep_.load(std::memory_order_acquire) == 2 && (instant || t_ > (portada_ ? 6.2f : 4.6f))) {
         loadStep_ = 0;
         if (!finishLoading()) {
           go(Screen::Fatal);

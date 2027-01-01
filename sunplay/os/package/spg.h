@@ -31,6 +31,7 @@ struct Manifest {
   Str<48> developer;
   std::string description;
   Str<64> exec, icon, cover;
+  std::vector<Str<41>> previous;  // identificadores que tuvo antes (`previous`): de ellos hereda las partidas
   uint32_t psramKb = 0, fastKb = 0;
   int videoW = 0, videoH = 0;
   bool videoSync = false;  // admite usar la resolucion del sistema
