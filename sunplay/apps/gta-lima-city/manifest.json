@@ -1,0 +1,16 @@
+{
+  "format": 1,
+  "id": "gta-lima-city",
+  "previous": ["gta-sjl-stories"],
+  "name": "GTA Lima City",
+  "version": "2.0.0",
+  "developer": "SunPlay Games",
+  "description": "Mundo abierto a escala real sobre Lima Este: San Juan de Lurigancho, El Agustino, Santa Anita, Ate, Chaclacayo y Lurigancho-Chosica, unidos en un solo mapa de 537 km² sin pantallas de carga entre distritos. Calles, relieve, edificios, puentes y cerca de 20.000 lugares con su nombre salen de datos abiertos. \"El precio de crecer\" cuenta la vida de Mateo Salazar en 62 misiones, 32 cinemáticas y voces propias. Recupera las partidas de GTA San Juan de Lurigancho Stories. Datos de Overture Maps, OpenStreetMap y Copernicus. Historia y personajes ficticios. Proyecto personal de aficionados, sin relación con Rockstar Games ni Take-Two Interactive.",
+  "min_os": "1.0.0",
+  "arch": "esp32p4",
+  "exec": "juego.spx",
+  "icon": "icon.png",
+  "cover": "cover.png",
+  "requires": { "psram_kb": 22100, "fast_kb": 90, "keyboard": true, "mouse": true },
+  "video": { "w": 400, "h": 240, "system_resolution": false }
+}

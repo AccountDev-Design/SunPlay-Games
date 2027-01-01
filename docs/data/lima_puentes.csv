@@ -1,0 +1,118 @@
+calle,clase,distrito,latitud,longitud,largo_m,pendiente_mayor_pct,estado,verificacion
+(sin nombre),autopista,Ate,-12.017740,-76.895359,37,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Ate,-12.017987,-76.895567,37,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Chaclacayo,-11.977475,-76.784967,143,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,El Agustino,-12.032467,-76.990759,65,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,El Agustino,-12.032563,-76.990636,80,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,El Agustino,-12.032616,-76.991337,65,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,El Agustino,-12.032758,-76.991343,80,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,El Agustino,-12.032768,-76.991914,65,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Ate,-12.013199,-76.799183,46,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Ate,-12.013594,-76.799074,46,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Ate,-12.024279,-76.950390,64,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,El Agustino,-12.028188,-76.988312,83,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,El Agustino,-12.028316,-76.988077,103,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.922134,-76.701966,34,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.922170,-76.702266,34,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.922184,-76.702575,34,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.936040,-76.716171,27,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.974137,-76.773010,25,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),calle,Lurigancho-Chosica,-11.974353,-76.772956,25,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.946548,-76.710056,33,9,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.946831,-76.709971,33,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.947112,-76.709880,33,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.947363,-76.709915,33,13,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.947419,-76.710209,33,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),colectora,Lurigancho-Chosica,-11.947715,-76.710306,46,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.015536,-76.886049,35,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.015625,-76.885838,35,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.015636,-76.886355,35,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.015753,-76.886714,47,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.015889,-76.886442,47,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.016004,-76.886886,47,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.016141,-76.886611,47,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.016226,-76.887259,38,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.016260,-76.886980,38,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Ate,-12.084606,-76.983918,54,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,El Agustino,-12.058434,-76.973384,187,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-11.949406,-76.707927,42,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-11.949743,-76.708016,42,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-12.004032,-76.909005,78,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-12.004160,-76.908892,79,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-12.005654,-76.907724,56,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lurigancho-Chosica,-12.005699,-76.907639,47,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Santa Anita,-12.044724,-76.965873,15,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Santa Anita,-12.044821,-76.965755,22,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Santa Anita,-12.045026,-76.966333,22,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Santa Anita,-12.045166,-76.966466,22,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),trocha,Lurigancho-Chosica,-11.960245,-76.699837,53,14,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,El Agustino,-12.026729,-76.970703,205,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,El Agustino,-12.026773,-76.970309,211,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.013438,-76.901888,58,13,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.013465,-76.902374,58,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.013737,-76.901454,58,12,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.013748,-76.902821,58,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.014045,-76.903290,58,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.020062,-76.951782,135,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.020260,-76.951702,169,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida 7 de Junio,colectora,Santa Anita,-12.047207,-76.969059,41,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida 7 de Junio,colectora,Santa Anita,-12.047301,-76.969059,41,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Cajamarquilla,colectora,Lurigancho-Chosica,-11.987202,-76.913697,70,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Chosica,avenida principal,Lurigancho-Chosica,-11.963725,-76.892404,109,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Circunvalación,avenida principal,Ate,-12.084627,-76.984001,52,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida José Carlos Mariátegui,avenida principal,El Agustino,-12.028178,-76.999791,85,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida José Carlos Mariátegui,avenida principal,El Agustino,-12.028428,-77.000936,82,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida La Capitana,colectora,Lurigancho-Chosica,-11.999289,-76.915880,128,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Las Lomas,avenida,El Agustino,-12.027161,-76.991335,67,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Las Lomas,avenida,El Agustino,-12.027186,-76.991257,71,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Las Torres,autopista,Ate,-12.014571,-76.900564,120,13,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Las Torres,autopista,Ate,-12.014650,-76.900601,130,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Las Torres,avenida principal,Lurigancho-Chosica,-12.002766,-76.918828,104,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Los Cisnes,avenida,Lurigancho-Chosica,-12.019132,-76.951659,93,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Los Cisnes,avenida,Lurigancho-Chosica,-12.019170,-76.951793,65,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Los Tucanes,servicio,Lurigancho-Chosica,-12.011087,-76.946839,66,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Los Tucanes,servicio,Lurigancho-Chosica,-12.011096,-76.946737,65,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Malecón de la Amistad,calle,El Agustino,-12.027412,-76.989508,105,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Nicolás Arriola,avenida principal,Ate,-12.064132,-76.988144,174,14,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Pedro Ruiz Gallo,colectora,Ate,-12.013508,-76.892122,75,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Pedro Ruiz Gallo,colectora,Lurigancho-Chosica,-12.012130,-76.892044,79,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Pedro Ruiz Gallo,colectora,Lurigancho-Chosica,-12.012835,-76.892094,75,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.012799,-76.900662,206,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.012974,-76.900603,204,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.013642,-76.902348,206,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.013789,-76.902280,204,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.014502,-76.904024,206,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Bypass Las Torres,autopista,Lurigancho-Chosica,-12.014641,-76.903938,204,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Alameda Ñaña,colectora,Chaclacayo,-11.985951,-76.819969,46,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Alameda Ñaña,colectora,Lurigancho-Chosica,-11.985215,-76.820276,42,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Alameda Ñaña,colectora,Lurigancho-Chosica,-11.985570,-76.820129,42,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Las Azucenas,calle,Chaclacayo,-11.977408,-76.784829,146,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Las Cigueñas,servicio,Lurigancho-Chosica,-12.011247,-76.943419,55,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Calle Los Girasoles,colectora,Lurigancho-Chosica,-11.993325,-76.918606,63,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Central,autopista,Ate,-12.018405,-76.897434,60,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Central,autopista,Ate,-12.018437,-76.896944,53,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Central,autopista,Lurigancho-Chosica,-11.967629,-76.745489,158,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Argentina,calle,Lurigancho-Chosica,-11.939298,-76.696696,59,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Argentina,calle,Lurigancho-Chosica,-11.939673,-76.696397,48,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Los Eucaliptos,calle,Lurigancho-Chosica,-11.958339,-76.722172,101,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Los Eucaliptos,calle,Lurigancho-Chosica,-11.959012,-76.722681,85,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Manco Capac,calle,Lurigancho-Chosica,-11.922938,-76.680670,49,17,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Prolongacion Avenida Laureles,colectora,Lurigancho-Chosica,-12.008050,-76.931083,94,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Prolongación Javier Prado Este,avenida principal,Ate,-12.031967,-76.926655,54,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Prolongación Javier Prado Este,avenida principal,Ate,-12.032135,-76.926703,44,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Prolongación Javier Prado Este,colectora,Ate,-12.032216,-76.926772,68,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Huampaní,colectora,Lurigancho-Chosica,-11.974293,-76.773854,98,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Mártires de la Policía Nacional del Perú,calle,Lurigancho-Chosica,-11.939317,-76.696799,41,12,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Mártires de la Policía Nacional del Perú,calle,Lurigancho-Chosica,-11.939551,-76.696587,30,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Ñaña,colectora,Lurigancho-Chosica,-11.985768,-76.820111,99,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Ate,-12.058884,-76.973280,202,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Ate,-12.059383,-76.972827,182,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.029695,-76.999700,137,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.029756,-76.999417,121,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.030157,-77.000865,137,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.030163,-77.000445,121,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.036102,-76.988968,225,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.036272,-76.989111,179,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,El Agustino,-12.039404,-76.988279,179,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Santa Anita,-12.040016,-76.987836,225,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Santa Anita,-12.058360,-76.973272,64,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas

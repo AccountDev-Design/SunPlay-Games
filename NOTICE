@@ -71,7 +71,8 @@ GTA VI The Single Edition (sunplay/apps/gta-vi-single/)
       CC BY-SA 4.0. Las frases grabadas con esta voz se distribuyen con la
       misma licencia.
 
-GTA San Juan de Lurigancho Stories (sunplay/apps/gta-sjl-stories/)
+GTA Lima City (sunplay/apps/gta-lima-city/), antes GTA San Juan de Lurigancho
+Stories
   Proyecto personal de aficionado. Historia, personajes, misiones, dialogos,
   arte y voces son propios; no se usa ningun material de Rockstar Games ni de
   Take-Two Interactive, que no tienen relacion con el juego ni lo respaldan.
@@ -90,6 +91,8 @@ GTA San Juan de Lurigancho Stories (sunplay/apps/gta-sjl-stories/)
     Relieve: (c) DLR e.V. 2010-2014 y (c) Airbus Defence and Space GmbH
       2014-2018, provisto bajo COPERNICUS por la Union Europea y la ESA; todos
       los derechos reservados. Copernicus DEM GLO-30.
+  Portada e icono: dibujo propio hecho por codigo (arte/lima.py). No parte de
+    ninguna fotografia.
   Letra: Figtree, SIL Open Font License 1.1.
   Voces: grabaciones generadas por ordenador con sherpa-onnx (Apache-2.0) y los
     modelos Supertonic 2 (codigo MIT, modelo OpenRAIL-M), Kokoro 1.0

@@ -50,6 +50,7 @@ Un archivo con todo: cabecera, manifiesto JSON, índice con el SHA-256 de cada a
 |---|---|
 | `id`, `name`, `version`, `developer`, `description` | Identificación |
 | `min_os`, `arch` | Se rechaza si no encaja |
+| `previous` | Opcional. Identificadores que tuvo antes el juego: la primera vez que se abre, hereda una copia de sus partidas. Las originales no se tocan |
 | `exec`, `icon`, `cover` | Módulo e imágenes |
 | `requires` | `psram_kb`, `fast_kb`, `keyboard`, `mouse` |
 | `video` | Tamaño de imagen y si admite la resolución del sistema |

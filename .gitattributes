@@ -2,6 +2,7 @@
 *.bin binary
 *.spg binary
 *.spx binary
+*.parte? binary
 *.xz binary
 # Los guiones de Linux tienen que seguir con LF
 *.sh text eol=lf

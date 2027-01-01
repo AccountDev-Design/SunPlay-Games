@@ -1,0 +1,498 @@
+calle,clase,km,tramos,ancho_medio_m,estado,verificacion
+1 de Mayo,servicio,0.11,3,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+10 de Noviembre,calle,0.43,12,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+15 de Abril,servicio,0.48,12,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+23 de Setiembre,calle,0.14,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+25 de Abril,calle,0.22,6,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+3 de Diciembre,colectora,0.99,13,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+6 de Enero,calle,0.39,9,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+7 de Junio,calle,0.41,8,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+8 de Febrero,calle,0.07,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Aguila Real,calle,0.13,3,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Alejandro Icochea de Vivanco,calle,0.06,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Alias Aguirre,calle,0.15,4,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Antonio Bazo,calle,0.18,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Antonio Jose de Sucre,calle,0.15,4,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Australia,colectora,0.25,3,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Autopista Ramiro Prialé,autopista,4.18,22,11.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida 1 de Mayo,avenida,3.81,57,9.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida 7 de Octubre,calle,0.70,12,4.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Almirante Miguel Grau,avenida,1.54,21,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Andrés Ponce Palacios,colectora,0.55,12,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Bosque Huanca,calle,0.59,7,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida César Vallejo,avenida principal,2.27,26,9.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida El Ángel,servicio,0.12,4,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Ferrocarril,avenida,6.24,67,9.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Huarochiri,calle,1.35,21,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Inca Garcilazo de la Vega,avenida principal,0.40,8,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Inca Ripac,avenida,0.64,13,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Independencia,avenida,1.92,28,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida José Carlos Mariategui,calle,0.47,13,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida José Carlos Mariátegui,avenida principal,3.73,46,9.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida José Martí,calle,0.16,4,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida José de la Riva Aguero,avenida principal,4.96,60,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida La Atarjea,calle,0.93,14,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Las Lomas,avenida,0.44,6,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Las Magnolias,colectora,0.77,7,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Las Praderas,calle,2.15,22,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Locumba,calle,0.95,9,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Los Angeles,calle,0.23,4,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Los Claveles,colectora,1.13,16,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Los Nisperos,calle,0.37,8,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Los Nogales,colectora,0.37,2,9.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Malecón de la Amistad,calle,3.70,55,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Malecón de la Amistad Oeste,calle,0.14,3,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Marcelino Torres,calle,0.48,9,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Mártir José Olaya,calle,0.44,12,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Nicolás Ayllón,avenida principal,1.03,16,10.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Nuggett,calle,0.40,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Parque A,calle,0.50,8,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Parque B,calle,0.61,7,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Pedro Chamochumbe,colectora,0.81,14,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Plácido Jiménez,avenida,2.00,21,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Renán Elías Olivera,colectora,0.83,14,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Rio Santa,calle,0.26,5,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Santa Rosa,calle,1.06,22,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Avenida Túpac Amaru,avenida,0.35,8,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Ayacucho,calle,0.10,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Ayar Manco,calle,0.28,5,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Azucenas,calle,0.26,3,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Balboa,calle,0.23,5,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Bellido,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Beltraind,calle,0.04,2,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Bernardo Alcedo,servicio,0.04,1,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Bolivia,calle,0.07,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Caba Palestina,calle,0.31,6,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Cabana,calle,0.33,6,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle 10,calle,0.19,3,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle 16,calle,0.35,6,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle 20,calle,0.16,3,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle 21,calle,0.16,3,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle 4,calle,0.14,4,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Abraham Valdelomar,calle,0.11,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Agua Dulce,calle,0.55,9,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Agua Marina,calle,0.18,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Aguas Verdes,calle,0.37,8,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Alejandro Dioses,calle,0.13,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Alemania,calle,0.15,3,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Andrés Avelino Cáceres,calle,0.28,5,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Argentina,calle,0.11,2,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Atusparia,calle,0.18,4,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Bernardo Alcedo,servicio,0.07,2,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Bogainvelleas,calle,0.26,4,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Boton de Oro,calle,0.25,4,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Brasil,calle,0.18,4,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Camino Real,calle,0.50,11,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Caribe,calle,0.14,2,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Cañaveral,calle,0.11,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Cementerio,calle,0.16,1,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Central,calle,0.20,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Cisneros,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Colombia,calle,0.11,3,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Comité 3,calle,0.04,1,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Copa de Oro,calle,0.23,4,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Croacia,calle,0.11,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Cuatro,colectora,1.13,10,10.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle De La Palmera,calle,0.13,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Dos,calle,0.31,4,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Aguajal,calle,0.16,1,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Anzar,calle,0.04,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Castaño,calle,0.15,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Colibri,calle,0.09,1,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Estanque,calle,0.16,3,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Níquel,calle,0.10,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Pensamiento,calle,0.19,5,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Pino,calle,0.21,6,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Quetzal,calle,0.10,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle El Tungsteno,calle,0.10,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Emperatriz,calle,0.19,2,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Esperanza Osores,calle,0.27,5,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Estados Unidos,calle,0.11,3,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Fatima,calle,0.24,2,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Francisco Bolognesi,calle,0.19,2,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Francisco Fizarro,calle,0.13,1,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Gregorio Pira,calle,0.21,5,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Hermes Mendoza,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Hernán Cortés,calle,0.11,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Huarango,calle,0.09,1,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Huaycán,calle,0.07,1,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Ichu,calle,0.16,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Ilusion,calle,0.13,3,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Inca Roca,calle,0.11,3,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Indonesia,calle,0.15,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Intihuasi,calle,0.30,6,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Juan Santos Atahualpa,calle,0.18,3,8.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle La Bocatoma,calle,0.19,3,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle La Cucarda,calle,0.06,2,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle La Florida,calle,0.17,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle La Granada,calle,0.22,5,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle La Quinua,calle,0.52,11,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Almendras,calle,0.22,6,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Alondras,calle,0.11,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Azucenas,calle,0.15,4,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Begonias,calle,0.23,6,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Cerámicas,calle,0.45,8,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Codornices,calle,0.21,4,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Dunas,calle,0.15,2,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Fucsias,calle,0.11,1,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Garzas,calle,0.18,3,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Gaviotas,calle,0.16,1,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Gemas,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Gencianas,calle,0.13,1,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Golondrinas,calle,0.13,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Guindas,calle,0.52,12,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Hortencias,calle,0.12,2,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Lagunas,calle,0.15,3,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Moras,calle,0.10,2,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Nueces,calle,0.17,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Palmeras,calle,0.17,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Rosas,calle,0.09,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Abedules,calle,0.14,2,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Alamos,calle,0.11,1,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Algarrobos,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Alisos,calle,0.11,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Cactus,calle,0.17,3,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Cardos,calle,0.19,2,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Cedros,calle,0.11,1,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Cocos,calle,0.25,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Cristales,calle,0.11,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Diamantes,calle,0.28,2,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Dogos,calle,0.16,4,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Ebanos,calle,0.19,4,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Guayabos,calle,0.53,8,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Guindones,calle,0.16,2,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Halcones,calle,0.16,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Helechos,calle,0.08,2,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Higos,calle,0.29,4,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Jardines,calle,0.31,4,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Jazmines,calle,0.51,10,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Juncos,calle,0.12,2,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Keros,calle,0.15,3,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Manatiales,calle,0.37,4,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Manglares,calle,0.16,3,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Manzanos,calle,0.13,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Olivos,calle,0.24,5,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Pinos,calle,0.37,6,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Puquiales,calle,0.31,6,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Riachuelos,calle,0.10,1,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Rubíes,calle,0.27,2,8.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Ruiseñores,calle,0.19,4,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Sauces,calle,0.25,3,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Silicios,calle,0.15,3,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Tacones,calle,0.16,4,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Topacios,calle,0.12,1,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Los Ángeles,calle,0.12,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Lourdes,calle,0.31,4,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Machu Picchu,calle,0.25,4,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Malecón de la Amistad,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Martin Luther King,calle,0.34,6,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Matico,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Meliton Carbajal,calle,0.08,1,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Miguel Grau,calle,0.16,3,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Miguiel Iglesias,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Monitor Huascar,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Pablo Neruda,calle,0.24,4,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Parque Central,calle,0.09,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle París,calle,0.29,5,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Pedro Ruiz Gallo,calle,0.11,2,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Perú,calle,0.19,3,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Raul Vera,calle,0.10,2,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Redy David,calle,0.23,4,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Blanco,calle,0.37,7,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Jordán,calle,0.19,4,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Manu,calle,0.08,1,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Pisquis,calle,0.08,2,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Rímac,calle,0.69,11,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Surco,calle,0.39,5,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Río Urubamba,calle,0.06,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Santa Rosa,calle,0.20,2,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Tahuantinsuyo,calle,0.16,3,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Tres,calle,0.36,3,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Unión,calle,0.17,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Uno,calle,0.81,8,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Uruguay,calle,0.14,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Velarde,calle,0.11,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Victor Maldonado,calle,0.11,1,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Virgen de la Macarena,calle,0.13,2,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle William Guzman,calle,0.11,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle el Arenal,calle,0.07,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle las Lomas,calle,0.13,1,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Canada,calle,0.19,2,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Caracol,calle,0.26,4,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Castilla,calle,0.08,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Centenario,calle,0.11,1,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Central,calle,0.11,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Cerro Azul,calle,0.32,7,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Cerro San Francisco,calle,0.46,12,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Cesar Vallejo,calle,0.45,11,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Chelon,calle,0.16,3,4.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Chile,calle,0.24,4,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Chimbote,colectora,0.80,7,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Chincha,calle,0.24,6,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Chopitea,calle,0.11,2,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Corrientes,calle,0.28,5,9.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Cristobal Colon,calle,0.66,10,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+César Augusto Véliz,calle,0.10,2,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Eduardo Astete y Mendoza,calle,0.29,4,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Abedul,calle,0.11,3,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Agustino,calle,0.97,20,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Amauta,calle,0.75,20,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Bambú,calle,0.11,3,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Inti,calle,0.22,2,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Nopal,calle,0.11,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Pensamiento,calle,0.08,2,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Sol,calle,0.19,3,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+El Trebol,calle,0.23,4,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Emerita,calle,0.27,2,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Faustino Sanchez Carrion,calle,0.29,3,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Fernando Noriega Calmet,calle,0.13,3,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Girasoles,calle,0.15,1,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Guadalupe,calle,0.41,3,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Gustavo Begazo,calle,0.11,2,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Hernan Cortez,calle,0.38,4,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Hernando de Luque,calle,0.21,5,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Hipolito Unanue,calle,0.26,4,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Huaura,calle,0.13,4,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Husares de Junin,calle,0.38,13,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Ica,calle,0.38,9,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Inca Garcilaso de la Vega,calle,0.90,15,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Independencia,colectora,0.55,10,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jacobo,calle,0.06,2,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jamaica,calle,0.07,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Japón,calle,0.18,4,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón 9 de Octubre,calle,0.37,7,9.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Alonso Palomino,calle,0.18,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Antonio Miró Quezada,calle,0.04,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Cahuide,servicio,0.18,7,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Cajacay,avenida,0.34,6,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Chaviña,calle,0.22,5,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Chiquián,colectora,1.37,20,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Domingo Ayarza,calle,0.16,2,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Garcia Salcedo,calle,0.24,5,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Guadalupe,calle,0.14,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Huacho,calle,0.16,3,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Jacaranda,calle,0.20,3,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Juan Hoyle Palacios,colectora,0.55,8,10.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Junín,colectora,0.75,9,9.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Las Casuarinas,calle,0.25,4,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Las Esmeraldas,calle,0.77,12,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Las Lilas,calle,0.34,5,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Las Pachas,calle,0.37,7,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Las Rosas,calle,0.38,5,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Leoncio Prado,calle,0.34,6,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Llamellín,calle,0.42,8,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Los Algarrobos,calle,1.00,14,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Los Incas,calle,0.03,1,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Ocros,avenida,0.51,7,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Oyón,calle,0.25,8,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Pativilca,calle,0.11,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón República,calle,0.21,4,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Atalaya,calle,0.30,7,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Chepén,colectora,0.70,12,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Majes,calle,0.15,4,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Nauta,calle,0.19,3,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Nieva,calle,0.08,2,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Pachitea,calle,0.15,4,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Saposoa,calle,0.24,3,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Río Zaña,calle,0.24,5,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón San Martin de Porres,calle,0.16,4,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Áncash,avenida,1.81,22,9.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jorge Basadre,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose Bernardo Alcedo,calle,0.03,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose Manuel Ubalde,calle,0.07,1,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose Marti,calle,0.29,5,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose María Eguren,calle,0.09,3,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose Orbegoso,calle,0.05,1,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose QuiÑones,calle,0.39,6,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jose de San Martin,calle,0.18,3,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Juan Fumagalli,calle,0.27,6,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Juan Gutierrez,calle,0.18,2,9.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Juana Alarco de Dammert,calle,0.27,3,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Juanjui,calle,0.29,3,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Julio Cesar Tello,calle,0.27,5,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Kieffer Marchand Smith,calle,0.18,4,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Kunturhuasi,calle,0.47,6,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Alameda,calle,0.24,3,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Atarjea,servicio,1.26,22,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Cantuta,colectora,0.51,6,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Carretera,calle,0.38,5,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Costanera,calle,0.11,2,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Cucarda,calle,0.36,7,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Granada,calle,0.08,2,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+La Libertad,calle,0.22,6,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Lagunas,calle,0.08,2,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Almendras,calle,0.21,5,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Amatistas,calle,0.28,3,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Clavelinas,calle,0.19,2,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Gardenias,calle,0.66,10,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Grullas,calle,0.14,3,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Guirnaldas,calle,0.32,5,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Higueras,calle,0.11,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Huertas,calle,0.17,1,9.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Lilas,calle,0.57,6,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Madreselvas,calle,0.11,2,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Magnolias,colectora,1.05,11,10.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Margaritas,calle,0.73,10,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Palmeras,calle,0.18,3,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Petunias,calle,0.21,4,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Pimpinelas,calle,0.17,3,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Retamas,avenida,0.71,8,9.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Las Ágatas,calle,0.56,7,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Liberato Lozada Icochea,calle,0.19,4,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Algarrobos,calle,0.18,2,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Alhelies,calle,0.12,1,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Alhelíes,calle,0.78,10,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Andes,calle,0.18,2,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Brillantes,calle,0.17,2,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Canarios,calle,0.38,4,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Cauchos,calle,0.10,2,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Cipreces,calle,0.14,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Fresnos,calle,0.10,4,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Geranios,calle,0.32,4,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Gorriones,calle,0.20,5,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Granitos,calle,0.15,4,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Jardines,calle,0.20,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Lirios,calle,0.83,13,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Mirlos,calle,0.37,7,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Paujiles,calle,0.25,2,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Precursores,calle,0.23,4,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Quipus,calle,0.17,6,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Topacios,calle,0.10,1,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Zafiros,calle,0.10,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Los Zorzales,calle,0.24,6,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Luis Fumagalli,calle,0.49,9,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Magallanes,calle,0.12,1,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Manuel Apolinario Odria,calle,0.16,5,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Manuel Polo Jimenez,calle,0.42,4,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Marco Jara Schenone,calle,0.30,6,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Mariano Baldarrago,calle,0.59,13,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Mariano Melgar,servicio,0.13,3,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Mariano de los Santos,calle,0.06,1,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Mariscal Ramon Castilla,calle,0.10,2,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+María Auxiliadora,servicio,0.29,7,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+María Delgado de Odria,calle,0.19,4,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+María Parado de Bellido,calle,0.30,6,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+María Teresa Gonzales de Fanning,calle,0.42,12,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Mercedes Cabello,calle,0.19,3,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Micaela Bastidas,calle,0.08,2,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Micaela Villegas,calle,0.14,3,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Orbegozo,calle,0.21,5,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pampas,calle,0.12,3,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Parque Santomayo,calle,0.05,1,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje 94,calle,0.17,1,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Abtao,servicio,0.06,2,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Acequia,servicio,0.12,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Aguas Subterraneas,calle,0.09,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Alberto Gamarra Mallma,calle,0.09,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Amapolas,calle,0.05,1,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Antonio Jose Sucre,calle,0.07,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Arybalo,calle,0.11,1,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Augusto Gutierrez,calle,0.08,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Australia,calle,0.09,3,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Azul,calle,0.11,3,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Belen,servicio,0.11,3,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Brisas del Este,calle,0.08,2,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Brisas del Oeste,calle,0.11,3,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Cahuide,calle,0.12,3,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Canadá,calle,0.10,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Cartagena,servicio,0.05,1,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Central,calle,0.05,1,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Cesar Augusto Velez,calle,0.03,1,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Chowar,servicio,0.07,1,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Desarenador,calle,0.11,1,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Eduardo Isajan,calle,0.06,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Enrique Caballero,calle,0.06,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Filtración,calle,0.10,2,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Ichu,calle,0.05,2,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Iridio,calle,0.05,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Italia,calle,0.14,2,8.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Las Acacias,calle,0.07,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Las Adelfas,servicio,0.06,1,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Las Galerías,calle,0.07,1,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Las Lagunas,calle,0.08,2,7.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Angeles,servicio,0.05,2,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Jardines,calle,0.06,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Pozos,calle,0.06,1,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Reservorios,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Topacios,servicio,0.06,1,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Los Tunis,calle,0.12,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Mashua,calle,0.04,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Nazareth,calle,0.22,1,4.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Nicaragua,calle,0.15,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Pasionaria,servicio,0.10,2,5.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Precloración,calle,0.11,1,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Pérez de Cuéllar,calle,0.03,1,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Represamiento,calle,0.10,1,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Rey Salomón,calle,0.27,3,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Rio Chilca,calle,0.26,5,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Rubén de la Cruz,servicio,0.04,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje San Martin,calle,0.07,2,5.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Santa Lucía,calle,0.12,4,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Santa María de los Ángeles,calle,0.09,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Santa Rosa,calle,0.02,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Santiago Arias,calle,0.10,1,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Segmentación,calle,0.10,2,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Segundo Minchan,calle,0.06,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Señor de la Soledad,calle,0.10,2,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Vicentelo,calle,0.07,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Victor Fajardo,calle,0.07,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Victoriano Castillo,calle,0.06,1,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Villa,calle,0.12,3,8.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Virgen de Lourdes,calle,0.28,2,9.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Zapote,calle,0.06,1,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje los Milagros,calle,0.08,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje los Ángeles,servicio,0.12,2,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Ámbar,calle,0.09,3,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pedro Pablo Martinez,calle,0.08,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pisco,calle,0.31,5,5.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Prolongación Alfonso Ugarte,colectora,0.33,4,9.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Prolongación Chinbote,calle,0.28,8,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Quilca,calle,0.32,3,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Ricardo Palma,calle,0.06,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Roman Cavero,calle,0.09,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Roquefort,calle,0.05,2,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Rosa de Santa María,calle,0.18,4,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Chira,calle,0.24,5,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Maquia,calle,0.17,3,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Nanay,calle,0.38,7,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Pisquis,calle,0.15,2,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Ucayali,calle,0.32,7,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Río Urubamba,calle,0.07,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Salaverry,calle,0.11,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Antonio,calle,0.15,3,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Carlos,calle,0.66,9,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Francisco de Asis,calle,0.12,2,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San José,calle,0.34,5,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Juan Bautista,calle,0.15,2,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Martin de Porres,calle,0.35,7,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Miguel,calle,0.16,1,7.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Pedro,calle,0.12,3,5.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Roque,calle,0.12,3,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Teresita,calle,0.20,3,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+San Vicente de Paul,calle,0.10,3,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Clara,calle,0.08,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Clotilde,calle,0.16,6,6.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Cruz,calle,0.10,2,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Isabel,calle,0.25,7,7.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa María,calle,0.08,2,9.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Rosa,calle,2.29,34,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santa Victoria,calle,0.05,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Santo Domingo,calle,0.15,2,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Sayan,calle,0.12,3,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Sor Araceli Catalan,calle,0.49,7,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Sucre,calle,0.16,2,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Tejada Diaz,calle,0.41,7,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Teniente Luis Reynafarje Hurtado,calle,0.54,11,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Tigre,calle,0.06,2,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Trilce,calle,0.03,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Trinitaria,calle,0.42,9,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Tulipanes,calle,0.17,2,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Union,calle,0.46,3,6.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Vegueta,calle,0.09,2,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Versalles,calle,0.08,2,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Victor Zevallos,calle,0.07,2,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Violetas,calle,0.13,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Virgen de Guadalupe,calle,0.08,1,5.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Vía de Evitamiento,autopista,7.04,47,11.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Óvalo de la Paz,avenida principal,0.11,2,14.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+(sin nombre en los datos),todas,80.23,1547,,2 identificado,"se construyen, sin rotular: no se inventa un nombre"

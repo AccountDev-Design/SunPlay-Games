@@ -68,7 +68,24 @@ launcher.
 | Las patrullas sabían dónde se escondía el jugador | Salían de alrededor de su posición real | Salen del último sitio conocido |
 | Un coche sin salud no avanzaba y no lo decía | Quedaba a 0 sin mensaje | Aviso de avería y taller o coche nuevo |
 
+## GTA Lima City 2.0.0
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Chosica quedaba aislada | Sus carreteras pasan por Chaclacayo, que no estaba en la etapa | Entró como distrito de enlace |
+| El índice de la ciudad no cabía entero | 2,8 MB ya con seis distritos | Se carga por hojas de 1,9 km, y solo las avenidas están siempre |
+| Un puente a 0,6 m de la calle de abajo, o acabado en el aire | La calle de al lado no seguía al cruce cuando este subía, y el límite cortaba tableros | Todas las calles de un cruce comparten su altura, y el corte apoya en el suelo |
+| En la orilla, el jugador «caía al río» yendo por la calle | El tablero nacía un palmo por debajo del terreno, y esa casilla era agua | Donde hay un tablero a esa altura, no es río |
+| Petos que cerraban la incorporación a una rampa | Se ponían aunque el suelo de al lado estuviera al mismo nivel | Sin desnivel, sin peto |
+| Líneas de cielo junto a ríos y solares, también en la 1.1.0 | Cada casilla del relieve se hundía por su cuenta y dejaba un escalón abierto | Se hunden los vértices, que son comunes |
+| El GPS no salía de una calle suelta | En los datos no toca a la de al lado | Sigue desde la calle más cercana que sí está unida |
+| Nombres como «Parque huaura !!! :D» o «Estadio Municipal de Los Olivos» en Ate | Así están en el dato abierto | Se limpian, y se descartan los que dicen ser de otro distrito |
+| Un vehículo guardado en Chosica se perdía al cargar | La partida no admitía alturas de más de 400 m | Hasta 2.500 |
+
 ## Fallos que eran de las pruebas
+
+**Al renombrar una carpeta, compila desde cero.** Los objetos viejos apuntan a cabeceras que ya no existen y `make` los da por buenos: la policía dejó de detener a nadie y no era el juego.
+
 
 Conviene recordarlos para no buscarlos en el juego: el jugador automático se quedaba
 detrás de los autobuses, no pedía otro coche tras una avería y no repostaba en
