@@ -2,6 +2,7 @@
 // Carga en segundo plano. El juego decide que necesita (update) y la tarea de archivos lee de la unidad y construye las
 // mallas (step): el dibujo nunca espera al disco.
 //
+//   hojas      el indice, por partes de 1,9 km: las de alrededor, la del destino y las que ensena el mapa. Sin la suya, una pagina no se puede pedir
 //   sectores   paginas de 468 x 468 m con todo lo que hay en ellas: suelo, calles, casas y mobiliario; diez huecos
 //   lejanas    2 KB por sector: relieve grueso y masas de casas, hasta donde llega la vista
 //   mallas     trozos de 117 m cerca y lejos, y detalle de las casas, construidos aqui (src/obra.h)
@@ -24,6 +25,7 @@ class Arena {
 
  private:
   static constexpr int kMax = 160;
+  static_assert(kMax >= WorldData::kSlots);
   struct Block { uint32_t ofs, n; } b_[kMax];    // ocupados, ordenados por posicion
   uint8_t* mem_ = nullptr;
   uint32_t size_ = 0;
@@ -33,6 +35,8 @@ class Streamer {
  public:
   static constexpr int kSec = vi::kPages, kPieces = 150;
   static constexpr uint32_t kFarBytes = 190 << 10;
+  static constexpr uint32_t kHojaBytes = 560 << 10;  // hojas del indice: unas 16 del centro, o 40 de las afueras
+  static constexpr float kHojaCerca = 1500;          // alrededor del jugador siempre estan las calles hasta aqui
   static constexpr uint32_t kCarBytes = 800 << 10;   // para todas las piezas de coches: unos 8 de cerca, 20 a media distancia y 90 lejos
   bool begin(FileSystem* fs, WorldData* w, const Assets* common);
   // Hilo principal, una vez por imagen
@@ -62,6 +66,8 @@ class Streamer {
   struct Stats {
     int ready = 0, pending = 0;
     uint32_t used = 0, loads = 0, bytes = 0, crcErrors = 0, denied = 0;
+    int hojas = 0, hojasFaltan = 0;              // del indice: cargadas y pedidas
+    uint32_t hojaBytes = 0, hojaMax = 0;         // ocupado, con lo que se guarda por si se vuelve; y lo que de verdad hacia falta a la vez, lo mas
   } stats;
   float lod = 1;                                 // hasta donde se construyen trozos con detalle
   float reach = 800;                             // y hasta donde los lejanos
@@ -89,6 +95,17 @@ class Streamer {
     uint32_t used = 0;
     uint8_t* data = nullptr;
   };
+  struct HojaSlot {
+    std::atomic<uint8_t> state{FREE};
+    int16_t hoja = -1;
+    std::atomic<float> prio{0};
+    uint32_t used = 0;
+    uint8_t* data = nullptr;
+  };
+  void hojas(V3 p, V3 q);                        // que partes del indice hacen falta
+  bool sueltaHoja(int k);                        // false: ahora no se puede
+  HojaSlot hoja_[WorldData::kSlots];
+  Arena hojaArena_;
   bool openCars();
   bool fetchCar(int id, uint8_t* to);            // tarea: lee y descomprime
   struct Pieza { uint32_t ofs, size, crc, pad; };

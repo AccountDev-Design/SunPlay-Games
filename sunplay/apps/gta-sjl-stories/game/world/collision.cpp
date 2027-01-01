@@ -53,7 +53,7 @@ bool Collision::ground(float x, float z, float yMax, GroundHit& h) const {
   return true;
 }
 bool Collision::water(float x, float z, float y) const {
-  return !room.d && mundo->cell(x, z) == vi::G_WATER && y < mundo->terrain(x, z) + .3f;   // el Rimac: poca agua, pero moja
+  return !room.d && mundo->cell(x, z) == vi::G_WATER && y < mundo->terrain(x, z) + .3f && mundo->ground(x, z, y) < mundo->terrain(x, z) + .1f;   // el Rimac: poca agua, pero moja. Encima de un puente, no
 }
 // Circulo contra caja orientada. `best`: la salida mas profunda hasta ahora.
 static bool boxOut(V3& p, float r, float cx, float cz, float ux, float uz, float hx, float hz, float& best, V3* n) {

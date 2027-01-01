@@ -1,6 +1,8 @@
 #pragma once
-// El distrito para la jugabilidad. El indice (0,7 MB) esta siempre en memoria; calles, objetos y aparcamientos, solo los de las paginas cargadas, a
-// unos 330 m del jugador. Se accede igual que en GTA VI TSE (`edge[e]`, `node[n]`, `prop[i]`...), pero cada numero lleva dentro el hueco de su pagina:
+// La ciudad para la jugabilidad. Siempre en memoria, solo la raiz: la red principal, los locales de la historia y el plano general. El indice va por hojas de
+// 1,9 km (calles para el GPS y el mapa, barrios, donde esta cada pagina): estan las de alrededor, las del destino y las que ensena el mapa. Calles con detalle,
+// objetos y aparcamientos, los de las paginas cargadas, a unos 330 m del jugador. Se accede igual que en GTA VI TSE (`edge[e]`, `node[n]`, `prop[i]`...), pero cada
+// numero lleva dentro el hueco de su pagina:
 //
 //   tramo   hueco * 256 + n      cruce   hueco * 256 + n      objeto   hueco * 384 + n      plaza   hueco * 256 + n
 //
@@ -16,7 +18,32 @@ class PageUser {
   virtual void pageIn(int slot) = 0;             // ya se puede usar. Los cruces del borde de las paginas vecinas pueden tener brazos nuevos
   virtual void pageOut(int slot) = 0;            // se va a soltar: que nadie se quede con nada de ella
 };
+struct Hoja {                                    // una parte del indice, tal como viene de la unidad
+  int id = -1;
+  float cx = 0, cz = 0;                          // su centro
+  const WPage* page = nullptr;                   // 4 x 4 sectores
+  const uint8_t *zone = nullptr, *hood = nullptr, *dist = nullptr, *mapa = nullptr;
+  const WGNode* node = nullptr;                  // los suyos y, detras, los del otro lado de la raya
+  const uint16_t *ghost = nullptr, *first = nullptr, *adj = nullptr, *barrio = nullptr;
+  const WGEdge* edge = nullptr;
+  const WCurva* curva = nullptr;
+  const WGMain* main = nullptr;
+  const WLugar* lugar = nullptr;
+  const WPoli* poli = nullptr;
+  const WPunto* punto = nullptr;
+  const WCalle* calle = nullptr;
+  const char* str = nullptr;
+  int nnode = 0, ntodos = 0, nedge = 0, ncurva = 0, nmain = 0, nlugar = 0, npoli = 0, ncalle = 0;
+  uint32_t base = 0;                             // primer numero de sus cruces en la busqueda de rutas
+  bool attach(int id, const uint8_t* blob, uint32_t size);
+  float X(int n) const { return cx + (float)node[n].x * (1 / 16.f); }
+  float Z(int n) const { return cz + (float)node[n].z * (1 / 16.f); }
+  const char* nombre(const WGEdge& e) const { return str + calle[e.name].texto; }
+  int principal(int local) const;                // que cruce de la red principal es, o -1
+  const WCurva* codos(int e) const;              // la curva de un tramo, o nullptr
+};
 struct WorldData {
+  static constexpr int kSlots = 40, kNodos = 24576, kBloque = 64;   // hojas a la vez, y cruces entre todas: los numeros se reparten en bloques
   static constexpr int kPages = vi::kPages, kE = 256, kN = 256, kP = 384, kSp = 256, kPt = 768, kArms = 8;
   const uint8_t* base = nullptr;
   const WHeader* hdr = nullptr;
@@ -25,21 +52,50 @@ struct WorldData {
   int count(WSection s) const { return (int)hdr->sec[s].n; }
 
   // ---- Siempre ----
-  const WPage* page = nullptr;                   // donde esta cada sector en la unidad
-  const WGNode* gnode = nullptr;                 // toda la red, solo para calcular rutas (gps.h)
-  const WGEdge* gedge = nullptr;
+  const WChunk* donde = nullptr;                 // donde esta cada hoja en la unidad
+  const WMNode* mnode = nullptr;                 // red principal: con ella se va a cualquier parte, este o no cargada su hoja
+  const WMEdge* medge = nullptr;
+  const WMPt* mpt = nullptr;
+  const uint16_t *mfirst = nullptr, *madj = nullptr;
   const WPoi* poi = nullptr;
   const WPlace* place = nullptr;
   const WRail* rail = nullptr;
   const WStation* station = nullptr;
   const WRail* via = nullptr;                    // el ramal y las vias del patio de Bayovar, seguidas: `s` vuelve a cero en cada una
-  const WLugar* lugar = nullptr;                 // lo que sirve para orientarse: colegios, templos, mercados, hospitales
-  const WCurva* curva = nullptr;                 // por tramo, en orden
-  const WPoli* poli = nullptr;
-  const WPunto* punto = nullptr;
-  const uint32_t *street = nullptr, *hoodName = nullptr;
-  const uint8_t *zone = nullptr, *hood = nullptr, *map = nullptr;   // por trozo de 117 m; el plano, a 24 m por punto
-  int ngnode = 0, ngedge = 0, npoi = 0, nplace = 0, nrail = 0, nstation = 0, nvia = 0, nlugar = 0, ncurva = 0, npoli = 0, mapW = 0, mapH = 0;
+  const WPoli* poli = nullptr;                   // limites de los distritos y el rio
+  const WMPt* punto = nullptr;
+  const WDistrito* distrito = nullptr;           // los 50, tambien los que faltan por construir
+  const WBarrio* barrio = nullptr;
+  const uint8_t* map = nullptr;                  // el plano general, a 96 m por punto
+  int nmnode = 0, nmedge = 0, npoi = 0, nplace = 0, nrail = 0, nstation = 0, nvia = 0, npoli = 0, ndistrito = 0, nbarrio = 0, mapW = 0, mapH = 0;
+  // ---- Hojas ----
+  Hoja* hoja = nullptr;                          // kSlots huecos; id < 0: vacio
+  uint32_t vuelta = 1;                           // cambia cuando entra o sale una hoja: lo que se recuerde de sus numeros deja de valer
+  const Hoja* hojaDe(int id) const { return (unsigned)id < (unsigned)kHojas && hojaOf_[id] != 255 ? hoja + hojaOf_[id] : nullptr; }
+  static int hojaId(float x, float z) { const int i = (int)(x / kHojaSize), j = (int)(z / kHojaSize); return x < 0 || z < 0 || i >= kHojasX || j >= kHojasZ ? -1 : j * kHojasX + i; }
+  const Hoja* hojaAt(float x, float z) const { return hojaDe(hojaId(x, z)); }
+  static int hojaDeSector(int s) { return s / kBigX / kHoja * kHojasX + s % kBigX / kHoja; }
+  const WPage* pagina(int s) const {             // donde esta ese sector; nullptr si su hoja no ha llegado
+    const Hoja* h = s < 0 ? nullptr : hojaDe(hojaDeSector(s));
+    return h ? h->page + s / kBigX % kHoja * kHoja + s % kBigX % kHoja : nullptr;
+  }
+  bool ponHoja(int slot, int id, const uint8_t* blob, uint32_t size);   // false: esta danada, o no quedan numeros para sus cruces
+  void quitaHoja(int slot);
+  // Lo que alguien necesita ademas de lo que rodea al jugador: el cargador lo trae y lo conserva mientras se pida. quien: 0 el destino del GPS, 1 el mapa, 2 una ruta de mision
+  enum { Q_GPS, Q_MAPA, Q_GUIA, Q_COUNT };
+  struct Pedido { bool on = false; float x0 = 0, z0 = 0, x1 = 0, z1 = 0; } pedido[Q_COUNT];
+  void pide(int quien, float x0, float z0, float x1, float z1) { pedido[quien] = {true, x0, z0, x1, z1}; }
+  void noPide(int quien) { pedido[quien].on = false; }
+  bool tengo(float x0, float z0, float x1, float z1) const;   // estan todas las hojas de ese recuadro
+  // ---- Cruces para las rutas: los de las hojas cargadas, y detras los de la red principal ----
+  int numCruces() const { return kNodos + nmnode; }
+  const Hoja* hojaDeCruce(int id) const { return id >= kNodos || deBloque_[id / kBloque] == 255 ? nullptr : hoja + deBloque_[id / kBloque]; }
+  void sitio(int id, float& x, float& z) const;
+  int cruceReal(const Hoja& h, int local) const; // numero de un cruce de esa hoja, o del otro lado de la raya; -1 si aquella no esta
+  int crucePrincipal(int m) const;               // el mismo cruce, con el numero de su hoja si esta cargada
+  template <class F> void hojasCerca(float x0, float z0, float x1, float z1, F f) const {
+    for (int k = 0; k < kSlots; ++k) if (const Hoja& h = hoja[k]; h.id >= 0 && h.cx + kHojaSize / 2 > x0 && h.cx - kHojaSize / 2 < x1 && h.cz + kHojaSize / 2 > z0 && h.cz - kHojaSize / 2 < z1) f(h);
+  }
   // ---- Lo cargado ----
   static constexpr int nedge = kPages * kE, nnode = kPages * kN, nprop = kPages * kP, nspot = kPages * kSp;   // tamano de las tablas, con huecos
   WNode* node = nullptr;
@@ -63,11 +119,13 @@ struct WorldData {
   void mount(int slot, const vi::Page& p);       // desde el cargador, con la puerta de la obra
   void unmount(int slot);
 
-  const char* str(uint32_t o) const { return (const char*)base + hdr->sec[WS_STR].ofs + o; }
-  int zoneAt(float x, float z) const { const int s = sectorAt(x, z); return s < 0 ? (int)WZ_MOUNTAIN : zone[s]; }
-  const char* hoodAt(float x, float z) const { const int s = sectorAt(x, z); return s < 0 ? "" : str(hoodName[hood[s]]); }
+  // Un texto: de la raiz, o de una hoja (el byte alto es su hueco + 1)
+  const char* str(uint32_t o) const { return o >> 24 ? hoja[(o >> 24) - 1].id >= 0 ? hoja[(o >> 24) - 1].str + (o & 0xFFFFFF) : "" : (const char*)base + hdr->sec[WS_STR].ofs + o; }
+  int zoneAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? h->zone[k] : (int)WZ_MOUNTAIN; }
+  const char* hoodAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? str(barrio[h->barrio[h->hood[k]]].name) : ""; }
+  int distritoAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? h->dist[k] - 1 : -1; }   // en `distrito`, o -1
   uint8_t mapIndex(int x, int y) const { if ((unsigned)x >= (unsigned)mapW || (unsigned)y >= (unsigned)mapH) return 0; const uint32_t k = (uint32_t)(y * mapW + x); return map[k >> 1] >> ((k & 1) << 2) & 15; }
-  uint16_t mapAt(int x, int y) const { return kMapColor[mapIndex(x, y)]; }
+  uint16_t mapAt(float x, float z) const;         // color del plano en ese punto, con el detalle que haya
   static const uint16_t kMapColor[16];
   static int sectorAt(float x, float z) {
     const int i = (int)(x / kSectorSize), j = (int)(z / kSectorSize);
@@ -81,7 +139,7 @@ struct WorldData {
   V3 along(int e, float s, float lat, V3* dir = nullptr) const;
   static constexpr float kAnyY = -9999;
   int nearestEdge(float x, float z, float maxD, float* s = nullptr, float* lat = nullptr, float y = kAnyY) const;   // solo entre lo cargado
-  int nearestNode(float x, float z) const;       // cruce mas cercano de toda la red
+  int nearestNode(float x, float z) const;       // cruce mas cercano: de las hojas cargadas si las hay alli, o de la red principal
   template <class F>
   void edgesIn(float x0, float z0, float x1, float z1, F f) const {   // tramos que pueden pasar por ahi; alguno, repetido
     for (int p = 0; p < kPages; ++p) {
@@ -111,6 +169,12 @@ struct WorldData {
     return {(uint32_t)(p * stride + o[0]), (uint32_t)(p * stride + o[1])};
   }
   void relink(int slot);                         // brazos de los cruces y extremos de los tramos, con las paginas que haya
+  const Hoja* trozo(float x, float z, int& k) const {   // hoja y numero de trozo de 117 m dentro de ella
+    const Hoja* h = hojaAt(x, z);
+    if (h) k = (int)((z - h->cz + kHojaSize / 2) * (1 / kSectorSize)) * kHojaSubs + (int)((x - h->cx + kHojaSize / 2) * (1 / kSectorSize)), k = k < 0 ? 0 : k > 255 ? 255 : k;
+    return h;
+  }
+  uint8_t *hojaOf_ = nullptr, *deBloque_ = nullptr;   // hoja -> hueco, y bloque de cruces -> hueco; 255: ninguno
   float (*box_)[4] = nullptr;                    // caja envolvente de cada tramo
   Net* net_ = nullptr;
   uint16_t *propOf_ = nullptr, *spotOf_ = nullptr;

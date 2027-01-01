@@ -188,11 +188,16 @@ int Missions::foes() const {
 // Un cruce a cierta distancia, para recoger y dejar gente. Puede estar sin cargar: su cota se sabra al llegar (y = 0)
 bool Missions::curb(float a, float b, V3& p, V3 from) {
   const WorldData& w = *s_->world;
+  // De las calles cargadas alrededor; si se pide mas lejos, tambien de las avenidas de toda la ciudad
+  int total = 0;
+  w.hojasCerca(from.x - b, from.z - b, from.x + b, from.z + b, [&](const Hoja& h) { total += h.nnode; });
+  const int mas = b > 1400 || !total ? w.nmnode : 0;
   for (int t = 0; t < 4000; ++t) {
-    const WGNode& n = w.gnode[rng_.i(w.ngnode)];
-    p = {(float)n.x * .5f + 2, 0, (float)n.z * .5f + 2};
+    int k = rng_.i(total + mas);
+    if (k >= total) p = {(float)w.mnode[k - total].x + 2, 0, (float)w.mnode[k - total].z + 2};
+    else w.hojasCerca(from.x - b, from.z - b, from.x + b, from.z + b, [&](const Hoja& h) { if (k >= 0 && k < h.nnode) p = {h.X(k) + 2, 0, h.Z(k) + 2}; k -= h.nnode; });
     const float d = flat(p, from);
-    if (d > a && d < b && w.zoneAt(p.x, p.z) != WZ_MOUNTAIN) return true;
+    if (d > a && d < b && (k >= total || w.zoneAt(p.x, p.z) != WZ_MOUNTAIN)) return true;
   }
   return false;
 }
@@ -205,12 +210,15 @@ bool Missions::startTaxi() {
   if (!curb(120, 600, dynP_[0], at)) return false;
   // Destino: un local o una plaza con nombre
   const WorldData& w = *s_->world;
-  int k = 0;
-  for (int t = 0; t < 40; ++t) {
-    k = rng_.i(w.npoi);
-    const float d = flat({w.poi[k].x, 0, w.poi[k].z}, dynP_[0]);
-    if (d > 350 && d < 3200) break;
+  int k = -1, sirven = 0, cerca = 0;
+  float mejor = 1e9f;
+  for (int i = 0; i < w.npoi; ++i) {               // cualquiera de los que estan a una carrera de distancia; si no hay, el mas cercano
+    if (!strcmp(w.str(w.poi[i].type), "penal")) continue;
+    const float d = flat({w.poi[i].x, 0, w.poi[i].z}, dynP_[0]);
+    if (d > 350 && d < 3200 && rng_.i(++sirven) == 0) k = i;
+    if (d > 350 && d < mejor) mejor = d, cerca = i;
   }
+  if (k < 0) k = cerca;
   const char* dest = w.str(w.poi[k].name);
   const float d = roadTo(dynP_[0], {w.poi[k].x, w.poi[k].y, w.poi[k].z});
   car_ = s_->player.car();

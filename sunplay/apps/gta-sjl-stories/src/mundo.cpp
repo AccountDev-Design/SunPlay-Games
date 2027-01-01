@@ -135,7 +135,15 @@ bool Page::attach(int id, int baseY, const uint8_t* b, uint32_t size) {
   letrero = (const PLetrero*)at(WP_LETRERO), nletrero = (int)t[WP_LETRERO].n, texto = (const char*)at(WP_TEXTO);
   if (nletrero && (!t[WP_TEXTO].n || texto[t[WP_TEXTO].n - 1])) return false;
   for (int i = 0; i < nletrero; ++i) if (letrero[i].texto >= t[WP_TEXTO].n || letrero[i].clase >= CL_COUNT) return false;
-  return nuv <= t[WP_GV].n && ntodas <= 4096 && ncasa <= ntodas && ndeck <= 256;
+  if (ndeck > 256) return false;
+  memset(conDeck, 0, sizeof conDeck);
+  for (int k = 0; k < ndeck; ++k) {              // con ocho metros de margen: lo que pregunta un coche desde la casilla de al lado
+    const Deck& d = deck[k];
+    const float m = d.half + 8;
+    auto c = [](float v) { return (int)clampf(v * (1 / 39.f), 0, 11); };
+    for (int j = c(minF2(d.z0, d.z1) - m - Z); j <= c(maxF2(d.z0, d.z1) + m - Z); ++j) for (int i = c(minF2(d.x0, d.x1) - m - X); i <= c(maxF2(d.x0, d.x1) + m - X); ++i) conDeck[j] |= (uint16_t)(1 << i);
+  }
+  return nuv <= t[WP_GV].n && ntodas <= 4096 && ncasa <= ntodas;
 }
 bool Mundo::prepare() {
   pageOf_ = (int8_t*)bigAlloc(kBig), farOf_ = (int8_t*)bigAlloc(kBig), grupo_ = (Grupo*)bigAlloc(sizeof(Grupo) * kPages * kGrupos * kGrupos);
@@ -271,6 +279,28 @@ static bool pushBox(V3& p, float r, float x0, float z0, float x1, float z1, V3* 
   if (!dep || k > *dep) { if (n) *n = m; if (dep) *dep = k; }
   return true;
 }
+// Puentes: por arriba, el peto no deja caer; por abajo, los muros de una rampa cierran el paso
+static bool lado(const Deck& d, V3& p, float r, V3* n, float* dep) {
+  const float dx = d.x1 - d.x0, dz = d.z1 - d.z0, l = sqrtf(dx * dx + dz * dz), ux = dx / l, uz = dz / l, a = p.x - d.x0, b = p.z - d.z0;
+  const float s = a * ux + b * uz, side = a * uz - b * ux, as = fabsf(side);   // positivo: a la izquierda
+  if (s < -.05f || s > l + .05f || as > d.half + r) return false;
+  const float y = mix(d.y0, d.y1, clampf(s / l, 0, 1)), sg = side < 0 ? -1.f : 1.f;
+  float q;                                       // a que distancia del eje se queda
+  if (p.y > y - 1.1f && p.y < y + 1.0f) {        // encima
+    if (d.flags & (side > 0 ? 64 : 128)) return false;
+    const float tope = d.half - .3f;
+    if (as > d.half) q = p.y > y - .4f ? d.half + r : as;   // ya por fuera: que no atraviese el peto hacia dentro
+    else if (as + r > tope) q = maxF2(0, tope - r);
+    else return false;
+    if (q == as) return false;
+  } else if (d.kind == DK_RAMPA && p.y < y - 1.0f) q = d.half + r;
+  else return false;
+  const float m = (q - as) * sg;                 // lo que se mueve hacia la izquierda
+  p.x += uz * m, p.z -= ux * m;
+  const float k = fabsf(m);
+  if (!dep || k > *dep) { if (n) *n = {uz * (m < 0 ? -1.f : 1.f), 0, -ux * (m < 0 ? -1.f : 1.f)}; if (dep) *dep = k; }
+  return true;
+}
 template <class F> bool Mundo::cerca(float x0, float z0, float x1, float z1, F f) const {
   // Cada pagina tiene en sus casillas todo lo que las toca, tambien lo que asoma desde el sector de al lado: no hace falta mirar fuera
   for (int sj = (int)(maxF2(z0, 0) / kBigSize); sj <= (int)(z1 / kBigSize) && sj < kBigZ; ++sj)
@@ -306,7 +336,8 @@ float Mundo::tejado(float x, float z, float r) const {
 bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   bool hit = false;
   const float lo = p.y + .45f, hi = p.y + h;
-  decksNear(p.x, p.z, [&](int, const Deck& d) {   // las columnas del viaducto
+  decksNear(p.x, p.z, [&](int, const Deck& d) {   // las columnas del viaducto, y los petos y muros de puentes y rampas
+    if (d.kind >= DK_CARRETERA) hit |= lado(d, p, r, n, dep);
     if (!(d.flags & 1)) return;
     const V3 q = pilar(d);
     if (fabsf(p.x - q.x) < 4 && fabsf(p.z - q.z) < 4 && p.y < q.y - 2) hit |= pushBox(p, r + (d.kind == DK_UNA ? .7f : .95f), q.x, q.z, q.x, q.z, n, dep);
@@ -351,7 +382,7 @@ bool Mundo::algoCerca(V3 p, float r) const {
       if (g == G_ROCK || g == G_LIMIT || g == G_BUILDING) return true;
     }
   bool hay = false;
-  decksNear(p.x, p.z, [&](int, const Deck& d) { if (d.flags & 1) { const V3 q = vi::pilar(d); hay |= fabsf(p.x - q.x) < r + 1.2f && fabsf(p.z - q.z) < r + 1.2f; } });
+  decksNear(p.x, p.z, [&](int, const Deck& d) { if (d.kind >= DK_CARRETERA) { float t, s; onDeck(d, p.x, p.z, t, s); hay |= t > -.3f && t < 1.3f && fabsf(s) < d.half + r + .2f; } if (d.flags & 1) { const V3 q = vi::pilar(d); hay |= fabsf(p.x - q.x) < r + 1.2f && fabsf(p.z - q.z) < r + 1.2f; } });
   return hay || estacionDe(p.x, p.z, r + 2) >= 0 || cerca(p.x - r, p.z - r, p.x + r, p.z + r, [&](int id, const PCasa& q, const Page& P) {
     if (lejos(q, P, p.x, p.z, r + .1f)) return false;
     const Building b = casa(id);

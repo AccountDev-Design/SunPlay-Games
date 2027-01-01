@@ -60,18 +60,37 @@ L = [
     ("Grifo Zárate", "gas", -76.9925, -12.0235, "Gas", 1, "Grifo Zárate"),
     ("Grifo Campoy", "gas", -76.9720, -12.0245, "Gas", 1, "Grifo Campoy"),
 ]
+# Los del este, detras de los de San Juan de Lurigancho: el numero de un local es para siempre (lo guardan las partidas). Primero los que se pueden atracar, para
+# que entren en la memoria de atracos (Cases::kShops, 64). Comisarias y hospitales, donde los pone el dato abierto; los comercios, inventados, en una casa real
+L_ESTE = [
+    ("Bodega Los Cerros", "market", -76.9990, -12.0465, "Shops", 2, ""), ("Minimarket La Cultura", "market", -76.9705, -12.0465, "Shops", 3, ""), ("Bodega Vitarte", "market", -76.9185, -12.0278, "Shops", 2, ""),
+    ("Bodega Huaycán", "market", -76.8215, -12.0120, "Shops", 2, ""), ("Bodega La Cantuta", "market", -76.6990, -11.9385, "Shops", 2, ""), ("Bodega El Sol", "market", -76.7690, -11.9765, "Shops", 2, ""), ("Minimarket Huachipa", "market", -76.9400, -12.0155, "Shops", 2, ""),
+    ("Galería Los Ficus", "clothes", -76.9735, -12.0520, "Mall", 3, ""), ("Galería Carretera Central", "clothes", -76.9210, -12.0262, "Mall", 3, ""),
+    ("Pollería El Agustino Dorado", "food", -76.9975, -12.0440, "Shops", 2, ""), ("Chifa Jade", "food", -76.9690, -12.0505, "Shops", 3, ""), ("Anticuchería La Chosicana", "food", -76.6960, -11.9370, "Shops", 2, ""),
+    ("Caja Valle del Rímac", "bank", -76.9665, -12.0440, "Office", 4, ""), ("Banco del Oriente", "bank", -76.9160, -12.0250, "Office", 3, ""), ("Autos Separadora", "dealer", -76.9560, -12.0600, "Mall", 2, ""),
+    ("Juguería Salamanca", "cafe", -76.9875, -12.0735, "Shops", 2, ""), ("Cafetín Santa Clara", "cafe", -76.8850, -12.0160, "Shops", 2, ""), ("Recreo El Huarango", "food", -76.9000, -12.0035, "Shops", 2, ""),
+    ("Taller El Pino", "garage", -76.9930, -12.0450, "Warehouse", 1, ""), ("Mecánica La Atarjea", "garage", -76.9640, -12.0350, "Warehouse", 1, ""), ("Taller Huaycán", "garage", -76.8260, -12.0140, "Warehouse", 1, ""), ("Mecánica Chosica", "garage", -76.7060, -11.9420, "Warehouse", 1, ""),
+    ("Grifo Riva Agüero", "gas", -76.9960, -12.0380, "Gas", 1, ""), ("Grifo Ruiseñores", "gas", -76.9680, -12.0420, "Gas", 1, ""), ("Grifo Nicolás Ayllón", "gas", -76.9050, -12.0230, "Gas", 1, ""), ("Grifo Huachipa", "gas", -76.9300, -12.0125, "Gas", 1, ""),
+    ("Grifo Ñaña", "gas", -76.8260, -11.9930, "Gas", 1, ""), ("Grifo Chosica", "gas", -76.7010, -11.9390, "Gas", 1, ""), ("Hostal El Sol de Chosica", "motel", -76.6970, -11.9350, "Walkup", 4, ""), ("Gimnasio Mayorazgo", "gym", -76.9430, -12.0560, "Shops", 3, ""), ("Bar La Carretera", "bar", -76.9120, -12.0245, "Shops", 2, ""),
+    ("Hospital Hipólito Unanue", "hospital", -76.9921, -12.0410, "Hospital", 4, "real"), ("Hospital Hermilio Valdizán", "hospital", -76.9459, -12.0467, "Hospital", 3, "real"), ("Hospital Vitarte", "hospital", -76.9236, -12.0269, "Hospital", 4, "real"), ("Hospital de Huaycán", "hospital", -76.8201, -12.0157, "Hospital", 3, "real"), ("Hospital José Agurto Tello", "hospital", -76.6935, -11.9344, "Hospital", 3, "real"),
+    ("Comisaría El Agustino", "police", -76.9976, -12.0494, "Civic", 2, "real"), ("Comisaría Villa Hermosa", "police", -76.9887, -12.0414, "Civic", 2, "real"), ("Comisaría de Santa Anita", "police", -76.9767, -12.0448, "Civic", 2, "real"), ("Comisaría de Salamanca", "police", -76.9887, -12.0757, "Civic", 2, "real"), ("Comisaría de Vitarte", "police", -76.9196, -12.0260, "Civic", 2, "real"),
+    ("Comisaría Santa Clara", "police", -76.8843, -12.0169, "Civic", 2, "real"), ("Comisaría Huachipa", "police", -76.9374, -12.0146, "Civic", 2, "real"), ("Comisaría de Chaclacayo", "police", -76.7655, -11.9771, "Civic", 2, "real"),
+]
+LETRA = {"market": "tienda", "clothes": "tienda", "food": "comida", "cafe": "comida", "bar": "comida", "bank": "banco", "dealer": "tienda", "garage": "taller", "gas": "grifo", "motel": "hotel", "gym": "ocio", "hospital": "salud", "police": "institucion"}
 # Lugares de la historia: longitud y latitud, o metros en el mundo. mundo.py los lleva a la vereda mas cercana
 PLACES = [("Mirador de Huáscar", 2798, 10884), ("Losa del barrio", -77.0030, -11.9590), ("Óvalo de Bayóvar", -76.9876, -11.9590), ("Escalera del cerro", -77.0040, -11.9550), ("Puente nuevo", -77.0085, -12.0330), ("Malecón Checa", -76.9900, -12.0300),
           ("Subida a Mariátegui", -76.9860, -11.9345), ("Quebrada de Canto Grande", -76.9740, -11.9370), ("Fin de la pista", -76.9640, -11.9190), ("Cruz de Motupe alta", -76.9720, -11.9400)]
 
 
+# Estaciones subterraneas de la Linea 2: el tren no se ve ni se usa; en la calle queda la senal, en el punto que da el dato
+PLACES_ESTE = []
 TILDES = {"Jesus": "Jesús", "Tupac": "Túpac", "Corazon": "Corazón", "Caceres": "Cáceres", "Zarate": "Zárate", "Fe Y": "Fe y", "Hilarion": "Hilarión", "Benigno Ballon": "Benigno Ballón", "chavin": "Chavín", "Americas": "Américas", "Gabiel": "Gabriel", "vencedores": "Vencedores", "el trébol": "El Trébol", "Parque N 1": "Parque Nº 1"}
 FUERA = ("plaza vea", "cumbia", "nacional lima", "en huaraz", "minimarket", "plaza de la")   # marcas comerciales y nombres que no son de lugares
 
 
 def pulido(n):
     """Los datos abiertos los escribe mucha gente: mayusculas, tildes y coletillas, a una sola forma."""
-    for c in (", SJL", " SJL", "- San Juan de Lurigancho", ", Zárate", " Farfan"):
+    for c in (", SJL", " SJL", "- San Juan de Lurigancho", ", Zárate", " Farfan", " - Santa Anita", " - El Agustino", " - Ate", ", Ate", " - Chosica"):
         n = n.replace(c, "")
     w = [q.capitalize() if q.isupper() and len(q) > 2 else q for q in n.split()]
     w = [q.lower() if k and q in ("De", "Del", "En", "Y", "El", "Las") and w[k - 1] != "Mercado" else q for k, q in enumerate(w)]
@@ -97,8 +116,12 @@ class Texts:
         return bytes(self.b) + b"\0" * (-len(self.b) % 4)
 
 
-def elegir(c, ST, lugares, stations, G, K, cons, hz):
-    """Pone cada local en el edificio que mejor le va cerca de su sitio y prepara su puerta. Cambia estilo, plantas y rotulo en `c`."""
+def elegir(c, ST, lugares, stations, G, K, cons, hz, este=False):
+    """Pone cada local en el edificio que mejor le va cerca de su sitio y prepara su puerta. Cambia estilo, plantas y rotulo en `c`.
+    Los 63 rotulos de la textura son de San Juan de Lurigancho; los del `este` llevan letrero propio (vestir.py), que se escribe al acercarse."""
+    global L, PLACES
+    if este:
+        L, PLACES = L_ESTE, PLACES_ESTE
     pois, used = [], set()
     solid = c["row"] & ~c["gone"]
     keep_id = np.cumsum(~c["gone"]) - 1
@@ -125,14 +148,15 @@ def elegir(c, ST, lugares, stations, G, K, cons, hz):
             hit[j] = False
         c["gone"][hit] = True
         solid &= ~hit
-        c["style"][i], c["fl"][i], c["sign"][i] = ST[st], fl, k + 1 if rot else 0
+        c["style"][i], c["fl"][i], c["sign"][i] = ST[st], fl, 255 if este else k + 1 if rot else 0
         c["area"][i] = W * D
         if kind == "casa":
             c["look"][i], c["seed"][i] = 1 | 3 << 3, 0x4A25   # pintada, con reja y sin negocio abajo
         door = front + f * 1.2
-        pois.append(dict(name=name, kind=kind, rotulo=(rot or name), i=i, door=(float(door[0]), float(G(*door)), float(door[1])), yaw=math.atan2(-f[0], -f[1])))
+        pois.append(dict(name=name, kind=kind, rotulo=(rot or name), real=rot == "real", i=i, door=(float(door[0]), float(G(*door)), float(door[1])), yaw=math.atan2(-f[0], -f[1])))
     # Decorado del capitulo 4: no esta en ningun sitio del distrito (ficticio); solo se llega por la historia
-    pois.append(dict(name="Centro de reinserción", kind="penal", rotulo="", i=-1, door=(40.0, 200.0, 40.0), yaw=0.0))
+    if not este:
+        pois.append(dict(name="Centro de reinserción", kind="penal", rotulo="", i=-1, door=(40.0, 200.0, 40.0), yaw=0.0))
     index = np.cumsum(~c["gone"]) - 1                 # numero que tendra al quitar los que sobran
     for p in pois:
         p["i2"] = int(index[p["i"]]) if p["i"] >= 0 else -2
@@ -149,7 +173,7 @@ def elegir(c, ST, lugares, stations, G, K, cons, hz):
         n = pulido(p["name"])
         low = n.lower()
         good = ("mercado " in low and p["conf"] > .6 and not any(b in low for b in bad)) or (low.startswith(("parque ", "plaza ", "estadio ", "complejo deportivo", "universidad ")) and p["conf"] > .7)
-        if good and not any(f in low for f in FUERA) and len(n) < 40 and n not in seen and all(math.hypot(p["x"] - a, p["z"] - b) > 70 for _, a, b in places) and len(places) < 110:
+        if good and not any(f in low for f in FUERA) and len(n) < 40 and n not in seen and all(math.hypot(p["x"] - a, p["z"] - b) > 70 for _, a, b in places) and len(places) < (150 if este else 110):
             seen.add(n)
             places.append((n, p["x"], p["z"]))
     return pois, places, t

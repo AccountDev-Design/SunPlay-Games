@@ -535,7 +535,7 @@ void Game::prompts(const Input& in) {
       float q, l;
       const int e = world_->nearestEdge(to.x, to.z, 200, &q, &l);
       V3 at = e >= 0 ? world_->along(e, q, (l >= 0 ? 1 : -1) * (world_->edge[e].hw + .9f)) : to;
-      if (e < 0) if (const int k = world_->nearestNode(to.x, to.z); k >= 0) at = {(float)world_->gnode[k].x * .5f, 0, (float)world_->gnode[k].z * .5f}, at.y = -1e4f;   // sin cargar aun: al cruce mas cercano; la cota, al llegar
+      if (e < 0) if (const int k = world_->nearestNode(to.x, to.z); k >= 0) world_->sitio(k, at.x, at.z), at.y = -1e4f;   // sin cargar aun: al cruce mas cercano; la cota, al llegar
       S.weather.setHour(S.weather.hour() + d / 12 / 60);
       S.go(Session::Go::Place, -1, at + V3{0, .5f, 0}, 0);
       return;
@@ -969,7 +969,9 @@ void Game::avanza(float dt, const Input& in) {
       photoMode(dt, in);
       r.cine(false), S.drawPlay(), scene_ = true;
       break;
-    case Screen::Map: break;  // el mapa ocupa toda la imagen
+    case Screen::Map:                            // el mapa ocupa toda la imagen; la partida espera, pero siguen llegando las calles de lo que se mira
+      if (s && loaded_) s->stream.update(s->where(), {}, s->cam.forward(), *r.gfx, 0, false);
+      break;
     case Screen::Bench: {
       Input use;
       float step = dt;

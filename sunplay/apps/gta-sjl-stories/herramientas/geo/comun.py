@@ -1,12 +1,14 @@
-"""Medidas y ejes comunes del mapa de San Juan de Lurigancho.
+"""Medidas y ejes comunes del mapa de GTA LIMA CITY.
 
-Proyeccion UTM 18S (EPSG:32718), en metros. En el juego, x crece hacia el este y z hacia el sur, con el origen en la esquina
-noroeste de una reja de 33 x 44 sectores de 468 m (15,4 x 20,6 km). Escala 1:1: un metro del juego es un metro del distrito."""
+Proyeccion UTM 18S (EPSG:32718), en metros. En el juego, x crece hacia el este y z hacia el sur, con el origen en la esquina noroeste de la reja. Cada territorio
+(territorios.py) se genera en su reja de sectores de 468 m; todas nacen en la misma esquina, asi que una coordenada vale igual en todas. Escala 1:1."""
 import numpy as np
 from pyproj import Transformer
 
+from territorios import T
+
 SECTOR, SUB, HC, CELL = 468, 117, 9, 2.25        # sector, trozo, casilla de altura y celda de superficie
-GX, GZ = 33, 44                                   # sectores
+GX, GZ = T["reja"]                                # sectores
 E0, N0 = 278520, 8688600                          # esquina noroeste
 W, D = GX * SECTOR, GZ * SECTOR
 NHX, NHZ = W // HC + 1, D // HC + 1               # vertices de altura

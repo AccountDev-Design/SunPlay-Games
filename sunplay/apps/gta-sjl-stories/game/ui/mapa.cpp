@@ -87,19 +87,36 @@ void Lienzo::poligono(const float* p, int n, uint16_t c, int a) const {
 }
 // ---- Fondo --------------------------------------------------------------------------------------------------------------------------------------------
 void Mapa::fondo(const Lienzo& l, const WorldData& w, const Vista& v) {
-  // Relieve: el plano de 24 m por punto, suavizado entre sus puntos. Es una mancha de color, sin una sola linea: no puede salir a cuadros. De dos en dos puntos
+  // Relieve: el plano general (96 m por punto), suavizado entre sus puntos. Es una mancha de color, sin una sola linea: no puede salir a cuadros. De dos en dos puntos
   uint32_t pal[16];
   for (int i = 0; i < 16; ++i) pal[i] = abre(WorldData::kMapColor[i]);
   pal[4] = abre(kCiudad);
-  const float s = v.mpp / kMapScale;
+  // De cerca, el de las hojas (48 m), si han llegado
+  const bool fino = v.mpp < kFino;
+  const Hoja* hoja = nullptr;
+  auto indice = [&](int x, int y) -> int {       // en puntos de 48 m
+    if (x < 0 || y < 0 || x >= kHojasX * kHojaMapa || y >= kHojasZ * kHojaMapa) return 0;
+    const int id = y / kHojaMapa * kHojasX + x / kHojaMapa;
+    if (!hoja || hoja->id != id) hoja = w.hojaDe(id);
+    if (!hoja) return w.mapIndex(x / 2, y / 2);
+    const int i = x % kHojaMapa;
+    return hoja->mapa[y % kHojaMapa * 20 + (i >> 1)] >> ((i & 1) << 2) & 15;
+  };
+  const float esc = fino ? kMapScale : kPlanoScale, s = v.mpp / esc;
   const int32_t d = (int32_t)(s * 2 * 65536);
   for (int j = l.y0; j < l.y1; j += 2) {
-    const int32_t mz = (int32_t)((v.z + ((float)j + 1 - v.cy) * v.mpp) / kMapScale * 65536) - 32768;
-    int32_t mx = (int32_t)((v.x + ((float)l.x0 + 1 - v.cx) * v.mpp) / kMapScale * 65536) - 32768;
+    const int32_t mz = (int32_t)((v.z + ((float)j + 1 - v.cy) * v.mpp) / esc * 65536) - 32768;
+    int32_t mx = (int32_t)((v.x + ((float)l.x0 + 1 - v.cx) * v.mpp) / esc * 65536) - 32768;
     const int y = mz >> 16, fz = mz >> 11 & 31;
+    int vx = -9999;
+    uint32_t a = 0, b = 0, e = 0, f = 0;
     for (int i = l.x0; i < l.x1; i += 2, mx += d) {
       const int x = mx >> 16, fx = mx >> 11 & 31;
-      const uint32_t a = pal[w.mapIndex(x, y)], b = pal[w.mapIndex(x + 1, y)], e = pal[w.mapIndex(x, y + 1)], f = pal[w.mapIndex(x + 1, y + 1)];
+      if (x != vx) {
+        vx = x;
+        if (fino) a = pal[indice(x, y)], b = pal[indice(x + 1, y)], e = pal[indice(x, y + 1)], f = pal[indice(x + 1, y + 1)];
+        else a = pal[w.mapIndex(x, y)], b = pal[w.mapIndex(x + 1, y)], e = pal[w.mapIndex(x, y + 1)], f = pal[w.mapIndex(x + 1, y + 1)];
+      }
       uint32_t c = a;
       if (a != b || a != e || a != f) {
         const uint32_t p = (a + (((b - a) * (uint32_t)fx) >> 5)) & 0x07E0F81F, q = (e + (((f - e) * (uint32_t)fx) >> 5)) & 0x07E0F81F;
@@ -113,23 +130,34 @@ void Mapa::fondo(const Lienzo& l, const WorldData& w, const Vista& v) {
       if (j + 1 < l.y1) { o[l.h.w] = k; if (der) o[l.h.w + 1] = k; }
     }
   }
-  // Contornos. 0 distrito, 1 parque, 2 loza, 3 plaza, 4 colegio, 5 rio, 6 patio
-  static const uint16_t K[7] = {C(236, 96, 84), C(92, 152, 84), C(84, 150, 128), C(150, 142, 130), C(126, 132, 166), C(70, 122, 160), C(116, 124, 116)};
+  // Contornos. 0 distrito, 1 parque, 2 loza, 3 plaza, 4 colegio, 5 rio, 6 patio, 7 chacra
+  static const uint16_t K[8] = {C(236, 96, 84), C(92, 152, 84), C(84, 150, 128), C(150, 142, 130), C(126, 132, 166), C(70, 122, 160), C(116, 124, 116), C(112, 138, 72)};
   static float p[2 * 1200] GP4_FRIO;
-  for (int i = 0; i < w.npoli; ++i) {
-    const WPoli& q = w.poli[i];
-    const WPunto* t = w.punto + q.primero;
-    if (q.clase == 0) {                          // el limite, solo la linea
-      for (int k = 0, o = q.n - 1; k < q.n; o = k++) l.trazo(v.X((float)t[o].x * .5f), v.Y((float)t[o].z * .5f), v.X((float)t[k].x * .5f), v.Y((float)t[k].z * .5f), 1.4f, K[0], 26);
-      continue;
-    }
-    if (q.clase >= 2 && q.clase <= 4 && v.mpp > 9) continue;   // de lejos no se distinguen
+  auto relleno = [&](int n, uint16_t c, auto punto) {
     float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
-    const int n = std::min<int>(q.n, 1200);
-    for (int k = 0; k < n; ++k) { const float x = v.X((float)t[k].x * .5f), y = v.Y((float)t[k].z * .5f); p[2 * k] = x, p[2 * k + 1] = y, x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y); }
-    if (x1 < (float)l.x0 || y1 < (float)l.y0 || x0 > (float)l.x1 || y0 > (float)l.y1 || x1 - x0 + y1 - y0 < 3) continue;
-    l.poligono(p, n, K[q.clase]);
-    if (x1 - x0 + y1 - y0 > 9) for (int k = 0, o = n - 1; k < n; o = k++) l.trazo(p[2 * o], p[2 * o + 1], p[2 * k], p[2 * k + 1], 1, K[q.clase]);
+    for (int k = 0; k < n; ++k) { float x, y; punto(k, x, y), x = v.X(x), y = v.Y(y); p[2 * k] = x, p[2 * k + 1] = y, x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y); }
+    if (x1 < (float)l.x0 || y1 < (float)l.y0 || x0 > (float)l.x1 || y0 > (float)l.y1 || x1 - x0 + y1 - y0 < 3) return;
+    l.poligono(p, n, c);
+    if (x1 - x0 + y1 - y0 > 9) for (int k = 0, o = n - 1; k < n; o = k++) l.trazo(p[2 * o], p[2 * o + 1], p[2 * k], p[2 * k + 1], 1, c);
+  };
+  if (!fino) for (int i = 0; i < w.npoli; ++i) if (const WPoli& q = w.poli[i]; q.clase == 255) relleno(std::min<int>(q.n, 1200), K[5], [&](int k, float& x, float& z) { x = w.punto[q.primero + (uint32_t)k].x, z = w.punto[q.primero + (uint32_t)k].z; });
+  if (fino) {
+    const float hw = std::max(v.cx - (float)l.x0, (float)l.x1 - v.cx) * v.mpp, hh = std::max(v.cy - (float)l.y0, (float)l.y1 - v.cy) * v.mpp;
+    for (int paso = 0; paso < 2; ++paso)         // primero los campos y el rio; encima, lo demas
+      w.hojasCerca(v.x - hw - 400, v.z - hh - 400, v.x + hw + 400, v.z + hh + 400, [&](const Hoja& h) {
+        for (int i = 0; i < h.npoli; ++i) {
+          const WPoli& q = h.poli[i];
+          if ((q.clase == 7 || q.clase == 5) == (paso == 1) || q.clase > 7 || (q.clase >= 2 && q.clase <= 4 && v.mpp > 9)) continue;   // de lejos no se distinguen
+          const WPunto* t = h.punto + q.primero;
+          relleno(std::min<int>(q.n, 1200), K[q.clase], [&](int k, float& x, float& z) { x = h.cx + (float)t[k].x * (1 / 16.f), z = h.cz + (float)t[k].z * (1 / 16.f); });
+        }
+      });
+  }
+  for (int i = 0; i < w.npoli; ++i) {            // los limites de los distritos, solo la linea
+    const WPoli& q = w.poli[i];
+    if (q.clase == 255) continue;
+    const WMPt* t = w.punto + q.primero;
+    for (int k = 0, o = q.n - 1; k < q.n; o = k++) l.trazo(v.X(t[o].x), v.Y(t[o].z), v.X(t[k].x), v.Y(t[k].z), 1.4f, K[0], 20);
   }
 }
 void Mapa::calles(const Lienzo& l, const WorldData& w, const Vista& v) {
@@ -154,23 +182,41 @@ void Mapa::calles(const Lienzo& l, const WorldData& w, const Vista& v) {
       }
     }
   // Calles: primero todos los bordes, despues los rellenos, y de menor a mayor. Asi los cruces salen abiertos, como en un plano
-  auto clase = [](const WGEdge& E) { return E.flags & 2 ? 2 : E.flags & 4 ? 1 : 0; };
-  const bool borde = v.mpp < 5;
+  auto clase = [](int flags) { return flags & 2 ? 2 : flags & 4 ? 1 : 0; };
+  const bool borde = v.mpp < 5, fino = v.mpp < kFino;
+  auto falta = [&](const WMNode& n) { return !w.hojaDe(n.hoja); };
   for (int pasada = borde ? 0 : 1; pasada < 2; ++pasada)
     for (int c = 0; c < 3; ++c) {
-      if (v.mpp > kVia[c].desde) continue;
-      const WCurva *k = w.curva, *const fin = w.curva + w.ncurva;
-      for (int e = 0; e < w.ngedge; ++e) {
-        const WGEdge& E = w.gedge[e];
-        const WCurva* q = nullptr;
-        while (k < fin && k->tramo < e) ++k;
-        if (k < fin && k->tramo == e) q = k;
-        if (clase(E) != c) continue;
-        const WGNode &a = w.gnode[E.a], &b = w.gnode[E.b];
-        if (fabsf(((float)a.x + (float)b.x) * .25f - v.x) > hw || fabsf(((float)a.z + (float)b.z) * .25f - v.z) > hh) continue;
-        const float ancho = std::max(kVia[c].min, (float)(E.flags >> 3) / v.mpp);   // en medios metros de media calzada: su ancho en metros
-        tramo(w, e, v.mpp < 14 ? q : nullptr, [&](float ax, float az, float bx, float bz) { l.trazo(v.X(ax), v.Y(az), v.X(bx), v.Y(bz), pasada ? ancho : ancho + 1.8f, pasada ? kVia[c].c : kBorde); });
+      // La red principal: de lejos, toda; de cerca, donde aun no han llegado las calles
+      for (int e = 0; e < w.nmedge && (c || v.mpp < 20); ++e) {
+        const WMEdge& E = w.medge[e];
+        if (clase(E.flags) != c || (c && v.mpp > kVia[c].desde)) continue;
+        const WMNode &a = w.mnode[E.a], &b = w.mnode[E.b];
+        if (fino && !falta(a) && !falta(b)) continue;
+        const float r = (float)E.len;            // no puede apartarse de sus puntas mas que su largo
+        if (std::min(a.x, b.x) - r > v.x + hw || std::max(a.x, b.x) + r < v.x - hw || std::min(a.z, b.z) - r > v.z + hh || std::max(a.z, b.z) + r < v.z - hh) continue;
+        const float ancho = std::max(kVia[c].min, (float)(E.flags >> 3) / v.mpp);
+        float ax = v.X(a.x), ay = v.Y(a.z);
+        const WMPt* p = w.mpt + (E.pts & 0xFFFFFF);
+        for (int k = 0, n = (int)(E.pts >> 24); k <= n; ++k) {
+          const float bx = v.X(k < n ? p[k].x : b.x), by = v.Y(k < n ? p[k].z : b.z);
+          l.trazo(ax, ay, bx, by, pasada ? ancho : ancho + 1.8f, pasada ? kVia[c].c : kBorde), ax = bx, ay = by;
+        }
       }
+      if (!fino || v.mpp > kVia[c].desde) continue;
+      w.hojasCerca(v.x - hw, v.z - hh, v.x + hw, v.z + hh, [&](const Hoja& h) {
+        const WCurva *k = h.curva, *const fin = h.curva + h.ncurva;
+        for (int e = 0; e < h.nedge; ++e) {
+          const WGEdge& E = h.edge[e];
+          const WCurva* q = nullptr;
+          while (k < fin && k->tramo < e) ++k;
+          if (k < fin && k->tramo == e) q = k;
+          if (clase(E.flags) != c || E.a >= h.nnode) continue;   // los que nacen al otro lado de la raya los traza su hoja
+          if (fabsf((h.X(E.a) + h.X(E.b)) * .5f - v.x) > hw || fabsf((h.Z(E.a) + h.Z(E.b)) * .5f - v.z) > hh) continue;
+          const float ancho = std::max(kVia[c].min, (float)(E.flags >> 3) / v.mpp);   // en medios metros de media calzada: su ancho en metros
+          tramo(h, e, v.mpp < 14 ? q : nullptr, [&](float ax, float az, float bx, float bz) { l.trazo(v.X(ax), v.Y(az), v.X(bx), v.Y(bz), pasada ? ancho : ancho + 1.8f, pasada ? kVia[c].c : kBorde); });
+        }
+      });
     }
   // Linea 1: la via, el ramal y el patio
   const uint16_t verde = C(60, 200, 130), blanco = C(250, 252, 250);

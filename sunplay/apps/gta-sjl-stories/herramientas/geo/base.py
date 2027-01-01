@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Primera parte del mapa: de los datos abiertos a una base limpia.   base.py CARPETA_GEO base.pkl
+"""Primera parte del mapa: de los datos abiertos a una base limpia.   TERRITORIO=este base.py CARPETA_GEO base.pkl [ciudad_vecina.pkl ...]
 
   limite del distrito, relieve, red vial con cruces, anchos medidos entre fachadas, casas con su rectangulo, usos del suelo y lugares.
 
-Todo lo que no viene en los datos se marca como estimado (ver docs/27)."""
+Las calles que salen hacia un territorio ya construido se cosen a el: el cabo nace en el mismo cruce en que murio alli, y el vecino no se toca.
+
+Todo lo que no viene en los datos se marca como estimado (ver docs/25)."""
 import collections
 import json
 import math
@@ -22,6 +24,7 @@ from scipy.spatial import cKDTree
 from shapely import LineString, STRtree
 
 import linea1
+from territorios import CLAVE, T as TERR
 from comun import D, E0, GX, GZ, HC, N0, NHX, NHZ, SECTOR, W, Relief, smooth, xz
 
 SRC = pathlib.Path(sys.argv[1])
@@ -41,13 +44,16 @@ name = lambda n: n["primary"].strip() if n and n.get("primary") else ""
 
 # ---- 1. Limite ----------------------------------------------------------------------------------------------
 g, c = table("division_area", ["names", "subtype", "sources"])
-i = next(i for i, n in enumerate(c["names"]) if name(n) == "San Juan de Lurigancho")
-P = g[i]
-limit_src = c["sources"][i][0]
+DIST = {name(n): (g[i], c["sources"][i][0]) for i, n in enumerate(c["names"]) if name(n) in TERR["distritos"] and c["subtype"][i] == "locality"}
+assert len(DIST) == len(TERR["distritos"]), set(TERR["distritos"]) - set(DIST)
+P = next(iter(DIST.values()))[0] if len(DIST) == 1 else shapely.union_all([q for q, _ in DIST.values()])
+assert P.geom_type == "Polygon", "el territorio tiene que ser de una pieza"
+limit_src = next(iter(DIST.values()))[1]
+VEC = [pickle.load(open(a, "rb")) for a in sys.argv[3:]]   # territorios ya construidos con los que linda
 shapely.prepare(P)
 inside = P.buffer(-1)
 shapely.prepare(inside)
-say("limite", round(P.area / 1e6, 2), "km2", [round(v) for v in P.bounds])
+say("limite", round(P.area / 1e6, 2), "km2", [round(v) for v in P.bounds], {n: round(q.area / 1e6, 2) for n, (q, _) in DIST.items()})
 assert P.bounds[0] > 200 and P.bounds[1] > 200 and P.bounds[2] < W - 200 and P.bounds[3] < D - 200
 
 # ---- 2. Relieve: Copernicus GLO-30 (modelo de superficie), suavizado para quitar tejados ----------------------------------------
@@ -73,6 +79,7 @@ DRIVE = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 2, "tertiary": 3,
 FOOT = {"steps", "footway", "path", "pedestrian"}
 hit = shapely.intersects(P, g)
 drive, foot, rail, stats = [], [], [], collections.Counter()
+puentes, tren = [], []                            # trozos elevados (linea, clase, nivel, a pie); vias de ferrocarril a ras de suelo
 
 
 def one_way(rules):
@@ -91,6 +98,13 @@ for i in np.nonzero(hit)[0]:
     if l.length < 1:
         continue
     lv = max([r["value"] for r in c["level_rules"][i] or []] or [0])
+    if st == "rail" and k == "standard_gauge":
+        tren.append(l)
+    if st == "road":
+        for q in c["level_rules"][i] or []:
+            if q["value"] > 0 and (k in DRIVE or k in FOOT):
+                a_, b_ = q.get("between") or (0, 1)
+                puentes.append((shapely.ops.substring(l, a_, b_, normalized=True), k, q["value"], k in FOOT))
     if st == "rail":
         rail.append((l, nm, lv, c["sources"][i][0]["record_id"] or ""))
         continue
@@ -105,6 +119,24 @@ say("vias en datos", len(drive), "de coche,", len(foot), "a pie,", len(rail), "d
 # Cruces: los conectores que comparten dos vias, los extremos y donde la via sale del distrito
 used = collections.Counter(q for s in drive for q, _ in {(a, 0) for a, _ in s["con"]})
 nodes, node_of = [], {}
+# Costura: los cabos de las calles que el vecino corto en la frontera
+cabos = []
+for v, V in enumerate(VEC):
+    for n, a in enumerate(V["arms"]):
+        if len(a) == 1 and P.distance(shapely.Point(V["nodes"][n])) < 4:
+            e = V["edges"][a[0][0]]
+            cabos.append((float(V["nodes"][n][0]), float(V["nodes"][n][1]), v, n, (e["src"] or "").split("@")[0]))
+ck = cKDTree([c_[:2] for c_ in cabos]) if cabos else None
+cosido, sueltos = {}, []                          # cruce de aqui -> (vecino, cruce de alli)
+
+
+def cabo(p, src):
+    """El cruce del vecino en el que sigue una calle cortada en la frontera, o None."""
+    if ck is None:
+        return None
+    src = (src or "").split("@")[0]
+    c_ = sorted((math.dist(p, cabos[i][:2]) + (0 if cabos[i][4] == src else 9), i) for i in ck.query_ball_point(p, 14))
+    return c_[0][1] if c_ and c_[0][0] < 14 else None
 
 
 def node(p, key=None):
@@ -133,16 +165,30 @@ for s in drive:
         ends = [qa, qb]
         if not shapely.contains(inside, m):         # se corta en el limite: alli acaba el mapa
             q = shapely.intersection(m, inside)
-            q = max(getattr(q, "geoms", [q]), key=lambda t: t.length)
-            if q.geom_type != "LineString" or q.length < 6:
-                continue
-            for e, at in ((0, m.coords[0]), (1, m.coords[-1])):
-                if math.dist(q.coords[0 if e == 0 else -1], at) > .5:
-                    ends[e] = None
-            m = q
+            if VEC:                                # en la frontera con otro territorio valen todos los trozos: la calle entra y sale
+                trozos = [t for t in getattr(q, "geoms", [q]) if t.geom_type == "LineString" and t.length > 1.5]
+            else:
+                trozos = [max(getattr(q, "geoms", [q]), key=lambda t: t.length)]
+            for q in trozos:
+                fin = list(ends)
+                c_ = list(q.coords)
+                for e, at in ((0, m.coords[0]), (1, m.coords[-1])):
+                    if math.dist(c_[-e], at) > .5:
+                        fin[e] = None
+                        k = cabo(c_[-e][:2], s["src"])
+                        if k is not None:
+                            fin[e] = ("cabo", k)
+                            c_[-e] = cabos[k][:2]
+                            cosido[node(c_[-e], fin[e])] = k
+                if q.geom_type != "LineString" or (q.length < 6 and not any(type(f) is tuple for f in fin)):
+                    continue
+                raw.append([node(c_[0], fin[0]), node(c_[-1], fin[1]), c_, s])
+            continue
         c_ = list(m.coords)
         raw.append([node(c_[0], ends[0]), node(c_[-1], ends[1]), c_, s])
 say("tramos", len(raw), "cruces", len(nodes))
+if VEC:
+    say("calles del vecino cortadas en la frontera:", len(cabos), "; cosidas:", len(set(cosido.values())))
 
 
 def simplify(raw):
@@ -152,11 +198,11 @@ def simplify(raw):
     for i, (a, b, *_ ) in enumerate(raw):
         arms[a].append(i), arms[b].append(i)
     for i, (a, b, c_, s) in enumerate(raw):
-        if a != b and LineString(c_).length < 7 and min(len(arms[a]), len(arms[b])) == 1:
+        if a != b and LineString(c_).length < 7 and min(len(arms[a]), len(arms[b])) == 1 and a not in cosido and b not in cosido:
             alive[i] = False
             arms[a].remove(i), arms[b].remove(i)
     for n in list(arms):
-        if len(arms[n]) != 2:
+        if len(arms[n]) != 2 or n in cosido:
             continue
         i, j = arms[n]
         if i == j:
@@ -199,7 +245,7 @@ def root(a):
     return a
 
 
-short = [r for r in raw if LineString(r[2]).length < 5 and r[0] != r[1]]
+short = [r for r in raw if LineString(r[2]).length < 5 and r[0] != r[1] and r[0] not in cosido and r[1] not in cosido]
 for a, b, *_ in short:
     par[root(a)] = root(b)
 mid = collections.defaultdict(list)
@@ -215,7 +261,7 @@ for a, b, c_, s in raw:
         continue
     c_ = [nodes[a2]] + [p[:2] for p in c_[1:-1] if math.dist(p[:2], nodes[a2]) > 2 and math.dist(p[:2], nodes[b2]) > 2] + [nodes[b2]]
     l = LineString(c_).simplify(.35)
-    if l.length < 3:
+    if l.length < (1 if a2 in cosido or b2 in cosido else 3):
         continue
     out.append((a2, b2, l, s))
 # Tramos largos: en trozos de 230 m como mucho, para que nunca pasen del sector de al lado
@@ -252,6 +298,7 @@ new = {n: i for i, n in enumerate(ids)}
 nodes = np.array([nodes[n] for n in ids])
 for e in edges:
     e["a"], e["b"] = new[e["a"]], new[e["b"]]
+costura = {new[n]: cabos[k][2:4] for n, k in cosido.items() if n in new}
 say("red limpia:", len(edges), "tramos,", len(nodes), "cruces,", round(sum(e["l"].length for e in edges) / 1000), "km")
 
 # ---- 4. Edificios -----------------------------------------------------------------------------------------------------
@@ -307,8 +354,11 @@ for i, e in enumerate(edges):
     e["hw"], e["free"] = round(hw * 16) / 16, f
     e["sw"] = 0.0 if e["k"] >= 5 else round(min(3.4, max(.75, f - hw - .1)) * 8) / 8   # en las laderas estrechas se camina pegado a las casas
 nodes = np.array(nodes, float)
-metro = linea1.trazado(rail, P)
-say("calzadas mas estrechas para dejar sitio a la berma y a los pilares:", linea1.separa(edges, metro["eje"]), "cruces apartados del viaducto:", linea1.aparta(edges, nodes, metro["eje"]))
+metro = linea1.trazado(rail, P) if TERR["linea1"] else None
+if not metro:
+    say("calzadas dobles que no cabian:", linea1.separa(edges, None)[0])
+else:
+    say("calzadas mas estrechas para dejar sitio a la berma y a los pilares:", linea1.separa(edges, metro["eje"]), "cruces apartados del viaducto:", linea1.aparta(edges, nodes, metro["eje"]))
 hw = np.array([e["hw"] for e in edges])
 say("medias calzadas (m), percentiles 5 50 95:", np.percentile(hw, [5, 50, 95]).round(2), "sin acera:", sum(e["sw"] == 0 for e in edges))
 
@@ -341,5 +391,6 @@ g, c = table("division", ["names", "subtype"])
 hoods = [(name(c["names"][i]), c["subtype"][i], g[i].x, g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if name(c["names"][i])]
 say("lugares", len(places), "barrios", len(hoods))
 
-pickle.dump(dict(P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
+say("trozos elevados", len(puentes), "; ferrocarril a ras", round(sum(l.length for l in tren) / 1000, 1), "km")
+pickle.dump(dict(puentes=puentes, tren=tren, territorio=CLAVE, distritos={n: q for n, (q, _) in DIST.items()}, costura=costura, P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
 say("listo")

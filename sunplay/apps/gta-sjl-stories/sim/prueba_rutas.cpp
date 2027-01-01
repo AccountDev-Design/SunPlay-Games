@@ -15,17 +15,36 @@ int main(int argc, char** argv) {
   const WorldData& w = *s.world;
   int bad = 0;
   float metros = 0, segundos = 0;
+  // ZONA=x0,z0,x1,z1 en metros: solo ese recuadro. LEJOS=metros: destinos a esa distancia como mucho, por la red principal
+  float zo[4] = {0, 0, kWorldW, kWorldD};
+  if (getenv("ZONA")) sscanf(getenv("ZONA"), "%f,%f,%f,%f", zo, zo + 1, zo + 2, zo + 3);
+  const float lejos = getenv("LEJOS") ? (float)atof(getenv("LEJOS")) : 900;
   for (int k = 0; k < N; ++k) {
-    const WGNode &a = w.gnode[rng.i(w.ngnode)];
-    const float ax = (float)a.x * .5f, az = (float)a.z * .5f;
-    int b = -1;
-    for (int t = 0; t < 4000 && b < 0; ++t) { const int q = rng.i(w.ngnode); const float d = hypotf((float)w.gnode[q].x * .5f - ax, (float)w.gnode[q].z * .5f - az); if (d > 350 && d < 900) b = q; }
-    if (b < 0) continue;
+    const WMNode* m = nullptr;
+    for (int t = 0; t < 9000 && !m; ++t) { const WMNode& q = w.mnode[rng.i(w.nmnode)]; if (q.x > zo[0] && q.z > zo[1] && q.x < zo[2] && q.z < zo[3]) m = &q; }
+    if (!m) return puts("no hay calles en esa zona"), 1;
+    // Un cruce cualquiera de las hojas de alrededor de esa avenida
+    s.go(Session::Go::Place, -1, {(float)m->x, vi::mundo->farTerrain(m->x, m->z) + 2, (float)m->z}, 0), C.settle();
+    auto azar = [&](float& x, float& z) {
+      const Hoja* h = nullptr;
+      for (int t = 0; t < 400 && !(h && h->nnode); ++t) h = w.hoja + rng.i(WorldData::kSlots);
+      const int i = rng.i(h->nnode);
+      x = h->X(i), z = h->Z(i);
+    };
+    float ax = m->x, az = m->z, bx = 0, bz = 0;
+    for (int t = 0; t < 400; ++t) { float x, z; azar(x, z); if (hypotf(x - m->x, z - m->z) < 1200) { ax = x, az = z; break; } }
+    bool hay = false;
+    for (int t = 0; t < 6000 && !hay; ++t) {
+      if (lejos > 1000) { const WMNode& q = w.mnode[rng.i(w.nmnode)]; bx = q.x, bz = q.z; } else azar(bx, bz);
+      const float d = hypotf(bx - ax, bz - az);
+      hay = d > lejos * .39f && d < lejos;
+    }
+    if (!hay) continue;
     s.cars.clear(), s.crime.clear(), s.player.health = 100;
     s.go(Session::Go::Place, -1, {ax, vi::mundo->farTerrain(ax, az) + 2, az}, 0), C.settle();
     const int car = s.deliver(CarKind::Hatch, 2, 100, 1);
     if (car < 0) { printf("%3d  sin sitio para el carro en %.0f %.0f\n", k, ax, az); continue; }
-    const V3 to{(float)w.gnode[b].x * .5f, 0, (float)w.gnode[b].z * .5f};
+    const V3 to{bx, 0, bz};
     s.gps.set(to, "ruta");
     Bot bot;
     bot.helper = car;
@@ -35,7 +54,7 @@ int main(int argc, char** argv) {
     V3 donde, ant = s.player.pos();
     int f = 0;
     bool ok = false;
-    for (; f < 30 * 240 && !ok; ++f) {
+    for (; f < 30 * (int)(240 + lejos * .2f) && !ok; ++f) {
       in.lookX = in.lookY = 0, bot.taps = 0;
       bot.wait -= 1 / 30.f, bot.t += 1 / 30.f;
       if (s.moving()) { bot.release(in); }
@@ -52,11 +71,11 @@ int main(int argc, char** argv) {
       quieto = v < .7f ? quieto + 1 / 30.f : 0;
       if (quieto > peor) peor = quieto, donde = p;
       metros += Bot::flat(p, ant), ant = p;
-      if (getenv("TRAZA") && f % 15 == 0) {
+      if (getenv("TRAZA") && f % atoi(getenv("TRAZA")) == 0) {
         float at, lat;
         const int e = w.nearestEdge(p.x, p.z, 30, &at, &lat);
         const V3 a = Autopilot::ahead(s.gps, p, 6);
-        printf("   %5.1f s (%.1f %.1f) v %.1f rumbo %.2f hacia %.2f lat %.1f hw %.1f teclas %x atasco %.1f atras %.1f/%.1f gps %.0f n %d estado %d\n", (float)f / 30, p.x, p.z, s.player.speed(), s.player.heading(), atan2f(a.x - p.x, a.z - p.z), lat, e >= 0 ? w.edge[e].hw : 0, in.held, bot.ap.stuck, bot.ap.back, bot.back, s.gps.meters, s.gps.n, (int)s.player.state);
+        printf("   %5.1f s (%.1f %.1f %.1f) v %.1f rumbo %.2f hacia %.2f lat %.1f hw %.1f teclas %x atasco %.1f atras %.1f/%.1f gps %.0f n %d estado %d\n", (float)f / 30, p.x, p.y, p.z, s.player.speed(), s.player.heading(), atan2f(a.x - p.x, a.z - p.z), lat, e >= 0 ? w.edge[e].hw : 0, in.held, bot.ap.stuck, bot.ap.back, bot.back, s.gps.meters, s.gps.n, (int)s.player.state);
       }
     }
     segundos += (float)f / 30;

@@ -25,7 +25,7 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   if (fs.read(f, 0, &h, sizeof h) != (int32_t)sizeof h) err = "No se puede leer mundo.bin";
   else if (h.magic != kWorldMagic) err = "mundo.bin está dañado";
   else if (h.version != kWorldVersion || h.nsec != WS_COUNT) err = "mundo.bin es de otra versión del juego";
-  else if ((int64_t)h.fileSize != size || h.indexSize < sizeof h || h.indexSize > 2u << 20) err = "mundo.bin está incompleto";
+  else if ((int64_t)h.fileSize != size || h.indexSize < sizeof h || h.indexSize > 1u << 20 || h.bigX != (uint32_t)kBigX || h.bigZ != (uint32_t)kBigZ || h.origenE != kOrigenE || h.origenN != kOrigenN) err = "mundo.bin está incompleto";
   uint8_t* mem = nullptr;
   if (!err) {
     mem = (uint8_t*)(base ? base : bigAlloc(h.indexSize));
@@ -39,21 +39,28 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WPage), sizeof(WGNode), sizeof(WGEdge), sizeof(WPoi), sizeof(WPlace), 1, 4, 4, 1, 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WLugar), sizeof(WCurva), sizeof(WPoli), sizeof(WPunto)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPt), 2, 2, sizeof(WBarrio)};
   for (int i = 0; i < WS_COUNT; ++i)
     if (h.sec[i].ofs % 4 || h.sec[i].ofs > h.indexSize || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
   base = mem, hdr = w;
-  page = at<WPage>(WS_SECTOR), gnode = at<WGNode>(WS_GNODE), ngnode = count(WS_GNODE), gedge = at<WGEdge>(WS_GEDGE), ngedge = count(WS_GEDGE);
-  poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE), street = at<uint32_t>(WS_STREET), hoodName = at<uint32_t>(WS_HOODNAME);
-  zone = at<uint8_t>(WS_ZONE), hood = at<uint8_t>(WS_HOOD), rail = at<WRail>(WS_RAIL), nrail = count(WS_RAIL), station = at<WStation>(WS_STATION), nstation = count(WS_STATION);
-  via = at<WRail>(WS_VIA), nvia = count(WS_VIA), lugar = at<WLugar>(WS_LUGAR), nlugar = count(WS_LUGAR), curva = at<WCurva>(WS_CURVA), ncurva = count(WS_CURVA), poli = at<WPoli>(WS_POLI), npoli = count(WS_POLI), punto = at<WPunto>(WS_PUNTO);
+  donde = at<WChunk>(WS_HOJA), mnode = at<WMNode>(WS_MNODE), nmnode = count(WS_MNODE), medge = at<WMEdge>(WS_MEDGE), nmedge = count(WS_MEDGE), mpt = at<WMPt>(WS_MPT), mfirst = at<uint16_t>(WS_MFIRST), madj = at<uint16_t>(WS_MADJ);
+  poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE), barrio = at<WBarrio>(WS_BARRIO), nbarrio = count(WS_BARRIO), distrito = at<WDistrito>(WS_DISTRITO), ndistrito = count(WS_DISTRITO);
+  rail = at<WRail>(WS_RAIL), nrail = count(WS_RAIL), station = at<WStation>(WS_STATION), nstation = count(WS_STATION), via = at<WRail>(WS_VIA), nvia = count(WS_VIA), poli = at<WPoli>(WS_POLI), npoli = count(WS_POLI), punto = at<WMPt>(WS_PUNTO);
   const uint16_t* m = at<uint16_t>(WS_MAP);
   mapW = m[0], mapH = m[1], map = (const uint8_t*)(m + 2);
-  if (count(WS_SECTOR) != kBig || count(WS_ZONE) != kSectors || count(WS_HOOD) != kSectors || count(WS_MAP) < 4 + mapW * mapH / 2 || nrail < 2) return "El índice de mundo.bin está dañado";
-  for (int i = 0; i < npoli; ++i) if ((uint64_t)poli[i].primero + poli[i].n > (uint64_t)count(WS_PUNTO)) return "El índice de mundo.bin está dañado";
+  bool bien = count(WS_HOJA) == kHojas && count(WS_MAP) >= 4 + mapW * mapH / 2 && nrail >= 2 && nbarrio >= 1 && nmnode > 1 && nmnode + kNodos < 65535 && count(WS_MFIRST) == nmnode + 1 && mfirst[nmnode] == count(WS_MADJ);
+  for (int i = 0; i < npoli && bien; ++i) bien = (uint64_t)poli[i].primero + poli[i].n <= (uint64_t)count(WS_PUNTO);
+  for (int i = 0; i < nmedge && bien; ++i) bien = medge[i].a < nmnode && medge[i].b < nmnode && (medge[i].pts & 0xFFFFFF) + (medge[i].pts >> 24) <= (uint32_t)count(WS_MPT);
+  for (int i = 0; i < count(WS_MADJ) && bien; ++i) bien = madj[i] < nmedge;
+  for (int i = 0; i < kHojas && bien; ++i) bien = donde[i].size <= h.maxHoja;
+  if (!bien) return "El índice de mundo.bin está dañado";
   vi::preparaMetro(station, nstation, rail, nrail);
   if (!first) return nullptr;
+  hoja = (Hoja*)bigAlloc(sizeof(Hoja) * kSlots), hojaOf_ = (uint8_t*)bigAlloc(kHojas), deBloque_ = (uint8_t*)bigAlloc(kNodos / kBloque);
+  if (!hoja || !hojaOf_ || !deBloque_) return "Falta memoria para el mundo";
+  for (int i = 0; i < kSlots; ++i) new (hoja + i) Hoja;
+  memset(hojaOf_, 255, kHojas), memset(deBloque_, 255, kNodos / kBloque);
   node = (WNode*)bigAlloc(sizeof(WNode) * nnode), arm = (uint16_t*)bigAlloc(2 * kArms * nnode), edge = (WEdge*)bigAlloc(sizeof(WEdge) * nedge), pt = (WPt*)bigAlloc(sizeof(WPt) * kPages * kPt);
   prop = (WProp*)bigAlloc(sizeof(WProp) * nprop), spot = (WSpot*)bigAlloc(sizeof(WSpot) * nspot), box_ = (float(*)[4])bigAlloc((size_t)nedge * 16), net_ = (Net*)bigAlloc(sizeof(Net) * kPages);
   propOf_ = (uint16_t*)bigAlloc(2 * 17 * kPages), spotOf_ = (uint16_t*)bigAlloc(2 * 17 * kPages);
@@ -81,10 +88,104 @@ const char* WorldData::loadFolk(FileSystem& fs, const char* path) {
   return p - folkMem_ > size ? "poblacion.bin está dañado" : nullptr;
 }
 
+// ---- Hojas del indice -----------------------------------------------------------------------------------------------------------------------
+bool Hoja::attach(int n, const uint8_t* b, uint32_t size) {
+  const WSec* t = (const WSec*)b;
+  static const uint8_t E[HP_COUNT] = {sizeof(WPage), 1, 1, 1, 1, sizeof(WGNode), 2, 2, 2, sizeof(WGEdge), sizeof(WCurva), sizeof(WGMain), sizeof(WLugar), sizeof(WPoli), sizeof(WPunto), sizeof(WCalle), 2, 1};
+  if (size < sizeof(WSec) * HP_COUNT) return false;
+  for (int i = 0; i < HP_COUNT; ++i) if (t[i].ofs % 4 || (uint64_t)t[i].ofs + (uint64_t)t[i].n * E[i] > size) return false;
+  const int nbar = (int)t[HP_BARRIO].n, nstr = (int)t[HP_STR].n;
+  ntodos = (int)t[HP_NODE].n, nnode = ntodos - (int)t[HP_GHOST].n, nedge = (int)t[HP_EDGE].n, ncurva = (int)t[HP_CURVA].n, nmain = (int)t[HP_MAIN].n, nlugar = (int)t[HP_LUGAR].n, npoli = (int)t[HP_POLI].n, ncalle = (int)t[HP_STREET].n;
+  if (t[HP_SECTOR].n != kHoja * kHoja || t[HP_ZONE].n != 256 || t[HP_HOOD].n != 256 || t[HP_DIST].n != 256 || t[HP_MAP].n != kHojaMapa * 20 || nnode < 0 || (int)t[HP_FIRST].n != nnode + 1 || !ncalle || !nbar || !nstr) return false;
+  auto at = [&](HPart p) { return b + t[p].ofs; };
+  page = (const WPage*)at(HP_SECTOR), zone = at(HP_ZONE), hood = at(HP_HOOD), dist = at(HP_DIST), mapa = at(HP_MAP), node = (const WGNode*)at(HP_NODE), ghost = (const uint16_t*)at(HP_GHOST), first = (const uint16_t*)at(HP_FIRST), adj = (const uint16_t*)at(HP_ADJ);
+  edge = (const WGEdge*)at(HP_EDGE), curva = (const WCurva*)at(HP_CURVA), main = (const WGMain*)at(HP_MAIN), lugar = (const WLugar*)at(HP_LUGAR), poli = (const WPoli*)at(HP_POLI), punto = (const WPunto*)at(HP_PUNTO), calle = (const WCalle*)at(HP_STREET), barrio = (const uint16_t*)at(HP_BARRIO), str = (const char*)at(HP_STR);
+  if (str[nstr - 1] || first[nnode] != t[HP_ADJ].n) return false;
+  for (int i = 0; i < nedge; ++i) if (edge[i].a >= ntodos || edge[i].b >= ntodos || edge[i].name >= ncalle) return false;
+  for (int i = 0; i < first[nnode]; ++i) if (adj[i] >= nedge) return false;
+  for (int i = 0; i < ncalle; ++i) if (calle[i].texto >= nstr) return false;
+  for (int i = 0; i < nlugar; ++i) if (lugar[i].texto >= nstr || lugar[i].clase >= CL_COUNT) return false;
+  for (int i = 0; i < npoli; ++i) if ((uint64_t)poli[i].primero + poli[i].n > t[HP_PUNTO].n) return false;
+  for (int i = 0; i < 256; ++i) if (hood[i] >= nbar || zone[i] >= WZ_COUNT) return false;
+  id = n, cx = ((float)(n % kHojasX) + .5f) * kHojaSize, cz = ((float)(n / kHojasX) + .5f) * kHojaSize;
+  return true;
+}
+int Hoja::principal(int local) const {
+  int lo = 0, hi = nmain;
+  while (lo < hi) { const int m = (lo + hi) / 2; if (main[m].local < local) lo = m + 1; else hi = m; }
+  return lo < nmain && main[lo].local == local ? main[lo].main : -1;
+}
+const WCurva* Hoja::codos(int e) const {
+  int lo = 0, hi = ncurva;
+  while (lo < hi) { const int m = (lo + hi) / 2; if (curva[m].tramo < e) lo = m + 1; else hi = m; }
+  return lo < ncurva && curva[lo].tramo == e ? curva + lo : nullptr;
+}
+bool WorldData::ponHoja(int k, int id, const uint8_t* b, uint32_t size) {
+  Hoja h;
+  if (!h.attach(id, b, size)) return false;
+  const int want = (h.nnode + kBloque - 1) / kBloque, n = kNodos / kBloque;
+  int at = -1, best = 1 << 30;                   // el hueco mas ajustado
+  for (int i = 0; i < n && want;) {
+    if (deBloque_[i] != 255) { ++i; continue; }
+    int j = i;
+    while (j < n && deBloque_[j] == 255) ++j;
+    if (j - i >= want && j - i < best) best = j - i, at = i;
+    i = j;
+  }
+  if (want && at < 0) return false;
+  for (int i = 0; i < want; ++i) deBloque_[at + i] = (uint8_t)k;
+  h.base = want ? (uint32_t)(at * kBloque) : 0;
+  hoja[k] = h, hojaOf_[id] = (uint8_t)k, ++vuelta;
+  return true;
+}
+void WorldData::quitaHoja(int k) {
+  if (hoja[k].id < 0) return;
+  hojaOf_[hoja[k].id] = 255;
+  for (int i = 0; i < kNodos / kBloque; ++i) if (deBloque_[i] == k) deBloque_[i] = 255;
+  hoja[k] = Hoja{}, ++vuelta;
+}
+bool WorldData::tengo(float x0, float z0, float x1, float z1) const {
+  for (int j = std::max(0, (int)(z0 / kHojaSize)); j <= std::min(kHojasZ - 1, (int)(z1 / kHojaSize)); ++j)
+    for (int i = std::max(0, (int)(x0 / kHojaSize)); i <= std::min(kHojasX - 1, (int)(x1 / kHojaSize)); ++i) if (!hojaDe(j * kHojasX + i)) return false;
+  return true;
+}
+void WorldData::sitio(int id, float& x, float& z) const {
+  if (id >= kNodos) { const WMNode& q = mnode[id - kNodos]; x = q.x, z = q.z; return; }
+  const Hoja* h = hojaDeCruce(id);
+  if (!h) { x = z = 0; return; }
+  x = h->X(id - (int)h->base), z = h->Z(id - (int)h->base);
+}
+int WorldData::cruceReal(const Hoja& h, int n) const {
+  if (n < h.nnode) return (int)h.base + n;
+  const uint16_t g = h.ghost[n - h.nnode];
+  const int i = h.id % kHojasX + (g >> 12) % 3 - 1, j = h.id / kHojasX + (g >> 12) / 3 - 1;
+  const Hoja* o = i < 0 || j < 0 || i >= kHojasX || j >= kHojasZ ? nullptr : hojaDe(j * kHojasX + i);
+  return o && (g & 4095) < o->nnode ? (int)o->base + (g & 4095) : -1;
+}
+int WorldData::crucePrincipal(int m) const {
+  const Hoja* h = hojaDe(mnode[m].hoja);
+  return h && mnode[m].local < h->nnode ? (int)h->base + mnode[m].local : kNodos + m;
+}
+uint16_t WorldData::mapAt(float x, float z) const {
+  if (const Hoja* h = hojaAt(x, z)) {
+    const int i = std::min(kHojaMapa - 1, (int)((x - h->cx + kHojaSize / 2) * (1 / kMapScale))), j = std::min(kHojaMapa - 1, (int)((z - h->cz + kHojaSize / 2) * (1 / kMapScale)));
+    return kMapColor[h->mapa[j * 20 + (i >> 1)] >> ((i & 1) << 2) & 15];
+  }
+  return kMapColor[mapIndex((int)(x * (1 / kPlanoScale)), (int)(z * (1 / kPlanoScale)))];
+}
+
 // ---- Paginas -----------------------------------------------------------------------------------------------------------------------------
 void WorldData::mount(int k, const vi::Page& p) {
   vi::mundo->put(k, p);
   Net& n = net_[k];
+  // Los nombres de sus calles, de la hoja del sector: llego antes que la pagina y no se suelta mientras la pagina este
+  const Hoja* H = hojaDe(hojaDeSector(p.sector));
+  auto nombre = [&](uint16_t id) -> uint32_t {
+    if (!H || !id) return 0;
+    int lo = 0, hi = H->ncalle;
+    while (lo < hi) { const int m = (lo + hi) / 2; if (H->calle[m].id < id) lo = m + 1; else hi = m; }
+    return lo < H->ncalle && H->calle[lo].id == id ? (uint32_t)(H - hoja + 1) << 24 | H->calle[lo].texto : 0;
+  };
   n.sector = p.sector, n.X = p.X, n.Z = p.Z, n.x0 = n.z0 = 1e9f, n.x1 = n.z1 = -1e9f;
   const int e0 = k * kE, n0 = k * kN;
   for (int i = 0; i < kN; ++i) {
@@ -104,7 +205,7 @@ void WorldData::mount(int k, const vi::Page& p) {
     const PEdge& s = p.edge[i];
     if (np + s.npt > kPt) continue;              // no debe pasar: lo comprueba el generador
     q.a = (uint16_t)(n0 + s.a), q.b = q.a, q.cls = s.cls, q.oneway = s.oneway, q.lanes = s.lanes, q.zone = s.zone, q.kerb = s.kerb, q.hw = (float)s.hw16 * (1 / 16.f), q.sw = (float)s.sw16 * (1 / 16.f), q.trimA = (float)s.trimA8 * .125f, q.trimB = (float)s.trimB8 * .125f;
-    q.speed = (float)s.speed8 * .125f, q.name = street[s.name], q.firstPt = (uint32_t)(k * kPt + np), q.npt = s.npt;
+    q.speed = (float)s.speed8 * .125f, q.name = nombre(s.name), q.firstPt = (uint32_t)(k * kPt + np), q.npt = s.npt;
     float len = 0;
     for (int j = 0; j < s.npt; ++j) {
       const PPt& a = p.pt[s.firstPt + j];
@@ -252,9 +353,16 @@ int WorldData::nearestEdge(float x, float z, float maxD, float* s, float* lat, f
 int WorldData::nearestNode(float x, float z) const {
   int best = -1;
   float bd = 1e18f;
-  for (int i = 0; i < ngnode; ++i) {
-    const float dx = (float)gnode[i].x * .5f - x, dz = (float)gnode[i].z * .5f - z, d = dx * dx + dz * dz;
-    if (d < bd) bd = d, best = i;
+  hojasCerca(x - 500, z - 500, x + 500, z + 500, [&](const Hoja& h) {
+    for (int i = 0; i < h.nnode; ++i) {
+      const float dx = h.X(i) - x, dz = h.Z(i) - z, d = dx * dx + dz * dz;
+      if (d < bd) bd = d, best = (int)h.base + i;
+    }
+  });
+  if (bd < 500 * 500 || tengo(x - 500, z - 500, x + 500, z + 500)) if (best >= 0) return best;
+  for (int i = 0; i < nmnode; ++i) {
+    const float dx = (float)mnode[i].x - x, dz = (float)mnode[i].z - z, d = dx * dx + dz * dz;
+    if (d < bd) bd = d, best = crucePrincipal(i);
   }
   return best;
 }

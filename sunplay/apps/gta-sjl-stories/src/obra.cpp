@@ -46,14 +46,14 @@ bool Obra::begin(const Extra* x) {
   return true;
 }
 namespace {
-struct S { int16_t s; float d; };
+struct S { int32_t s; float d; };
 int around(V3 e, float want, S* list, int max) {
   const int si = (int)clampf(e.x / kSectorSize, 0, kSectorsX - 1), sj = (int)clampf(e.z / kSectorSize, 0, kSectorsZ - 1), R = (int)(want / kSectorSize) + 1;
   int n = 0;
   for (int j = std::max(0, sj - R); j <= std::min(kSectorsZ - 1, sj + R); ++j)
     for (int i = std::max(0, si - R); i <= std::min(kSectorsX - 1, si + R); ++i) {
       const float x0 = (float)i * kSectorSize, z0 = (float)j * kSectorSize, dx = e.x - clampf(e.x, x0, x0 + kSectorSize), dz = e.z - clampf(e.z, z0, z0 + kSectorSize), d = sqrtf(dx * dx + dz * dz);
-      if (d < want && n < max) list[n++] = {(int16_t)(j * kSectorsX + i), d};
+      if (d < want && n < max) list[n++] = {j * kSectorsX + i, d};
     }
   std::sort(list, list + n, [](const S& a, const S& b) { return a.d < b.d; });
   return n;
@@ -99,7 +99,7 @@ void Obra::want(V3 e, V3 look, float want) {
     }
     if (best < 0) continue;
     NearSlot& q = near_[best];
-    q.sub = (int16_t)s, q.used = frame_, q.urgency = urgency, q.step = step, nearAt_[nearKey(s)] = (uint8_t)best;
+    q.sub = s, q.used = frame_, q.urgency = urgency, q.step = step, nearAt_[nearKey(s)] = (uint8_t)best;
     q.state.store(1, std::memory_order_release);
   }
 }
@@ -126,7 +126,7 @@ void Obra::wantFar(V3 e, V3 look, float reach) {
     while (at < kFarN && (far_[at].sub >= 0 || far_[at].state.load(std::memory_order_acquire) != 0)) ++at;
     if (at == kFarN) break;
     FarSlot& q = far_[at];
-    q.sub = (int16_t)s, q.used = 0, q.urgency = urgency, farAt_[farKey(s)] = (int16_t)at;
+    q.sub = s, q.used = 0, q.urgency = urgency, farAt_[farKey(s)] = (int16_t)at;
     q.state.store(1, std::memory_order_release);
   }
 }

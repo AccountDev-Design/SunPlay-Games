@@ -84,15 +84,106 @@ bool Streamer::begin(FileSystem* fs, WorldData* w, const Assets* common) {
   uint8_t* far = (uint8_t*)bigAlloc(kFarBytes);
   if (!far) return false;
   farArena_.begin(far, kFarBytes);
-  stats.used += w->hdr->maxSector * kSec + rooms_.most + kFarBytes;
+  uint8_t* idx = (uint8_t*)bigAlloc(kHojaBytes + 64);
+  if (!idx || w->hdr->maxHoja > kHojaBytes / 4) return false;
+  hojaArena_.begin((uint8_t*)(((uintptr_t)idx + 63) & ~(uintptr_t)63), kHojaBytes);
+  stats.used += w->hdr->maxSector * kSec + rooms_.most + kFarBytes + kHojaBytes;
   const vi::Extra* x = (const vi::Extra*)common->extra();
   if (common->extraSize() < sizeof(vi::Extra) || x->magic != vi::kExtraMagic) return false;
   return obra.begin(x);
+}
+bool Streamer::sueltaHoja(int k) {
+  HojaSlot& s = hoja_[k];
+  const int id = s.hoja;
+  if (id < 0 || s.state.load(std::memory_order_acquire) == LOADING || !obra.free()) return false;
+  // Antes, las paginas de sus sectores: los nombres de sus calles estan en ella
+  for (int i = 0; i < kSec; ++i) {
+    Slot& q = sec_[i];
+    if (q.chunk < 0 || WorldData::hojaDeSector(q.chunk) != id) continue;
+    if (q.used == frame_ || q.state.load(std::memory_order_acquire) == LOADING || !obra.forget(q.chunk)) return false;
+    if (mundo->slot(i).sector >= 0) w_->unmount(i);
+    q.chunk = -1, q.state.store(FREE, std::memory_order_release);
+  }
+  for (FarPage& f : lejos_) if (f.sector >= 0 && WorldData::hojaDeSector(f.sector) == id && f.state.load(std::memory_order_acquire) == LOADING) return false;
+  for (FarPage& f : lejos_) if (f.sector >= 0 && WorldData::hojaDeSector(f.sector) == id && f.state.load(std::memory_order_acquire) == QUEUED) farArena_.free(f.data), f.sector = -1, f.data = nullptr, f.state.store(FREE, std::memory_order_release);
+  w_->quitaHoja(k), hojaArena_.free(s.data), s.hoja = -1, s.data = nullptr;
+  s.state.store(FREE, std::memory_order_release);
+  return true;
+}
+void Streamer::hojas(V3 p, V3 q) {
+  // Lo que se necesita, por orden: lo que pisa el jugador, lo que ensena el mapa, el resto de su alrededor, y el destino
+  struct N { int16_t id; float d; } need[96];
+  int n = 0;
+  auto dist = [](V3 a, int h) { const float x0 = (float)(h % kHojasX) * kHojaSize, z0 = (float)(h / kHojasX) * kHojaSize, dx = a.x - clampf(a.x, x0, x0 + kHojaSize), dz = a.z - clampf(a.z, z0, z0 + kHojaSize); return sqrtf(dx * dx + dz * dz); };
+  auto mas = [&](int h, float d) {
+    if (!w_->donde[h].size) return;
+    for (int i = 0; i < n; ++i) if (need[i].id == h) { need[i].d = std::min(need[i].d, d); return; }
+    if (n < 96) need[n++] = {(int16_t)h, d};
+  };
+  auto caja = [&](float x0, float z0, float x1, float z1, auto f) {
+    for (int j = std::max(0, (int)(z0 / kHojaSize)); j <= std::min(kHojasZ - 1, (int)(z1 / kHojaSize)); ++j) for (int i = std::max(0, (int)(x0 / kHojaSize)); i <= std::min(kHojasX - 1, (int)(x1 / kHojaSize)); ++i) f(j * kHojasX + i);
+  };
+  constexpr float R = kHojaCerca;
+  caja(p.x - R, p.z - R, p.x + R, p.z + R, [&](int h) { const float d = std::min(dist(p, h), dist(q, h) + 200); if (d < R) mas(h, d < 950 ? d : 3000 + d); });
+  for (int k = 0; k < WorldData::Q_COUNT; ++k) if (const WorldData::Pedido& P = w_->pedido[k]; P.on) {
+    const V3 c{(P.x0 + P.x1) / 2, 0, (P.z0 + P.z1) / 2};
+    caja(P.x0, P.z0, P.x1, P.z1, [&](int h) { mas(h, (k == WorldData::Q_MAPA ? 1000 : 6000) + std::min(1900.f, dist(c, h) * .3f)); });
+  }
+  std::sort(need, need + n, [](const N& a, const N& b) { return a.d < b.d; });
+  stats.hojasFaltan = 0;
+  bool puesta = false;
+  for (int i = 0; i < n; ++i) {
+    int at = -1, libre = -1;
+    for (int k = 0; k < WorldData::kSlots; ++k) { if (hoja_[k].hoja == need[i].id) at = k; if (hoja_[k].hoja < 0 && libre < 0) libre = k; }
+    if (at >= 0) {
+      HojaSlot& s = hoja_[at];
+      s.used = frame_, s.prio = need[i].d;
+      const uint8_t st = s.state.load(std::memory_order_acquire);
+      if (st == READY) continue;
+      ++stats.hojasFaltan;
+      if (st == BAD) s.state.store(QUEUED, std::memory_order_release);
+      if (st != LOADED || puesta) continue;
+      puesta = true;                             // una por imagen
+      if (w_->ponHoja(at, s.hoja, s.data, w_->donde[s.hoja].size)) s.state.store(READY, std::memory_order_release), --stats.hojasFaltan;
+      else {                                     // no quedan numeros para sus cruces: se suelta la menos urgente y a la proxima imagen se vuelve a probar
+        int o = -1;
+        for (int k = 0; k < WorldData::kSlots; ++k) if (k != at && hoja_[k].hoja >= 0 && (hoja_[k].used != frame_ || hoja_[k].prio > need[i].d) && (o < 0 || (hoja_[k].used == frame_ ? hoja_[k].prio.load() : 1e9f) > (hoja_[o].used == frame_ ? hoja_[o].prio.load() : 1e9f))) o = k;
+        if (o < 0 || !sueltaHoja(o)) ++stats.denied;
+      }
+      continue;
+    }
+    ++stats.hojasFaltan;
+    const uint32_t size = w_->donde[need[i].id].size;
+    uint8_t* m = libre >= 0 ? hojaArena_.alloc(size) : nullptr;
+    for (int tries = 0; !m && tries < 12; ++tries) {   // sitio: primero lo que ya nadie pide, lo mas viejo; despues, lo pedido con menos prisa que esto
+      int o = -1;
+      for (int k = 0; k < WorldData::kSlots; ++k) {
+        const HojaSlot& s = hoja_[k];
+        if (s.hoja < 0 || s.state.load(std::memory_order_acquire) == LOADING) continue;
+        if (s.used == frame_) continue;
+        if (o < 0 || s.used < hoja_[o].used) o = k;
+      }
+      if (o < 0) for (int j = n - 1; j > i && o < 0; --j) for (int k = 0; k < WorldData::kSlots; ++k) if (hoja_[k].hoja == need[j].id && hoja_[k].state.load(std::memory_order_acquire) != LOADING) o = k;
+      if (o < 0 || !sueltaHoja(o)) break;
+      if (libre < 0) libre = o;
+      m = hojaArena_.alloc(size);
+    }
+    if (!m) { ++stats.denied; break; }           // no cabe: lo que queda es menos urgente
+    HojaSlot& s = hoja_[libre];
+    s.hoja = need[i].id, s.data = m, s.used = frame_, s.prio = need[i].d;
+    s.state.store(QUEUED, std::memory_order_release);
+  }
+  stats.hojas = 0;
+  for (const HojaSlot& s : hoja_) stats.hojas += s.state.load(std::memory_order_acquire) == READY;
+  uint32_t pide = 0;
+  for (const HojaSlot& s : hoja_) if (s.hoja >= 0 && s.used == frame_) pide += w_->donde[s.hoja].size;
+  stats.hojaBytes = hojaArena_.used(), stats.hojaMax = std::max(stats.hojaMax, pide);
 }
 void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
   ++frame_, focus_ = p, active_ = active;
   if (!obra.gate->enter()) return;               // la tarea esta eligiendo trabajo: a la proxima imagen
   obra.begin();
+  hojas(p, p + v * 8);
   // Sectores: los que quedan a menos de 300 m, o a menos de 200 de donde se estara en cuatro segundos
   const V3 q = p + v * 4;
   struct N { int16_t id; float d; } need[49];
@@ -103,7 +194,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
     for (int i = std::max(0, ci - 1); i <= std::min(kBigX - 1, ci + 1); ++i) {
       const int s = j * kBigX + i;
       const float d = std::min(dist(p, s), dist(q, s) + 60);
-      if (d < 300 && w_->page[s].near.size) need[n++] = {(int16_t)s, d};
+      if (const WPage* W = w_->pagina(s); d < 300 && W && W->near.size) need[n++] = {(int16_t)s, d};
     }
   std::sort(need, need + n, [](const N& a, const N& b) { return a.d < b.d; });
   stats.pending = 0, stats.ready = 0;
@@ -116,8 +207,8 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
       const uint8_t st = s.state.load(std::memory_order_acquire);
       if (st == LOADED && obra.free()) {  // lo que hace falta de el ya se puede usar
         vi::Page P;
-        const WPage& W = w_->page[s.chunk];
-        if (P.attach(s.chunk, W.baseY, s.data, W.near.size)) w_->mount(at, P), s.state.store(READY, std::memory_order_release);
+        const WPage* W = w_->pagina(s.chunk);
+        if (W && P.attach(s.chunk, W->baseY, s.data, W->near.size)) w_->mount(at, P), s.state.store(READY, std::memory_order_release);
         else s.state.store(FREE, std::memory_order_release), s.chunk = -1, add(errors_, 1);
         break;                                   // una por imagen: ponerla cuesta un milisegundo
       }
@@ -151,7 +242,8 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
       for (int i = std::max(0, ci - R); i <= std::min(kBigX - 1, ci + R); ++i) {
         const int s = j * kBigX + i;
         const float d = dist(p, s);
-        if (d > reach + 60) continue;
+        const WPage* W = w_->pagina(s);
+        if (d > reach + 60 || !W) continue;
         ++have;
         int at = -1, best = -1;
         uint32_t old = frame_ - 60;
@@ -165,8 +257,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
           FarPage& f = lejos_[at];
           f.used = frame_, f.prio = d;
           if (const uint8_t st = f.state.load(std::memory_order_acquire); st == LOADED && obra.free()) {
-            const WPage& W = w_->page[s];
-            const uint32_t size = W.farSize & 0xFFFF, nm = W.farSize >> 16;
+            const uint32_t size = W->farSize & 0xFFFF, nm = W->farSize >> 16;
             if (size >= (uint32_t)kFarHead + nm * sizeof(PMasa)) mundo->putFar(at, {s, (const int16_t*)f.data, f.data + kFarH * kFarH * 2, (const PMasa*)(f.data + kFarHead), (int)nm}), f.state.store(READY, std::memory_order_release);
           } else if (st == BAD) f.state.store(QUEUED, std::memory_order_release);
           continue;
@@ -177,7 +268,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
           if (!obra.free()) continue;
           mundo->dropFar(best), farArena_.free(f.data), f.sector = -1, f.data = nullptr, f.state.store(FREE, std::memory_order_release);
         }
-        if (!(f.data = farArena_.alloc(w_->page[s].farSize & 0xFFFF))) {   // sitio: el mas viejo de los que ya no se ven
+        if (!(f.data = farArena_.alloc(W->farSize & 0xFFFF))) {   // sitio: el mas viejo de los que ya no se ven
           int o = -1;
           for (int k = 0; k < vi::kLejos; ++k) if (lejos_[k].sector >= 0 && lejos_[k].used + 60 < frame_ && lejos_[k].state.load(std::memory_order_acquire) != LOADING && (o < 0 || lejos_[k].used < lejos_[o].used)) o = k;
           if (o >= 0 && obra.free()) mundo->dropFar(o), farArena_.free(lejos_[o].data), lejos_[o].sector = -1, lejos_[o].data = nullptr, lejos_[o].state.store(FREE, std::memory_order_release);
@@ -252,9 +343,11 @@ const ObjSet* Streamer::car(int m, ObjSet& o) {
 bool Streamer::settled() const {
   if (interior_ >= 0) return interior(interior_) != nullptr;
   const int s = vi::Mundo::sectorId(focus_.x, focus_.z);
+  const WPage* W = w_->pagina(s);
+  if (s >= 0 && !W) return false;                // ni siquiera se sabe donde esta su pagina
   for (int k = 0; k < kSec; ++k)
     if (sec_[k].chunk >= 0 && sec_[k].used == frame_ && sec_[k].prio < 200 && sec_[k].state.load(std::memory_order_acquire) != READY) return false;
-  return (s < 0 || !w_->page[s].near.size || mundo->sector(s)) && (!active_ || obra.settled(focus_, 90));
+  return (s < 0 || !W->near.size || mundo->sector(s)) && (!active_ || obra.settled(focus_, 90));
 }
 bool Streamer::fetch(int& file, const char* path, const WChunk& c, uint8_t* to, bool sum) {
   if (file < 0) file = fs_->open(path, false);
@@ -275,11 +368,16 @@ bool Streamer::step() {
   Slot *s = nullptr, *what = nullptr;
   CarSlot* car = nullptr;
   FarPage* far = nullptr;
+  HojaSlot* hoja = nullptr;
   vi::Obra::Job job;
+  for (HojaSlot& q : hoja_) if (q.state.load(std::memory_order_acquire) == QUEUED && (!hoja || q.prio < hoja->prio)) hoja = &q;
   for (Slot& q : sec_) if (queued(q) && (!s || q.prio < s->prio)) s = &q;
   for (FarPage& q : lejos_) if (q.state.load(std::memory_order_acquire) == QUEUED && (!far || q.prio < far->prio)) far = &q;
   if (far && (s && s->prio < 160)) far = nullptr;
-  if (queued(in_) && !(s && s->prio < 60)) what = &in_, far = nullptr;
+  // Del indice, lo que pisa el jugador y lo que tiene el mapa delante, antes que nada; lo demas, cuando el suelo de cerca ya este
+  if (hoja && hoja->prio >= 2900 && ((s && s->prio < 160) || queued(in_))) hoja = nullptr;
+  if (hoja) s = nullptr, far = nullptr;
+  else if (queued(in_) && !(s && s->prio < 60)) what = &in_, far = nullptr;
   else if (s && s->prio < 160) what = s;
   else if (far) {}
   else if (!obra.pick(job)) {
@@ -291,13 +389,17 @@ bool Streamer::step() {
   if (car) car->state.store(LOADING, std::memory_order_release);
   if (what) what->state.store(LOADING, std::memory_order_release);
   if (far) far->state.store(LOADING, std::memory_order_release);
+  if (hoja) hoja->state.store(LOADING, std::memory_order_release);
+  // Donde esta lo que se va a leer se mira ahora: con la puerta abierta, su hoja podria irse
+  const WPage nada{}, *W = far ? w_->pagina(far->sector) : what && what != &in_ ? w_->pagina(what->chunk) : nullptr;
+  const WPage sitio = W ? *W : nada;
   obra.gate->leave();
+  if (hoja) return hoja->state.store(fetch(file_, "gp4/mundo.bin", w_->donde[hoja->hoja], hoja->data) ? (uint8_t)LOADED : (uint8_t)BAD, std::memory_order_release), true;
   if (far) {
-    const WPage& W = w_->page[far->sector];
-    const uint32_t size = W.farSize & 0xFFFF;
-    const WChunk c{W.farOfs, size, 0};
+    const uint32_t size = sitio.farSize & 0xFFFF;
+    const WChunk c{sitio.farOfs, size, 0};
     bool ok = fetch(file_, "gp4/mundo.bin", c, far->data, false);
-    if (ok && (crc32(far->data, size) & 0xFFFF) != W.farCrc) ok = false, add(crcErrors_, 1), add(errors_, 1);
+    if (ok && (!size || (crc32(far->data, size) & 0xFFFF) != sitio.farCrc)) ok = false, add(crcErrors_, 1), add(errors_, 1);
     return far->state.store(ok ? (uint8_t)LOADED : (uint8_t)BAD, std::memory_order_release), true;
   }
   if (job.near || job.detail || job.far) return obra.make(job), true;
@@ -305,7 +407,7 @@ bool Streamer::step() {
   if (!what) return false;
   bool ok = false;
   if (what == &in_) ok = id >= 0 && id < (int)rooms_.n && fetch(rooms_.file, "gp4/interiores.bin", {rooms_.tab[id].ofs, rooms_.tab[id].size, rooms_.tab[id].crc}, in_.data);
-  else ok = fetch(file_, "gp4/mundo.bin", w_->page[id].near, what->data);
+  else ok = sitio.near.size && fetch(file_, "gp4/mundo.bin", sitio.near, what->data);
   what->state.store(ok ? (uint8_t)LOADED : what == &in_ ? (uint8_t)QUEUED : (uint8_t)BAD, std::memory_order_release);
   return ok || what != &in_;
 }

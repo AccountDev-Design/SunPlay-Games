@@ -308,6 +308,57 @@ void cabezal(Mesher& m, const Eje& e, V3 c, float y, float largo, float base, bo
   }
 }
 }  // namespace
+// Puentes de carretera con sus rampas, y pasarelas de peatones
+namespace {
+void puente(Mesher& m, const Deck& d, const Eje& e, V3 at, bool detail) {
+  const V3 u{0, 1, 0};
+  const float h = d.half;
+  const uint8_t O[4] = {240, 240, 240, 240};
+  Eje w = e;
+  w.a = e.a - e.f * .06f, w.b = e.b + e.f * .06f;
+  if (d.kind == DK_PASARELA) {
+    const float l = e.L / 2;
+    m.quad(MT_CONCRETE, w.a + e.r * h, w.a - e.r * h, w.b - e.r * h, w.b + e.r * h, {0, 0}, {.3f, 0}, {.3f, l / 3}, {0, l / 3});
+    lados(m, MT_GREY, w, h, -h, -.28f, -.01f, detail ? 1 | 2 | 8 : 1 | 2);
+    if (d.at && detail) {                        // peldanos
+      const int n = std::max(1, (int)(fabsf(d.y1 - d.y0) / .36f));
+      for (int i = 0; i < n; ++i) { const V3 c = e.a + (e.b - e.a) * (((float)i + .5f) / (float)n) + u * .03f, g = e.f * (e.L / (float)n * .3f); m.quad(MT_GREY, V3{c.x, c.y, c.z} + e.r * h - g, V3{c.x, c.y, c.z} - e.r * h - g, V3{c.x, c.y, c.z} - e.r * h + g, V3{c.x, c.y, c.z} + e.r * h + g); }
+    }
+    for (float s : {1.f, -1.f}) {                // barandas
+      const V3 A = e.a + e.r * (h * s), B = e.b + e.r * (h * s);
+      m.quad(MT_REJA, A, B, B + u * 1.1f, A + u * 1.1f, {0, 1}, {l, 1}, {l, .5f}, {0, .5f}), m.quad(MT_REJA, B, A, A + u * 1.1f, B + u * 1.1f, {0, 1}, {l, 1}, {l, .5f}, {0, .5f});
+    }
+    if (d.flags & 1) { const V3 q = pilar(d), c = q - at; columna(m, e, c, mundo->terrain(q.x, q.z) - at.y - .6f, c.y - .25f, .32f, detail); }
+    return;
+  }
+  // Calzada: el mismo firme que la calle que trae
+  const Mt firme = (Mt)(d.at < 16 ? d.at : MT_ASPHALT);
+  const float ancho = firme == MT_ONEWAY ? maxF2(1, roundf(h * 2 / 3.2f)) / 2 : 1, rep = firme == MT_AVENUE || firme == MT_ONEWAY ? 16.f : 10.f, k = h - .3f;
+  m.quad(firme, w.a + e.r * k, w.a - e.r * k, w.b - e.r * k, w.b + e.r * k, {0, 0}, {ancho, 0}, {ancho, e.L / rep}, {0, e.L / rep});
+  const bool rampa = d.kind == DK_RAMPA;
+  for (float s : {1.f, -1.f}) {
+    const bool abierto = d.flags & (s > 0 ? 64 : 128);
+    const float o0 = s > 0 ? h : -h + .28f, o1 = s > 0 ? h - .28f : -h;
+    if (abierto) m.quad(MT_ASPHALT, w.a + e.r * (s > 0 ? h + .5f : -k), w.a + e.r * (s > 0 ? k : -h - .5f), w.b + e.r * (s > 0 ? k : -h - .5f), w.b + e.r * (s > 0 ? h + .5f : -k), {0, 0}, {.1f, 0}, {.1f, e.L / 10}, {0, e.L / 10});   // sin rendija con la de al lado
+    else lados(m, MT_GREY, w, o0, o1, rampa ? -.1f : -1.05f, .85f, detail ? 7 : s > 0 ? 1 | 4 : 2 | 4);
+    if (!rampa) continue;
+    auto pie = [&](V3 p) { const V3 q = p + e.r * (s * h); return V3{q.x, minF2(p.y, mundo->terrain(q.x + at.x, q.z + at.z) - at.y) - .35f, q.z}; };
+    const V3 A = w.a + e.r * (h * s), B = w.b + e.r * (h * s), C = pie(w.a), D = pie(w.b);
+    const float va = (A.y - C.y) / 4, vb = (B.y - D.y) / 4, l = e.L / 4;
+    if (s < 0) m.quad(MT_BRUTO2, C, D, B, A, {0, va}, {l, vb}, {l, 0}, {0, 0}); else m.quad(MT_BRUTO2, D, C, A, B, {l, vb}, {0, va}, {0, 0}, {l, 0});
+  }
+  if (!rampa) {
+    lados(m, MT_GREY, w, h, -h, -1.05f, -1.04f, 8);
+    if (detail) for (float o = -h + 1.1f; o < h - .6f; o += 2.2f) { m.shade = .84f, lados(m, MT_GREY, e, o + .25f, o - .25f, -1.75f, -1.05f, 1 | 2 | 8), m.shade = 1; }
+  }
+  if (d.flags & 1) {
+    const V3 q = pilar(d), c = q - at;
+    const float g = mundo->terrain(q.x, q.z) - at.y - 1, top = c.y - 1.05f - (detail ? .7f : 0);
+    cabezal(m, e, c, top, h * 1.7f, 1.0f, detail), columna(m, e, c, g, top - 1.45f, .8f, detail);
+  }
+  (void)O;
+}
+}  // namespace
 void viaducto(Mesher& m, int sub, V3 at, bool detail) {
   const Page* P = mundo->page(Mundo::bigOf(sub));
   if (!P) return;
@@ -319,6 +370,7 @@ void viaducto(Mesher& m, int sub, V3 at, bool detail) {
     if (mx < 0 || mz < 0 || mx >= kSectorSize || mz >= kSectorSize) continue;
     Eje e;
     e.a = V3{d.x0, d.y0, d.z0} - at, e.b = V3{d.x1, d.y1, d.z1} - at, e.f = norm(V3{e.b.x - e.a.x, 0, e.b.z - e.a.z}), e.r = {e.f.z, 0, -e.f.x}, e.L = len(e.b - e.a), e.h = d.half;
+    if (d.kind >= DK_CARRETERA) { puente(m, d, e, at, detail); continue; }
     const bool dos = d.kind == DK_VIADUCTO, ras = d.kind == DK_RAS, ramal = d.at & 0x8000;
     const float h = d.half, over = .12f;
     Eje w = e;                                     // los tramos se montan un palmo: en las curvas no se abre rendija

@@ -184,6 +184,11 @@ Look lookOf(const Building& b) {   // los edificios que no son viviendas
     case Style::Warehouse: case Style::Factory: f < .6f ? wall(MT_INDU0, 3) : wall(MT_BRUTO, 2); l.bay = 12, l.story = 9, l.roof = MT_CALAMINA, l.trim = MT_GREY; break;
     case Style::Mercado: wall(MT_WALL0, 6), l.shops = true, l.roof = MT_CALAMINA; break;
     case Style::Office: f < .6f ? wall(MT_GLASS0, 4) : wall(MT_BAND0, 3); l.story = 15.2f, l.bay = 13, l.shops = g < .5f; break;
+    // Del valle del Rimac hacia Chosica: casas con jardin, de techo a dos aguas o de teja, y multifamiliares
+    case Style::Villa: wall(MT_CASA0, 8), l.rk = f < .5f ? RF_HIP : RF_FLAT, l.roof = f < .5f ? MT_TILES : MT_ROOF; break;
+    case Style::House: wall(MT_CASA0, 8), l.rk = f < .3f ? RF_GABLE : f < .5f ? RF_HIP : RF_FLAT, l.roof = f < .5f ? (g < .6f ? MT_TILES : MT_CALAMINA) : MT_ROOF; break;
+    case Style::Bungalow: f < .7f ? wall(MT_CASA0, 8) : wall(MT_LADR0, 2), l.rk = f < .45f ? RF_GABLE : RF_FLAT, l.roof = f < .45f ? (g < .5f ? MT_TILES : MT_CALAMINA) : MT_ROOF; break;
+    case Style::Slab: f < .7f ? wall(MT_FLAT0, 5) : wall(MT_BAND0, 3); l.units = true; break;
     case Style::Church: l.wall = MT_WHITE, l.rk = RF_GABLE, l.roof = MT_TILES; break;
     case Style::Gas: l.wall = MT_WHITE, l.trim = MT_WALL3; break;
     default: l.wall = MT_WHITE; break;
@@ -702,7 +707,7 @@ void buildLand(Mesher& m, int sub, int step, V3 at) {
       if (!any) continue;
       for (int b = j * 4; b < (j + sj) * 4; ++b) have[b] |= ((1ull << (si * 4)) - 1) << (i * 4);
       int best = -1;
-      for (int g : {(int)G_WILD, (int)G_ROCK, (int)G_SAND, (int)G_WATER, (int)G_LIMIT}) if (kinds[g] && (best < 0 || kinds[g] > kinds[best])) best = g;
+      for (int g : {(int)G_WILD, (int)G_ROCK, (int)G_SAND, (int)G_WATER, (int)G_LIMIT, (int)G_FOREST}) if (kinds[g] && (best < 0 || kinds[g] > kinds[best])) best = g;
       if (best < 0) best = G_WILD;
       // Bajo una calle el relieve va un palmo hundido: la calzada se dibuja encima
       const bool calle = kinds[G_ROAD] + kinds[G_RURAL] + kinds[G_CROSS] + kinds[G_SIDEWALK] + kinds[G_YARD] + kinds[G_CONCRETE] + kinds[G_PARK] > 0;
@@ -710,7 +715,7 @@ void buildLand(Mesher& m, int sub, int step, V3 at) {
       auto H = [&](int a, int b) { return mundo->raw(a, b) - at.y - hun; };
       const V3 a{(float)i * kHc, H(I + i, J + j + sj), (float)(j + sj) * kHc}, b{(float)(i + si) * kHc, H(I + i + si, J + j + sj), (float)(j + sj) * kHc}, c{(float)(i + si) * kHc, H(I + i + si, J + j), (float)j * kHc}, d{(float)i * kHc, H(I + i, J + j), (float)j * kHc};
       const V3 n = norm(cross(b - a, d - a) + cross(d - c, b - c));
-      const Mt t = best == G_WATER ? MT_WATER : best == G_ROCK || n.y < .74f ? MT_ROCK : best == G_SAND ? MT_SAND : MT_FIELD;
+      const Mt t = best == G_WATER ? MT_WATER : best == G_ROCK || n.y < .74f ? MT_ROCK : best == G_SAND ? MT_SAND : best == G_FOREST ? MT_WOODS : MT_FIELD;
       auto ao = [&](int p, int q) { const V3 e = norm({mundo->raw(p - 1, q) - mundo->raw(p + 1, q), 18, mundo->raw(p, q - 1) - mundo->raw(p, q + 1)}); return (uint8_t)clampf(128 + 122 * e.y, 80, 255); };
       const uint8_t A[4] = {ao(I + i, J + j + sj), ao(I + i + si, J + j + sj), ao(I + i + si, J + j), ao(I + i, J + j)};
       const float k = t == MT_ROCK ? 1.f : 1.5f, u = (float)(i % 2) * k, w = (float)(j % 2) * k, ku = (float)si * k, kv = (float)sj * k;

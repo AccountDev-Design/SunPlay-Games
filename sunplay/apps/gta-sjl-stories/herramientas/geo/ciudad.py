@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Segunda parte: de la base a la ciudad.   ciudad.py base.pkl ciudad.pkl
+"""Segunda parte: de la base a la ciudad.   TERRITORIO=este ciudad.py base.pkl ciudad.pkl [ciudad_vecina.pkl ...]
 
   bocas de los cruces, rasantes, viviendas alineadas con su calle, alturas y acabados estimados, zonas y barrios, viaducto de la Linea 1."""
 import collections
@@ -11,11 +11,12 @@ import time
 import numpy as np
 import shapely
 import shapely.ops
-from scipy.ndimage import gaussian_filter, gaussian_filter1d
+from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filter1d, minimum_filter
 from scipy.spatial import cKDTree
 from shapely import LineString, MultiPoint, Point, Polygon, STRtree
 
 import linea1
+from territorios import CLAVE, T as TERR
 from comun import D, GX, GZ, HC, NHX, NHZ, SECTOR, SUB, W, Relief, smooth
 
 T0 = time.time()
@@ -24,6 +25,33 @@ B = pickle.load(open(sys.argv[1], "rb"))
 P, H, nodes, edges = B["P"], B["H"], B["nodes"], B["edges"]
 shapely.prepare(P)
 rng = np.random.default_rng(1967)                  # el distrito se creo el 13 de enero de 1967
+VEC = [pickle.load(open(a, "rb")) for a in sys.argv[3:]]   # territorios ya construidos
+costura = dict(B.get("costura", {}))               # cruce de aqui -> (vecino, cruce de alli)
+
+
+def encaja(H, cerca, lejos):
+    """El relieve de un vecino ya construido manda en su lado de la frontera; el de aqui llega a el poco a poco, entre `cerca` y `lejos` metros."""
+    for V in VEC:
+        h = V["H"]
+        gx, gz = np.meshgrid(np.arange(h.shape[1]) * HC, np.arange(h.shape[0]) * HC)
+        suyo = shapely.contains_xy(V["B"]["P"], gx, gz)
+        w = smooth(cerca, lejos, distance_transform_edt(~suyo) * HC)
+        H = H.copy()
+        H[:h.shape[0], :h.shape[1]] = h * (1 - w) + H[:h.shape[0], :h.shape[1]] * w
+    return H
+
+
+H = encaja(H, 18, 90)
+if CLAVE != "sjl":
+    # El modelo de superficie, suavizado para quitar tejados, deja el Rimac al ras de sus orillas. El cauce se rehunde 2,4 m (estimado): sin eso los puentes no salvan nada
+    rio_ = shapely.union_all([g for k, g, _ in B["water"] if k == "river" and "Polygon" in g.geom_type])
+    gx, gz = np.meshgrid(np.arange(NHX) * HC, np.arange(NHZ) * HC)
+    dentro = distance_transform_edt(shapely.contains_xy(rio_, gx, gz)) * HC
+    hondo = 2.4 * smooth(0, 20, dentro)
+    for V in VEC:                                  # en la frontera, que va por medio del rio, el fondo es el que ya tiene el vecino
+        hondo *= smooth(30, 150, distance_transform_edt(~shapely.contains_xy(V["B"]["P"], gx, gz)) * HC)
+    H = H - hondo
+    say("cauce del rio rehundido en", round(float((hondo > 1).sum()) * HC * HC / 1e4), "ha")
 
 
 def offset(l, s, o):                               # punto a `s` metros, `o` a la izquierda de la marcha
@@ -86,7 +114,7 @@ def bocas(n):
 # El dato parte un mismo cruce en varios nudos: uno por calzada, o dos esquinas a pocos metros. Entre ellos quedan tramos en los que no cabe un carro, y los que
 # paran ahi tapan todo el cruce. Donde entre las dos bocas no hay sitio para uno, los nudos se juntan; las calles conservan su trazado y solo se alargan hasta el centro.
 def funde():
-    global nodes, edges
+    global nodes, edges, costura
     libre = length.copy()
     for n in range(N):
         for i, _, t in bocas(n)[0]:
@@ -144,6 +172,7 @@ def funde():
         visto[(min(a, b), max(a, b))].append(l)
         out.append({**e, "l": l, "a": a, "b": b, "deja": tuple(deja)})
     nodes, edges = np.array(pos), out
+    costura = {nuevo[raiz(n)]: v for n, v in costura.items()}
     return hechos
 
 
@@ -159,11 +188,21 @@ for _ in range(4):
 G = Relief(H)
 ny = G(nodes[:, 0], nodes[:, 1]).astype(float)
 nn = np.array([(e["a"], e["b"]) for e in edges])
+
+
+def fija():
+    """En la costura, la cota que ya tiene el vecino: las calles de aqui se adaptan a ella."""
+    for n, (v, m) in costura.items():
+        ny[n] = COTA[n]
+
+
+COTA = {n: float(Relief(VEC[v]["H"])(*nodes[n])) for n, (v, m) in costura.items()}
 for _ in range(60):                                # los cruces cercanos se acercan entre si: sin escalones
     s, w = np.zeros(N), np.zeros(N)
     k = 1 / np.maximum(length, 12)
     np.add.at(s, nn[:, 0], ny[nn[:, 1]] * k), np.add.at(w, nn[:, 0], k), np.add.at(s, nn[:, 1], ny[nn[:, 0]] * k), np.add.at(w, nn[:, 1], k)
     ny = .82 * ny + .18 * (.6 * s / np.maximum(w, 1e-9) + .4 * G(nodes[:, 0], nodes[:, 1]))
+    fija()
 MAXG = .24                                         # pendiente maxima de una calle con coches
 for _ in range(500):
     d = ny[nn[:, 1]] - ny[nn[:, 0]]
@@ -173,6 +212,7 @@ for _ in range(500):
         break
     k = np.sign(d[m]) * over[m] * .25
     np.add.at(ny, nn[m, 0], k), np.add.at(ny, nn[m, 1], -k)
+    fija()
 grade = np.abs(ny[nn[:, 1]] - ny[nn[:, 0]]) / length
 say("pendiente de las calles, percentiles 50 90 99 max:", (np.percentile(grade, [50, 90, 99, 100]) * 100).round(1), "%")
 prof, sx, sz, sy, sh = [], [], [], [], []
@@ -188,6 +228,14 @@ for i in range(E):
     y += (ny[nn[i, 0]] - y[0]) * (1 - s / length[i]) + (ny[nn[i, 1]] - y[-1]) * s / length[i]
     prof.append((s, y))
     sx.append(c[:, 0]), sz.append(c[:, 1]), sy.append(y), sh.append(np.full(n, hw[i]))
+if CLAVE != "sjl":
+    import puentes
+    alto, nalto, fuera_ = puentes.eleva(B, edges, nodes, ny, arms, line, length, prof, set(costura), say)
+    # Bajo un puente el terreno sigue siendo el suyo: sus puntos no allanan nada
+    for i, m in fuera_.items():
+        sx[i], sz[i], sy[i], sh[i] = sx[i][m], sz[i][m], prof[i][1][m], sh[i][m]
+else:
+    alto, nalto = {}, np.full(N, np.nan)
 S = np.column_stack([np.concatenate(sx), np.concatenate(sz)])
 Y, HWs = np.concatenate(sy), np.concatenate(sh)
 tree = cKDTree(S)
@@ -201,7 +249,7 @@ w = np.where(ok, 1 / np.maximum(e_ + 6, .8) ** 3, 0)
 ry = (w * Y[qq]).sum(1) / np.maximum(w.sum(1), 1e-12)
 near = e_.min(1).reshape(H.shape)
 ry = ry.reshape(H.shape)
-H = np.where(near < 24, ry + (H - ry) * smooth(4, 24, near), H)
+H = encaja(np.where(near < 24, ry + (H - ry) * smooth(4, 24, near), H), 2, 36)
 G = Relief(H)
 say("relieve allanado bajo las calles; separacion media entre calzada y terreno", round(float(np.abs(G(S[:, 0], S[:, 1]) - Y).mean()), 3), "m")
 
@@ -241,7 +289,7 @@ main = shapely.union_all([line[i] for i in range(E) if kind[i] <= 2])
 dmain = shapely.distance(shapely.points(cx, cz), main)
 zone[urban & (busy > 3.2) & (dmain < 260)] = Z_CENTRO
 zone[urban & (busy > 7.5) & (dmain < 160)] = Z_FINAN     # los ejes comerciales mas llenos
-ind = shapely.union_all([g for k, g, _ in B["land"] if k == "industrial" and g.area < 300000])   # los poligonos enormes del dato son canteras y cerro
+ind = shapely.union_all([g for k, g, _ in B["land"] if k == "industrial" and g.area < (300000 if CLAVE == "sjl" else 900000)])   # los poligonos enormes del dato son canteras y cerro
 zone[shapely.intersects(shapely.box(cx - 40, cz - 40, cx + 40, cz + 40), ind)] = Z_INDUS
 rio = shapely.union_all([g if "Polygon" in g.geom_type else g.buffer(12) for k, g, _ in B["water"] if k in ("river", "canal")])
 zone[shapely.dwithin(shapely.points(cx, cz), rio, 40) & ~urban] = Z_AGUA
@@ -249,6 +297,9 @@ parks = shapely.union_all([g for k, g, _ in B["land"] if k == "park" and g.area 
 zone[shapely.area(shapely.intersection(shapely.box(cx - 58, cz - 58, cx + 58, cz + 58), parks)) > 6500] = Z_PARQUE
 say("trozos por zona", dict(collections.Counter(zone.ravel().tolist())))
 hoods = [(n, x, z) for n, t, x, z in B["hoods"] if t != "locality" and not n.startswith("San Juan de Lur")]
+if CLAVE != "sjl":                                 # el nombre de un distrito no es el de un barrio
+    hoods = [h_ for h_ in hoods if h_[0] not in TERR["distritos"]]
+    assert len(hoods) < 255
 hk = cKDTree([(x, z) for _, x, z in hoods])
 dist, near_h = hk.query(np.column_stack([cx.ravel(), cz.ravel()]))
 hood = np.where((dist < 1500) & (cnt.ravel() + urban.ravel() > 0), near_h + 1, 0).reshape(CZ, CX).astype(np.uint8)
@@ -330,7 +381,12 @@ big = (area > 420) | np.isin(np.array([str(q) for q in h["cls"]]), ["school", "c
 # Consolidacion: 0, recien levantado en la ladera; 1, casco antiguo junto a una avenida
 main_d = shapely.distance(shapely.points(x, z), main)
 elev = G(x, z)
-cons = np.clip(1.08 - 3.0 * np.maximum(slp - .04, 0) - main_d / 2600 - np.maximum(elev - 330, 0) / 700 + .12 * (z > 13500), 0, 1)
+if CLAVE == "sjl":
+    cons = np.clip(1.08 - 3.0 * np.maximum(slp - .04, 0) - main_d / 2600 - np.maximum(elev - 330, 0) / 700 + .12 * (z > 13500), 0, 1)
+else:                                              # el valle sube de 180 a 900 m: cuenta la altura sobre su fondo, no la del mar
+    fondo = gaussian_filter(minimum_filter(H[::10, ::10], 35), 8)
+    sobre = elev - Relief(fondo, HC * 10)(x, z)
+    cons = np.clip(1.08 - 3.0 * np.maximum(slp - .04, 0) - main_d / 2600 - np.maximum(sobre - 60, 0) / 320, 0, 1)
 r = rng.random(n)
 ave = row & (kind[near_e] <= 2)
 fl = np.zeros(n, int)
@@ -368,13 +424,16 @@ say("edificios", len(casa["x"]), "(", int(casa["split"].sum()), "salen de partir
 
 # ---- 5. Linea 1: eje del viaducto, de la cola de via al otro lado del rio, ramal y patio de Bayovar --------------------------------------------------------
 MT = B["metro"]
-axis = MT["eje"]
-st = linea1.estaciones(MT, B["infra"], h, G)
-ss, rail_y, patio = linea1.rasante(MT, G, st)
-say("pendiente mayor de la via:", round(float(np.abs(np.diff(rail_y) / np.diff(ss)).max()) * 100, 1), "%")
-at_, vanos = linea1.pilares(MT, ss, rail_y, G, edges, st)
-say("Linea 1:", round(axis.length), "m; bajada al patio", round(MT["pendiente"] * 100, 1), "%;", [(q["name"], round(q["s"])) for q in st])
-say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1), "mayor", round(float(vanos.max()), 1), "; de mas de 40 m:", int((vanos > 40).sum()))
+if MT:
+  axis = MT["eje"]
+  st = linea1.estaciones(MT, B["infra"], h, G)
+  ss, rail_y, patio = linea1.rasante(MT, G, st)
+  say("pendiente mayor de la via:", round(float(np.abs(np.diff(rail_y) / np.diff(ss)).max()) * 100, 1), "%")
+  at_, vanos = linea1.pilares(MT, ss, rail_y, G, edges, st)
+  say("Linea 1:", round(axis.length), "m; bajada al patio", round(MT["pendiente"] * 100, 1), "%;", [(q["name"], round(q["s"])) for q in st])
+  say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1), "mayor", round(float(vanos.max()), 1), "; de mas de 40 m:", int((vanos > 40).sum()))
+else:                                              # la Linea 1 es entera de San Juan de Lurigancho
+  axis, st, ss, rail_y, patio, at_ = None, [], np.zeros(0), np.zeros(0), [], np.zeros(0)
 
 # ---- La calzada, libre -----------------------------------------------------------------------------------------------------------------------------
 # Las calles y las casas salen de fuentes distintas y alguna se cruza. Se toman puntos a lo ancho de cada calzada: la casa que pisa la mitad central se quita, y la que
@@ -391,7 +450,11 @@ for i, e in enumerate(edges):
             for k in (-1, -.5, 0, .5, 1):
                 pts.append(p0 + np.array([-d0[1], d0[0]]) / n0 * k * (hw[i] + (.35 if e["k"] <= 4 else 0))), medio.append(abs(k) < .6)
 pts, medio = shapely.points(np.array(pts)), np.array(medio)
-fuera, quien = linea1.invaden(MT, st, casa)
+fuera, quien = linea1.invaden(MT, st, casa) if MT else (np.zeros(len(casa["x"]), bool), {})
+for V in VEC:                                      # el viaducto del vecino se asoma a este lado
+    if V["metro"]:
+        mas, quien = linea1.invaden(V["metro"], V["stations"], casa)
+        fuera |= mas
 say("en el corredor del tren:", quien)
 for vuelta in range(4):
     X_, Z_, FX, FZ, W_, D_ = (np.asarray(casa[k], float) for k in ("x", "z", "fx", "fz", "w", "d"))
@@ -429,5 +492,5 @@ say("duplicadas quitadas:", int((come > .6).sum()), "; recortadas por detras:", 
 for k in list(casa):
     casa[k] = [v for v, q in zip(casa[k], fuera) if not q] if isinstance(casa[k], list) else casa[k][~fuera]
 say("quitadas", int(fuera.sum()), "de", len(fuera))
-pickle.dump(dict(B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
+pickle.dump(dict(territorio=CLAVE, distritos=B.get("distritos"), costura=costura, alto=alto, nalto=nalto, puentes=B.get("puentes", []), tren=B.get("tren", []), B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
 say("listo")

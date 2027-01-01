@@ -63,7 +63,7 @@ class WorldView : public PageUser {
  private:
   void sector(Gfx& g, int s, float d);
   void props(Gfx& g, int s, float d);
-  void buildings(Gfx& g, const int16_t* sub, int n);
+  void buildings(Gfx& g, const int32_t* sub, int n);
   bool silhouette(V3 base, V3 ax, V3 az, float h, int& c0, int& c1, int16_t* top) const;
   const WorldData* w_ = nullptr;
   Streamer* s_ = nullptr;
@@ -91,7 +91,7 @@ class WorldView : public PageUser {
   V3 lamp_[24];
   // Horizonte: lo mas alto que tapan los edificios ya vistos, en cada columna de 4 puntos
   static constexpr int kCols = GP4_PITCH / 4, kSeen = 900, kWalls = 96, kShades = 24;
-  struct Seen { float near; int16_t sub, g; } *seen_ = nullptr;   // casillas de casas a la vista
+  struct Seen { float near; int32_t sub; int16_t g; } *seen_ = nullptr;   // casillas de casas a la vista
   struct Wall { float far; int16_t c0, c1; int16_t top[kCols]; } *wall_ = nullptr;
   Gfx::Shade* shade_ = nullptr;
 };

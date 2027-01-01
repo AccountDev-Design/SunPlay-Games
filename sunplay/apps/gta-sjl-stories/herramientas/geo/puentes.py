@@ -1,0 +1,162 @@
+"""Puentes y pasos elevados: a que altura va cada calzada que el dato marca por encima del suelo.
+
+De donde sale: OpenStreetMap dice que trozo de cada calle es elevado, no cuantos metros. Las alturas son ESTIMADAS:
+  sobre un cauce o una hondonada, el tablero es la recta entre sus dos orillas;
+  sobre otra calle o sobre la via del tren se levanta lo justo para pasar (GALIBO), con rampas a los lados, mas tendidas cuanto mas sitio hay.
+Si entre dos cruces a ras de suelo no cabe la rampa, el paso se queda a nivel y se dice: no se inventa una cuesta imposible."""
+import collections
+import heapq
+import math
+
+import numpy as np
+import shapely
+from scipy.ndimage import gaussian_filter1d
+from shapely import STRtree
+
+GALIBO = 5.4                                       # de calzada a calzada
+SUBE, TOPE = .075, .135                            # pendiente que se busca y la mayor que se admite
+MINIMO = 4.4                                       # con menos no se pasa por debajo
+CARRETERA, RAMPA, PASARELA = 7, 8, 9               # Deck::kind
+
+
+def eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say):
+    """Cambia `prof` y `ny`. Devuelve: por calle elevada, (s, cota, si es tablero); la cota de los cruces elevados; y que puntos del perfil siguen pisando el suelo."""
+    L = [(l, k, v) for l, k, v, a_pie in B["puentes"] if not a_pie and l.length > 2]
+    T = STRtree([q[0] for q in L])
+    todas = STRtree(line)
+    tren = STRtree(B["tren"]) if B["tren"] else None
+    est = {}                                       # calle -> por cada punto del perfil, si va sobre un tablero
+    for i, e in enumerate(edges):
+        if e["lv"] <= 0:
+            continue
+        s, _ = prof[i]
+        p = shapely.get_coordinates(shapely.line_interpolate_point(line[i], s))
+        q = shapely.get_coordinates(shapely.line_interpolate_point(line[i], np.minimum(s + .5, length[i]))) - shapely.get_coordinates(shapely.line_interpolate_point(line[i], np.maximum(s - .5, 0)))
+        m = np.zeros(len(s), bool)
+        for j in range(len(s)):
+            for t in T.query(shapely.Point(p[j]), predicate="dwithin", distance=3.0):
+                l = L[t][0]
+                a = l.project(shapely.Point(p[j]))
+                u, v = l.interpolate(max(0, a - .5)), l.interpolate(min(l.length, a + .5))
+                d = np.array([v.x - u.x, v.y - u.y])
+                m[j] |= abs(d @ q[j]) > .9 * np.hypot(*d) * np.hypot(*q[j])
+        if m.any():
+            est[i] = m
+    # Cruces sobre un tablero: los que tienen una calle que llega a ellos ya elevada
+    sobre = np.zeros(len(nodes), bool)
+    for i, m in est.items():
+        for end, n in ((0, edges[i]["a"]), (-1, edges[i]["b"])):
+            sobre[n] |= m[end]
+    for n in fijos:
+        sobre[n] = False
+    libre = lambda n: n not in fijos and (sobre[n] or len(arms[n]) == 2)     # su cota puede subir
+    # ---- la recta entre orillas
+    for _ in range(400):                           # los cruces sobre el tablero, alineados con lo que tienen a los lados
+        for n in np.nonzero(sobre)[0]:
+            w = [(ny[edges[i]["b"] if not end else edges[i]["a"]], 1 / max(length[i], 6)) for i, end in arms[n] if i in est]
+            if w:
+                ny[n] = sum(a * b for a, b in w) / sum(b for _, b in w)
+    fuera = {}
+    for i, m in est.items():
+        s, y = prof[i]
+        y = y + (ny[edges[i]["a"]] - y[0]) * (1 - s / length[i]) + (ny[edges[i]["b"]] - y[-1]) * s / length[i]
+        k = 0
+        while k < len(s):
+            if not m[k]:
+                k += 1
+                continue
+            j = k
+            while j + 1 < len(s) and m[j + 1]:
+                j += 1
+            a, b = max(0, k - 1), min(len(s) - 1, j + 1)
+            y[a:b + 1] = y[a] + (y[b] - y[a]) * (s[a:b + 1] - s[a]) / max(s[b] - s[a], 1e-6)
+            k = j + 1
+        prof[i] = (s, y)
+        fuera[i] = ~m
+    # ---- lo que pasa por debajo
+    pide = collections.defaultdict(list)           # calle -> (s, metros)
+    for i, m in est.items():
+        s = prof[i][0]
+        for j in todas.query(line[i], predicate="intersects"):
+            if j == i or {edges[i]["a"], edges[i]["b"]} & {edges[j]["a"], edges[j]["b"]}:
+                continue
+            x = shapely.intersection(line[i], line[j])
+            for g in getattr(x, "geoms", [x]):
+                if g.geom_type != "Point":
+                    continue
+                a, b = line[i].project(g), line[j].project(g)
+                if m[int(np.argmin(np.abs(s - a)))] and not (j in est and est[j][int(np.argmin(np.abs(prof[j][0] - b)))]):
+                    pide[i].append((a, GALIBO))
+        for j in (tren.query(line[i], predicate="intersects") if tren else []):
+            x = shapely.intersection(line[i], tren.geometries[j])
+            for g in getattr(x, "geoms", [x]):
+                if g.geom_type == "Point" and m[int(np.argmin(np.abs(s - line[i].project(g))))]:
+                    pide[i].append((line[i].project(g), GALIBO + .6))
+    # ---- hasta donde puede subir cada cruce: cuesta TOPE desde el cruce a ras mas cercano
+    U = np.where([libre(n) for n in range(len(nodes))], 1e9, 0.0)
+    cola = [(0.0, n) for n in range(len(nodes)) if U[n] == 0 and any(libre(edges[i]["b"] if not end else edges[i]["a"]) for i, end in arms[n])]
+    while cola:
+        u, n = heapq.heappop(cola)
+        if u > U[n] or u > 9:
+            continue
+        for i, end in arms[n]:
+            o = edges[i]["b"] if not end else edges[i]["a"]
+            if u + TOPE * length[i] < U[o]:
+                U[o] = u + TOPE * length[i]
+                heapq.heappush(cola, (U[o], o))
+    bajo = 0
+    for i in list(pide):
+        a, b = U[edges[i]["a"]], U[edges[i]["b"]]
+        bien = [(c, h) for c, h in pide[i] if min(a + TOPE * c, b + TOPE * (length[i] - c)) >= MINIMO]
+        bajo += len(pide[i]) - len(bien)
+        pide[i] = bien
+    # ---- lo que se pide, repartido en rampas
+    R = np.zeros(len(nodes))
+    cola = []
+    for i, l in pide.items():
+        for c, h in l:
+            for n, d in ((edges[i]["a"], c), (edges[i]["b"], length[i] - c)):
+                v = min(U[n], h - SUBE * max(0, d - 5))
+                if v > R[n] + .01:
+                    R[n] = v
+                    cola.append((-v, n))
+    heapq.heapify(cola)
+    while cola:
+        v, n = heapq.heappop(cola)
+        if -v < R[n] - .01:
+            continue
+        for i, end in arms[n]:
+            o = edges[i]["b"] if not end else edges[i]["a"]
+            w = min(U[o], R[n] - SUBE * length[i])
+            if w > R[o] + .05:
+                R[o] = w
+                heapq.heappush(cola, (-w, o))
+    alto, nalto, pend = {}, np.full(len(nodes), np.nan), 0.0
+    for i in set(est) | {i for n in np.nonzero(R > .05)[0] for i, _ in arms[n]}:
+        s, y = prof[i]
+        a, b, m = edges[i]["a"], edges[i]["b"], est.get(i, np.zeros(len(s), bool))
+        fino = np.unique(np.concatenate([np.linspace(0, length[i], max(2, math.ceil(length[i] / 3) + 1)), s]))
+        yf = np.interp(fino, s, y)
+        mf = np.interp(fino, s, m.astype(float)) > .5
+        h = np.maximum(R[a] - SUBE * fino, R[b] - SUBE * (length[i] - fino))
+        for c, k in pide.get(i, []):
+            h = np.maximum(h, k - SUBE * np.maximum(0, np.abs(fino - c) - 5))
+        h = np.clip(np.minimum(h, np.minimum(min(U[a], 99) + TOPE * fino, min(U[b], 99) + TOPE * (length[i] - fino))), 0, None)
+        h[0], h[-1] = R[a], R[b]
+        if len(h) > 6:
+            g = gaussian_filter1d(h, 1.2, mode="nearest")
+            h = np.where((fino > 4) & (fino < length[i] - 4), g, h)
+        if h.max() < .25 and not m.any():
+            continue
+        y = yf + h
+        largo = max(length[i], 1e-6)
+        g = max(TOPE * 1.1, abs(y[-1] - y[0]) / largo * 1.15)   # sin escalones: ninguna cuesta mayor que la tope, salvo que ya lo sea de punta a punta
+        D_ = g * np.abs(fino[:, None] - fino[None, :])
+        z = ((y[None, :] + D_).min(1) + (y[None, :] - D_).max(1)) / 2
+        z += (y[0] - z[0]) * (1 - fino / largo) + (y[-1] - z[-1]) * fino / largo
+        alto[i] = (fino, z, mf)
+        pend = max(pend, float(np.abs(np.diff(z) / np.maximum(np.diff(fino), .5)).max()))
+    for n in np.nonzero(sobre | (R > .05))[0]:
+        nalto[n] = ny[n] + R[n]
+    say("puentes:", len(est), "calles con tablero;", sum(map(len, pide.values())), "pasos por debajo;", bajo, "sin sitio para la rampa, a nivel;", len(alto), "calles elevadas o en rampa; pendiente mayor", round(pend * 100, 1), "%")
+    return alto, nalto, fuera

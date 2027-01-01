@@ -75,7 +75,7 @@ extern const Favor kFavor[];
 extern const int kFavores;
 class Missions {
  public:
-  bool begin(Session* s) { return s_ = s, guia_.begin(&s->traffic); }
+  bool begin(Session* s) { return s_ = s, guia_.para(WorldData::Q_GUIA), guia_.begin(&s->traffic); }
   void reset();
   void update(float dt, const Input& in);   // con la partida en marcha
   bool startStory(int i);

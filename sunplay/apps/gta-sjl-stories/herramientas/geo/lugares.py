@@ -184,12 +184,14 @@ def coloca(L, c, calle_de, solido, K):
     return np.array(sitio), motivo
 
 
-def catalogo(path, L, sitio, motivo, tirados, lonlat):
+def catalogo(path, L, sitio, motivo, tirados, lonlat, distrito=None):
+    """Una fila por establecimiento. Con `distrito`, ademas su identificador (el de Overture Maps: no cambia de una version a otra), el distrito y la fecha del dato."""
+    mas = distrito is not None
     with open(path, "w", newline="", encoding="utf8") as f:
         w = csv.writer(f)
-        w.writerow(["nombre", "clase", "categoria_del_dato", "direccion", "latitud", "longitud", "confianza_del_dato", "fuente", "referencia_visual", "estado", "verificacion"])
+        w.writerow((["id", "distrito"] if mas else []) + ["nombre", "clase", "categoria_del_dato", "direccion", "latitud", "longitud", "confianza_del_dato", "fuente", "referencia_visual", "estado", "verificacion"])
         for p, i, m in sorted(zip(L, sitio, motivo), key=lambda t: (t[0]["clase"], t[0]["rot"])):
             lo, la = lonlat(p["x"], p["z"])
-            w.writerow([p["rot"], p["clase"], p["cat"] or "", re.sub(r"\s*https?://\S+", "", p["addr"] or "").strip(), f"{la:.6f}", f"{lo:.6f}", f"{p['conf']:.2f}", p["src"], "no hay", "construido" if i >= 0 else "identificado",
+            w.writerow(([p["id"], distrito] if mas else []) + [p["rot"], p["clase"], p["cat"] or "", re.sub(r"\s*https?://\S+", "", p["addr"] or "").strip(), f"{la:.6f}", f"{lo:.6f}", f"{p['conf']:.2f}", p["src"], "no hay", "construido" if i >= 0 else "identificado",
                         ("nombre y sitio, del dato; letrero " + m + "; fachada estimada") if i >= 0 else m])
     return tirados

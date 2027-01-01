@@ -24,12 +24,17 @@ int main(int c, char** v) {
   const int cada = c > 2 ? atoi(v[2]) : 7;
   int fallo = 0, tir = 0, tirDet = 0;
   std::vector<int> col;                            // sectores repartidos por todo el distrito
-  for (int k = 0; k < kBig; ++k) if (w.page[k].near.size) col.push_back(k);
+  for (int h = 0; h < kHojas; ++h) {               // hoja a hoja: solo entonces se sabe que paginas tiene
+    const V3 eye{((float)(h % kHojasX) + .5f) * kHojaSize, 500, ((float)(h / kHojasX) + .5f) * kHojaSize};
+    for (int i = 0; i < 400 && !w.hojaDe(h); ++i) { s.update(eye, {}, {0, 0, 1}, g, 0); for (int j = 0; j < 4 && s.step(); ++j) {} }
+    const Hoja* H = w.hojaDe(h);
+    for (int q = 0; H && q < 16; ++q) if (const int i = h % kHojasX * 4 + q % 4, j = h / kHojasX * 4 + q / 4; i < kBigX && j < kBigZ && H->page[q].near.size) col.push_back(j * kBigX + i);
+  }
   m.create();
   for (size_t q = 0; q < col.size(); q += (size_t)cada) {
     const int k = col[q];
     const V3 eye{((float)(k % kBigX) + .5f) * kBigSize, 500, ((float)(k / kBigX) + .5f) * kBigSize};
-    for (int i = 0; i < 400 && vi::mundo->pageOf(k) < 0; ++i) { s.update(eye, {}, {0, 0, 1}, g, 0); for (int j = 0; j < 10 && s.step(); ++j) {} }
+    for (int i = 0; i < 900 && vi::mundo->pageOf(k) < 0; ++i) { s.update(eye, {}, {0, 0, 1}, g, 0); for (int j = 0; j < 10 && s.step(); ++j) {} }
     if (vi::mundo->pageOf(k) < 0) { ++fallo; continue; }
     for (int t = 0; t < 16; ++t) {
       const int sub = (k / kBigX * 4 + t / 4) * kSectorsX + k % kBigX * 4 + t % 4;

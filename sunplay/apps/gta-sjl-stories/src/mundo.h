@@ -1,5 +1,5 @@
 #pragma once
-// Terreno, casas y choques del distrito. Todo sale de las paginas de sector que el cargador (game/world/streaming) pone y quita: lo que no esta
+// Terreno, casas y choques de la ciudad. Todo sale de las paginas de sector que el cargador (game/world/streaming) pone y quita: lo que no esta
 // cargado no existe para nadie, y se responde con el relieve lejano. Las mallas no viajan: las construye la consola (fachadas.cpp).
 //
 //   casa      numero = hueco de pagina << 12 | numero dentro de ella. PCasa (16 bytes) se abre en Building al vuelo
@@ -55,13 +55,13 @@ struct GroundPart {
   uint16_t uvofs;                                // en GroundUv / 4; 0xFFFF: plana
 };
 static_assert(sizeof(GroundPart) == 16, "GroundPart");
-struct Deck {                                    // tramo recto del viaducto
+struct Deck {                                    // tramo recto del viaducto, de un puente o de una pasarela
   float x0, z0, x1, z1, y0, y1, half;
-  uint8_t kind, flags;                           // kind: 4 viaducto de dos vias, 5 de una, 6 via a ras de suelo. flags: 1 pilar, y en <<1 a que decimo del tramo; 32 poste de catenaria
-  uint16_t at;                                   // numero de tramo desde el final de la cola de via; con el bit 15, ramal y patio
+  uint8_t kind, flags;                           // kind: 4 viaducto de dos vias, 5 de una, 6 via a ras de suelo, 7 puente de carretera, 8 su rampa, con muros hasta el suelo, 9 pasarela de peatones. flags: 1 pilar, y en <<1 a que decimo del tramo; 32 poste de catenaria; 64 y 128, sin peto a la izquierda y a la derecha
+  uint16_t at;                                   // de 7 y 8, el firme (GroundMatV); de 9, 1 si es la escalera; de los demas, numero de tramo desde el final de la cola de via; con el bit 15, ramal y patio
 };
 static_assert(sizeof(Deck) == 32, "Deck");
-enum : uint8_t { DK_VIADUCTO = 4, DK_UNA, DK_RAS };
+enum : uint8_t { DK_VIADUCTO = 4, DK_UNA, DK_RAS, DK_CARRETERA, DK_RAMPA, DK_PASARELA };
 inline V3 pilar(const Deck& d) { const float t = (float)(d.flags >> 1 & 15) * .1f; return {d.x0 + (d.x1 - d.x0) * t, d.y0 + (d.y1 - d.y0) * t, d.z0 + (d.z1 - d.z0) * t}; }
 struct Box { float x0, z0, x1, z1, y0, y1; };    // volumen macizo en los ejes del edificio (la cota, absoluta)
 constexpr int kMaxBoxes = 12;
@@ -98,6 +98,7 @@ struct Page {                                    // pagina leida de la unidad
   const PLetrero* letrero = nullptr;
   const char* texto = nullptr;
   int nletrero = 0;
+  uint16_t conDeck[12] = {};                     // por casilla de 39 m, si hay algun tablero cerca: casi nunca lo hay y se pregunta a cada paso
   int nnode = 0, nedge = 0, npt = 0, nprop = 0, nspot = 0, ncasa = 0, ntodas = 0, ndeck = 0;   // ntodas: con las copias de los sectores vecinos
   bool attach(int sector, int baseY, const uint8_t* blob, uint32_t size);
 };
@@ -163,6 +164,8 @@ class Mundo {
     for (int p = 0; p < kPages; ++p) {
       const Page& P = page_[p];
       if (P.sector < 0 || !P.ndeck || x < P.X - 40 || z < P.Z - 40 || x > P.X + kBigSize + 40 || z > P.Z + kBigSize + 40) continue;
+      const int i = (int)clampf((x - P.X) * (1 / 39.f), 0, 11), j = (int)clampf((z - P.Z) * (1 / 39.f), 0, 11);
+      if (!(P.conDeck[j] >> i & 1)) continue;
       for (int k = 0; k < P.ndeck; ++k) f(p << 8 | k, P.deck[k]);
     }
   }

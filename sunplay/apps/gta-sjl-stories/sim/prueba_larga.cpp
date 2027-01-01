@@ -53,8 +53,8 @@ int main(int argc, char** argv) {
       const WNode& q = s.world->node[k0];
       to = {q.x, q.y, q.z};
       if (r.i(6) == 0) {
-        const WGNode& z = s.world->gnode[r.i(s.world->ngnode)];
-        to = {z.x * .5f, 0, z.z * .5f}, to.y = vi::mundo->farTerrain(to.x, to.z);
+        const WMNode& z = s.world->mnode[r.i(s.world->nmnode)];
+        to = {(float)z.x, 0, (float)z.z}, to.y = vi::mundo->farTerrain(to.x, to.z);
         s.go(Session::Go::Place, -1, to + V3{0, 2, 0}, r.r(-3, 3)), C.settle(); continue;
       }  // de golpe a la otra punta
       switch (r.i(9)) {

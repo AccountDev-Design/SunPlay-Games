@@ -21,7 +21,7 @@ struct Gate {
 // Los campos atomicos de los huecos solo se leen y se escriben: esos si pueden vivir en PSRAM.
 struct NearSlot {
   std::atomic<uint8_t> state{0};                 // 0 libre, 1 pedido, 2 listo, 3 se esta construyendo: es de la tarea, 4 no cabia
-  int16_t sub = -1;
+  int32_t sub = -1;
   std::atomic<float> urgency{0};
   uint32_t used = 0;
   uint8_t* mem = nullptr;                        // solo lo toca la tarea
@@ -42,7 +42,7 @@ struct DetailSlot {
 };
 struct FarSlot {
   std::atomic<uint8_t> state{0};                 // 5: soltar; lo hace la tarea, que es quien reparte su memoria
-  int16_t sub = -1;
+  int32_t sub = -1;
   std::atomic<float> urgency{0};
   uint32_t used = 0;
   uint8_t* mem = nullptr;

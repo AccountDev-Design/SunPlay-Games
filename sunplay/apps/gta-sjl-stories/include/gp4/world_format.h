@@ -1,42 +1,67 @@
 #pragma once
-// Formato de mundo.bin para GTA: San Juan de Lurigancho Stories. Sustituye al de GTA VI TSE: mismos nombres para la jugabilidad, otra forma de guardarlo.
+// Formato de mundo.bin para GTA LIMA CITY. Sustituye al de GTA VI TSE: mismos nombres para la jugabilidad, otra forma de guardarlo.
 //
-//   distrito   15,4 x 20,6 km a escala 1:1, en 33 x 44 sectores de 468 m, y cada uno en 4 x 4 trozos de 117 m. x: este, z: sur
-//   indice     siempre en memoria: tabla de sectores, red de rutas del GPS, locales, lugares, textos, zonas, barrios y plano
-//   paginas    lo demas viaja con su sector: suelo, alturas, calles, casas, mobiliario, aparcamiento y viaducto. Se leen y se sueltan al andar
+//   ciudad     escala 1:1 en UTM 18 Sur. x: este, z: sur, desde la esquina noroeste de la reja. Sectores de 468 m, y cada uno en 4 x 4 trozos de 117 m
+//   raiz       lo unico que esta siempre en memoria: donde esta cada hoja, la red principal, los locales de la historia, los limites y el plano general
+//   hojas      el indice de 4 x 4 sectores (1,9 km): donde esta cada pagina, todas sus calles para el GPS y el mapa, barrios, rotulos, parques. Se cargan las de
+//              alrededor del jugador, las del destino y las que ensena el mapa. Por eso la memoria no crece con la ciudad: da igual un distrito que cincuenta
+//   paginas    lo demas viaja con su sector: suelo, alturas, calles, casas, mobiliario, aparcamiento, viaducto y puentes. Se leen y se sueltan al andar
 //   lejos      de cada sector, 2 KB: relieve cada 39 m, que hay y las masas de casas. Es lo que se ve a mas de 200 m
 //
-// Con 279.000 edificios y 24.000 tramos de calle no cabe todo a la vez: fuera de las paginas cargadas no hay calles. Los numeros de cruce, tramo,
-// objeto y casa llevan dentro el hueco de su pagina y no cambian mientras esta cargada (world_data.h).
-// Lo escribe herramientas/geo/mundo.py.
+// Fuera de las paginas cargadas no hay calles de verdad. Los numeros de cruce, tramo, objeto y casa llevan dentro el hueco de su pagina y no cambian mientras esta
+// cargada (world_data.h). Lo escribe herramientas/geo/mundo.py.
 #include <cstdint>
 namespace gp4 {
-constexpr uint32_t kWorldMagic = 0x314C4A53;  // "SJL1"
-constexpr uint32_t kWorldVersion = 2;
-constexpr int kBigX = 33, kBigZ = 44, kBig = kBigX * kBigZ;                        // sectores que se leen de la unidad
+constexpr uint32_t kWorldMagic = 0x314D494C;  // "LIM1"
+constexpr uint32_t kWorldVersion = 3;
+constexpr int32_t kOrigenE = 278520, kOrigenN = 8688600;                           // esquina noroeste de la reja, UTM 18 Sur (EPSG:32718)
+constexpr int kBigX = 92, kBigZ = 56, kBig = kBigX * kBigZ;                        // sectores que se leen de la unidad
 constexpr float kBigSize = 468.f;
-constexpr int kSectorsX = kBigX * 4, kSectorsZ = kBigZ * 4, kSectors = kSectorsX * kSectorsZ;   // trozos
+constexpr int kSectorsX = kBigX * 4, kSectorsZ = kBigZ * 4, kSectors = kSectorsX * kSectorsZ;   // trozos: su numero no cabe en 16 bits
 constexpr float kSectorSize = 117.f, kWorldW = kBigX * kBigSize, kWorldD = kBigZ * kBigSize;
-static_assert(kSectors < 32767, "el numero de trozo cabe en 16 bits");
-constexpr float kMapScale = 48.f;                                                 // fondo del mapa (relieve y mancha urbana): 48 m por punto, 4 bits
+static_assert(kBig < 32767, "el numero de sector cabe en 16 bits");
+static_assert(kWorldW < 65535 && kWorldD < 65535, "la raiz guarda metros enteros en 16 bits");
+constexpr int kHoja = 4, kHojasX = (kBigX + kHoja - 1) / kHoja, kHojasZ = (kBigZ + kHoja - 1) / kHoja, kHojas = kHojasX * kHojasZ;
+constexpr float kHojaSize = kHoja * kBigSize;
+constexpr float kMapScale = 48.f, kPlanoScale = 96.f;                             // fondo del mapa (relieve y mancha urbana): el de las hojas y el general, en metros por punto
 
-// ---- Indice ----
-enum WSection { WS_SECTOR, WS_GNODE, WS_GEDGE, WS_POI, WS_PLACE, WS_STR, WS_STREET, WS_HOODNAME, WS_ZONE, WS_HOOD, WS_MAP, WS_RAIL, WS_STATION, WS_VIA, WS_LUGAR, WS_CURVA, WS_POLI, WS_PUNTO, WS_COUNT };
+// ---- Raiz ----
+enum WSection { WS_HOJA, WS_POI, WS_PLACE, WS_STR, WS_MAP, WS_RAIL, WS_STATION, WS_VIA, WS_DISTRITO, WS_POLI, WS_PUNTO, WS_MNODE, WS_MEDGE, WS_MPT, WS_MFIRST, WS_MADJ, WS_BARRIO, WS_COUNT };
 struct WSec { uint32_t ofs, n; };
 struct WHeader {
   uint32_t magic, version, indexSize, indexCrc, fileSize, maxSector, nsec, maxFar;
+  uint32_t maxHoja; int32_t origenE, origenN; uint32_t bigX, bigZ, maxNode, nstreet, pad;
   WSec sec[WS_COUNT];
 };
-struct WChunk { uint32_t ofs, size, crc; };
+static_assert(sizeof(WHeader) == 64 + 8 * WS_COUNT, "WHeader");
+struct WChunk { uint32_t ofs, size, crc; };                                       // tambien cada entrada de WS_HOJA
 struct WPage {
-  WChunk near;                     // size 0: fuera del distrito, no hay
+  WChunk near;                     // size 0: fuera de la ciudad construida, no hay
   uint32_t farOfs, farSize;        // farSize: bytes | masas << 16
   uint16_t farCrc; int16_t baseY;  // cota de referencia del sector, en metros
 };
 static_assert(sizeof(WPage) == 24, "WPage");
-struct WGNode { uint16_t x, z; };  // medios metros
-struct WGEdge { uint16_t a, b, len, name; uint8_t flags, speed; };   // len, speed: octavos. flags: 1 sentido unico de a hacia b, 2 avenida, 4 colectora, <<3 media calzada en medios metros
+struct WDistrito { uint32_t name; uint16_t x, z, hectareas; uint8_t etapa, hecho; };   // x, z: metros, donde va su nombre. Los 50; `hecho`: construido
+static_assert(sizeof(WDistrito) == 12, "WDistrito");
+struct WBarrio { uint32_t name; uint16_t x, z, peso; uint8_t distrito, pad; };   // centro en metros; peso: trozos de 117 m que ocupa. El 0 no es ninguno
+static_assert(sizeof(WBarrio) == 12, "WBarrio");
+// Red principal: avenidas, colectoras y lo justo para llegar a todas partes, con los cruces intermedios quitados
+struct WMNode { uint16_t x, z, hoja, local; };    // metros; y que cruce es en su hoja
+struct WMEdge { uint16_t a, b, cost, len; uint32_t name, pts; uint16_t flags, n; };   // cost: decimas de segundo en coche; len: metros; pts: primero en WS_MPT | cuantos << 24; n: tramos que resume
+struct WMPt { uint16_t x, z; };
+static_assert(sizeof(WMNode) == 8 && sizeof(WMEdge) == 20 && sizeof(WMPt) == 4);
+
+// ---- Hoja: coordenadas en 1/16 m desde su centro ----
+enum HPart { HP_SECTOR, HP_ZONE, HP_HOOD, HP_DIST, HP_MAP, HP_NODE, HP_GHOST, HP_FIRST, HP_ADJ, HP_EDGE, HP_CURVA, HP_MAIN, HP_LUGAR, HP_POLI, HP_PUNTO, HP_STREET, HP_BARRIO, HP_STR, HP_COUNT };
+constexpr int kHojaMapa = 39, kHojaSubs = kHoja * 4;                               // puntos del fondo y trozos de 117 m por lado
+struct WGNode { int16_t x, z; };
+struct WGEdge { uint16_t a, b, len, name; uint8_t flags, speed; };   // a, b: de la hoja; len, speed: octavos; name: en HP_STREET. flags: 1 sentido unico de a hacia b, 2 avenida, 4 colectora, <<3 media calzada en medios metros
 static_assert(sizeof(WGEdge) == 10, "WGEdge");
+// Los cruces detras de HP_GHOST son los del otro lado de la raya: que hoja (0..8, 4 es esta) << 12 | que numero tienen alli
+struct WGMain { uint16_t local, main; };
+struct WCalle { uint16_t id, texto; };            // id: el de PEdge::name; texto: en HP_STR
+// HP_HOOD y HP_DIST: por trozo de 117 m, el barrio (numero en HP_BARRIO, que da el de la raiz) y el distrito (numero en WS_DISTRITO + 1; 0, ninguno)
+static_assert(sizeof(WGNode) == 4 && sizeof(WGMain) == 4 && sizeof(WCalle) == 4);
 struct WPoi {
   uint32_t name, type;             // en WS_STR
   int32_t building, interior;      // building: sector * 4096 + numero dentro de su pagina
@@ -48,10 +73,10 @@ struct WRail { float x, z, y, s; };                                             
 // llega la cubierta a cada lado del eje, en metros (izquierda, positiva, yendo al sur)
 struct WStation { uint32_t name; float x, y, z, s, largo, anden, landen, der0, der1, izq0, izq1; };
 static_assert(sizeof(WStation) == 48, "WStation");
-struct WLugar { uint16_t x, z; uint32_t nombre; };  // medios metros; nombre en WS_STR | clase << 24
-struct WCurva { uint16_t tramo; int8_t ax, az, bx, bz; };   // los dos codos de un tramo de WS_GEDGE, contados desde el primer y el segundo tercio de la recta, en 0,75 m
-struct WPoli { uint32_t primero; uint16_t n, clase; };      // contorno en WS_PUNTO. clase: 0 distrito, 1 parque, 2 loza, 3 plaza, 4 colegio, 5 rio, 6 patio de maniobras
-struct WPunto { uint16_t x, z; };
+struct WLugar { int16_t x, z; uint16_t texto; uint8_t clase, pad; };
+struct WCurva { uint16_t tramo; int8_t ax, az, bx, bz; };   // los dos codos de un tramo, contados desde el primer y el segundo tercio de la recta, en 0,75 m
+struct WPoli { uint32_t primero; uint16_t n, clase; };      // contorno. En una hoja: 1 parque, 2 loza, 3 plaza, 4 colegio, 5 rio, 6 patio de maniobras, 7 chacra. En la raiz: numero del distrito + 1, o 255, el rio
+struct WPunto { int16_t x, z; };                            // en la raiz, WMPt
 static_assert(sizeof(WLugar) == 8 && sizeof(WCurva) == 6 && sizeof(WPoli) == 8 && sizeof(WPunto) == 4);
 // Clase de un letrero: su color, y su icono en el mapa. El mismo orden que en herramientas/geo/lugares.py
 enum Clase : uint8_t { CL_TIENDA, CL_COMIDA, CL_MERCADO, CL_FARMACIA, CL_BANCO, CL_SALUD, CL_COLEGIO, CL_TEMPLO, CL_HOTEL, CL_GRIFO, CL_TALLER, CL_BELLEZA, CL_OCIO, CL_INSTITUCION, CL_SERVICIO, CL_SUPER, CL_CALLE, CL_ESTACION, CL_COUNT };

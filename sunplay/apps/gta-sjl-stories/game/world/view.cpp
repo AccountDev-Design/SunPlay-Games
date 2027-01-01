@@ -242,7 +242,7 @@ bool WorldView::silhouette(V3 base, V3 ax, V3 az, float h, int& c0, int& c1, int
   return c0 <= c1;
 }
 // Casas por casillas de 39 m, de cerca a lejos. Cada casilla tapa con sus tres casas mayores; lo que queda detras ni se transforma
-void WorldView::buildings(Gfx& g, const int16_t* sub, int n) {
+void WorldView::buildings(Gfx& g, const int32_t* sub, int n) {
   const V3 e = cam_.eye;
   int m = 0;
   for (int i = 0; i < n; ++i) {
@@ -350,7 +350,7 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
   s_->lod = clampf(p.lod, .7f, 1);
   const float reach = s_->reach = minF2(c.zFar, p.reach);
   const int si = (int)floorf(c.eye.x / kSectorSize), sj = (int)floorf(c.eye.z / kSectorSize), Q = (int)(reach / kSectorSize) + 1;
-  struct Sec { float d; int16_t s; } list[330];
+  struct Sec { float d; int32_t s; } list[330];
   int n = 0;
   for (int j = std::max(0, sj - Q); j <= std::min(kSectorsZ - 1, sj + Q); ++j)
     for (int i = std::max(0, si - Q); i <= std::min(kSectorsX - 1, si + Q); ++i) {
@@ -359,10 +359,10 @@ void WorldView::draw(Gfx& g, const Camera& c, const Params& p) {
       const float dx = c.eye.x - clampf(c.eye.x, x0, x0 + kSectorSize), dz = c.eye.z - clampf(c.eye.z, z0, z0 + kSectorSize), d = sqrtf(dx * dx + dz * dz);
       // Fuera del cono de vista, ni mirarlo: el angulo horizontal es lo que manda
       if (d > 90) { const float side = fabsf(mx * right_.x + mz * right_.z), front = mx * fwd_.x + mz * fwd_.z; if (side - 95 > front * ((float)W_ * .5f / focal_) + (fabsf(look_.y) > .5f ? 200 : 40)) continue; }
-      if (d < reach && n < 330) list[n++] = {d, (int16_t)(j * kSectorsX + i)};
+      if (d < reach && n < 330) list[n++] = {d, j * kSectorsX + i};
     }
   std::sort(list, list + n, [](const Sec& a, const Sec& b) { return a.d < b.d; });
-  int16_t subs[330] = {};
+  int32_t subs[330] = {};
   float dist[330];
   for (int i = 0; i < n; ++i) subs[i] = list[i].s, dist[i] = list[i].d;
   buildings(g, subs, n);                   // primero: lo que tapan decide que suelo se dibuja

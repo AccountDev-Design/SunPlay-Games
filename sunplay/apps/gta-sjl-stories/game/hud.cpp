@@ -125,7 +125,7 @@ void planoSuelo(const WorldData& W, const Plano& q, uint16_t* px) {
     float wx = q.p.x + q.fz * (float)q.cx * q.mpp + q.fx * t * q.mpp, wz = q.p.z - q.fx * (float)q.cx * q.mpp + q.fz * t * q.mpp;
     for (uint16_t *o = px + j * q.w, *const e = o + q.w; o != e; ++o, wx -= sx, wz += sz) {
       if (!page || wx < page->X || wz < page->Z || wx >= page->X + kBigSize || wz >= page->Z + kBigSize) page = vi::mundo->pageAt(wx, wz);
-      if (!page) { *o = W.mapAt((int)(wx * (1 / kMapScale)), (int)(wz * (1 / kMapScale))); continue; }
+      if (!page) { *o = W.mapAt(wx, wz); continue; }
       const uint32_t k = (uint32_t)((int)((wz - page->Z) * (1 / vi::kCell)) * vi::kSecCells + (int)((wx - page->X) * (1 / vi::kCell)));
       *o = Suelo[page->cell[k >> 1] >> ((k & 1) << 2) & 15];
     }
@@ -398,6 +398,9 @@ void Game::scrMap() {
   const float CX = full ? 200 : 150, CY = 120;
   if (in_.touchX >= 0) mapX_ += (in_.touchX / art.k() - CX) * mpu, mapZ_ += (in_.touchY / art.k() - CY) * mpu;
   mapX_ = clampf(mapX_, 0, kWorldW), mapZ_ = clampf(mapZ_, 0, kWorldD);
+  // De cerca hacen falta las calles de lo que se ve: se piden sus hojas, y mientras llegan se ve la red principal
+  if (mpp < Mapa::kFino) world_->pide(WorldData::Q_MAPA, mapX_ - CX * mpu, mapZ_ - CY * mpu, mapX_ + (400 - CX) * mpu, mapZ_ + (240 - CY) * mpu);
+  else world_->noPide(WorldData::Q_MAPA);
   ui.pointer = false;
   // Todo se traza a la escala del momento: nada que ampliar, nada que se pixele
   const Lienzo lz{h_, 0, 0, h_.w, h_.h};
@@ -413,13 +416,7 @@ void Game::scrMap() {
       const auto &a = S.gps.line[i - 1], &b = S.gps.line[i];
       lz.trazo(vista.X(a.x), vista.Y(a.z), vista.X(b.x), vista.Y(b.z), 4.4f, Night, 22), lz.trazo(vista.X(a.x), vista.Y(a.z), vista.X(b.x), vista.Y(b.z), 3, kRoute);
     }
-  // Barrios de lejos; calles con nombre de cerca
-  static V3 barrio[128] GP4_FRIO;
-  static int nbarrio = 0;
-  if (!nbarrio) {                                 // el centro de cada uno, una sola vez
-    for (int k = 0; k < kSectors; ++k) if (const int b = world_->hood[k]; b && b < 128) { V3& q = barrio[b]; q.x += ((float)(k % kSectorsX) + .5f) * kSectorSize, q.z += ((float)(k / kSectorsX) + .5f) * kSectorSize, q.y += 1; nbarrio = nbarrio > b ? nbarrio : b; }
-    for (V3& q : barrio) if (q.y > 0) q.x /= q.y, q.z /= q.y;
-  }
+  // Distritos desde muy lejos, barrios al acercarse y calles con nombre de cerca
   struct Box4 { float x0, y0, x1, y1; } used[64];
   int nused = 0;
   auto room = [&](const char* t, float x, float y) {  // sin pisar otro rotulo
@@ -429,9 +426,11 @@ void Game::scrMap() {
     if (nused < 64) used[nused++] = b;
     return true;
   };
-  if (mapZoom_ < 2.4f) {
+  if (mapZoom_ < .9f)
+    for (int i = 0; i < world_->ndistrito; ++i) if (const WDistrito& q = world_->distrito[i]; q.hecho && put(q.x, q.z, sx, sy)) if (const char* t = world_->str(q.name); room(t, sx, sy)) art.shade(sx - art.width(t) / 2, sy - 6, t, rgb(255, 214, 140), F_TEXT, 32);
+  if (mapZoom_ < 2.4f && mapZoom_ > .38f) {
     for (int pass = 0; pass < 2; ++pass)           // primero los mas extensos
-      for (int b = 1; b <= nbarrio; ++b) if (barrio[b].y > 0 && (barrio[b].y > 34) == !pass && (pass == 0 || mapZoom_ > .5f)) if (const char* t = world_->str(world_->hoodName[b]); put(barrio[b].x, barrio[b].z, sx, sy) && room(t, sx, sy)) art.shade(sx - art.width(t) / 2, sy - 6, t, White, F_TEXT, 28);
+      for (int i = 1; i < world_->nbarrio; ++i) if (const WBarrio& q = world_->barrio[i]; q.peso && (q.peso > 34) == !pass && (pass == 0 || mapZoom_ > .8f) && put(q.x, q.z, sx, sy)) if (const char* t = world_->str(q.name); room(t, sx, sy)) art.shade(sx - art.width(t) / 2, sy - 6, t, White, F_TEXT, 28);
   }
   // Estaciones: su nombre, desde bastante lejos
   if (mapZoom_ > .55f) for (int i = 0; i < world_->nstation; ++i) if (const WStation& q = world_->station[i]; put(q.x, q.z, sx, sy)) {
@@ -440,26 +439,28 @@ void Game::scrMap() {
     if (room(t, sx, sy + 9)) art.shade(sx - art.width(t) / 2, sy + 4, t, rgb(150, 240, 190), F_TEXT, 32);
   }
   if (mapZoom_ >= 1.5f) {                          // calles: las avenidas primero, y cada nombre en el tramo mas centrado de los que se ven
-    struct Rot { uint16_t name; uint8_t c; float x, y, d; } rot[40];
+    struct Rot { const char* name; uint8_t c; float x, y, d; } rot[40];
     int n = 0;
     const float R = 215 * mpu;
-    for (int e = 0; e < world_->ngedge; ++e) {
-      const WGEdge& E = world_->gedge[e];
-      const int c = E.flags & 2 ? 0 : E.flags & 4 ? 1 : 2;
-      if (!E.name || (c == 2 && mapZoom_ < 4) || (c == 1 && mapZoom_ < 2.2f)) continue;
-      const WGNode &a = world_->gnode[E.a], &b = world_->gnode[E.b];
-      const float x = ((float)a.x + (float)b.x) * .25f, z = ((float)a.z + (float)b.z) * .25f;
-      if (fabsf(x - mapX_) > R || fabsf(z - mapZ_) > R || !put(x, z, sx, sy) || (!full && sx > 286) || sy < 28 || sy > 214) continue;
-      const float d = fabsf(sx - CX) + fabsf(sy - CY) * 1.4f - (float)E.len * .02f;
-      int k = 0;
-      while (k < n && rot[k].name != E.name) ++k;
-      if (k < n) { if (d < rot[k].d) rot[k].x = sx, rot[k].y = sy, rot[k].d = d; continue; }
-      if (n < 40) { rot[n++] = {E.name, (uint8_t)c, sx, sy, d}; continue; }
-      for (int q = 0; q < 40; ++q) if (rot[q].c > c || (rot[q].c == c && rot[q].d > d + 60)) { rot[q] = {E.name, (uint8_t)c, sx, sy, d}; break; }
-    }
+    world_->hojasCerca(mapX_ - R, mapZ_ - R, mapX_ + R, mapZ_ + R, [&](const Hoja& h) {
+      for (int e = 0; e < h.nedge; ++e) {
+        const WGEdge& E = h.edge[e];
+        const int c = E.flags & 2 ? 0 : E.flags & 4 ? 1 : 2;
+        if (!E.name || E.a >= h.nnode || (c == 2 && mapZoom_ < 4) || (c == 1 && mapZoom_ < 2.2f)) continue;
+        const float x = (h.X(E.a) + h.X(E.b)) * .5f, z = (h.Z(E.a) + h.Z(E.b)) * .5f;
+        if (fabsf(x - mapX_) > R || fabsf(z - mapZ_) > R || !put(x, z, sx, sy) || (!full && sx > 286) || sy < 28 || sy > 214) continue;
+        const float d = fabsf(sx - CX) + fabsf(sy - CY) * 1.4f - (float)E.len * .02f;
+        const char* t = h.nombre(E);
+        int k = 0;
+        while (k < n && strcmp(rot[k].name, t)) ++k;
+        if (k < n) { if (d < rot[k].d) rot[k].x = sx, rot[k].y = sy, rot[k].d = d; continue; }
+        if (n < 40) { rot[n++] = {t, (uint8_t)c, sx, sy, d}; continue; }
+        for (int q = 0; q < 40; ++q) if (rot[q].c > c || (rot[q].c == c && rot[q].d > d + 60)) { rot[q] = {t, (uint8_t)c, sx, sy, d}; break; }
+      }
+    });
     std::sort(rot, rot + n, [](const Rot& a, const Rot& b) { return a.c != b.c ? a.c < b.c : a.d < b.d; });
     for (int k = 0; k < n; ++k) {
-      const char* t = world_->str(world_->street[rot[k].name]);
+      const char* t = rot[k].name;
       if (room(t, rot[k].x, rot[k].y)) art.shade(rot[k].x - art.width(t) / 2, rot[k].y - 5, t, rot[k].c == 0 ? rgb(255, 236, 170) : rot[k].c == 1 ? Sand : White, F_TEXT, 32);
     }
   }
@@ -473,12 +474,13 @@ void Game::scrMap() {
     if (texto && sy > 26 && sy < 212 && room(t, sx, sy + 8)) art.shade(sx - art.width(t) / 2, sy + 3, t, Mapa::colorClase(clase), F_TEXT, 30);
     if (const float d = fabsf(sx - CX) + fabsf(sy - CY); d < dsitio) dsitio = d, sitio = t;
   };
-  if (mapZoom_ > 1.1f) for (int i = 0; i < world_->nlugar; ++i) {
-    const WLugar& q = world_->lugar[i];
-    const int c = (int)(q.nombre >> 24);
-    if (mapZoom_ < 2.6f && (c == CL_COLEGIO || c == CL_TEMPLO || c == CL_SALUD)) continue;
-    marca((float)q.x * .5f, (float)q.z * .5f, c, world_->str(q.nombre & 0xFFFFFF), mapZoom_ > 3.4f);
-  }
+  if (mapZoom_ > 1.1f) world_->hojasCerca(mapX_ - 215 * mpu, mapZ_ - 125 * mpu, mapX_ + 250 * mpu, mapZ_ + 125 * mpu, [&](const Hoja& h) {
+    for (int i = 0; i < h.nlugar; ++i) {
+      const WLugar& q = h.lugar[i];
+      if (mapZoom_ < 2.6f && (q.clase == CL_COLEGIO || q.clase == CL_TEMPLO || q.clase == CL_SALUD)) continue;
+      marca(h.cx + (float)q.x * (1 / 16.f), h.cz + (float)q.z * (1 / 16.f), q.clase, h.str + q.texto, mapZoom_ > 3.4f);
+    }
+  });
   if (mapZoom_ > 7) for (int k = 0; k < vi::kPages; ++k) {
     const vi::Page& P = vi::mundo->slot(k);
     if (P.sector < 0) continue;
@@ -536,18 +538,30 @@ void Game::scrMap() {
   for (int k = 4; k < 11; ++k) art.fill(CX - (float)k, CY, 1, .9f, White), art.fill(CX + (float)k, CY, 1, .9f, White), art.fill(CX, CY - (float)k, .9f, 1, White), art.fill(CX, CY + (float)k, .9f, 1, White);
   if (!name) name = sitio;
   if (!name) {
-    int e = -1;                                    // la calle mas cercana al cursor, en toda la red
+    const char* calle = nullptr;                   // la calle mas cercana al cursor
     float bd = 60 * 60;
-    for (int k = 0; mapZoom_ > 1 && k < world_->ngedge; ++k) {
-      const WGEdge& E = world_->gedge[k];
-      const WGNode &a = world_->gnode[E.a], &b = world_->gnode[E.b];
-      const float ax = (float)a.x * .5f, az = (float)a.z * .5f, ux = (float)b.x * .5f - ax, uz = (float)b.z * .5f - az;
-      if (!E.name || fabsf(ax - mapX_) > 320 || fabsf(az - mapZ_) > 320) continue;
-      const float l2 = ux * ux + uz * uz, t = l2 > 0 ? clampf(((mapX_ - ax) * ux + (mapZ_ - az) * uz) / l2, 0, 1) : 0, dx = ax + ux * t - mapX_, dz = az + uz * t - mapZ_;
-      if (dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, e = k;
-    }
+    if (mapZoom_ > 1) world_->hojasCerca(mapX_ - 320, mapZ_ - 320, mapX_ + 320, mapZ_ + 320, [&](const Hoja& h) {
+      for (int k = 0; k < h.nedge; ++k) {
+        const WGEdge& E = h.edge[k];
+        const float ax = h.X(E.a), az = h.Z(E.a), ux = h.X(E.b) - ax, uz = h.Z(E.b) - az;
+        if (!E.name || fabsf(ax - mapX_) > 320 || fabsf(az - mapZ_) > 320) continue;
+        const float l2 = ux * ux + uz * uz, t = l2 > 0 ? clampf(((mapX_ - ax) * ux + (mapZ_ - az) * uz) / l2, 0, 1) : 0, dx = ax + ux * t - mapX_, dz = az + uz * t - mapZ_;
+        if (dx * dx + dz * dz < bd) bd = dx * dx + dz * dz, calle = h.nombre(E);
+      }
+    });
     const char* b = world_->hoodAt(mapX_, mapZ_);
-    name = e >= 0 ? world_->str(world_->street[world_->gedge[e].name]) : *b ? b : kZoneName[world_->zoneAt(mapX_, mapZ_)];
+    const int d = world_->distritoAt(mapX_, mapZ_);
+    if (!calle && !*b && d < 0) {                   // de lejos, sin hoja: el distrito en el que cae, por su limite
+      for (int i = 0; i < world_->npoli && !calle; ++i) {
+        const WPoli& q = world_->poli[i];
+        if (q.clase == 255 || q.clase < 1 || q.clase > world_->ndistrito) continue;
+        const WMPt* p = world_->punto + q.primero;
+        bool in = false;
+        for (int k = 0, o = q.n - 1; k < q.n; o = k++) if ((p[k].z > mapZ_) != (p[o].z > mapZ_) && mapX_ < ((float)p[o].x - (float)p[k].x) * (mapZ_ - (float)p[k].z) / ((float)p[o].z - (float)p[k].z) + (float)p[k].x) in = !in;
+        if (in) calle = world_->str(world_->distrito[q.clase - 1].name);
+      }
+    }
+    name = calle ? calle : *b && mapZoom_ > .5f ? b : d >= 0 ? world_->str(world_->distrito[d].name) : "Lima";
   }
   const float nw = art.width(name, F_HEAD) + 18;
   art.round(CX - nw / 2, 6, nw, 18, Night, 25), art.textC(CX, 7, name, White, F_HEAD);
