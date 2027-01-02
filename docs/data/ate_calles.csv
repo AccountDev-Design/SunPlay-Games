@@ -412,7 +412,7 @@ Calle Miguel Grau,calle,0.56,10,7.3,5 construido,trazado y nombre: OpenStreetMap
 Calle Monaco,colectora,0.25,3,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Montaña de Asturias,calle,0.29,7,8.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Monte Blanco,calle,0.13,2,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Calle Monte Pissis,calle,0.22,2,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Monte Pissis,calle,0.22,2,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Monteverde,calle,0.24,5,8.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Moquegua,calle,0.13,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Murcia,calle,0.23,4,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -425,7 +425,7 @@ Calle Nuevo Horizonte,calle,0.22,2,6.4,5 construido,trazado y nombre: OpenStreet
 Calle Oslo,calle,0.25,2,8.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Pablo Neruda,calle,0.39,5,9.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Pacayal,calle,0.11,1,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Calle Pamplona,calle,0.14,2,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Pamplona,calle,0.14,2,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Parque Principal,calle,0.15,2,6.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Paz Soldán,colectora,0.37,8,9.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Perseo,calle,0.22,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -465,7 +465,7 @@ Calle San Roque,calle,0.04,1,9.2,5 construido,trazado y nombre: OpenStreetMap; a
 Calle Sanchez Cerro,calle,0.10,1,5.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Santa Inés,calle,0.43,4,8.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Santa Isabel,calle,0.22,2,7.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Calle Santa Luisa,calle,0.20,2,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Santa Luisa,calle,0.20,2,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Santa María,calle,0.08,2,8.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Santa Rosa,calle,0.18,1,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Santa Teresa,calle,0.50,3,4.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -554,7 +554,7 @@ Jirón 5 de Octubre,calle,0.16,2,4.9,5 construido,trazado y nombre: OpenStreetMa
 Jirón Aria Rivera,calle,0.34,5,7.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Jirón Asunción,calle,0.21,1,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Jirón Bogotá,calle,0.32,6,6.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Jirón Bucaramanga,calle,0.32,3,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Jirón Bucaramanga,calle,0.32,3,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Jirón Buenos Amigos,calle,0.34,6,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Jirón Cahuide,colectora,0.69,8,8.9,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Jirón Carlos Cueto Fernandini,calle,0.02,1,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -828,9 +828,9 @@ Violetas,calle,0.14,3,7.3,5 construido,trazado y nombre: OpenStreetMap; ancho: e
 Virgen de la Puerta,calle,0.21,4,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Vista Alegre,avenida,1.41,19,10.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Viviante,calle,0.12,2,5.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Vulcano,calle,0.15,2,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Vulcano,calle,0.15,2,7.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Vía Láctea,calle,0.40,5,7.1,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Vía Reservada,servicio,0.25,11,6.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Vía Reservada,servicio,0.25,11,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Vía de Evitamiento,autopista,5.52,45,11.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Víctor Raúl Haya de la Torre,colectora,3.40,36,8.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Xauxa,calle,0.07,2,5.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma

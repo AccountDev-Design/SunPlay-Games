@@ -204,7 +204,7 @@ Calle Las Amapolas,calle,0.17,1,9.2,5 construido,trazado y nombre: OpenStreetMap
 Calle Las Avellanas,calle,0.24,2,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Las Avestruces,calle,0.36,3,8.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Las Avutardas,calle,0.45,6,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Calle Las Azaleas,calle,0.39,4,9.3,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Calle Las Azaleas,calle,0.39,4,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Las Calandrias,calle,0.51,4,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Las Camelias,calle,0.61,9,8.0,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Calle Las Cucardas,calle,0.10,1,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -405,7 +405,7 @@ Paris,calle,0.04,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: esti
 Pasaje 19 de Julio,calle,0.11,1,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje 21 de Noviembre,servicio,0.28,4,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje 24 de Julio,servicio,0.28,5,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Pasaje 28 de Julio,servicio,0.28,5,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje 28 de Julio,servicio,0.28,5,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje 4,calle,0.04,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje 5,calle,0.04,1,4.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje 6,calle,0.04,1,7.6,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -417,7 +417,7 @@ Pasaje D,servicio,0.14,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho
 Pasaje E,servicio,0.14,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje El Arenal,calle,0.50,11,5.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje F,servicio,0.26,3,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Pasaje Giraldez,servicio,0.28,5,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Giraldez,servicio,0.28,5,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Heroes del Pueblo,calle,0.05,1,7.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Huancayo,servicio,0.28,5,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Husares de Junin,calle,0.21,4,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
@@ -431,7 +431,7 @@ Pasaje Niza,calle,0.06,2,9.2,5 construido,trazado y nombre: OpenStreetMap; ancho
 Pasaje Patria Libre,calle,0.21,4,6.4,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Perales,calle,0.08,2,5.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Productores,servicio,0.27,6,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
-Pasaje Real,servicio,0.30,6,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
+Pasaje Real,servicio,0.30,6,6.7,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje San Juan Masias,calle,0.05,1,6.2,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Sepúlveda,servicio,0.11,1,6.8,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma
 Pasaje Señor de los Milagros,servicio,0.28,5,6.5,5 construido,trazado y nombre: OpenStreetMap; ancho: estimado entre fachadas y berma

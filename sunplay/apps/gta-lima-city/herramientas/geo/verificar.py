@@ -297,6 +297,16 @@ for i, e in enumerate(ge[::11]):
     s = [j for j in an.query(m.buffer(1)) if L[j].hausdorff_distance(m) < 14]
     peor.append(min((L[j].hausdorff_distance(m) for j in s), default=99))
 dice(np.percentile(peor, 99) < 4.5, "la linea del mapa sigue la calle, curvas incluidas", f"mediana {np.median(peor):.2f} m, 99 % por debajo de {np.percentile(peor, 99):.1f} m")
+# Cada calle empieza y acaba a la altura de su cruce: si no, el carro cae del puente al suelo en el ultimo tramo
+pn_ = np.array([(q[0].coords[k][0], q[0].coords[k][1], q[3][k]) for q in tramos for k in (0, -1)])
+nu_ = np.array(nudos)
+ia, ib = A.query(shapely.points(pn_[:, :2]), predicate="dwithin", distance=.6)
+dy_ = np.full(len(pn_), 99.0)
+np.minimum.at(dy_, ia, np.abs(nu_[ib, 2] - pn_[ia, 2]))
+caen = pn_[(dy_ > 1.5) & (dy_ < 99)]
+nueva = shapely.union_all([fig[DISTRITOS.index(d) + 1] for d, _ in hechos if d[4] == 2]).buffer(60)
+en_ = [(round(float(x)), round(float(z))) for x, z, _ in caen if nueva.contains(Point(x, z))]
+dice(not en_, "cada calle llega a su cruce a la misma altura", f"{en_[:6] if en_ else ''}{len(caen) - len(en_)} puntas de puente a distinta cota en los distritos publicados antes")
 inter, V = 0, np.nonzero(viv)[0]
 T = STRtree(P[V])
 i, j = T.query(P[V], predicate="intersects")
@@ -368,6 +378,18 @@ for q in pu_ + [q for q in pas if not q[9]]:
             justo += abs(yo - otro) >= 2.4
             print("       paso bajo en", round(x.x), round(x.y), f"{abs(yo - otro):.1f} m", "pasarela" if q[7] == 9 else "")
 dice(choca - justo <= 7 and justo <= 8, "por debajo se pasa: 3,6 m libres o mas", f"{justo} entre 2,4 y 3,6 m (pasa un auto) y {choca - justo} mas bajos")
+estorba = []
+for q in pu_:                                        # el pilar de un puente, en medio de otra calzada que pasa por debajo
+    if q[8] & 1 and q[7] == 7:
+        t_ = (q[8] >> 1 & 15) / 10
+        c, y_ = Point(q[0] + (q[2] - q[0]) * t_, q[1] + (q[3] - q[1]) * t_), q[4] + (q[5] - q[4]) * t_
+        for i in LT.query(c.buffer(8)):
+            l, h_ = tramos[i][0], tramos[i][1]
+            if l.distance(c) < h_ + .6 and float(np.interp(l.project(c), [l.project(Point(v)) for v in l.coords], tramos[i][3])) < y_ - 2.5:
+                estorba.append((round(c.x), round(c.y)))
+                break
+viejos_ = sum(not any(fig[DISTRITOS.index(d) + 1].buffer(60).contains(Point(x, z)) for d, _ in hechos if d[4] == 2) for x, z in estorba)
+dice(len(estorba) == viejos_, "ningun pilar de puente en medio de otra calzada", f"{len(estorba) - viejos_} en los distritos de la etapa 2" + (f"; {viejos_} en los publicados antes: {[q for q in estorba][:6]}" if viejos_ else ""))
 dice(len(pas) > 50, "pasarelas de peatones", f"{len(pas)} tramos, {sum(q[9] for q in pas)} de escalera")
 
 print("Linea 1")

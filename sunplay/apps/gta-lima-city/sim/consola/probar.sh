@@ -6,7 +6,7 @@ set -e; D=$(cd "$(dirname "$0")/../.." && pwd); R=$(cd "$D/../../.." && pwd)
 V=$(python3 -c "import json;print(json.load(open('$D/manifest.json'))['version'])"); P=$(realpath "${1:-$R/build/gta-lima-city-$V.spg}"); T=$(mktemp -d); F=${2:-$T/fotos}; mkdir -p "$T/int" "$T/usb0" "$F"; F=$(realpath "$F")
 cp "$P" "$T/usb0/"
 "${CONSOLA:-$R/build/sim_lima/consola}" "$T" \
-  espera 3500 elige "Instalar o agregar juego" espera 700 foto "$F/1_detectado.png" tecla intro espera 400 tecla intro espera 6000 foto "$F/2_instalado.png" tecla intro espera 900 estado \
+  espera 3500 elige "Instalar o agregar juego" espera 700 foto "$F/1_detectado.png" tecla intro espera 400 tecla intro espera 16000 foto "$F/2_instalado.png" tecla intro espera 900 estado \
   elige Jugar espera 8000 tecla esc espera 1500 foto "$F/3_menu.png" estado tecla intro espera 4500 tecla esc espera 2500 foto "$F/4_partida.png" \
   raton 500 200 espera 100 raton 640 220 tecla w tecla w tecla w estado \
   quitar 1 espera 900 foto "$F/5_sin_memoria.png" estado poner 1 espera 1800 estado tecla intro espera 2500 foto "$F/6_recuperado.png" estado \

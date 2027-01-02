@@ -82,7 +82,24 @@ launcher.
 | Nombres como «Parque huaura !!! :D» o «Estadio Municipal de Los Olivos» en Ate | Así están en el dato abierto | Se limpian, y se descartan los que dicen ser de otro distrito |
 | Un vehículo guardado en Chosica se perdía al cargar | La partida no admitía alturas de más de 400 m | Hasta 2.500 |
 
+## GTA Lima City 3.0.0
+
+| Problema | Causa | Solución |
+|---|---|---|
+| Los cerros tapaban calles y casas de lejos | El relieve simplificado pasaba por encima de las hondonadas, y se pintaba antes que las casas | Pasa siempre por debajo y se pinta al final: [24](24_gta_lima_city.md#por-qué-los-cerros-tapaban-las-calles) |
+| El viaducto cruzaba el Rímac 12 m por debajo de su sitio | Seguía el terreno a altura fija | Pasa por las cotas del plano de la obra |
+| Puentes y viaducto de los distritos viejos, a 11 km de donde tocaba | Al correr el origen, la página se copiaba tal cual, pero los tableros llevan la posición entera | Se les suma el corrimiento. Lo encontró el verificador, no la vista |
+| Faltaban barrios enteros en el horizonte tras un viaje | Las páginas lejanas de la salida ocupaban el sitio dos segundos más, y un trozo que no cabía se quedaba vacío para siempre | Se sueltan en el acto, se reintenta y cede sitio lo más lejano |
+| Puentes a un metro de la pista que cruzan | La rampa no cabía y se quedaba a medias | Esa calle va por el suelo |
+| El jugador frenaba el tráfico al llegar a una estación | El punto de llegada estaba en el borde de la pista | 1,6 m hacia la entrada |
+| Dos calles de la raya acababan en la nada | Su último cruce caía en un sector donde el distrito ya no llega | Ese sector también se construye |
+| Al acabar un puente, el carro caía al suelo en el último tramo | La línea simplificada de la calle mide unos centímetros menos, y su última punta se daba por fuera del puente | Se mide sobre el largo de verdad. Ocho siguen así en páginas de la 2.0.0 |
+| Un pilar de un puente, en medio de la pista de abajo | Solo se miraban las calles a ras, no las que también van elevadas | Se miran todas las que pasan por debajo |
+| Los locales nuevos dejaban el juego sin puertas | El índice admitía 128 y ya hay 144 | 256 |
+
 ## Fallos que eran de las pruebas
+
+**No regeneres el mundo mientras corre una prueba.** Lee el archivo mientras cambia y falla de formas que no se repiten.
 
 **Al renombrar una carpeta, compila desde cero.** Los objetos viejos apuntan a cabeceras que ya no existen y `make` los da por buenos: la policía dejó de detener a nadie y no era el juego.
 

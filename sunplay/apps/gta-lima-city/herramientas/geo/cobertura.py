@@ -146,12 +146,14 @@ V = VV[-1]                                         # la Linea 1 entera, hasta Ar
 T, ss, y = V["metro"], *V["rail"]
 f = []
 PZ = V["obra"]
-NIVELES = {"Caja de Agua": "dos niveles, accesos y boleteria abajo: Wikipedia", "Presbítero Maestro": "dos niveles, accesos y boleteria abajo: Wikipedia", "El Ángel": "dos niveles, accesos y boleteria abajo: Wikipedia",
-           "Miguel Grau": "tres niveles y accesos sur y nuevo (2019): Wikipedia; andenes en el nivel 3: OpenStreetMap", "Gamarra": "accesos norte y sur (2019): Wikipedia"}
+MEC = "escaleras mecanicas y ascensores: Wikipedia"
+NIVELES = {"Caja de Agua": "dos niveles, acceso a nivel de calle, boleteria y torniquetes abajo, " + MEC, "Presbítero Maestro": "dos niveles, acceso a nivel de calle, boleteria y torniquetes abajo, " + MEC,
+           "El Ángel": "dos niveles, un solo acceso al sur, " + MEC, "Miguel Grau": "tres niveles, acceso sur y otro nuevo, " + MEC + "; andenes en el nivel 3 y escaleras por nivel: OpenStreetMap",
+           "Gamarra": "dos niveles, accesos norte y sur (2019): Wikipedia; cual es mecanica y los ascensores: estimados", "Arriola": "dos niveles, un solo acceso al sur, escaleras y ascensores: Wikipedia; cual es mecanica: estimado"}
 for i, q in enumerate(V["stations"]):
     n = collections.Counter(p[1] for p in PZ if p[0] == i)
     f.append([f"Estación {q['name']}", f"{q['largo']:.0f}", f"{q['landen']:.0f}", f"{abs(q['izq'][1] - q['izq'][0]):.1f} y {abs(q['der'][0] - q['der'][1]):.1f}", n[estaciones.ENTRADA], n[estaciones.ESCALERA], n[estaciones.MECANICA], n[estaciones.ASCENSOR], n[estaciones.TORNO], "6 revisado",
-              "sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; " + (NIVELES[q["name"]] + "; " if q["name"] in NIVELES else "") + "medidas interiores y altura de la cubierta: estimadas"])
+              "sitio, largo, andenes, cubierta y escaleras: OpenStreetMap; " + NIVELES.get(q["name"], "entrada, ascensor y cual es mecanica: estimados") + "; medidas interiores y altura de la cubierta: estimadas"])
 def fila(n, l, a, e, v):
     f.append([n, l, "", a, "", "", "", "", "", e, v])
 fila("Viaducto principal, de Bayóvar a Arriola", f"{V['axis'].length:.0f}", "9.2", "6 revisado", "trazado: OpenStreetMap; cabezal de 7,5 x 1,7 x 1,5 m: publicado; altura: de plano en los puentes, gálibo de OpenStreetMap en Grau, Gamarra y Arriola, y estimada en lo demas")

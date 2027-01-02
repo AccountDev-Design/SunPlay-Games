@@ -6,7 +6,7 @@ GTA Retro P4 es su primer juego y va en un paquete aparte. [NEON REQUIEM](../doc
 segundo y ya está construido: `bin/neon-requiem-1.1.1.spg`. [GTA VI The Single Edition](../docs/13_gta_vi_single_edition.md)
 es el tercero: `bin/gta-vi-single-edition-1.7.0.spg`. [GTA Lima City](../docs/24_gta_lima_city.md)
 es el cuarto. Pasa de los 100 MB que admite el repositorio y se reparte entero en GitHub Releases:
-[`gta-lima-city-2.0.0.spg`](https://github.com/AccountDev-Design/SunPlay-Games/releases/download/gta-lima-city-2.0.0/gta-lima-city-2.0.0.spg).
+[`gta-lima-city-3.0.0.spg`](https://github.com/AccountDev-Design/SunPlay-Games/releases/download/gta-lima-city-3.0.0/gta-lima-city-3.0.0.spg).
 Cómo se descarga y cómo se publica una versión: [Descargar](../docs/24_gta_lima_city.md#descargar) y [Publicar](../docs/24_gta_lima_city.md#publicar-una-versión).
 
 **Estado:** compilado y probado en simulación. **Todavía no se ha encendido en la placa.**

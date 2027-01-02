@@ -3,10 +3,22 @@
 El juego es una tercera capa: GTA Retro P4 → GTA VI The Single Edition → GTA Lima City. Para cada archivo se usa el de esta carpeta si existe; si no, el de GTA VI; si no, el
 común. Lo decide `sunplay/apps/gta-lima-city/fuentes.mk`.
 
-GTA Lima City 2.0.0 parte de GTA San Juan de Lurigancho Stories 1.1.0. **No se ha rehecho ni quitado nada de aquel**: la historia, las voces, los
-personajes, los vehículos y la Línea 1 son los mismos archivos, y de sus 724 sectores de mapa, 671 son iguales byte a byte.
+GTA Lima City parte de GTA San Juan de Lurigancho Stories 1.1.0. **No se ha rehecho ni quitado nada de aquel**: la historia, las voces, los personajes y los vehículos son los mismos archivos.
 
-## Lo que cambia la 2.0.0
+## Lo que cambia la 3.0.0
+
+| Parte | Qué cambia | Por qué |
+|---|---|---|
+| Mapa | Cuatro distritos más. De los 2.645 sectores de la 2.0.0, 2.610 se copian tal cual | El origen se corre 24 sectores al oeste: se suma lo mismo a la posición de sus puentes, y nada más |
+| Partidas | Las anteriores se corrigen al abrirlas: posición, vehículos guardados y marcador | Lo mismo |
+| Línea 1 | Estaciones construidas por piezas, con torniquetes y ascensor; viga cajón en los dos puentes del Rímac; diez trenes en vez de seis | Antes todas salían de la misma plantilla |
+| Relieve lejano | Pasa siempre por debajo de calles y casas, y se pinta al final | Los cerros tapaban las calles: [24](24_gta_lima_city.md#por-qué-los-cerros-tapaban-las-calles) |
+| Casas | Casona, portales, galería comercial, catedral, palacio, plaza de toros y monumento, además de las de antes | El centro no es como Huáscar |
+| Locales | 52 nuevos en los que se entra, detrás de los 92 de siempre | Las partidas anteriores guardan su número |
+
+No cambia nada de SunPlay OS ni de los demás juegos: el firmware de la 2.0.0 sirve.
+
+## Lo que cambió la 2.0.0
 
 | Parte | Qué cambia | Por qué |
 |---|---|---|

@@ -30,6 +30,7 @@ int main(int argc, char** argv) {
   int bad = 0;
   for (int k = from; k <= to && k < N; ++k) {
     V3 p = g.mis->anchor(L[k]);
+    if (getenv("EN")) sscanf(getenv("EN"), "%f,%f", &p.x, &p.z);   // en otro punto, para comparar
     s.cars.clear(), s.crime.clear();
     s.go(Session::Go::Place, -1, {p.x, vi::mundo->farTerrain(p.x, p.z) + 2, p.z}, 0), C.settle();
     const V3 aqui = s.player.p;

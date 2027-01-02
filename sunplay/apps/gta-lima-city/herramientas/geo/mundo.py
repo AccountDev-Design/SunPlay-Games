@@ -465,7 +465,8 @@ def tableros(k, inS):
                     continue
                 aire = bool(np.interp(mid, s_, m_.astype(float)) > .5)
                 alto_ = float(altura_de(i, mid)) - float(G(p.x, p.y))
-                pil = aire and j % 2 == 1 and alto_ > 3 and all(line[t].distance(p) > hw[t] + 1.4 for t in e_tree.query(p.buffer(12)) if t != i and not (t in VUELA and any(x0 <= line[t].project(p) <= x1 for x0, x1 in VUELA[t]))) and not (t_tree and len(t_tree.query(p, predicate="dwithin", distance=4)))
+                # ni en la pista de abajo, vaya a ras o sobre otro tablero; las que pasan por encima no estorban
+                pil = aire and j % 2 == 1 and alto_ > 3 and all(line[t].distance(p) > hw[t] + 1.4 for t in e_tree.query(p.buffer(12)) if t != i and not (t in VUELA and any(x0 <= line[t].project(p) <= x1 for x0, x1 in VUELA[t]) and float(altura_de(t, line[t].project(p))) > float(altura_de(i, mid)) - 1.5)) and not (t_tree and len(t_tree.query(p, predicate="dwithin", distance=4)))
                 f = int(pil) | 5 << 1 | (64 if junto(i, mid, 1, cerca_) else 0) | (128 if junto(i, mid, -1, cerca_) else 0)
                 db += struct.pack("<7fBBH", c.x, c.y, d.x, d.y, float(altura_de(i, u)), float(altura_de(i, v)), hw[i] + .35, puentes.CARRETERA if aire else puentes.RAMPA, f, M_RURAL if dirt[i] else M_STREET if K[i] >= 3 else M_ONEWAY if edges[i]["one"] else M_AVENUE)
     for c in PASARELA.get(k, []):
@@ -759,7 +760,9 @@ def page(k, grueso=1.0):
         s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
         if len(c) > 40:
             c, s = c[:40], s[:40]
-        y = G(c[:, 0], c[:, 1]) if e not in VUELA else np.where([any(a <= q_ <= b for a, b in VUELA[e]) for q_ in s], altura_de(e, s), G(c[:, 0], c[:, 1]))
+        elif s[-1] > 0:
+            s = s * (l.length / s[-1])               # la linea simplificada mide algo menos: sin esto, la ultima punta de un puente caia al suelo
+        y = G(c[:, 0], c[:, 1]) if e not in VUELA else np.where([any(a - .05 <= q_ <= b + .05 for a, b in VUELA[e]) for q_ in s], altura_de(e, s), G(c[:, 0], c[:, 1]))
         lanes = 2 if K[e] <= 2 and hw[e] > (2.9 if q["one"] else 5.4) else 1
         b = q["b"]
         bs = owner_n[b]
