@@ -27,6 +27,7 @@ float floorHeight(Style s) {
     case Style::Palacio: return 5.2f;
     case Style::Acho: return 3.6f;
     case Style::Galeria: return 3.3f;
+    case Style::Monumento: return 1.f;
     default: return 3.8f;
   }
 }
@@ -116,6 +117,12 @@ int layout(const Building& b, Box o[kMaxBoxes]) {
       add(0, 0, t, f, P, H * 1.45f), add(W - t, 0, W, f, P, H * 1.45f), add(t, .5f, W - t, f, P, H * .92f), add(W * .06f, f, W * .94f, D, P, H * .72f), add(W * .3f, f, W * .7f, D * .96f, H * .72f, H * .95f);
       break;
     }
+    case Style::Monumento: {                      // look: 0 columna, 1 ecuestre, 2 cruz, 3 fuente
+      const float q = b.look == 0 ? 1.1f : b.look == 1 ? 1.6f : b.look == 2 ? .9f : 1.f, z = b.look == 2 ? 4.f : b.look == 3 ? .8f : b.look == 1 ? H * .62f : 5.f;
+      add(0, 0, W, D, -2, z), add(W / 2 - q, D / 2 - (b.look == 1 ? 2.4f : q), W / 2 + q, D / 2 + (b.look == 1 ? 2.4f : q), z, H);
+      if (b.look == 2) add(W / 2 - H * .24f, D / 2 - .8f, W / 2 + H * .24f, D / 2 + .8f, H * .66f, H * .66f + 1.8f);
+      break;
+    }
     case Style::Palacio: add(0, 0, W, D, P, H), add(W * .38f, 0, W * .62f, minF2(D, 9.f), H, H * 1.12f); break;
     case Style::Acho: {                           // el ruedo: ocho costados alrededor de la arena, con su puerta delante
       const float R = W / 2, e = 13.f, k = R * .586f;
@@ -195,7 +202,7 @@ void Mundo::put(int k, const Page& p) {
         Caja& c = fila[i];
         const float hx = (fabsf(b.c) * b.w_ + fabsf(b.s) * b.d_) / 2, hz = (fabsf(b.s) * b.w_ + fabsf(b.c) * b.d_) / 2, H = buildingHeight(b);
         c.x0 = minF2(c.x0, b.x - hx), c.x1 = maxF2(c.x1, b.x + hx), c.z0 = minF2(c.z0, b.z - hz), c.z1 = maxF2(c.z1, b.z + hz), c.y0 = minF2(c.y0, b.y), c.y1 = maxF2(c.y1, b.y + H), ++c.n;
-        if (b.style == Style::Estacion || b.style == Style::Catedral || b.style == Style::Acho || H < 4) continue;
+        if (b.style == Style::Estacion || b.style == Style::Catedral || b.style == Style::Acho || b.style == Style::Monumento || H < 4) continue;
         float s = (b.w_ + b.d_) * H;
         uint16_t id = (uint16_t)q;
         for (int m = 0; m < 3; ++m) if (s > c.m[m]) { std::swap(s, c.m[m]); std::swap(id, c.id[m]); }

@@ -25,7 +25,7 @@ inline bool wild(uint8_t g) { return g == G_WILD || g == G_ROCK || g == G_SAND |
 enum class Style : uint8_t {
   Tower, Twin, Octagon, Fins, Cross, Slab, Corner, Deco, Motel, Walkup, Row, House, Bungalow, Villa, Court, Mall, Shops, Hotel, Hospital, Civic, Warehouse, Factory, Tanks,
   Garage, Office, Church, Hangar, Terminal, Control, Stilt, Gas, Lookout, Kiosk, Boatyard, Casa, Precaria, Colegio, Estacion, Mercado, Muro, Templo,
-  Casona, Republicano, Catedral, Palacio, Acho, Galeria, Count   // Lima centro
+  Casona, Republicano, Catedral, Palacio, Acho, Galeria, Monumento, Count   // Lima centro
 };
 struct Building {
   float x, z, y;               // centro de la planta y cota de la planta baja

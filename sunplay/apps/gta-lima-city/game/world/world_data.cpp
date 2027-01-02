@@ -39,19 +39,19 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPt), 2, 2, sizeof(WBarrio), sizeof(WPieza), sizeof(WMayor)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPaso), 2, 2, sizeof(WBarrio), sizeof(WPieza), sizeof(WMayor)};
   for (int i = 0; i < WS_COUNT; ++i)
     if (h.sec[i].ofs % 4 || h.sec[i].ofs > h.indexSize || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
   base = mem, hdr = w;
-  donde = at<WChunk>(WS_HOJA), mnode = at<WMNode>(WS_MNODE), nmnode = count(WS_MNODE), medge = at<WMEdge>(WS_MEDGE), nmedge = count(WS_MEDGE), mpt = at<WMPt>(WS_MPT), mfirst = at<uint16_t>(WS_MFIRST), madj = at<uint16_t>(WS_MADJ);
+  donde = at<WChunk>(WS_HOJA), mnode = at<WMNode>(WS_MNODE), nmnode = count(WS_MNODE), medge = at<WMEdge>(WS_MEDGE), nmedge = count(WS_MEDGE), mpt = at<WMPaso>(WS_MPT), mfirst = at<uint16_t>(WS_MFIRST), madj = at<uint16_t>(WS_MADJ);
   poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE), barrio = at<WBarrio>(WS_BARRIO), nbarrio = count(WS_BARRIO), distrito = at<WDistrito>(WS_DISTRITO), ndistrito = count(WS_DISTRITO);
   rail = at<WRail>(WS_RAIL), nrail = count(WS_RAIL), station = at<WStation>(WS_STATION), nstation = count(WS_STATION), via = at<WRail>(WS_VIA), nvia = count(WS_VIA), poli = at<WPoli>(WS_POLI), npoli = count(WS_POLI), punto = at<WMPt>(WS_PUNTO);
   const uint16_t* m = at<uint16_t>(WS_MAP);
   mapW = m[0], mapH = m[1], map = (const uint8_t*)(m + 2);
   bool bien = count(WS_HOJA) == kHojas && count(WS_MAP) >= 4 + mapW * mapH / 2 && nrail >= 2 && nbarrio >= 1 && nmnode > 1 && nmnode + kNodos < 65535 && count(WS_MFIRST) == nmnode + 1 && mfirst[nmnode] == count(WS_MADJ);
   for (int i = 0; i < npoli && bien; ++i) bien = (uint64_t)poli[i].primero + poli[i].n <= (uint64_t)count(WS_PUNTO);
-  for (int i = 0; i < nmedge && bien; ++i) bien = medge[i].a < nmnode && medge[i].b < nmnode && (medge[i].pts & 0xFFFFFF) + (medge[i].pts >> 24) <= (uint32_t)count(WS_MPT);
+  for (int i = 0; i < nmedge && bien; ++i) bien = medge[i].a < nmnode && medge[i].b < nmnode && medge[i].pts + medge[i].npt <= count(WS_MPT);
   for (int i = 0; i < count(WS_MADJ) && bien; ++i) bien = madj[i] < nmedge;
   for (int i = 0; i < kHojas && bien; ++i) bien = donde[i].size <= h.maxHoja;
   if (!bien) return "El índice de mundo.bin está dañado";

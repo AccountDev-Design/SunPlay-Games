@@ -56,9 +56,11 @@ struct WBarrio { uint32_t name; Metro x, z; uint16_t peso; uint8_t distrito, pad
 static_assert(sizeof(WBarrio) == 12, "WBarrio");
 // Red principal: avenidas, colectoras y lo justo para llegar a todas partes, con los cruces intermedios quitados
 struct WMNode { Metro x, z; uint16_t hoja, local; };   // y que cruce es en su hoja
-struct WMEdge { uint16_t a, b, cost, len; uint32_t name, pts; uint16_t flags, n; };   // cost: decimas de segundo en coche; len: metros; pts: primero en WS_MPT | cuantos << 24; n: tramos que resume
-struct WMPt { Metro x, z; };
-static_assert(sizeof(WMNode) == 8 && sizeof(WMEdge) == 20 && sizeof(WMPt) == 4);
+struct WMEdge { uint16_t a, b, cost, len, name, pts, flags; uint8_t npt, n; };   // cost: decimas de segundo en coche; len: metros; pts, npt: primero en WS_MPT y cuantos; n: tramos que resume
+struct WMPt { Metro x, z; };                            // contornos: WS_PUNTO
+struct WMPaso { int8_t x, z; };                          // WS_MPT: las curvas de la red principal, de dos en dos metros, cada punto desde el anterior y el primero desde el cruce `a`
+constexpr float kPasoRed = 2;
+static_assert(sizeof(WMNode) == 8 && sizeof(WMEdge) == 16 && sizeof(WMPt) == 4 && sizeof(WMPaso) == 2);
 
 // ---- Hoja: coordenadas en 1/16 m desde su centro ----
 enum HPart { HP_SECTOR, HP_ZONE, HP_HOOD, HP_DIST, HP_MAP, HP_NODE, HP_GHOST, HP_FIRST, HP_ADJ, HP_EDGE, HP_CURVA, HP_MAIN, HP_LUGAR, HP_POLI, HP_PUNTO, HP_STREET, HP_BARRIO, HP_STR, HP_COUNT };

@@ -36,7 +36,7 @@ shapely.prepare(P)
 G = Relief(H)
 G_WILD, G_ROCK, G_ROAD, G_CROSS, G_SIDEWALK, G_PLAZA, G_PARK, G_YARD, G_CONCRETE, G_WATER, G_BUILDING, G_RURAL, G_SAND, G_FOREST, G_LIMIT, G_PITCH = range(16)
 M_STREET, M_AVENUE, M_ASPHALT, M_CROSSWALK, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD, M_CONCRETE, M_RURAL, M_CURB, M_QUAY, M_PARAPET, M_PITCH, M_ONEWAY, M_STEPS = range(16)
-STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo Casona Republicano Catedral Palacio Acho Galeria".split()
+STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo Casona Republicano Catedral Palacio Acho Galeria Monumento".split()
 ST = {n: i for i, n in enumerate(STYLES)}
 Z_CENTRO, Z_FINAN, Z_RESID, Z_LADERA, Z_PLAYA, Z_INDUS, Z_BOSQUE, Z_CERRO, Z_AGUA, Z_PARQUE = range(10)
 SPEED = {0: 22.0, 1: 15.5, 2: 14.0, 3: 12.0, 4: 9.0, 5: 7.0, 6: 8.0}
@@ -111,15 +111,17 @@ def estilos_del_este():
 HITO = {}                                          # edificio -> nombre: los que tienen un aspecto propio
 # Hitos de Lima centro. La planta y el sitio, de OpenStreetMap; la forma, la suya a grandes rasgos (src/fachadas.cpp); alturas, del dato o estimadas.
 # nombre en el dato: (estilo, plantas, color)      color: 0 piedra, 1 amarillo ocre, 2 blanco, 3 gris, 4 rosa, 5 azul
-HITOS = {"Catedral de Lima": ("Catedral", 5, 0), "Palacio de Gobierno": ("Palacio", 3, 3), "Palacio Municipal de Lima": ("Palacio", 3, 1), "Museo del Palacio Arzobispal de Lima": ("Palacio", 3, 0),
-         "Palacio Legislativo del Perú": ("Palacio", 3, 2), "Palacio de Justicia": ("Palacio", 4, 3), "Museo de Arte de Lima": ("Palacio", 2, 2), "Casa de correos y telégrafos": ("Palacio", 2, 1), "Estación de Desamparados": ("Palacio", 2, 1),
+HITOS = {"Catedral de Lima": ("Catedral", 5, 0), "Palacio de Gobierno": ("Palacio", 3, 0), "Palacio Municipal de Lima": ("Palacio", 3, 1), "Museo del Palacio Arzobispal de Lima": ("Palacio", 3, 4),
+         "Palacio Legislativo del Perú": ("Palacio", 3, 2), "Palacio de Justicia": ("Palacio", 4, 0), "Museo de Arte de Lima": ("Palacio", 2, 2), "Casa de correos y telégrafos": ("Palacio", 2, 1), "Estación de Desamparados": ("Palacio", 2, 1),
          "Gran Hotel Bolivar": ("Republicano", 6, 2), "Teatro Municipal de Lima": ("Palacio", 2, 0), "Palacio de Torre Tagle": ("Casona", 2, 0), "Gran Biblioteca Pública de Lima": ("Palacio", 3, 0), "Edificio Palacio": ("Republicano", 7, 1),
          "Iglesia de San Francisco de Asís": ("Catedral", 4, 1), "Basílica del Santísimo Rosario": ("Catedral", 4, 4), "Basílica de San Pedro": ("Catedral", 4, 2), "Iglesia de la Merced": ("Catedral", 4, 0), "Iglesia y Convento San Agustín": ("Catedral", 4, 3),
          "Iglesia de Las Nazarenas": ("Catedral", 3, 2), "Basílica Santuario Santa Rosa de Lima": ("Catedral", 3, 0), "Iglesia de Nuestra Señora de Copacabana": ("Catedral", 3, 1), "Iglesia de Santa Clara": ("Catedral", 3, 1), "Iglesia de Santa Liberata": ("Catedral", 3, 1),
          "Iglesia Las Trinitarias": ("Catedral", 3, 2), "Iglesia de la Buenamuerte": ("Catedral", 3, 1), "Iglesia de Nuestra Señora de Guadalupe": ("Catedral", 3, 3)}
 # Los que el dato trae sin nombre en la planta, con el punto que da el lugar: longitud, latitud, superficie minima
 HITOS_EN = [("Plaza de Toros de Acho", -77.02327, -12.04142, 2500, "Acho", 3, 1), ("Convento de los Descalzos", -77.02449, -12.03345, 3000, "Casona", 2, 2), ("Quinta de Presa", -77.0326, -12.0362, 200, "Casona", 2, 4), ("Iglesia de San Lázaro", -77.0287, -12.0406, 250, "Catedral", 3, 1)]
-COLOR_HITO = {0: 0, 1: 1, 2: 2, 3: 3, 4: 4, 5: 5}
+# A que plaza dan la cara (longitud, latitud del centro de la plaza): de sus cuatro lados, el que mas mira hacia ella. Los demas, a la calle mas cercana
+MIRA = {**dict.fromkeys(("Catedral de Lima", "Palacio de Gobierno", "Palacio Municipal de Lima", "Museo del Palacio Arzobispal de Lima"), (-77.0305, -12.0459)), "Gran Hotel Bolivar": (-77.0348, -12.0515),
+        "Palacio Legislativo del Perú": (-77.0266, -12.0485), "Palacio de Justicia": (-77.0358, -12.0560), "Museo de Arte de Lima": (-77.0370, -12.0590)}
 
 
 def estilos_del_centro():
@@ -188,6 +190,13 @@ def estilos_del_centro():
         HITO[i] = n
         if st_ == "Acho":
             w_[i] = d_[i] = 88.0
+    for i, n in HITO.items():
+        if n in MIRA:
+            p = xz(np.array([MIRA[n]]))[0] - (x[i], z[i])
+            f = max(((fx[i], fz[i]), (fz[i], -fx[i]), (-fx[i], -fz[i]), (-fz[i], fx[i])), key=lambda f: f[0] * p[0] + f[1] * p[1])
+            if abs(f[0] * fx[i] + f[1] * fz[i]) < .5:
+                w_[i], d_[i] = d_[i], w_[i]
+            fx[i], fz[i] = f
     say("propios de Lima centro:", dict(collections.Counter(STYLES[i] for i in style[k | r_ | gal | bloque | fab])), "hitos", len(HITO), sorted(set(HITOS) - set(HITO.values())))
 
 
@@ -268,6 +277,23 @@ def extra(px, pz, w, d, f, st, floors, lk=0, sg=0, y=None):
 TODAS_EST, stations = stations, [q for q in stations if q["s"] > NUEVAS_DESDE]
 for q in stations:
     extra(q["x"], q["z"], round(q["largo"]), 21, (q["uz"], -q["ux"]), "Estacion", 1, lk=q["n"], y=float(G(q["x"], q["z"])))
+# Monumentos del centro: sitio, el centro de su plaza o la cima del cerro en el dato; alto en metros, estimado. (longitud, latitud, lado, alto, tipo, hacia donde mira)
+MONUMENTOS = [("Pileta de la Plaza Mayor", "Plaza Mayor de Lima", 12, 7, 3, None), ("Monumento a San Martín", "Plaza San Martín", 12, 15, 1, (.49, -.87)), ("Monumento a Bolívar", "Plaza Bolívar", 9, 11, 1, (.91, .42)),
+              ("Monumento al Dos de Mayo", "Plaza Dos de Mayo", 14, 22, 0, None), ("Monumento a Bolognesi", "Plaza Francisco Bolognesi", 13, 20, 0, None), ("Cruz del cerro San Cristóbal", (-77.0177, -12.0346), 9, 20, 2, None)]
+MONU = []
+if CLAVE == "centro":
+    from comun import xz as xz_
+    for n_, d_0, lado_, alto_, tipo_, mira_ in MONUMENTOS:
+        if isinstance(d_0, str):
+            a_, b_ = next(g for k, g, t in B["land"] if k == "plaza" and t == d_0).centroid.coords[0]
+        else:                                          # el punto mas alto del relieve a menos de 160 m
+            a_, b_ = xz_(np.array([d_0]))[0]
+            a_, b_ = max(((a_ + i * 9, b_ + j * 9) for i in range(-18, 19) for j in range(-18, 19)), key=lambda q: float(G(*q)))
+        s_ = (x - a_) ** 2 + (z - b_) ** 2 < (lado_ * .9) ** 2
+        gone |= s_
+        extra(a_, b_, lado_, lado_, mira_ or (0.0, 1.0), "Monumento", alto_, lk=tipo_, y=float(G(a_, b_)))
+        MONU.append((n_, float(a_), float(b_)))
+    say("monumentos", MONU)
 if HITO:                                           # de una planta partida o repetida, solo queda el hito, y lo que se monta en el sobra
     for i in HITO:
         d = np.hypot(x - x[i], z - z[i])
@@ -614,8 +640,10 @@ if len(sys.argv) > 3:
             f_ = re.sub(r"[^a-z]+", "_", lugares.llano(n_)).strip("_")
             lugares.catalogo(pathlib.Path(sys.argv[3]) / f"{f_}_establecimientos.csv", [LUG[i] for i in k], [lugar_en[i] for i in k], [motivo_de[i] for i in k], tirados, lonlat, n_)
 index = np.cumsum(keep) - 1
+hitos_ = [(n, float(x[i]), float(z[i])) for i, n in HITO.items()] if HITO else []
+hitos_ += MONU
 pickle.dump(dict(territorio=CLAVE, distritos=C.get("distritos") or {"San Juan de Lurigancho": P}, costura=C.get("costura", {}), P=P, H=H, nodes=nodes, edges=edges, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood,
                  hoods=B["hoods"], infra=B["infra"], foot=B["foot"], water=B["water"], trees=B["trees"], land=land, terrenos=B["land"], places_raw=B["places"], origin=B["origin"], tren=C.get("tren", []), alto=C.get("alto") or {}, nalto=C.get("nalto"), puentes=C.get("puentes", []),
                  kerb=kerb, dirt=dirt, ezone=ezone, vel=vel, cols=cols, cy=cy, kerbed=kerbed, letreros=LETREROS, pois=pois, places=places, lug=LUG, lugar_en=lugar_en,
-                 stations=TODAS_EST, axis=axis, mayores=C.get("mayores", []), obra=C.get("obra", []), rail=C["rail"], pilar=C["pilar"], patio=C["patio"], metro=C["metro"], patio_g=patio_), open(sys.argv[2], "wb"))
+                 stations=TODAS_EST, axis=axis, mayores=C.get("mayores", []), obra=C.get("obra", []), rail=C["rail"], pilar=C["pilar"], patio=C["patio"], metro=C["metro"], patio_g=patio_, hitos=hitos_), open(sys.argv[2], "wb"))
 say("listo")

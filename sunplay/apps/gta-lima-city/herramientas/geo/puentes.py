@@ -13,6 +13,8 @@ import shapely
 from scipy.ndimage import gaussian_filter1d
 from shapely import STRtree
 
+from territorios import CLAVE
+
 GALIBO = 5.4                                       # de calzada a calzada
 SUBE, TOPE = .075, .135                            # pendiente que se busca y la mayor que se admite
 MINIMO = 4.4                                       # con menos no se pasa por debajo
@@ -20,6 +22,22 @@ CARRETERA, RAMPA, PASARELA = 7, 8, 9               # Deck::kind
 
 
 def eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say):
+    """Como _eleva, que es quien lo cuenta. Un tablero a metro y pico de la via que cruza no es un puente, es un tapon: donde la rampa no cabe, esa calle va por el suelo."""
+    quita, y0, p0 = set(), ny.copy(), {i: prof[i] for i in range(len(edges))} if not isinstance(prof, dict) else dict(prof)
+    if CLAVE not in ("sjl", "este"):                # lo publicado se queda como esta
+        for _ in range(6):
+            bajos = _eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, lambda *a: None, quita)[3]
+            ny[:] = y0
+            for i, q in p0.items():
+                prof[i] = q
+            if not bajos - quita:
+                break
+            quita |= bajos
+        say("tableros que iban a quedar a menos de 2,4 m de la via de abajo, al suelo:", len(quita), sorted({edges[i]["name"] for i in quita}))
+    return _eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say, quita)[:3]
+
+
+def _eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say, quita):
     """Cambia `prof` y `ny`. Devuelve: por calle elevada, (s, cota, si es tablero); la cota de los cruces elevados; y que puntos del perfil siguen pisando el suelo."""
     L = [(l, k, v) for l, k, v, a_pie in B["puentes"] if not a_pie and l.length > 2]
     T = STRtree([q[0] for q in L])
@@ -27,7 +45,7 @@ def eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say):
     tren = STRtree(B["tren"]) if B["tren"] else None
     est = {}                                       # calle -> por cada punto del perfil, si va sobre un tablero
     for i, e in enumerate(edges):
-        if e["lv"] <= 0:
+        if e["lv"] <= 0 or i in quita:
             continue
         s, _ = prof[i]
         p = shapely.get_coordinates(shapely.line_interpolate_point(line[i], s))
@@ -193,4 +211,15 @@ def eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say):
     for n in np.nonzero(sobre | (R > .05))[0]:
         nalto[n] = ny[n] + R[n]
     say("puentes:", len(est), "calles con tablero;", sum(map(len, pide.values())), "pasos por debajo;", bajo, "sin sitio para la rampa, a nivel;", len(alto), "calles elevadas o en rampa;", nivel, "de un puente sobre otro; pendiente mayor", round(pend * 100, 1), "%")
-    return alto, nalto, fuera
+    bajos = set()
+    for i in est:
+        for j in todas.query(line[i], predicate="crosses"):
+            if i not in alto or edges[i]["lv"] <= edges[j]["lv"] or {edges[i]["a"], edges[i]["b"]} & {edges[j]["a"], edges[j]["b"]}:
+                continue
+            x = shapely.intersection(line[i], line[j])
+            for g in getattr(x, "geoms", [x]):
+                if g.geom_type == "Point":
+                    a, b = line[i].project(g), line[j].project(g)
+                    if est[i][int(np.argmin(np.abs(prof[i][0] - a)))] and float(np.interp(a, *alto[i][:2])) - float(np.interp(b, *(alto[j][:2] if j in alto else prof[j]))) < 2.4:
+                        bajos.add(i)
+    return alto, nalto, fuera, bajos

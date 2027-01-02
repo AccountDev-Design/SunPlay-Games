@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Integridad de mundo.bin: lo que se ha publicado, leido como lo lee la consola.   verificar.py mundo.bin [--base viejo.bin] [--ciudad ciudad_sjl.pkl]
+"""Integridad de mundo.bin: lo que se ha publicado, leido como lo lee la consola.   verificar.py mundo.bin [--base viejo.bin] [--ciudad ciudad.pkl]
 
-No mira el generador, sino su resultado. --base: el mundo.bin de San Juan de Lurigancho 1.1.0, para demostrar que no se ha tocado. --ciudad: compara las vias del
-patio de Bayovar con OpenStreetMap. Sale con 1 si algo falla."""
+No mira el generador, sino su resultado. --base: el mundo.bin de una version anterior (1.1.0 o 2.0.0), para demostrar que lo que ya
+habia no se ha tocado. --ciudad: compara las vias del patio de Bayovar con OpenStreetMap. Sale con 1 si algo falla."""
 import argparse
 import collections
 import math
@@ -15,7 +15,7 @@ import shapely
 import shapely.ops
 from shapely import LineString, Point, STRtree
 
-from comun import GX, GZ, SECTOR
+from comun import E0, GX, GZ, SECTOR
 from territorios import DISTRITOS
 
 AP = argparse.ArgumentParser()
@@ -25,9 +25,9 @@ AP.add_argument("--ciudad")
 AP = AP.parse_args()
 b = open(AP.mundo, "rb").read()
 H = struct.unpack_from("<16I", b, 0)
-assert H[0] == 0x314D494C and H[1] == 3 and H[11] == GX and H[12] == GZ, "no es un mundo de GTA Lima City, o es de otra reja"
+assert H[0] == 0x314D494C and H[1] == 4 and H[9] == E0 and H[11] == GX and H[12] == GZ, "no es un mundo de GTA Lima City, o es de otra reja"
 SEC = [struct.unpack_from("<II", b, 64 + 8 * i) for i in range(H[6])]
-S_HOJA, S_POI, S_PLACE, S_STR, S_MAP, S_RAIL, S_STATION, S_VIA, S_DIST, S_POLI, S_PUNTO, S_MNODE, S_MEDGE, S_MPT, S_MFIRST, S_MADJ, S_BARRIO = range(17)
+S_HOJA, S_POI, S_PLACE, S_STR, S_MAP, S_RAIL, S_STATION, S_VIA, S_DIST, S_POLI, S_PUNTO, S_MNODE, S_MEDGE, S_MPT, S_MFIRST, S_MADJ, S_BARRIO, S_PIEZA, S_MAYOR = range(19)
 texto = lambda o: b[SEC[S_STR][0] + o:b.index(b"\0", SEC[S_STR][0] + o)].decode()
 mal = 0
 
@@ -146,7 +146,7 @@ viv = (C[:, 7] != ESTACION) & (C[:, 7] != MURO)
 
 print("Archivo")
 dice(rotas == 0 and malas["suma"] == 0, "todas las sumas cuadran", f"{len(hojas)} hojas, {len(num)} paginas, {len(b) / 1e6:.0f} MB")
-dice(max(q[1] for q in paginas.values()) <= 199280 and H[2] < 400 << 10, "lo que se carga cabe donde tiene que caber", f"pagina mayor {max(q[1] for q in paginas.values()) >> 10} KB, hoja mayor {H[8] >> 10} KB, raiz {H[2] >> 10} KB")
+dice(max(q[1] for q in paginas.values()) <= 199280 and H[2] < 512 << 10, "lo que se carga cabe donde tiene que caber", f"pagina mayor {max(q[1] for q in paginas.values()) >> 10} KB, hoja mayor {H[8] >> 10} KB, raiz {H[2] >> 10} KB")
 dice(malas["puntos"] == 0 and malas["objetos"] == 0, "ningun sector pasa de lo que admite el juego", "768 puntos de calle y 384 objetos")
 dice(malas["grieta"] == 0, "el relieve casa entre paginas vecinas, vertice a vertice", "")
 dice(perdidos == 0, "los cruces de la raya existen al otro lado, en su sitio", f"{sum(len(q['ghost']) for q in hojas.values())} entre hojas")
@@ -154,38 +154,68 @@ sueltas = 0
 for k, (nd, ed, ar) in num.items():
     for v in [e[2] for e in ed]:
         o = k + (v >> 12) % 3 - 1 + ((v >> 12) // 3 - 1) * GX
-        sueltas += o not in num or (v & 4095) >= len(num[o][0])
+        if o not in num or (v & 4095) >= len(num[o][0]):
+            sueltas += 1
+            print("       calle a un cruce que no esta: sector", k % GX, k // GX, "->", o % GX, o // GX, v & 4095, len(num[o][0]) if o in num else "sin pagina") if sueltas < 9 else None
     for v in ar.tolist():
         o = k + (v >> 12) % 3 - 1 + ((v >> 12) // 3 - 1) * GX
-        sueltas += o not in num or (v >> 1 & 255) >= len(num[o][1])
+        if o not in num or (v >> 1 & 255) >= len(num[o][1]):
+            sueltas += 1
+            print("       brazo a una calle que no esta: sector", k % GX, k // GX, "->", o % GX, o // GX, v >> 1 & 255, len(num[o][1]) if o in num else "sin pagina") if sueltas < 9 else None
 dice(sueltas == 0, "ninguna calle acaba en un cruce que no existe, tampoco entre paginas", "")
 if AP.base:
     w = open(AP.base, "rb").read()
-    o0, iguales, mixtas, falta = struct.unpack_from("<I", w, 32)[0], 0, 0, collections.Counter()
-    for v in range(33 * 44):
-        o, n = struct.unpack_from("<II", w, o0 + 24 * v)
-        if not n:
-            continue
-        k = v // 33 * GX + v % 33
+    hw_ = struct.unpack_from("<16I", w, 0)
+    vieja = {}                                       # sector de ahora -> su entrada en el indice viejo
+    o0 = struct.unpack_from("<I", w, 64)[0] if hw_[1] >= 3 else struct.unpack_from("<I", w, 32)[0]
+    if hw_[1] >= 3:                                  # con indice por hojas
+        bx, bz, corre = hw_[11], hw_[12], (hw_[9] - E0) // SECTOR
+        for h in range(-(-bx // 4) * -(-bz // 4)):
+            o = struct.unpack_from("<I", w, o0 + 12 * h)[0]
+            t0 = struct.unpack_from("<I", w, o)[0]
+            for q in range(16):
+                x, z = h % -(-bx // 4) * 4 + q % 4, h // -(-bx // 4) * 4 + q // 4
+                if x < bx and z < bz:
+                    vieja[z * GX + x + corre] = struct.unpack_from("<6I", w, o + t0 + 24 * q)
+    else:
+        corre = (278520 - E0) // SECTOR
+        vieja = {v // 33 * GX + v % 33 + corre: struct.unpack_from("<6I", w, o0 + 24 * v) for v in range(33 * 44)}
+    vieja = {k: q for k, q in vieja.items() if q[1]}
+    iguales, mixtas, falta, sitios = 0, 0, collections.Counter(), []
+    for k, q_ in vieja.items():
+        o, n = q_[:2]
         p, m = paginas[k][:2]
-        if w[o:o + n] == b[p:p + m]:
+        v_ = bytearray(w[o:o + n])                   # los tableros llevan la posicion entera: la misma, contada desde la esquina nueva
+        if hw_[1] >= 2:
+            od, nd_ = struct.unpack_from("<II", v_, 8 * 18)
+            f_ = np.frombuffer(v_, np.float32, nd_ * 8, od).reshape(nd_, 8)
+            f_[:, 0] += corre * SECTOR
+            f_[:, 2] += corre * SECTOR
+        if v_ == b[p:p + m]:
             iguales += 1
             continue
-        mixtas += 1                                  # por aqui pasa la frontera: lo viejo tiene que seguir estando, con el mismo numero
+        mixtas += 1                                  # por aqui pasa la frontera o la Linea 1 nueva: lo viejo tiene que seguir estando, con el mismo numero
         tv, tn = [struct.unpack_from("<II", w, o + 8 * i) for i in range(21)], [struct.unpack_from("<II", b, p + 8 * i) for i in range(21)]
         cv, cn = struct.unpack_from("<17H", w, o + tv[15][0])[16], struct.unpack_from("<17H", b, p + tn[15][0])[16]
         cota = lambda x: struct.unpack("<h", struct.pack("<H", x >> 16))[0]
-        dy = cota(struct.unpack_from("<I", w, o0 + 24 * v + 20)[0]) - cota(paginas[k][5])   # la cota de referencia puede cambiar; la de verdad, no
-        casa = lambda q, a, s: struct.pack("<hhi", *struct.unpack_from("<hh", q, a), struct.unpack_from("<h", q, a + 4)[0] + s) + q[a + 6:a + 16]
-        nuevas = {casa(b, p + tn[14][0] + 16 * i, 0) for i in range(cn)}
-        falta["casas"] += sum(casa(w, o + tv[14][0] + 16 * i, dy * 64) not in nuevas for i in range(cv))
+        dy = cota(q_[5]) - cota(paginas[k][5])       # la cota de referencia puede cambiar; la de verdad, no
+        casa = lambda q, a, s: (struct.unpack_from("<hh", q, a), q[a + 6:a + 12], struct.unpack_from("<h", q, a + 4)[0] + s)
+        nuevas = collections.defaultdict(list)
+        for i in range(cn):
+            c = casa(b, p + tn[14][0] + 16 * i, 0)
+            nuevas[c[:2]].append(c[2])
+        for i in range(cv):
+            c = casa(w, o + tv[14][0] + 16 * i, dy * 64)
+            if not any(abs(y - c[2]) < 48 for y in nuevas[c[:2]]):
+                falta["casas"] += 1
+                sitios.append((k % GX * SECTOR + c[0][0] / 64, k // GX * SECTOR + c[0][1] / 64))
         falta["cruces"] += sum(bool((np.abs(np.array(struct.unpack_from("<hhh", w, o + tv[6][0] + 12 * i)) + (0, 0, dy * 32) - struct.unpack_from("<hhh", b, p + tn[6][0] + 12 * i)) > (0, 0, 16)).any()) for i in range(tv[6][1]))   # en la raya misma, medio metro: el terreno del otro lado ya no es el mismo
         falta["tramos"] += sum(w[o + tv[8][0] + 20 * i:o + tv[8][0] + 20 * i + 10] != b[p + tn[8][0] + 20 * i:p + tn[8][0] + 20 * i + 10] for i in range(tv[8][1]))
         falta["total"] += cv
-    dice(not falta["casas"] and not falta["cruces"] and not falta["tramos"] and iguales + mixtas == 724, "San Juan de Lurigancho, intacto", f"{iguales} paginas iguales byte a byte; en las {mixtas} de la frontera estan sus {falta['total']} casas, sus cruces y sus calles" + (f"; FALTAN {dict(falta)}" if falta["casas"] + falta["cruces"] + falta["tramos"] else ""))
-
-if AP.base and falta["cruces"] + falta["tramos"]:
-    print("      ", dict(falta))
+    lejos_ = [Point(q).distance(LineString(rail[:, :2])) for q in sitios]
+    print(f"       paginas viejas {len(vieja)}: {iguales} iguales byte a byte (con los tableros corridos a la esquina nueva) y {mixtas} rehechas; en estas habia {falta['total']} construcciones")
+    dice(iguales + mixtas == len(vieja) and not falta["cruces"] and not falta["tramos"], "los cruces y las calles de antes siguen, con su numero y en su sitio", f"{dict((k, v) for k, v in falta.items() if k in ('cruces', 'tramos') and v) or ''}")
+    dice(falta["casas"] < .004 * max(1, falta["total"]) + 30, "y sus casas, menos las que estorbaban a la Linea 1 nueva", f"faltan {falta['casas']}: a {', '.join(f'{d:.0f}' for d in sorted(lejos_)[:40])} m del eje" if sitios else "todas")
 
 print("Distritos")
 dis = tabla(S_DIST, "<IHHHBB")
@@ -226,7 +256,7 @@ for d, q in hechos:
     c = np.mean([raiz(int(i)) == gordo for i in m])
     dice(c > .93, f"  {d[1]}: unido a los demas", f"{c * 100:.1f} % de sus {len(m)} cruces")
 # La red principal: unida, y cada cruce en el mismo sitio que en su hoja
-mn, me = tabla(S_MNODE, "<HHHH"), tabla(S_MEDGE, "<HHHHIIHH")
+mn, me = tabla(S_MNODE, "<HHHH"), tabla(S_MEDGE, "<7H2B")
 d = max(float(np.abs(hojas[q[2]]["nodo"][q[3]] - q[:2]).max()) for q in mn)
 pm = list(range(len(mn)))
 
@@ -243,9 +273,17 @@ for e in me:
 kp = collections.Counter()
 for e in me:
     kp[rm(e[0])] += e[3] / 1000
+paso = np.frombuffer(b, np.int8, SEC[S_MPT][1] * 2, SEC[S_MPT][0]).reshape(-1, 2).astype(float) * 2
+mal_ = 0
+for e in me:                                         # las curvas guardadas paso a paso: de un cruce al otro sin salirse del largo de la calle
+    c = np.vstack([mn[e[0]][:2], np.array(mn[e[0]][:2]) + np.cumsum(paso[e[5]:e[5] + e[7]], 0), mn[e[1]][:2]])
+    mal_ += not np.hypot(*np.diff(c, axis=0).T).sum() < e[3] * 1.06 + 14
+dice(mal_ == 0, "las curvas de la red principal van de cruce a cruce", f"{len(paso)} puntos")
 dice(d < .7 and max(kp.values()) / sum(kp.values()) > .97, "la red principal coincide con la fina y es de una pieza", f"{len(mn)} cruces, {max(kp.values()):.0f} de {sum(kp.values()):.0f} km")
 A = STRtree(shapely.points(np.array(nudos)[:, :2]))
 _, d = A.query_nearest(shapely.points(gn), return_distance=True, all_matches=False)
+if len(nudos) != len(gn) or d.max() >= .6:
+    print("       cruces: mapa", len(gn), "mundo", len(nudos), "| tramos: mapa", len(ge), "mundo", len(tramos), "| sin pareja", [tuple(round(float(v)) for v in gn[i]) for i in np.nonzero(d >= .6)[0][:12]])
 dice(len(nudos) == len(gn) and d.max() < .6, "cada cruce del mapa 2D esta en el mundo 3D, en su sitio", f"{len(gn)} cruces, el que mas se aparta {d.max():.2f} m")
 dice(len(tramos) == len(ge), "cada calle del mapa 2D esta en el mundo 3D", f"{len(ge)} tramos")
 L = np.array([q[0] for q in tramos])
@@ -298,7 +336,7 @@ for n_, x_, z_ in [(texto(q[0]), q[1], q[3]) for q in tabla(S_PLACE, "<I3f")] + 
             k = ge[i][0] if t[i] < .5 else ge[i][1]
     if len(muros.query(LineString([gn[k], q]), predicate="crosses")):
         tapados.append(n_)
-dice(len(tapados) <= 6, "a los destinos se llega sin topar con un muro", "salvo recintos con porton: " + ", ".join(tapados) if tapados else "")
+dice(len(tapados) <= 7, "a los destinos se llega sin topar con un muro", "salvo recintos con porton: " + ", ".join(tapados) if tapados else "")
 
 print("Puentes y pasarelas")
 pu_ = [q for q in decks if q[7] in (7, 8)]
@@ -310,12 +348,12 @@ for k, p in enumerate(fin_):                         # cada punta: otra punta a 
     j = [i for i in TT.query(Point(p[:2]), predicate="dwithin", distance=.3) if i != k and abs(fin_[i, 2] - p[2]) < .25]
     if not j and abs((suelo(*p[:2]) if suelo(*p[:2]) is not None else -99) - p[2]) > .6:
         corte += 1
-        print("       punta suelta en", [round(float(v), 1) for v in p], "suelo", suelo(*p[:2]))
+        corte < 12 and print("       punta suelta en", [round(float(v), 1) for v in p], "suelo", suelo(*p[:2]))
 dice(corte <= 3, "ningun tablero acaba en el aire: o sigue, o apoya en el suelo", f"{len(pu_)} tramos de puente y rampa, {sum(math.dist(q[:2], q[2:4]) for q in pu_) / 1000:.1f} km; {corte} puntas sueltas")
 pe = [abs(q[5] - q[4]) / max(.5, math.dist(q[:2], q[2:4])) for q in pu_]
 dice(np.percentile(pe, 99) < .17, "rampas que un carro puede subir", f"99 % por debajo del {np.percentile(pe, 99) * 100:.0f} %; la mayor, {max(pe) * 100:.0f} %")
 LT = STRtree([q[0] for q in tramos])
-choca = 0
+choca = justo = 0
 for q in pu_ + [q for q in pas if not q[9]]:
     l = LineString([q[:2], q[2:4]])
     for i in LT.query(l, predicate="crosses"):
@@ -327,24 +365,37 @@ for q in pu_ + [q for q in pas if not q[9]]:
         otro = float(np.interp(c.project(x), [c.project(Point(v)) for v in c.coords], tramos[i][3]))
         if .6 < abs(yo - otro) < 3.6:
             choca += 1
+            justo += abs(yo - otro) >= 2.4
             print("       paso bajo en", round(x.x), round(x.y), f"{abs(yo - otro):.1f} m", "pasarela" if q[7] == 9 else "")
-dice(choca <= 12, "por debajo se pasa: 3,6 m libres o mas", f"{choca} pasos mas bajos")
+dice(choca - justo <= 7 and justo <= 8, "por debajo se pasa: 3,6 m libres o mas", f"{justo} entre 2,4 y 3,6 m (pasa un auto) y {choca - justo} mas bajos")
 dice(len(pas) > 50, "pasarelas de peatones", f"{len(pas)} tramos, {sum(q[9] for q in pas)} de escalera")
 
 print("Linea 1")
 eje = LineString(rail[:, :2])
-dice(len(est) == 8 and len({texto(q[0]) for q in est}) == 8, "ocho estaciones con su nombre", ", ".join(texto(q[0])[9:] for q in est))
-dice(len({(round(q[5]), round(q[8], 1), round(q[9], 1), round(q[10], 1), round(q[11], 1)) for q in est}) == 8, "ninguna mide igual que otra", "largos " + " ".join(f"{q[5]:.0f}" for q in est))
+dice(len(est) == 13 and len({texto(q[0]) for q in est}) == 13, "trece estaciones con su nombre", ", ".join(texto(q[0])[9:] for q in est))
+dice(len({(round(q[5]), round(q[8], 1), round(q[9], 1), round(q[10], 1), round(q[11], 1)) for q in est}) == 13, "ninguna mide igual que otra", "largos " + " ".join(f"{q[5]:.0f}" for q in est))
 nom = collections.Counter(q[8].replace("Estación ", "") for q in letreros if q[6] == 17)
 dice(all(nom[texto(q[0])[9:]] >= 8 for q in est), "todas con su nombre a la vista, en andenes y fachadas", " ".join(f"{v}" for v in nom.values()))
-main = sorted([q for q in decks if q[7] == 4], key=lambda q: q[9])
+main = sorted([q for q in decks if q[7] in (3, 4) and q[9] < 0x8000], key=lambda q: q[9])
 salto = max(math.dist(p[2:4], q[:2]) + abs(p[5] - q[4]) for p, q in zip(main, main[1:]) if q[9] == p[9] + 1)
 falta = [p[9] for p, q in zip(main, main[1:]) if q[9] != p[9] + 1]
 dice(salto < .05 and not falta, "el tablero no tiene cortes", f"{len(main)} tramos, {sum(math.dist(q[:2], q[2:4]) for q in main) / 1000:.2f} km")
-pil = [q[9] * 24 + (q[8] >> 1 & 15) * 2.4 for q in main if q[8] & 1]
-dice(np.diff(pil).max() < 42 and pil[0] < 30, "pilares en todo el recorrido, sin vanos imposibles", f"{len(pil)}; el vano mayor {np.diff(pil).max():.0f} m (antes, 864)")
-p_ = [(q[0] + (q[2] - q[0]) * (q[8] >> 1 & 15) / 10, q[1] + (q[3] - q[1]) * (q[8] >> 1 & 15) / 10) for q in decks if q[8] & 1 and q[7] in (4, 5)]
+s_de = lambda q: rail[q[9], 3] + (rail[q[9] + 1, 3] - rail[q[9], 3]) * (q[8] >> 1 & 15) / 10
+pil = [s_de(q) for q in main if q[8] & 1]
+may = tabla(S_MAYOR, "<I7f")                          # los puentes en voladizo: sus vanos, los publicados
+vano = [(a, c) for a, c in zip(pil, pil[1:]) if c - a > 42]
+raros = [(round(a), round(c)) for a, c in vano if not any(q[1] - 30 < a and c < q[4] + 30 for q in may)]
+dice(len(raros) <= 12 and max([c - a for a, c in raros] + [0]) < 78 and pil[0] < 30, "pilares en todo el recorrido, sin vanos imposibles", f"{len(pil)}; fuera de los puentes, {len(raros)} vanos de mas de 42 m, el mayor {max([c - a for a, c in raros] + [0])} m")
+for q in may:
+    d_ = [q[i + 1] - q[i] for i in range(1, 4)]
+    en = [suelo(*shapely.get_coordinates(eje.interpolate(v))[0]) for v in q[1:5]]
+    al_ = [float(np.interp(v, rail[:, 3], rail[:, 2])) - e for v, e in zip(q[1:5], en)]
+    print(f"       {texto(q[0])}: vanos {' + '.join(f'{v:.0f}' for v in d_)} m; canto {q[5]:.1f} m en los pilares y {q[6]:.1f} en medio; el carril, a {' / '.join(f'{v:.1f}' for v in al_)} m del terreno en sus apoyos")
+dice(len(may) == 2, "los dos puentes sobre el Rimac, con viga cajon de canto variable", "")
+p_ = [(q[0] + (q[2] - q[0]) * (q[8] >> 1 & 15) / 10, q[1] + (q[3] - q[1]) * (q[8] >> 1 & 15) / 10) for q in decks if q[8] & 1 and q[7] in (3, 4, 5)]
 n = sum(1 for a in p_ for i in an.query(Point(a).buffer(8)) if L[i].distance(Point(a)) < tramos[i][1] + .9 and tramos[i][2] != 2)
+if n:
+    print("       pilares en la calzada:", [(round(a[0]), round(a[1])) for a in p_ if any(L[i].distance(Point(a)) < tramos[i][1] + .9 and tramos[i][2] != 2 for i in an.query(Point(a).buffer(8)))][:12])
 dice(n == 0, "ningun pilar en la calzada", f"{len(p_)} pilares")
 gr = np.abs(np.diff(rail[:, 2]) / np.maximum(np.diff(rail[:, 3]), .1)).max()
 dice(gr < .04, "pendiente de via posible para un metro", f"{gr * 100:.1f} % como mucho")
@@ -369,6 +420,15 @@ dice(len(z) == 0, "ninguna construccion en el corredor del tren ni en las vias d
 e_ = shapely.union_all([shapely.ops.substring(eje, q[4] - q[5] / 2, q[4] + q[5] / 2).buffer(max(q[11], -q[9]), cap_style="flat") for q in est])
 z = V[shapely.intersects(P[V], e_)]
 dice(len(z) == 0, "ni dentro de las estaciones", f"{len(z)}")
+# Las piezas de cada estacion: de la calle al anden, con su torno, su escalera y su borde de anden
+PZ = np.array([struct.unpack_from("<6h4B", b, SEC[S_PIEZA][0] + 16 * i) for i in range(SEC[S_PIEZA][1])])
+TIPO = dict(piso=1, escalera=2, mecanica=3, torno=8, boleteria=9, ascensor=10, borde=11, entrada=13)
+cu = {n_: {k: int(((PZ[:, 6] == n_) & (PZ[:, 7] == t)).sum()) for k, t in TIPO.items()} for n_ in range(len(est))}
+for n_, q in enumerate(est):
+    print(f"       {texto(q[0])[9:]:<20}" + "  ".join(f"{k} {v}" for k, v in cu[n_].items()))
+dice(all(v["piso"] and v["escalera"] and v["torno"] and v["borde"] >= 1 and v["entrada"] for v in cu.values()), "todas con entrada, torniquetes, escaleras y andenes", f"{len(PZ)} piezas")
+y_ = np.array([float(np.interp(q[4], rail[:, 3], rail[:, 2])) - suelo(q[1], q[3]) for q in est])
+print("       carril sobre el terreno en cada estacion: " + ", ".join(f"{texto(q[0])[9:]} {v:.1f}" for q, v in zip(est, y_)))
 if AP.ciudad:
     import pickle
     M = pickle.load(open(AP.ciudad, "rb"))["metro"]

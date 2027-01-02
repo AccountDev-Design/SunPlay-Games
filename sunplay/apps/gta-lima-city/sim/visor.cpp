@@ -66,14 +66,14 @@ int main(int c, char** v) {
       s.update(cam.eye, {}, norm(cam.at - cam.eye), g, 0);
       for (int k = 0; k < 40 && s.step(); ++k) {}
       g.beginFrame(cam), view.draw(g, cam, p), view.flush(g);
-      if (i > 60 && s.settled() && !s.obra.pending) break;
+      if (i > 110 && s.settled() && !s.obra.pending) break;
     }
     if (nm[0] == 'a') for (int j = -6; j <= 6; ++j) { for (int k = -10; k <= 10; ++k) printf("%2d ", vi::mundo->cell(cam.at.x + (float)k * 2.25f, cam.at.z + (float)j * 2.25f)); puts(""); }   // clases del suelo alrededor
     if (nm[0] == 'a') for (int k = 0; k < vi::kPages; ++k) if (const vi::Page& P = vi::mundo->slot(k); P.sector >= 0) for (int q = 0; q < P.ncasa; ++q) { const vi::Building bb = vi::mundo->casa(vi::Mundo::casaId(k, q)); if (hypotf(bb.x - cam.at.x, bb.z - cam.at.z) < 22) printf("casa %d: %.1f %.1f %.1f de %.1f x %.1f, pisos %d, estilo %d, look %d\n", q, bb.x, bb.y, bb.z, bb.w_, bb.d_, bb.floors, (int)bb.style, bb.look); }
     g.endScene(), g.geometry(0), g.geometry(1), g.raster(0);
     const GfxStats st = g.stats();
-    printf("%-14s %3d vueltas | edificios %d ocultos %d detalle %d objetos %d arboles %d sprites %d trozos %d | obj %d tapados %d tris %d perdidos %d verts %d | cerca %u KB detalle %u KB lejos %u KB tarde %d\n", nm, i, view.stats.buildings, view.stats.hidden, view.stats.details,
-           view.stats.props, view.stats.trees, view.stats.sprites, view.stats.sectors, st.objects, st.occluded, st.trisOut, st.trisDropped, st.verts, s.obra.nearTop.load() >> 10, s.obra.detailTop.load() >> 10, s.obra.farUsed.load() >> 10, s.obra.late.load());
+    printf("%-14s %3d vueltas | edificios %d ocultos %d detalle %d objetos %d arboles %d sprites %d trozos %d | obj %d tapados %d tris %d perdidos %d verts %d | cerca %u KB detalle %u KB lejos %u KB tarde %d usado %u %u\n", nm, i, view.stats.buildings, view.stats.hidden, view.stats.details,
+           view.stats.props, view.stats.trees, view.stats.sprites, view.stats.sectors, st.objects, st.occluded, st.trisOut, st.trisDropped, st.verts, s.obra.nearTop.load() >> 10, s.obra.detailTop.load() >> 10, s.obra.farUsed.load() >> 10, s.obra.late.load(), s.obra.nearUsed.load() >> 10, s.obra.detailUsed.load() >> 10);
     const std::string out = std::string(v[2]) + "/" + nm + ".ppm";
     FILE* o = fopen(out.c_str(), "wb");
     if (!o) return 1;

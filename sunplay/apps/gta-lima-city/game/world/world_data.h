@@ -56,7 +56,7 @@ struct WorldData {
   const WChunk* donde = nullptr;                 // donde esta cada hoja en la unidad
   const WMNode* mnode = nullptr;                 // red principal: con ella se va a cualquier parte, este o no cargada su hoja
   const WMEdge* medge = nullptr;
-  const WMPt* mpt = nullptr;
+  const WMPaso* mpt = nullptr;
   const uint16_t *mfirst = nullptr, *madj = nullptr;
   const WPoi* poi = nullptr;
   const WPlace* place = nullptr;

@@ -9,7 +9,7 @@ class Mesher {
  public:
   static constexpr int kMax = 2200;
   bool create();                                 // reserva la mesa de trabajo (PSRAM)
-  void begin(const MatRef* m) { mat_ = m, n_ = 0, dropped = 0, cola = false, shade = 1, street = -1e6f, c_ = 1, s_ = 0, o_ = {}; }
+  void begin(const MatRef* m) { mat_ = m, n_ = 0, dropped = 0, cola = junto = false, shade = 1, street = -1e6f, c_ = 1, s_ = 0, o_ = {}; }
   struct Q { V3 p[4]; int16_t uv[4][2]; uint8_t ao[4], mt, face, cola; };
   // A partir de aqui, lo que se anade esta en los ejes de ese edificio; `at`: origen de la malla en el mundo
   void frame(const Building& b, V3 at) { c_ = b.c, s_ = b.s, o_ = V3{b.x, 0, b.z} - at; }
@@ -19,6 +19,7 @@ class Mesher {
   void tri(Mt m, V3 a, V3 b, V3 c, const uint8_t ao[3]) { const uint8_t k[4] = {ao[0], ao[1], ao[2], ao[2]}; const V2 t[4] = {}; quad(m, a, b, c, c, t, k); }
   void box(Mt m, V3 lo, V3 hi, float rep = 0, unsigned skip = 0);  // caras: 1 +X, 2 -X, 4 +Y, 8 -Y, 16 +Z, 32 -Z
   float shade = 1;                               // multiplica la luz ambiental de lo que se anade
+  bool junto = false;                            // un trozo lejano: grupos grandes, sin partirlos por cercania. Se ve entero o no se ve
   bool cola = false;                             // lo que se anade se pinta al final de todo: a igual profundidad, gana lo demas
   float street = -1e6f;                          // cota de la acera: cerca del suelo llega menos cielo
   uint32_t finish(uint8_t* out, uint32_t room, Mesh& mesh);  // bytes usados, 0 si no cabe

@@ -1,0 +1,29 @@
+elemento,largo_m,largo_anden_m,ancho_m,entradas,escaleras,mecanicas,ascensores,torniquetes,estado,verificacion
+Estación Bayóvar,118,109,6.6 y 6.2,1,3,1,0,11,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Santa Rosa,123,101,9.6 y 8.2,2,5,1,1,11,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación San Martín,141,115,9.5 y 6.0,2,4,1,1,14,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación San Carlos,118,105,7.8 y 6.2,1,2,2,2,15,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Los Postes,126,121,6.4 y 9.3,2,2,1,1,15,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Los Jardines,148,113,5.3 y 5.3,2,4,2,1,14,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Pirámide del Sol,126,118,10.2 y 6.2,2,3,2,1,14,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Caja de Agua,124,118,4.4 y 4.4,1,4,4,2,34,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; dos niveles, accesos y boleteria abajo: Wikipedia; medidas interiores y altura de la cubierta: estimadas"
+Estación Presbítero Maestro,120,113,4.9 y 5.2,1,6,2,2,16,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; dos niveles, accesos y boleteria abajo: Wikipedia; medidas interiores y altura de la cubierta: estimadas"
+Estación El Ángel,127,117,6.8 y 10.0,1,5,2,2,17,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; dos niveles, accesos y boleteria abajo: Wikipedia; medidas interiores y altura de la cubierta: estimadas"
+Estación Miguel Grau,120,118,4.7 y 4.5,3,8,2,2,28,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; tres niveles y accesos sur y nuevo (2019): Wikipedia; andenes en el nivel 3: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+Estación Gamarra,110,106,5.0 y 4.3,2,6,6,2,17,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; accesos norte y sur (2019): Wikipedia; medidas interiores y altura de la cubierta: estimadas"
+Estación Arriola,124,110,7.7 y 7.4,1,6,6,2,17,6 revisado,"sitio, largo, andenes, cubierta, escaleras y ascensores: OpenStreetMap; medidas interiores y altura de la cubierta: estimadas"
+"Viaducto principal, de Bayóvar a Arriola",16529,,9.2,,,,,,6 revisado,"trazado: OpenStreetMap; cabezal de 7,5 x 1,7 x 1,5 m: publicado; altura: de plano en los puentes, gálibo de OpenStreetMap en Grau, Gamarra y Arriola, y estimada en lo demas"
+Puente Rímac,240,,8.6,,,,,,6 revisado,"vanos de 65, 110 y 65 m y canto de la viga: publicados (ULMA Construction; Pfleiderer, UPC 2014)"
+Puente Huáscar,274,,8.6,,,,,,6 revisado,"vanos de 75, 124 y 75 m y canto de la viga: publicados (ULMA Construction; Pfleiderer, UPC 2014)"
+Pilares,665,,,,,,,,5 construido,"uno por vano de 24 m, y los dobles de los dos puentes; el sitio exacto de cada uno no consta en los datos: estimado"
+Cola de vía al norte de Bayóvar,287,,9.2,,,,,,6 revisado,trazado: OpenStreetMap
+Ramal de bajada al patio,483,,5.0,,,,,,6 revisado,"trazado: OpenStreetMap; rasante: estimada, menos del 4 %"
+"Patio de Bayóvar, vía 2",359,,,,,,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 3",331,,,,,,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 4",307,,,,,,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 5",280,,,,,,,,6 revisado,trazado: OpenStreetMap
+"Patio de Bayóvar, vía 6",233,,,,,,,,6 revisado,trazado: OpenStreetMap
+Tren Alstom Metropolis 9000,102,,2.71,,,,,,5 construido,"medidas, seis coches y colores blanco y verde: publicados; forma del frente y puertas: estimadas"
+Tren AnsaldoBreda MB-300,107,,2.85,,,,,,5 construido,"medidas, seis coches y color rojo: publicados; lo demas, estimado"
+Catenaria,,,,,,,,,5 construido,"aerea, 1500 V: publicado; postes: estimados"
+Edificios e instalaciones del patio,,,,,,,,,2 identificado,"hay edificios en los datos, sin decir cual es cual"

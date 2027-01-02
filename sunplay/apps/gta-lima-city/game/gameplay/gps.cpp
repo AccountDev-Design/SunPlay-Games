@@ -192,10 +192,11 @@ int Gps::puntos(int u, uint32_t e, Pt* out, int max, uint32_t& nombre) const {
   if (e & kMain) {
     const WMEdge& E = w_->medge[e & ~kMain];
     nombre = E.name;
-    const WMPt* p = w_->mpt + (E.pts & 0xFFFFFF);
-    const int k = std::min<int>((int)(E.pts >> 24), max);
+    const WMPaso* p = w_->mpt + E.pts;
+    const int n = (int)E.npt, k = std::min<int>(n, max);
     const bool alreves = w_->crucePrincipal(E.a) == u;   // guardados de a hacia b
-    for (int i = 0; i < k; ++i) { const WMPt& q = p[alreves ? (int)(E.pts >> 24) - 1 - i : i]; out[i] = {(float)q.x, (float)q.z}; }
+    float x = w_->mnode[E.a].x, z = w_->mnode[E.a].z;
+    for (int i = 0; i < n; ++i) { x += (float)p[i].x * kPasoRed, z += (float)p[i].z * kPasoRed; if (const int j = alreves ? n - 1 - i : i; j < k) out[j] = {x, z}; }
     return k;
   }
   const Hoja& h = w_->hoja[e >> 24];

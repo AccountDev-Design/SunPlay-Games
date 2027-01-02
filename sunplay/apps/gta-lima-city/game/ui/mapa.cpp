@@ -197,9 +197,11 @@ void Mapa::calles(const Lienzo& l, const WorldData& w, const Vista& v) {
         if (std::min(a.x, b.x) - r > v.x + hw || std::max(a.x, b.x) + r < v.x - hw || std::min(a.z, b.z) - r > v.z + hh || std::max(a.z, b.z) + r < v.z - hh) continue;
         const float ancho = std::max(kVia[c].min, (float)(E.flags >> 3) / v.mpp);
         float ax = v.X(a.x), ay = v.Y(a.z);
-        const WMPt* p = w.mpt + (E.pts & 0xFFFFFF);
-        for (int k = 0, n = (int)(E.pts >> 24); k <= n; ++k) {
-          const float bx = v.X(k < n ? p[k].x : b.x), by = v.Y(k < n ? p[k].z : b.z);
+        const WMPaso* p = w.mpt + E.pts;
+        float px = a.x, pz = a.z;
+        for (int k = 0, n = (int)E.npt; k <= n; ++k) {
+          if (k < n) px += (float)p[k].x * kPasoRed, pz += (float)p[k].z * kPasoRed;
+          const float bx = v.X(k < n ? px : b.x), by = v.Y(k < n ? pz : b.z);
           l.trazo(ax, ay, bx, by, pasada ? ancho : ancho + 1.8f, pasada ? kVia[c].c : kBorde), ax = bx, ay = by;
         }
       }

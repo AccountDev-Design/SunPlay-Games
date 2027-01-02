@@ -48,7 +48,7 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   // Rotulos y luces, delante: a igual profundidad gana lo primero que se dibuja. Los materiales con muchas caras se
   // separan por orientacion: lo que da la espalda se descarta de golpe
   // Los tableros de la autopista, antes que las rampas y que el terreno que tapan: asi no se pinta dos veces
-  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)q.cola << 28 | (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt + 2) << 19 | (uint32_t)(per[q.mt] >= 14 ? q.face : 7) << 16 | i; };
+  auto key = [&](uint16_t i) { const Q& q = q_[i]; return (uint32_t)q.cola << 28 | (uint32_t)(q.mt < MT_SHOP) << 27 | (uint32_t)(q.mt + 2) << 19 | (uint32_t)(per[q.mt] >= (junto ? 28 : 14) ? q.face : 7) << 16 | i; };
   // Dentro de cada material, por casillas de 20 m en zigzag: los grupos salen compactos y lo que queda fuera de la vista se descarta entero. Sin esto, las
   // piezas de una estacion iban mezcladas de punta a punta y habia que transformarlas todas
   auto zona = [&](uint16_t i) { const V3& p = q_[i].p[0]; const int z = (int)clampf((p.z + 160) * .05f, 0, 15), x = (int)clampf((p.x + 160) * .05f, 0, 15); return z << 4 | (z & 1 ? 15 - x : x); };
@@ -68,7 +68,7 @@ uint32_t Mesher::finish(uint8_t* out, uint32_t room, Mesh& mesh) {
   auto fin = [&](int i) {
     const V3& p = q_[order_[i]].p[0];
     int e = i + 1;
-    for (; e < n_ && group(e) == group(i) && e - i < 48; ++e) if (const V3& q = q_[order_[e]].p[0]; e - i >= 6 && (fabsf(q.x - p.x) > 24 || fabsf(q.z - p.z) > 24)) break;
+    for (; e < n_ && group(e) == group(i) && e - i < (junto ? 63 : 48); ++e) if (const V3& q = q_[order_[e]].p[0]; !junto && e - i >= 6 && (fabsf(q.x - p.x) > 24 || fabsf(q.z - p.z) > 24)) break;
     return e;
   };
   int ncl = 0;
@@ -677,7 +677,7 @@ static void catedral(Mesher& m, const Building& b, bool near) {
   Box q[kMaxBoxes];
   const int n = layout(b, q);
   const float y = b.y;
-  const Mt w = (b.look & 7) == 0 ? MT_BASE : colorCentro(b);
+  const Mt w = colorCentro(b);
   m.street = y;
   for (int i = 0; i < n; ++i) cuerpo(m, b, q[i], w, w, 5);
   if (n < 5) return;
@@ -771,6 +771,46 @@ static void galeria(Mesher& m, const Building& b, bool near) {   // Gamarra: tod
   parapet(m, k, MT_WHITE, .9f, .15f);
   m.box(MT_TANQUE, {-W * .3f, T, -D * .2f}, {-W * .3f + 1.3f, T + 1.6f, -D * .2f + 1.3f}, 0, 8);
 }
+// Monumentos de las plazas y la cruz del cerro. Sitio: dato abierto; forma a grandes rasgos y altura estimada. look: 0 columna, 1 ecuestre, 2 cruz, 3 fuente
+static void monumento(Mesher& m, const Building& b, bool near) {
+  const float y = b.y, H = buildingHeight(b), w = minF2(b.w_, b.d_) / 2;
+  m.street = y;
+  auto anillo = [&](Mt t, float r0, float h0, float r1, float h1, int n = 8) {   // tronco de cono
+    for (int i = 0; i < n; ++i) { const float a = 2 * PI * (float)i / (float)n, c = 2 * PI * (float)(i + 1) / (float)n; m.quad(t, {sinF(a) * r0, y + h0, cosF(a) * r0}, {sinF(c) * r0, y + h0, cosF(c) * r0}, {sinF(c) * r1, y + h1, cosF(c) * r1}, {sinF(a) * r1, y + h1, cosF(a) * r1}, {0, (h1 - h0) / 2}, {1, (h1 - h0) / 2}, {1, 0}, {0, 0}); }
+  };
+  auto caja = [&](Mt t, float u, float h0, float h1, float v = 0) { m.box(t, {-u, y + h0, -(v > 0 ? v : u)}, {u, y + h1, v > 0 ? v : u}, 2, 8); };
+  if (b.look == 3) {                             // la fuente de bronce de la Plaza Mayor: pila de piedra, dos tazas y el angel de la fama
+    anillo(MT_BASE, w, -1, w, .75f, 12), anillo(MT_BASE, w, .75f, w - .5f, .75f, 12), anillo(MT_WATER, w - .5f, .55f, .1f, .55f, 12);
+    anillo(MT_DARK, .7f, .5f, .35f, H * .36f), anillo(MT_DARK, .4f, H * .34f, 2.1f, H * .40f, 10), anillo(MT_WATER, 2.1f, H * .40f, .2f, H * .40f, 10);
+    anillo(MT_DARK, .32f, H * .40f, .24f, H * .66f), anillo(MT_DARK, .3f, H * .64f, 1.2f, H * .69f, 10), anillo(MT_WATER, 1.2f, H * .69f, .1f, H * .69f, 10);
+    anillo(MT_DARK, .2f, H * .69f, .26f, H * .84f, 6), anillo(MT_DARK, .26f, H * .84f, .05f, H, 6);
+    if (near) for (int i = 0; i < 4; ++i) { const float a = PI / 4 + PI / 2 * (float)i, c = cosF(a) * (w - 1.2f), s = sinF(a) * (w - 1.2f); m.box(MT_DARK, {s - .22f, y + .5f, c - .22f}, {s + .22f, y + 1.5f, c + .22f}, 0, 8); }
+    return;
+  }
+  for (int i = 0; i < 3; ++i) caja(MT_BASE, w - .7f * (float)i, i ? .35f * (float)i : -2.f, .35f * (float)(i + 1));   // gradas
+  if (b.look == 2) {                             // cruz del cerro San Cristobal, con sus luces
+    caja(MT_WHITE, w * .55f, 1, 4);
+    const float h = H * .66f;
+    caja(MT_GREY, .9f, 4, H), m.box(MT_GREY, {-H * .24f, y + h, -.8f}, {H * .24f, y + h + 1.8f, .8f}, 2);
+    for (float s : {.92f, -.92f}) for (float q = 5; q < H; q += 2.4f) { const float d = .3f; if (s > 0) m.quad(MT_LAMP, {-d, y + q, s}, {d, y + q, s}, {d, y + q + .6f, s}, {-d, y + q + .6f, s}); else m.quad(MT_LAMP, {d, y + q, s}, {-d, y + q, s}, {-d, y + q + .6f, s}, {d, y + q + .6f, s}); }
+    return;
+  }
+  const bool caballo = b.look == 1;
+  const float p = caballo ? H * .62f : 5.f;
+  if (caballo) caja(MT_WHITE, 1.5f, 1, p, 2.4f), caja(MT_BASE, 1.75f, p - .5f, p, 2.65f), caja(MT_BASE, 2.1f, 1, 2.1f, 3.f);
+  else caja(MT_WHITE, w * .42f, 1, p), caja(MT_BASE, w * .5f, p - .5f, p);
+  if (caballo) {                                 // el jinete de bronce
+    const float h = H - p, k = h / 4.2f;
+    for (float x : {-.42f, .42f}) for (float z : {-1.25f, 1.1f}) m.box(MT_DARK, {x * k - .13f, y + p, z * k - .13f}, {x * k + .13f, y + p + 1.35f * k, z * k + .13f}, 0, 8 | 4);
+    m.box(MT_DARK, {-.52f * k, y + p + 1.3f * k, -1.45f * k}, {.52f * k, y + p + 2.25f * k, 1.4f * k}), m.box(MT_DARK, {-.26f * k, y + p + 2 * k, 1.15f * k}, {.26f * k, y + p + 3.1f * k, 1.75f * k}), m.box(MT_DARK, {-.22f * k, y + p + 2.7f * k, 1.6f * k}, {.22f * k, y + p + 3.15f * k, 2.35f * k});
+    m.box(MT_DARK, {-.34f * k, y + p + 2.2f * k, -.35f * k}, {.34f * k, y + p + 3.5f * k, .25f * k}), m.box(MT_DARK, {-.2f * k, y + p + 3.5f * k, -.22f * k}, {.2f * k, y + H, .2f * k}), m.box(MT_DARK, {.3f * k, y + p + 2.9f * k, 0}, {.5f * k, y + p + 3.2f * k, .95f * k});
+    return;
+  }
+  anillo(MT_WHITE, 1.05f, p, .85f, H - 4.2f, near ? 10 : 6), caja(MT_BASE, 1.25f, H - 4.3f, H - 3.7f);   // columna con su Victoria de bronce
+  anillo(MT_DARK, .5f, H - 3.7f, .3f, H - 1, 6), anillo(MT_DARK, .3f, H - 1, .05f, H - .2f, 6);
+  for (float s : {-1.f, 1.f}) m.quad(MT_DARK, {s * .2f, y + H - 2.6f, -.05f}, {s * 1.3f, y + H - 1.6f, -.25f}, {s * 1.4f, y + H - .6f, -.25f}, {s * .2f, y + H - 1.3f, -.05f}), m.quad(MT_DARK, {s * .2f, y + H - 1.3f, -.05f}, {s * 1.4f, y + H - .6f, -.25f}, {s * 1.3f, y + H - 1.6f, -.25f}, {s * .2f, y + H - 2.6f, -.05f});
+  if (near) for (int i = 0; i < 4; ++i) { const float a = PI / 2 * (float)i, c = cosF(a) * w * .62f, s = sinF(a) * w * .62f; m.box(MT_DARK, {s - .35f, y + 1, c - .35f}, {s + .35f, y + 3, c + .35f}, 0, 8); }
+}
 float chunkY(int sub) { return floorf(mundo->terrain(((float)(sub % kSectorsX) + .5f) * kSectorSize, ((float)(sub / kSectorsX) + .5f) * kSectorSize)); }
 int groupHouses(int sub, int g, int* out, int max) {
   const int big = Mundo::bigOf(sub), p = mundo->pageOf(big), q = Mundo::inBig(sub);
@@ -801,6 +841,7 @@ void buildGroup(Mesher& m, int sub, int g, V3 at, int lod) {
     else if (b.style == Style::Palacio) palacio(m, b, lod == 0);
     else if (b.style == Style::Acho) acho(m, b, lod == 0);
     else if (b.style == Style::Galeria) galeria(m, b, lod == 0);
+    else if (b.style == Style::Monumento) monumento(m, b, lod == 0);
     else buildBuilding(m, b, lod);
   }
 }
@@ -823,6 +864,7 @@ void buildFar(Mesher& m, int sub, V3 at) {
   if (!l) return;
   const int q = Mundo::inBig(sub), I = q % 4 * 3, J = q / 4 * 3;
   constexpr float F = Mundo::kFar;
+  m.junto = true;
   // Primero las casas y las avenidas, y al final el cerro. A 400 m un escalon de profundidad son 6 m y a 600, 14 (16 bits para todo el alcance): una casa y la ladera que
   // tiene detras caen en el mismo, y gana lo que se pinta antes. Con el cerro delante en la cola, la ladera se comia las casas y las calles que tiene al pie
   // Masas: cada una son varias casas pegadas, a su altura media. Sin suelo ni trasera: cuatro lados y techo

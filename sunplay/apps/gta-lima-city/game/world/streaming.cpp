@@ -232,6 +232,9 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
   if ((frame_ & 7) == 0 || !lejosN_) {
     const int R = (int)((reach + 60) / kBigSize) + 1;
     int have = 0;
+    // Las que ya no se ven se sueltan: pasados dos segundos, o en el acto si quedaron lejos (un viaje, un cambio de protagonista). Esperar los dos segundos dejaba sin sitio
+    // a las de la llegada, y por un momento faltaban cerros y barrios enteros en el horizonte
+    auto sobra = [&](const FarPage& f) { return f.sector >= 0 && f.state.load(std::memory_order_acquire) != LOADING && (f.used + 60 < frame_ || (f.used + 1 < frame_ && dist(p, f.sector) > reach + 700)); };
     for (int j = std::max(0, cj - R); j <= std::min(kBigZ - 1, cj + R); ++j)
       for (int i = std::max(0, ci - R); i <= std::min(kBigX - 1, ci + R); ++i) {
         const int s = j * kBigX + i;
@@ -240,12 +243,12 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
         if (d > reach + 60 || !W) continue;
         ++have;
         int at = -1, best = -1;
-        uint32_t old = frame_ - 60;
+        uint32_t old = 0xFFFFFFFF;
         for (int k = 0; k < vi::kLejos && at < 0; ++k) {
           const FarPage& f = lejos_[k];
           if (f.sector == s) at = k;
           else if (f.sector < 0) { if (best < 0 || lejos_[best].sector >= 0) best = k; }
-          else if (f.used < old && (best < 0 || lejos_[best].sector >= 0) && f.state.load(std::memory_order_acquire) != LOADING) old = f.used, best = k;
+          else if (f.used < old && (best < 0 || lejos_[best].sector >= 0) && sobra(f)) old = f.used, best = k;
         }
         if (at >= 0) {
           FarPage& f = lejos_[at];
@@ -264,7 +267,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
         }
         if (!(f.data = farArena_.alloc(W->farSize & 0xFFFF))) {   // sitio: el mas viejo de los que ya no se ven
           int o = -1;
-          for (int k = 0; k < vi::kLejos; ++k) if (lejos_[k].sector >= 0 && lejos_[k].used + 60 < frame_ && lejos_[k].state.load(std::memory_order_acquire) != LOADING && (o < 0 || lejos_[k].used < lejos_[o].used)) o = k;
+          for (int k = 0; k < vi::kLejos; ++k) if (sobra(lejos_[k]) && (o < 0 || lejos_[k].used < lejos_[o].used)) o = k;
           if (o >= 0 && obra.free()) mundo->dropFar(o), farArena_.free(lejos_[o].data), lejos_[o].sector = -1, lejos_[o].data = nullptr, lejos_[o].state.store(FREE, std::memory_order_release);
           continue;
         }

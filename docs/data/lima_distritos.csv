@@ -5,15 +5,16 @@ ubigeo,distrito,provincia,etapa,estado,km2_construidos,km2_oficiales_inei,km_de_
 150111,El Agustino,Lima,1,construido,13.38,12.54,244,164,496,11,22561,1298,13
 150118,Lurigancho-Chosica,Lima,1,construido,245.66,236.47,1202,447,638,56,151339,1958,64
 150137,Santa Anita,Lima,1,construido,10.67,10.69,271,215,483,4,19764,2681,28
-150101,Lima (Cercado de Lima),Lima,2,pendiente,,,,,,,,,
+150101,Lima (Cercado de Lima),Lima,2,construido,21.53,21.98,497,383,636,77,38227,11463,866
 150105,Breña,Lima,2,pendiente,,,,,,,,,
 150113,Jesús María,Lima,2,pendiente,,,,,,,,,
-150115,La Victoria,Lima,2,pendiente,,,,,,,,,
+150115,La Victoria,Lima,2,construido,9.13,8.74,240,208,348,22,20831,6269,200
 150116,Lince,Lima,2,pendiente,,,,,,,,,
 150120,Magdalena del Mar,Lima,2,pendiente,,,,,,,,,
 150121,Pueblo Libre,Lima,2,pendiente,,,,,,,,,
-150128,Rímac,Lima,2,pendiente,,,,,,,,,
+150128,Rímac,Lima,2,construido,12.15,11.87,207,143,341,30,28536,1678,89
 150134,San Luis,Lima,2,pendiente,,,,,,,,,
+150135,San Martín de Porres,Lima,2,construido,36.44,36.91,958,628,1080,55,89346,6492,13
 150136,San Miguel,Lima,2,pendiente,,,,,,,,,
 150104,Barranco,Lima,3,pendiente,,,,,,,,,
 150108,Chorrillos,Lima,3,pendiente,,,,,,,,,
@@ -29,7 +30,6 @@ ubigeo,distrito,provincia,etapa,estado,km2_construidos,km2_oficiales_inei,km_de_
 150112,Independencia,Lima,4,pendiente,,,,,,,,,
 150117,Los Olivos,Lima,4,pendiente,,,,,,,,,
 150125,Puente Piedra,Lima,4,pendiente,,,,,,,,,
-150135,San Martín de Porres,Lima,4,pendiente,,,,,,,,,
 150139,Santa Rosa,Lima,4,pendiente,,,,,,,,,
 150109,Cieneguilla,Lima,5,pendiente,,,,,,,,,
 150119,Lurín,Lima,5,pendiente,,,,,,,,,

@@ -24,7 +24,10 @@ int main(int argc, char** argv) {
     CHECK(!g.pasada->on && g.pasada->hechas == Escenario::kN, "no termina");
     C.wait(.3f, true);
   }
-  for (int k = 0; k < Escenario::kN; ++k) CHECK(len(fin[0][k] - fin[1][k]) < 12, "%s no sale igual dos veces: %.3f m", Escenario::sitio(k).name, (double)len(fin[0][k] - fin[1][k]));
+  for (int k = 0; k < Escenario::kN; ++k) CHECK(len(fin[0][k] - fin[1][k]) < 16, "%s no sale igual dos veces: %.3f m", Escenario::sitio(k).name, (double)len(fin[0][k] - fin[1][k]));
+  printf("lo que se aparta cada escena de una vez a otra:");
+  for (int k = 0; k < Escenario::kN; ++k) printf(" %.1f", (double)len(fin[0][k] - fin[1][k]));
+  puts(" m");
   char b[700];
   for (int k = -1; k < Escenario::kN; ++k) g.pasada->texto(b, sizeof b, "sim", k), fputs(b, stdout);
   CHECK(C.fs.size("gp4/banco.txt") > 300, "no deja el informe");

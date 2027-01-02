@@ -16,7 +16,9 @@ struct Watch {
   struct Was { bool on, seen; uint32_t id; V3 p; PedDo st; int16_t folk; } was[Crowd::kMax] = {};
   std::vector<V3> light = std::vector<V3>(Folk::kPeople, V3{-1e6f, 0, 0});   // los de la multitud, en la imagen anterior: quien cambia de nivel en el sitio no aparece ni desaparece
   bool first = true;
-  float door[Vehicles::kMax][4] = {}, slam = 0;  // lo mas que se mueve una puerta entre dos imagenes
+  V3 car[Vehicles::kMax];
+  float door[Vehicles::kMax][4] = {}, slam = 0;  // sin contar las que ceden de golpe cuando sacan a alguien a la fuerza (hvde/npc_bridge)
+  int ceden = 0;                                 // lo mas que se mueve una puerta entre dos imagenes
   int born = 0, gone = 0, jump = 0, out = 0, in = 0, doors = 0;
   bool verbose = getenv("VER") != nullptr;
   void look(Session& s, float dt) {
@@ -47,15 +49,18 @@ struct Watch {
         else if (door(w.p)) ++doors;
         else if (!s.moving()) { ++gone; if (verbose) printf("   desaparece %d estado %d\n", i, (int)w.st); }
       }
-      if (same && seen && w.seen && p.st != PedDo::Down && flat(p.p, w.p) > .35f + 8 * dt) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
+      bool empujon = false;                      // al que esquiva un carro en marcha lo aparta el parachoques: hasta 70 cm no es un salto
+      for (int k = 0; k < Vehicles::kMax && p.st == PedDo::Dodge; ++k) empujon |= s.cars[k].mode != CarMode::None && s.cars[k].speed() > 3 && flat(s.cars[k].p, p.p) < 3.4f;
+      if (same && seen && w.seen && p.st != PedDo::Down && flat(p.p, w.p) > (empujon ? .70f : .35f + 8 * dt)) { ++jump; if (verbose) printf("   salta %d estado %d -> %d: %.2f m\n", i, (int)w.st, (int)p.st, flat(p.p, w.p)); }
       w = {on, seen, p.id, p.p, p.st, p.folk};
     }
     for (int k = 0; k < Vehicles::kMax; ++k)
       for (int d = 0; d < 4; ++d) {
         const Vehicle& c = s.cars[k];
         const float o = c.mode == CarMode::None ? 0 : c.door[d];
-        if (!first && c.mode != CarMode::None && flat(c.p, cam.eye) < 34) slam = fmaxf(slam, fabsf(o - door[k][d]));
+        if (!first && c.mode != CarMode::None && flat(c.p, cam.eye) < 34 && flat(c.p, car[k]) < 4) { if (o >= 1 && door[k][d] <= 0) ++ceden; else slam = fmaxf(slam, fabsf(o - door[k][d])); }
         door[k][d] = o;
+        if (d == 3) car[k] = c.p;                // en el hueco de un carro que se va puede nacer otro, con sus puertas
       }
     light = now, first = false;
   }
@@ -67,7 +72,7 @@ static void rides(Partida& P) {
   s.people01 = 0, s.traffic01 = 0;
   for (int k = 0; k < (int)CarKind::Count; ++k)
     for (int side = 0; side < 2; ++side) {
-      s.start(antes(2996, 231, 14220), 0, 12, 3), P.settle();
+      s.start(antes(2996, 231, 14220), 0, 12, 3 + (getenv("SEMILLA") ? (uint32_t)atoi(getenv("SEMILLA")) * 16 : 0)), P.settle();
       const int c = s.cars.spawn((CarKind)k, 2, s.player.p + V3{4.6f, 0, 1.0f}, .4f, CarMode::Loose);
       s.cars[c].brake = 1, s.cars[c].used = true;
       const CarDims& D = Vehicles::dims(s.cars[c].kind);
@@ -116,7 +121,7 @@ static void police(Partida& P) {
   w.verbose = getenv("VER") != nullptr;
   for (uint32_t vez = 0; vez < 5; ++vez) {       // cinco persecuciones: lo que tarda cada patrulla depende del trafico que encuentre
   static const V3 At[5] = {antes(2996, 231, 14220), antes(4423, 271, 12390), antes(3159, 246, 12913), antes(5019, 304, 11384), antes(3105, 215, 16650)};   // junto a la playa, en el centro y en barrios
-  s.start(At[vez], 0, 12, 3 + vez), P.settle();
+  s.start(At[vez], 0, 12, 3 + vez + (getenv("SEMILLA") ? (uint32_t)atoi(getenv("SEMILLA")) * 16 : 0)), P.settle();
   for (int i = 0; i < 240; ++i) P.frame({}, 1 / 30.f);
   for (auto& q : w.was) q = {};
   w.first = true, w.look(s, 1 / 30.f);
@@ -208,8 +213,8 @@ int main(int n, char** v) {
   if (n < 2) return puts("prueba_vehiculos CARPETA [parte]"), 1;
   static Partida P(v[1]);
   const int part = n > 2 ? atoi(v[2]) : -1;
-  if (part < 0 || part == 0) rides(P);
-  if (part < 0 || part == 1) police(P);
+  if (part < 0 || part == 0 || part == 9) rides(P);
+  if (part < 0 || part == 1 || part == 9) police(P);
   if (part < 0 || part == 2) jacks(P);
   if (part < 0 || part == 3) street(P);
   puts(gFail ? "MAL" : "Vehiculos: bien");

@@ -7,6 +7,32 @@ calle,clase,distrito,latitud,longitud,largo_m,pendiente_mayor_pct,estado,verific
 (sin nombre),autopista,El Agustino,-12.032616,-76.991337,65,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),autopista,El Agustino,-12.032758,-76.991343,80,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),autopista,El Agustino,-12.032768,-76.991914,65,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,La Victoria,-12.075177,-77.027679,69,9,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,La Victoria,-12.075798,-77.027605,69,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,La Victoria,-12.076385,-77.027764,69,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,La Victoria,-12.076845,-77.028190,69,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,La Victoria,-12.077441,-77.028311,69,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.035744,-77.048415,63,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.036171,-77.012092,133,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.037065,-77.012344,117,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.042556,-77.014027,84,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.043145,-77.013545,84,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Lima (Cercado de Lima),-12.043769,-77.013075,88,14,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Rímac,-12.037791,-77.013128,117,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Rímac,-12.038662,-77.013924,118,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Rímac,-12.038680,-77.013696,117,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Rímac,-12.042167,-77.014670,84,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,Rímac,-12.042190,-77.015426,84,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.035354,-77.048826,63,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.035574,-77.047057,72,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.035692,-77.046406,72,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.035819,-77.045757,72,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.036167,-77.045208,72,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),autopista,San Martín de Porres,-12.036696,-77.044824,72,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),avenida principal,,-12.012482,-77.079870,185,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),avenida principal,San Martín de Porres,-12.012521,-77.079945,185,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),avenida principal,San Martín de Porres,-12.013959,-77.079082,185,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),avenida principal,San Martín de Porres,-12.013998,-77.079148,185,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),calle,Ate,-12.013199,-76.799183,46,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),calle,Ate,-12.013594,-76.799074,46,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),calle,Ate,-12.024279,-76.950390,64,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -35,12 +61,31 @@ calle,clase,distrito,latitud,longitud,largo_m,pendiente_mayor_pct,estado,verific
 (sin nombre),servicio,Ate,-12.016260,-76.886980,38,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Ate,-12.084606,-76.983918,54,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,El Agustino,-12.058434,-76.973384,187,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.083835,-77.013291,36,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.083841,-77.013844,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.083961,-77.013965,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084073,-77.013405,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084143,-77.014055,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084252,-77.013499,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084324,-77.014144,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084430,-77.013596,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084501,-77.014197,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084583,-77.014010,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084613,-77.013684,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,La Victoria,-12.084665,-77.013822,22,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lima (Cercado de Lima),-12.030744,-77.009873,19,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lima (Cercado de Lima),-12.044345,-77.027692,27,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lima (Cercado de Lima),-12.044399,-77.027461,27,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Lima (Cercado de Lima),-12.059066,-77.084957,153,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-11.949406,-76.707927,42,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-11.949743,-76.708016,42,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-12.004032,-76.909005,78,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-12.004160,-76.908892,79,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-12.005654,-76.907724,56,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Lurigancho-Chosica,-12.005699,-76.907639,47,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Rímac,-12.015541,-77.044220,21,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Rímac,-12.015795,-77.044261,39,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+(sin nombre),servicio,Rímac,-12.016865,-77.042695,43,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Santa Anita,-12.044724,-76.965873,15,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Santa Anita,-12.044821,-76.965755,22,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 (sin nombre),servicio,Santa Anita,-12.045026,-76.966333,22,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -55,11 +100,32 @@ Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.013748,-76.902821,58,1
 Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.014045,-76.903290,58,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.020062,-76.951782,135,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Autopista Ramiro Prialé,autopista,Lurigancho-Chosica,-12.020260,-76.951702,169,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida 12 de Octubre,avenida,San Martín de Porres,-12.037684,-77.091174,57,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida 12 de Octubre,avenida,San Martín de Porres,-12.037701,-77.091257,56,9,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida 7 de Junio,colectora,Santa Anita,-12.047207,-76.969059,41,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida 7 de Junio,colectora,Santa Anita,-12.047301,-76.969059,41,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Abancay,avenida principal,Lima (Cercado de Lima),-12.044322,-77.024933,127,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Abancay,avenida principal,Lima (Cercado de Lima),-12.044379,-77.024839,131,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Abancay,avenida principal,Rímac,-12.043344,-77.024415,118,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Abancay,avenida principal,Rímac,-12.043364,-77.024318,120,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alejandro Tirado,avenida,La Victoria,-12.073152,-77.030380,90,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alfonso Ugarte,avenida principal,Lima (Cercado de Lima),-12.038946,-77.043499,237,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alfonso Ugarte,avenida principal,Lima (Cercado de Lima),-12.039038,-77.043276,212,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alfonso Ugarte,avenida principal,Lima (Cercado de Lima),-12.039062,-77.043570,241,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alfonso Ugarte,avenida principal,Lima (Cercado de Lima),-12.039850,-77.043281,181,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Alfonso Ugarte,avenida principal,Rímac,-12.038203,-77.043430,184,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Cajamarquilla,colectora,Lurigancho-Chosica,-11.987202,-76.913697,70,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Canadá,avenida,San Martín de Porres,-12.034771,-77.065518,125,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Canadá,avenida,San Martín de Porres,-12.034783,-77.065416,125,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Caquetá,avenida principal,Rímac,-12.036716,-77.043487,145,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Caquetá,avenida principal,San Martín de Porres,-12.036335,-77.043808,139,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Chosica,avenida principal,Lurigancho-Chosica,-11.963725,-76.892404,109,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Circunvalación,avenida principal,Ate,-12.084627,-76.984001,52,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Iquitos,avenida,La Victoria,-12.074274,-77.029692,57,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Iquitos,avenida,Lima (Cercado de Lima),-12.059277,-77.031403,46,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Iquitos,avenida,Lima (Cercado de Lima),-12.059290,-77.031507,46,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Iquitos,avenida,Lima (Cercado de Lima),-12.074647,-77.029963,44,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Iquitos,avenida,Lima (Cercado de Lima),-12.074807,-77.029943,73,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida José Carlos Mariátegui,avenida principal,El Agustino,-12.028178,-76.999791,85,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida José Carlos Mariátegui,avenida principal,El Agustino,-12.028428,-77.000936,82,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida La Capitana,colectora,Lurigancho-Chosica,-11.999289,-76.915880,128,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -73,10 +139,40 @@ Avenida Los Cisnes,avenida,Lurigancho-Chosica,-12.019170,-76.951793,65,2,5 const
 Avenida Los Tucanes,servicio,Lurigancho-Chosica,-12.011087,-76.946839,66,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Los Tucanes,servicio,Lurigancho-Chosica,-12.011096,-76.946737,65,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Malecón de la Amistad,calle,El Agustino,-12.027412,-76.989508,105,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Manco Cápac,avenida principal,Lima (Cercado de Lima),-12.059072,-77.029793,47,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Manco Cápac,avenida principal,Lima (Cercado de Lima),-12.059087,-77.029913,47,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida México,avenida principal,La Victoria,-12.076530,-77.028426,221,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida México,avenida principal,La Victoria,-12.076706,-77.028201,238,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Nicolás Arriola,avenida principal,Ate,-12.064132,-76.988144,174,14,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Nicolás de Piérola,avenida,Lima (Cercado de Lima),-12.058321,-77.024486,64,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Pedro Ruiz Gallo,colectora,Ate,-12.013508,-76.892122,75,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Pedro Ruiz Gallo,colectora,Lurigancho-Chosica,-12.012130,-76.892044,79,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Avenida Pedro Ruiz Gallo,colectora,Lurigancho-Chosica,-12.012835,-76.892094,75,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Perú,avenida,San Martín de Porres,-12.031681,-77.078854,194,12,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Perú,avenida,San Martín de Porres,-12.031838,-77.077083,191,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Perú,avenida,San Martín de Porres,-12.031908,-77.077430,162,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Iquitos,avenida,Lima (Cercado de Lima),-12.075568,-77.029754,114,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Iquitos,avenida,Lima (Cercado de Lima),-12.076532,-77.029467,110,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Iquitos,avenida,Lima (Cercado de Lima),-12.077450,-77.029092,110,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Iquitos,avenida,Lima (Cercado de Lima),-12.078402,-77.028840,110,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Tacna,avenida,Rímac,-12.030367,-77.025869,75,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Prolongación Tacna,avenida,Rímac,-12.030545,-77.025928,79,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,,-12.060373,-77.079571,181,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,,-12.060739,-77.081191,181,13,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,Lima (Cercado de Lima),-12.059875,-77.077976,218,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,Lima (Cercado de Lima),-12.059979,-77.077892,195,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,Lima (Cercado de Lima),-12.060319,-77.079878,205,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida República de Venezuela,avenida principal,Lima (Cercado de Lima),-12.060746,-77.081708,205,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Universitaria,avenida principal,Lima (Cercado de Lima),-12.035493,-77.077829,83,7,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Universitaria,avenida principal,San Martín de Porres,-12.034919,-77.078166,61,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Universitaria,avenida principal,San Martín de Porres,-12.035356,-77.078036,87,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida del Bierzo,calle,San Martín de Porres,-11.947768,-77.094219,30,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,,-12.050063,-77.078532,230,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,,-12.050426,-77.080608,230,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,Lima (Cercado de Lima),-12.049745,-77.076449,230,9,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,Lima (Cercado de Lima),-12.049818,-77.076218,213,9,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,Lima (Cercado de Lima),-12.050094,-77.078152,213,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Avenida Óscar Raimundo Benavides,avenida principal,Lima (Cercado de Lima),-12.050443,-77.080076,213,11,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Bypass Las Torres,autopista,Lurigancho-Chosica,-12.012799,-76.900662,206,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Bypass Las Torres,autopista,Lurigancho-Chosica,-12.012974,-76.900603,204,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Bypass Las Torres,autopista,Lurigancho-Chosica,-12.013642,-76.902348,206,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -92,8 +188,32 @@ Calle Los Girasoles,colectora,Lurigancho-Chosica,-11.993325,-76.918606,63,8,5 co
 Carretera Central,autopista,Ate,-12.018405,-76.897434,60,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Carretera Central,autopista,Ate,-12.018437,-76.896944,53,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Carretera Central,autopista,Lurigancho-Chosica,-11.967629,-76.745489,158,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.009228,-77.061117,192,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.009283,-77.060992,209,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.010935,-77.060783,192,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.011137,-77.060640,209,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.026941,-77.058282,156,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.026953,-77.058376,213,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.028307,-77.057953,156,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.028801,-77.057870,213,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.029588,-77.057369,156,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.030460,-77.056899,213,11,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Carretera Panamericana Norte,autopista,San Martín de Porres,-12.030763,-77.056535,161,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Andahuaylas,calle,Lima (Cercado de Lima),-12.058678,-77.026698,34,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Jirón Argentina,calle,Lurigancho-Chosica,-11.939298,-76.696696,59,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Jirón Argentina,calle,Lurigancho-Chosica,-11.939673,-76.696397,48,8,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Ayacucho,colectora,Lima (Cercado de Lima),-12.058894,-77.028404,34,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huanta,colectora,Lima (Cercado de Lima),-12.058296,-77.024331,48,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.042020,-77.020040,98,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.042058,-77.019934,80,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.043164,-77.019418,108,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.043180,-77.019504,106,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.044141,-77.019340,111,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón Huánuco,avenida,Rímac,-12.044144,-77.019270,115,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón María Delgado de La Flor,colectora,Lima (Cercado de Lima),-12.035854,-77.049124,26,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón María Delgado de La Flor,colectora,Lima (Cercado de Lima),-12.036068,-77.049227,26,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón María Delgado de La Flor,colectora,San Martín de Porres,-12.035420,-77.048950,26,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Jirón María Delgado de La Flor,colectora,San Martín de Porres,-12.035640,-77.049020,26,1,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Los Eucaliptos,calle,Lurigancho-Chosica,-11.958339,-76.722172,101,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Los Eucaliptos,calle,Lurigancho-Chosica,-11.959012,-76.722681,85,0,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Manco Capac,calle,Lurigancho-Chosica,-11.922938,-76.680670,49,17,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -104,7 +224,32 @@ Prolongación Javier Prado Este,colectora,Ate,-12.032216,-76.926772,68,6,5 const
 Puente Huampaní,colectora,Lurigancho-Chosica,-11.974293,-76.773854,98,10,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Puente Mártires de la Policía Nacional del Perú,calle,Lurigancho-Chosica,-11.939317,-76.696799,41,12,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Puente Mártires de la Policía Nacional del Perú,calle,Lurigancho-Chosica,-11.939551,-76.696587,30,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Santa Rosa,avenida,Lima (Cercado de Lima),-12.041826,-77.034442,190,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Santa Rosa,avenida,Lima (Cercado de Lima),-12.041947,-77.034385,197,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Santa Rosa,avenida,Rímac,-12.040403,-77.033464,190,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente Santa Rosa,avenida,Rímac,-12.040489,-77.033383,193,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Puente de Piedra,calle,Lima (Cercado de Lima),-12.043275,-77.029715,127,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Puente Ñaña,colectora,Lurigancho-Chosica,-11.985768,-76.820111,99,4,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035077,-77.068259,216,2,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035158,-77.066923,200,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035306,-77.066291,216,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035332,-77.065096,200,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035493,-77.064319,216,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035514,-77.063270,200,5,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.035945,-77.048202,166,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.036057,-77.049723,166,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.036098,-77.048805,216,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.036349,-77.050761,216,13,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Lima (Cercado de Lima),-12.039123,-77.039948,223,6,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Rímac,-12.038478,-77.042013,221,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,Rímac,-12.039331,-77.037925,223,3,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,San Martín de Porres,-12.035987,-77.046684,166,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,San Martín de Porres,-12.036580,-77.045294,166,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Expresa Línea Amarilla,autopista,San Martín de Porres,-12.037508,-77.043785,221,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Rápida Nicolás Arriola,avenida principal,,-12.071662,-77.002136,165,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Rápida Nicolás Arriola,avenida principal,,-12.072450,-77.003498,179,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Rápida Nicolás Arriola,avenida principal,La Victoria,-12.071649,-77.002225,168,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía Rápida Nicolás Arriola,avenida principal,La Victoria,-12.072376,-77.003535,160,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,Ate,-12.058884,-76.973280,202,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,Ate,-12.059383,-76.972827,182,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,El Agustino,-12.029695,-76.999700,137,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
@@ -114,5 +259,11 @@ Vía de Evitamiento,autopista,El Agustino,-12.030163,-77.000445,121,15,5 constru
 Vía de Evitamiento,autopista,El Agustino,-12.036102,-76.988968,225,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,El Agustino,-12.036272,-76.989111,179,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,El Agustino,-12.039404,-76.988279,179,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Lima (Cercado de Lima),-12.036619,-77.012156,157,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Lima (Cercado de Lima),-12.037180,-77.012602,176,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Rímac,-12.037723,-77.013434,155,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,Rímac,-12.038219,-77.013828,176,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,San Martín de Porres,-12.031668,-77.055756,130,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
+Vía de Evitamiento,autopista,San Martín de Porres,-12.031679,-77.055902,135,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,Santa Anita,-12.040016,-76.987836,225,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas
 Vía de Evitamiento,autopista,Santa Anita,-12.058360,-76.973272,64,15,5 construido,que es un puente y donde: OpenStreetMap; altura y rampas: estimadas

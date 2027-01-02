@@ -320,6 +320,9 @@ def _dos_niveles(E, c):
     return _sala(E, c, pies, cruz, nota)
 
 
+AL_SUR = ("El Ángel", "Arriola")                   # "el ingreso es unico en el lado sur de la estacion y se encuentra a nivel de calle" (Wikipedia, una ficha por estacion)
+
+
 def _sala(E, c, pies, cruz, nota):
     """La sala a pie de calle: entrada por donde se cruza la avenida, boleteria, torniquetes, y detras las escaleras."""
     vanos = [-95.0] + sorted(v for q in cruz for v in q) + [95.0]
@@ -334,6 +337,16 @@ def _sala(E, c, pies, cruz, nota):
                 return True
         return False
     bocas = [(x, w) for x, w in _salidas_calle(E, c) if a + 4.5 < x < b - 4.5 and not tapa(x - 2, w) and not tapa(x + 2, w)]
+    if E.q["name"] in AL_SUR:                      # una sola puerta, y al sur: el cruce del dato que haya alli, o la punta sur de la sala
+        sur = [q for q in bocas if q[0] < -4]
+        bocas = sorted(sur, key=lambda q: abs(q[0] - centro))[:1]
+        for x in ([] if bocas else [x for x in np.arange(min(-6.0, centro), a + 4.5, -2.0)]):
+            w = 1 if E.libre(x - 3, x + 3, 1) >= E.libre(x - 3, x + 3, -1) else -1
+            w = next((v for v in (w, -w) if not tapa(x - 2, v) and not tapa(x + 2, v)), 0)
+            if w:
+                bocas = [(float(x), w)]
+                nota.append("entrada al sur: publicado; el punto, estimado")
+                break
     if not bocas:                                  # el dato no dice por donde: junto a la sala, por el lado con mas sitio
         for x in (lo - 5, hi + 5, lo + 6, hi - 6):
             w = 1 if E.libre(x - 3, x + 3, 1) > E.libre(x - 3, x + 3, -1) else -1

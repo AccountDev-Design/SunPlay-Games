@@ -39,6 +39,7 @@ int main(int argc, char** argv) {
       const float d = hypotf(bx - ax, bz - az);
       hay = d > lejos * .39f && d < lejos;
     }
+    if (getenv("TRAMO")) hay = sscanf(getenv("TRAMO"), "%f,%f,%f,%f", &ax, &az, &bx, &bz) == 4;   // de un punto a otro, a tiro hecho
     if (!hay) continue;
     if (getenv("SOLO") && atoi(getenv("SOLO")) != k) continue;   // las demas solo se sortean
     s.cars.clear(), s.crime.clear(), s.player.health = 100;

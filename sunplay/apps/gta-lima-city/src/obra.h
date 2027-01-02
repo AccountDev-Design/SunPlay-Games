@@ -94,7 +94,7 @@ class Obra {
   static int farKey(int sub) { return (sub / kSectorsX & 31) << 5 | (sub % kSectorsX & 31); }
   bool buildNear(NearSlot& n);                   // false: no queda memoria; el juego soltara lo mas lejano
   uint32_t desaloja_ = 0;                        // trozos soltados por falta de sitio: para el medidor
-  void buildFar_(FarSlot& f);
+  bool buildFar_(FarSlot& f);                    // false: no hay sitio, o su pagina ya no esta; se vuelve a pedir
   const Extra* x_ = nullptr;
   Mesher mesher_;
   NearSlot near_[kNear];

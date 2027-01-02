@@ -164,7 +164,18 @@ static const Place L[] = {
     {"Evitamiento, a fondo", antes(4923, 228, 19906), 0, 16, 0, 1, Sky::Clear, antes(6335, 236, 22000)},
     {"Salamanca, a pie", antes(5058, 201, 24189), 0, 17, 25, 0, Sky::Clear, {}},
     {"cerro El Agustino, a pie", antes(3954, 206, 21748), 0, 12, 25, 0, Sky::Clear, {}},
-    {"mercado mayorista, al volante", antes(9522, 297, 20373), 0, 13, 0, 1, Sky::Clear, antes(7041, 252, 21237)}};
+    {"mercado mayorista, al volante", antes(9522, 297, 20373), 0, 13, 0, 1, Sky::Clear, antes(7041, 252, 21237)},
+    // Lima centro, con las coordenadas de ahora: 36 a 45
+    {"Plaza Mayor, a pie", {11691, 0, 21069}, 0, 12, 25, 0, Sky::Clear, {}},
+    {"avenida Abancay, al volante", {11836, 0, 21654}, 0, 13, 0, 1, Sky::Clear, {11826, 0, 20227}},
+    {"jiron de la Union, a pie", {11399, 0, 21359}, 0, 18, 25, 0, Sky::Clear, {}},
+    {"Gamarra, a pie", {13416, 0, 23258}, 0, 11, 25, 0, Sky::Clear, {}},
+    {"avenida Peru, al volante", {7355, 0, 19486}, 0, 17, 0, 1, Sky::Clear, {5723, 0, 19719}},
+    {"Alfonso Ugarte, a fondo", {10418, 0, 21288}, 0, 16, 0, 1, Sky::Clear, {10537, 0, 22615}},
+    {"Rimac antiguo, a pie", {11826, 0, 20227}, 0, 10, 25, 0, Sky::Clear, {}},
+    {"bajo la estacion Miguel Grau", {13580, 0, 21925}, 0, 12, 25, 0, Sky::Clear, {}},
+    {"cerro San Cristobal, a pie", {13040, 0, 19800}, 0, 15, 25, 0, Sky::Clear, {}},
+    {"maximo: Abancay, 5 estrellas", {11836, 0, 21654}, 0, 17, 0, 1, Sky::Clear, {11826, 0, 20227}, 5, 1}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {

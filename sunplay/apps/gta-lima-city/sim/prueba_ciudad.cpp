@@ -74,12 +74,14 @@ int main(int argc, char** argv) {
   printf("errores de lectura %u, peticiones sin sitio %u\n", s.stream.stats.crcErrors, s.stream.stats.denied);
   CHECK(!s.stream.stats.crcErrors, "errores de lectura");
   if (argc > 4) {
-    static const struct { const char* n; float x, z, zoom; } M[] = {{"todo", 22000, 13000, .175f}, {"este", 12000, 20000, .42f}, {"ate", 11000, 20500, .9f}, {"santa_anita", 7800, 21000, 1.6f}, {"ovalo", 7687, 21938, 3.2f}, {"frontera", 3750, 19100, 5.5f}, {"chosica", 36000, 9300, 1.4f}, {"huaycan", 23000, 18300, 2.4f}, {"canto_grande", 8300, 9000, 1.4f}};
+    static const struct { const char* n; float x, z, zoom; } M[] = {{"todo", 22000, 13000, .175f}, {"este", 12000, 20000, .42f}, {"ate", 11000, 20500, .9f}, {"santa_anita", 7800, 21000, 1.6f}, {"ovalo", 7687, 21938, 3.2f}, {"frontera", 3750, 19100, 5.5f}, {"chosica", 36000, 9300, 1.4f}, {"huaycan", 23000, 18300, 2.4f}, {"canto_grande", 8300, 9000, 1.4f},
+      // Desde aqui, con la esquina de ahora
+      {"centro", 11700, 21300, 1.5f}, {"plaza_mayor", 11691, 21069, 4.2f}, {"smp", 6500, 16500, .55f}, {"rimac", 11900, 19900, 1.5f}, {"la_victoria", 12700, 23900, 1.3f}, {"metro", 13600, 21000, 1.1f}, {"cuatro", 9800, 19000, .38f}};
     struct T : Game {};
     g.screen = Screen::Play;
     for (const auto& m : M) {
       if (g.screen != Screen::Map) C.tap(A_MAP), C.wait(.3f, true);
-      g.mapX_ = m.x, g.mapZ_ = m.z, g.mapZoom_ = m.zoom;
+      g.mapX_ = m.x + (&m < M + 9 ? kCorrido : 0), g.mapZ_ = m.z, g.mapZoom_ = m.zoom;
       for (int i = 0; i < 40; ++i) C.frame({}, true);
       C.shot((std::string(argv[4]) + "/mapa_" + m.n + ".ppm").c_str());
     }

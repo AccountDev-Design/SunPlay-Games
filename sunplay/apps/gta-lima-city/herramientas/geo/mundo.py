@@ -53,8 +53,9 @@ M_STREET, M_AVENUE, M_ASPHALT, M_CROSSWALK, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD,
 RAISED = (G_SIDEWALK, G_PLAZA, G_PARK, G_YARD, G_CONCRETE, G_PITCH)
 PLANAR = (M_ASPHALT, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD, M_CONCRETE, M_PITCH)
 SC = {M_ASPHALT: 10, M_SIDEWALK: 4, M_PLAZA: 7, M_PARK: 9, M_YARD: 8, M_CONCRETE: 9, M_PITCH: 24, M_RURAL: 8}
-STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo Casona Republicano Catedral Palacio Acho Galeria".split()
+STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo Casona Republicano Catedral Palacio Acho Galeria Monumento".split()
 ST = {n: i for i, n in enumerate(STYLES)}
+ALTO_PISO = np.array([dict(Casona=4.3, Republicano=3.9, Catedral=4.4, Palacio=5.2, Acho=3.6, Galeria=3.3, Monumento=1.0).get(n, 2.75) for n in STYLES])   # de cada planta en las masas lejanas; los del centro, como floorHeight
 PROPS = "Lamp Lamp2 Palm0 Palm1 Tree Tree2 Pine Bush Bench Bin Hydrant Signal Stop BusStop Pole Fence Container Tank Crane Umbrella Fountain Rock Table Sign Chimney Boat Kiosk Barrier Pool Swing Hedge Lighthouse Billboard Cone".split()
 PK = {n: i for i, n in enumerate(PROPS)}
 Z_CENTRO, Z_FINAN, Z_RESID, Z_LADERA, Z_PLAYA, Z_INDUS, Z_BOSQUE, Z_CERRO, Z_AGUA, Z_PARQUE = range(10)
@@ -83,6 +84,9 @@ NUEVO = V[-1]                                      # el que se estrena; los dema
 VIEJO = [v for v in V[:-1]] if AP.base else []
 zanja = NUEVO["P"].buffer(26)
 shapely.prepare(zanja)
+DURO = shapely.union_all([g for n, g in NUEVO["distritos"].items() if n in ("Lima", "Rímac", "La Victoria")]) if NUEVO["territorio"] == "centro" else None   # suelo urbano de cemento
+if DURO is not None:
+    shapely.prepare(DURO)
 caja = lambda k: box(k % GX * SECTOR, k // GX * SECTOR, (k % GX + 1) * SECTOR, (k // GX + 1) * SECTOR)
 COPIA = {}                                         # sector de ahora -> donde estan sus dos paginas en el archivo viejo: (desde, bytes, crc, cota)
 VIA = [v for v in V if v["axis"] is not None][-1]   # la Linea 1: la trae entera el ultimo territorio que la alarga
@@ -290,6 +294,17 @@ l_tree = STRtree([g for _, g, _ in land])
 chacras = [g for v in V if v["territorio"] != "sjl" for k, g, _ in v["terrenos"] if k == "farm" and g.area > 600]
 f_tree = STRtree(chacras)
 river = shapely.union_all([g if "Polygon" in g.geom_type else g.buffer(5) for k, g, _ in water if k in ("river", "stream", "pond") or (k == "canal" and g.length > 300)]).intersection(box(0, 0, W, D))
+# Manzanas enteras del casco antiguo: lo que encierran sus calles, si es llano y no pasa de hectarea y media, es suelo urbano hasta la vereda
+RELLENO = []
+if DURO is not None:
+    for g in shapely.polygonize([line[i] for i in range(len(edges)) if DURO.intersects(line[i])]).geoms:
+        if 30 < g.area < 15000 and DURO.contains(g.representative_point()) and not river.buffer(16).intersects(g):
+            c_ = np.array(g.exterior.coords)
+            hh = G(c_[:, 0], c_[:, 1])
+            if float(np.max(hh) - np.min(hh)) < 1.5 + .05 * g.length / 2:
+                RELLENO.append(g)
+    say("manzanas del casco con el suelo entero:", len(RELLENO))
+rell_t = shapely.STRtree(RELLENO)
 shapely.prepare(river)
 quebrada = [g for k, g, _ in water if k == "quebrada" and g.geom_type == "LineString"]
 q_tree = STRtree(quebrada)
@@ -489,6 +504,18 @@ def page(k, grueso=1.0):
         body = [shapely.buffer(p, 3.2, join_style="mitre", quad_segs=1) for p in (rects[i] for i in hs if kerbed[i] or cols["st"][i] == ST["Estacion"])]
         side = [LineString(line[i]).buffer(hw[i] + max(1.0, sw[i]), cap_style="flat", quad_segs=2) for i in es if kerb[i] and i not in VUELA] + [h.buffer(2.2, quad_segs=2) for h in khull]
         area_ = junta(body + side + [snap(g) for kk, g, _ in lk]).buffer(4, join_style="mitre", quad_segs=1).buffer(-4, join_style="mitre", quad_segs=1)
+        if DURO is not None and DURO.intersects(S):
+            # Dentro del casco la manzana es continua: entre dos casas no queda campo. Se cierran los huecos de hasta 26 m, menos en las laderas y junto al rio
+            hueco = minus(inter(area_.buffer(13, join_style="mitre", quad_segs=1).buffer(-13.2, join_style="mitre", quad_segs=1), inter(DURO, big)), area_)
+            hueco = minus(hueco, river.buffer(16)) if river.intersects(big) else hueco
+            llano = []
+            for g in pieces(hueco, 6):
+                c_ = np.array(g.exterior.coords)
+                hh = G(c_[:, 0], c_[:, 1])
+                if float(np.max(hh) - np.min(hh)) < 1.2 + .07 * g.length / 2 and not any(line[i].distance(g) < hw[i] + .2 for i in es if not kerb[i]):
+                    llano.append(g)
+            llano += [RELLENO[i] for i in rell_t.query(big, predicate="intersects")]
+            area_ = junta([area_] + [g.buffer(.3, join_style="mitre", quad_segs=1) for g in llano])
         area_ = inter(snap(area_.simplify(.6)), big)
         blocks = pieces(snap(inter(snap(minus(area_, road)), S)), 5)
     kr = shapely.union_all(polys_kerb + khull) if polys_kerb else Polygon()
@@ -504,7 +531,9 @@ def page(k, grueso=1.0):
             m = (M_PARK, G_PARK) if thin > 1.1 else (M_CONCRETE, G_CONCRETE)
             ground.append((m[0], blk)), cells.append((m[1], blk))
             continue
-        cells.append((G_YARD, rest))
+        # En el Cercado, el Rimac y La Victoria lo que queda entre la casa y la vereda es piso de cemento; donde la calle es de tierra, tierra
+        patio = (M_CONCRETE, G_CONCRETE) if DURO is not None and DURO.contains(blk.centroid) and not any(dirt[i] and line[i].distance(blk) < hw[i] + 3 for i in es) else (M_YARD, G_YARD)
+        cells.append((patio[1], rest))
         for kk, g, _ in reversed(lk):
             if rest.is_empty:
                 break
@@ -514,7 +543,7 @@ def page(k, grueso=1.0):
             ground += [(LK[kk][0], t) for t in pieces(q, .5)]
             cells.append((LK[kk][1], q))
             rest = snap(minus(rest, q))
-        ground += [(M_YARD, t) for t in pieces(rest, .5)]
+        ground += [(patio[0], t) for t in pieces(rest, .5)]
     # ---- superficies
     cell = np.full((208, 208), G_WILD, np.uint8)
     cxs, czs = X0 + (np.arange(208) + .5) * CELL, Z0 + (np.arange(208) + .5) * CELL
@@ -609,7 +638,7 @@ def page(k, grueso=1.0):
             q = q.simplify(.3)
             if q.length > 2:
                 n = max(1, int(q.length / 12))
-                quads(M_STEPS if kk == "steps" else M_CONCRETE if kk == "pedestrian" else M_RURAL, [(s, offset(q, s, h), offset(q, s, -h)) for s in sorted(set(list(np.linspace(0, q.length, n + 1)) + [q.project(Point(c)) for c in q.coords[1:-1]]))], 2.4)
+                quads(M_STEPS if kk == "steps" else M_CONCRETE if kk == "pedestrian" or (DURO is not None and DURO.intersects(q)) else M_RURAL, [(s, offset(q, s, h), offset(q, s, -h)) for s in sorted(set(list(np.linspace(0, q.length, n + 1)) + [q.project(Point(c)) for c in q.coords[1:-1]]))], 2.4)
 
     def wall(m, l, toward):
         c = [rnd(p) for p in l.coords]
@@ -820,9 +849,10 @@ def page(k, grueso=1.0):
         if q.is_empty or kk not in ("park", "cemetery", "plaza") or _ == "estacion":
             continue
         pp = shapely.prepared.prep(q.buffer(-1.6))
+        mon_ = [(cols["x"][i], cols["z"][i]) for i in hs if cols["st"][i] == ST["Monumento"]]      # a los monumentos se les ve
         for _ in range(int(min(q.area / 95, 90))):
             a, b = rng.uniform(q.bounds[0], q.bounds[2]), rng.uniform(q.bounds[1], q.bounds[3])
-            if pp.contains(Point(a, b)) and at(a, b) in (G_PARK, G_PLAZA):
+            if pp.contains(Point(a, b)) and at(a, b) in (G_PARK, G_PLAZA) and all(math.hypot(a - c, b - d) > 15 for c, d in mon_):
                 prop(a, b, str(rng.choice(["Tree", "Tree2", "Palm0", "Bush", "Bench", "Lamp2", "Hedge"], p=[.33, .2, .1, .18, .07, .05, .07])), rng.uniform(0, 6), rng.uniform(.7, 1.15), r=3.2)
         c = g.representative_point()
         if kk == "park" and g.area > 1600 and inS(c.x, c.y) and at(c.x, c.y) == G_PARK:
@@ -932,7 +962,7 @@ def far_page(k):
             if not d.any():
                 continue
             i = m[d]
-            hh = np.average(cols["fl"][i], weights=cols["w"][i] * cols["d"][i]) * 2.75 + .5
+            hh = np.average(cols["fl"][i] * ALTO_PISO[cols["st"][i]], weights=cols["w"][i] * cols["d"][i]) + .5
             if (cols["st"][i] == ST["Warehouse"]).any():
                 hh = max(hh, 6)
             y = float(np.median(cy[i]))
@@ -1166,8 +1196,14 @@ def main():
     # ---- lo publicado, tal cual
     if COPIA:
         for k, (o, n, crc) in COPIA.items():
-            near[k] = BASE[o:o + n]
-            assert zlib.crc32(near[k]) == crc
+            assert zlib.crc32(BASE[o:o + n]) == crc
+            q = bytearray(BASE[o:o + n])               # todo cuenta desde la esquina del sector, menos los tableros: esos llevan la posicion entera, y la esquina de la reja se ha movido
+            od, nd = struct.unpack_from("<II", q, 8 * 18)
+            if nd and BD:
+                f_ = np.frombuffer(q, np.float32, nd * 8, od).reshape(nd, 8)
+                f_[:, 0] += BD * SECTOR
+                f_[:, 2] += BD * SECTOR
+            near[k] = bytes(q)
             q = np.frombuffer(near[k], np.uint8, 208 * 104, struct.unpack_from("<I", near[k])[0]).reshape(208, 104)
             small[k // GX * 52:k // GX * 52 + 52, k % GX * 52:k % GX * 52 + 52] = np.stack([q & 15, q >> 4], axis=2).reshape(208, 208)[::4, ::4]
         po, pn = struct.unpack_from("<II", BASE, 64 + 8 * 1)
@@ -1177,7 +1213,8 @@ def main():
                 k = (s >> 12) // BX * GX + (s >> 12) % BX + BD
                 if k in COPIA:
                     index_of[p["i2"]] = k * 4096 + (s & 4095)
-    todo = [k for k in range(GX * GZ) if k not in COPIA and P.intersects(caja(k)) and (solo is None or k in solo)]
+    cruza = {secof(*nodes[n]) for n in range(len(nodes)) if n not in MUERTO and arms[n]}     # una calle de la raya puede acabar en un sector donde el distrito ya no llega
+    todo = [k for k in range(GX * GZ) if k not in COPIA and (P.intersects(caja(k)) or k in cruza) and (solo is None or k in solo)]
     cost = np.bincount(cs, minlength=GX * GZ)
     todo.sort(key=lambda k: -cost[k])
     say("paginas: se copian", len(COPIA), "y se hacen", len(todo))
@@ -1359,11 +1396,36 @@ def main():
         if p[1] == 13:                             # estaciones.ENTRADA
             q = stations[p[0]]
             n_ = (-q["ux"], -q["uz"])
-            boca.setdefault("Estación " + q["name"], (q["x"] + p[3] * n_[0] - p[5] * n_[1], q["z"] + p[3] * n_[1] + p[5] * n_[0]))
+            a, b = q["x"] + p[3] * n_[0] - p[5] * n_[1], q["z"] + p[3] * n_[1] + p[5] * n_[0]
+            i = min(e_tree.query(Point(a, b).buffer(30)), key=lambda i: line[i].distance(Point(a, b)) - hw[i], default=None)
+            if i is not None:                        # a 1,6 m de la pista: en el mismo borde, quien llega corta el carril
+                c = line[i].interpolate(line[i].project(Point(a, b)))
+                d = math.hypot(a - c.x, b - c.y)
+                if .1 < d < hw[i] + 1.6:
+                    a, b = c.x + (a - c.x) / d * (hw[i] + 1.6), c.y + (b - c.y) / d * (hw[i] + 1.6)
+            boca.setdefault("Estación " + q["name"], (a, b))
     visto = set()
     for q, (n, a, b) in enumerate(places):
         if n in boca:
             places[q] = (n, float(boca[n][0]), float(boca[n][1]))
+    # Lo nuevo que queda tras un muro o una reja: el destino, en la vereda de la calle mas cercana, que es donde deja el GPS
+    i_ = np.nonzero(cols["st"] == ST["Muro"])[0]
+    r_ = np.column_stack([cols["fz"][i_], -cols["fx"][i_]]) * cols["w"][i_, None] / 2
+    o_ = np.column_stack([cols["x"][i_], cols["z"][i_]])
+    muros_ = shapely.STRtree(shapely.linestrings(np.stack([o_ - r_, o_ + r_], 1)))
+    nt_ = [n for n in range(len(nodes)) if n not in MUERTO and arms[n]]
+    nt_, na_ = np.array(nt_), shapely.STRtree(shapely.points(np.array(nodes)[nt_]))
+    movidos = []
+    for q in range(len(places) - len(NUEVO["places"]), len(places)):
+        n, a, b = places[q]
+        if n in boca or not len(muros_.query(LineString([nodes[nt_[int(na_.nearest(Point(a, b)))]], (a, b)]), predicate="crosses")):
+            continue
+        i = int(e_tree.query_nearest(Point(a, b))[0])
+        c = line[i].interpolate(line[i].project(Point(a, b)))
+        d = max(math.hypot(a - c.x, b - c.y), .1)
+        places[q] = (n, c.x + (a - c.x) / d * (hw[i] + 1.2), c.y + (b - c.y) / d * (hw[i] + 1.2))
+        movidos.append(n)
+    say("destinos llevados a la vereda:", len(movidos), movidos[:9])
     sitios = [q for q in places if not (q[0] in boca and (q[0] in visto or visto.add(q[0])))]
     plb = b"".join(struct.pack("<Ifff", ofs(n), a, float(G(a, b)), b) for n, a, b in sitios)
     railb = b"".join(struct.pack("<ffff", *axis.interpolate(s).coords[0], y, s) for s, y in zip(*C["rail"]))
@@ -1397,12 +1459,22 @@ def main():
             a, b, l = b, a, [(i, not s) for i, s in l[::-1]]
         c = np.vstack([shapely.get_coordinates(line[i])[::1 if s else -1] for i, s in l])
         c = shapely.get_coordinates(LineString(c).simplify(2.5))[1:-1]
-        c = c[:: max(1, math.ceil(len(c) / 250))]
+        c = c[:: max(1, math.ceil(len(c) / 200))]
+        # de dos en dos metros desde el punto anterior, y el primero desde el cruce `a`; donde el paso no cabe en un byte, puntos de mas en la misma recta (WMPaso)
+        ant, sal = np.zeros(2, int), []
+        for t in np.round((c - np.round(np.array(nodes[a]) / UNIDAD) * UNIDAD) / 2).astype(int):
+            d = t - ant
+            n_ = max(1, math.ceil(np.abs(d).max() / 127))
+            f_ = [ant + np.round(d * k / n_).astype(int) for k in range(n_ + 1)]
+            sal += [v - u for u, v in zip(f_, f_[1:])]
+            ant = t
+        c = np.array(sal, np.int8).reshape(-1, 2)
+        assert len(c) < 256
         coste = sum(length[i] * 10 / max(4.0, float(vel[i])) + 12 for i, _ in l)
         e = edges[l[0][0]]
         i = l[0][0]
-        meb += struct.pack("<HHHHIIHH", mi[a], mi[b], int(min(65535, round(coste))), int(min(65535, round(sum(length[i] for i, _ in l)))), ofs(e["name"]), len(mpb) // 4 | len(c) << 24, int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2 | min(31, int(round(hw[i] * 2))) << 3, len(l))
-        mpb += np.clip(np.round(c / UNIDAD), 0, 65535).astype(np.uint16).tobytes()
+        meb += struct.pack("<7H2B", mi[a], mi[b], int(min(65535, round(coste))), int(min(65535, round(sum(length[i] for i, _ in l)))), ofs(e["name"]), len(mpb) // 2, int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2 | min(31, int(round(hw[i] * 2))) << 3, len(c), min(255, len(l)))
+        mpb += c.tobytes()
         madj[mi[a]].append(q)
         if b != a:
             madj[mi[b]].append(q)
@@ -1410,7 +1482,7 @@ def main():
     mfirst = np.concatenate([[0], np.cumsum([len(l) for l in madj])]).astype(np.uint16).tobytes()
     madjb = np.array([q for l in madj for q in l], np.uint16).tobytes()
     HEAD = 64
-    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 20), (bytes(mpb), 4), (mfirst, 2), (madjb, 2), (barb, 12), (pieb, 16), (mayb, 32)]
+    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 16), (bytes(mpb), 2), (mfirst, 2), (madjb, 2), (barb, 12), (pieb, 16), (mayb, 32)]
     secs[3] = (texts.bytes(), 1)
     out, table = bytearray(HEAD + 8 * len(secs)), b""
     for p, u in secs:

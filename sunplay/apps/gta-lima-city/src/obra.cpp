@@ -107,7 +107,10 @@ void Obra::wantFar(V3 e, V3 look, float reach) {
   // Lo que se queda atras se devuelve; no se dibuja desde hace rato
   for (int k = 0; k < kFarN; ++k) {
     FarSlot& q = far_[k];
-    if (q.sub < 0) continue;
+    if (q.sub < 0) {                             // retirado para dejar sitio: su memoria, cuando ya nadie lo este pintando
+      if (q.used + 4 <= frame_ && q.state.load(std::memory_order_acquire) == 6) q.state.store(5, std::memory_order_release);
+      continue;
+    }
     const float x = ((float)(q.sub % kSectorsX) + .5f) * kSectorSize - e.x, z = ((float)(q.sub / kSectorsX) + .5f) * kSectorSize - e.z;
     const uint8_t st = q.state.load(std::memory_order_acquire);
     if (x * x + z * z < (reach + 170) * (reach + 170) || st == 3 || st == 5 || (st == 2 && q.used + 4 > frame_)) continue;
@@ -117,17 +120,32 @@ void Obra::wantFar(V3 e, V3 look, float reach) {
   S list[330];
   const int n = around(e, reach, list, 330);
   int at = 0;
+  float falta = 1e9f;                            // el mas cercano que no ha cabido
   for (int i = 0; i < n; ++i) {
     const int s = list[i].s;
     const V3 mid{((float)(s % kSectorsX) + .5f) * kSectorSize, e.y, ((float)(s / kSectorsX) + .5f) * kSectorSize};
     const float urgency = 260 + list[i].d + (dot(norm(mid - e), look) < .2f ? 400 : 0);
-    if (const int k = farAt_[farKey(s)]; k >= 0 && far_[k].sub == s) { far_[k].urgency = urgency; continue; }
+    if (const int k = farAt_[farKey(s)]; k >= 0 && far_[k].sub == s) {
+      far_[k].urgency = urgency;
+      if (far_[k].state.load(std::memory_order_acquire) == 4 && mundo->lejana(Mundo::bigOf(s))) falta = minF2(falta, list[i].d), far_[k].state.store(1, std::memory_order_release);   // no cupo, o su pagina se fue: otra vez
+      continue;
+    }
     if (!mundo->lejana(Mundo::bigOf(s))) continue;
     while (at < kFarN && (far_[at].sub >= 0 || far_[at].state.load(std::memory_order_acquire) != 0)) ++at;
     if (at == kFarN) break;
     FarSlot& q = far_[at];
     q.sub = s, q.used = 0, q.urgency = urgency, farAt_[farKey(s)] = (int16_t)at;
     q.state.store(1, std::memory_order_release);
+  }
+  if (falta < 1e8f) {                            // sitio para el: fuera el mas lejano, que es el que mas niebla tiene delante
+    int peor = -1;
+    float pd = falta + 120;
+    for (int k = 0; k < kFarN; ++k)
+      if (const FarSlot& q = far_[k]; q.sub >= 0 && q.mem && q.state.load(std::memory_order_acquire) == 2) {
+        const float x = ((float)(q.sub % kSectorsX) + .5f) * kSectorSize - e.x, z = ((float)(q.sub / kSectorsX) + .5f) * kSectorSize - e.z, d = sqrtf(x * x + z * z);
+        if (d > pd) pd = d, peor = k;
+      }
+    if (peor >= 0) farAt_[farKey(far_[peor].sub)] = -1, far_[peor].sub = -1, far_[peor].state.store(6, std::memory_order_release);
   }
 }
 bool Obra::forget(int big) {
@@ -213,16 +231,18 @@ bool Obra::buildNear(NearSlot& n) {
   nearUsed = nearMem_.used();
   return true;
 }
-void Obra::buildFar_(FarSlot& f) {
+bool Obra::buildFar_(FarSlot& f) {
   f.y = chunkY(f.sub), f.mesh = Mesh{}, f.mem = nullptr;
+  if (!mundo->lejana(Mundo::bigOf(f.sub))) return false;
   mesher_.begin(x_->mat);
   buildFar(mesher_, f.sub, chunkOrigin(f.sub, f.y));
   const uint32_t k = mesher_.finish(temp_, kTemp, f.mesh);
-  if (!k) return;
-  if (!(f.mem = farMem_.alloc(k))) { f.mesh = Mesh{}, late = late + 1; return; }
+  if (!k) return true;
+  if (!(f.mem = farMem_.alloc(k))) { f.mesh = Mesh{}, late = late + 1; return false; }
   memcpy(f.mem, temp_, k);
   corre(f.mesh, f.mem - temp_);
   farUsed = farMem_.used();
+  return true;
 }
 bool Obra::pick(Job& w) {
   if (ask_.load(std::memory_order_acquire)) return false;   // el juego quiere poner o quitar un sector
@@ -264,7 +284,7 @@ void Obra::make(const Job& w) {
       if (d->mem) memcpy(d->mem, temp_, k), corre(d->mesh, d->mem - temp_), detailUsed = detailMem_.used(); else d->mesh = Mesh{}, ok = false;
     }
     d->state.store(ok ? 2 : 4, std::memory_order_release);   // 4: no quedaba memoria
-  } else if (FarSlot* f = w.far) buildFar_(*f), f->state.store(2, std::memory_order_release);
+  } else if (FarSlot* f = w.far) { const bool ok = buildFar_(*f); f->state.store(ok ? 2 : 4, std::memory_order_release); }
   else {
     const bool ok = buildNear(*w.near);
     w.near->state.store(ok ? 2 : 4, std::memory_order_release);
