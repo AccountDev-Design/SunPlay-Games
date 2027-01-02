@@ -1,4 +1,5 @@
 #include "game/world/streaming.h"
+#include "src/metro.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -81,6 +82,7 @@ bool Streamer::begin(FileSystem* fs, WorldData* w, const Assets* common) {
   if (!openCars() || !openBin(rooms_, "gp4/interiores.bin")) return false;
   for (Slot& s : sec_) if (!(s.data = (uint8_t*)bigAlloc(w->hdr->maxSector))) return false;
   if (!(in_.data = (uint8_t*)bigAlloc(rooms_.most))) return false;
+  for (EstSlot& s : est_) if (!(s.data = (uint8_t*)bigAlloc(w->hdr->maxObra + 16))) return false;
   uint8_t* far = (uint8_t*)bigAlloc(kFarBytes);
   if (!far) return false;
   farArena_.begin(far, kFarBytes);
@@ -173,11 +175,38 @@ void Streamer::hojas(V3 p, V3 q) {
   for (const HojaSlot& s : hoja_) if (s.hoja >= 0 && s.used == frame_) pide += w_->donde[s.hoja].size;
   stats.hojaBytes = hojaArena_.used(), stats.hojaMax = std::max(stats.hojaMax, pide);
 }
+// Antes que la pagina en la que esta cada estacion: sus mallas y sus choques salen de estas piezas
+void Streamer::estaciones(V3 p) {
+  int best[kObras];
+  float d[kObras];
+  int n = 0;
+  for (int i = 0; i < w_->nstation; ++i) {
+    const float x = w_->station[i].x - p.x, z = w_->station[i].z - p.z, q = x * x + z * z;
+    if (q > 1400.f * 1400.f || !w_->obra[i].size) continue;
+    int k = n < kObras ? n++ : kObras;
+    for (; k > 0 && d[k - 1] > q; --k) if (k < kObras) d[k] = d[k - 1], best[k] = best[k - 1];
+    if (k < kObras) d[k] = q, best[k] = i;
+  }
+  for (EstSlot& s : est_) if (s.est >= 0 && s.state.load(std::memory_order_acquire) == LOADED) vi::ponObra(s.est, (const WPieza*)s.data, (int)(w_->obra[s.est].size / sizeof(WPieza))), s.state.store(READY, std::memory_order_release);
+  for (int i = 0; i < n; ++i) {
+    bool hay = false;
+    for (EstSlot& s : est_) if (s.est == best[i]) { hay = true; if (s.state.load(std::memory_order_acquire) == BAD) s.state.store(QUEUED, std::memory_order_release); }
+    if (hay || !obra.free()) continue;
+    for (EstSlot& s : est_) {
+      bool sirve = false;
+      for (int j = 0; j < n; ++j) sirve |= s.est == best[j];
+      if (sirve || s.state.load(std::memory_order_acquire) == LOADING) continue;
+      if (s.est >= 0) vi::ponObra(s.est, nullptr, 0);
+      s.est = (int8_t)best[i], s.state.store(QUEUED, std::memory_order_release);
+      break;
+    }
+  }
+}
 void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
   ++frame_, focus_ = p, active_ = active;
   if (!obra.gate->enter()) return;               // la tarea esta eligiendo trabajo: a la proxima imagen
   obra.begin();
-  hojas(p, p + v * 8);
+  estaciones(p), hojas(p, p + v * 8);
   // Sectores: los que quedan a menos de 300 m, o a menos de 200 de donde se estara en cuatro segundos
   const V3 q = p + v * 4;
   struct N { int32_t id; float d; } need[49];
@@ -342,6 +371,7 @@ bool Streamer::settled() const {
   const int s = vi::Mundo::sectorId(focus_.x, focus_.z);
   const WPage* W = w_->pagina(s);
   if (s >= 0 && !W) return false;                // ni siquiera se sabe donde esta su pagina
+  for (const EstSlot& e : est_) if (const uint8_t st = e.state.load(std::memory_order_acquire); e.est >= 0 && (st == QUEUED || st == LOADING || st == LOADED)) return false;
   for (int k = 0; k < kSec; ++k)
     if (sec_[k].chunk >= 0 && sec_[k].used == frame_ && sec_[k].prio < 200 && sec_[k].state.load(std::memory_order_acquire) != READY) return false;
   return (s < 0 || !W->near.size || mundo->sector(s)) && (!active_ || obra.settled(focus_, 90));
@@ -361,6 +391,13 @@ bool Streamer::step() {
   // Primero el suelo que se pisa; despues, la puerta que se acaba de cruzar, las mallas y los coches. Se elige con la puerta
   // cerrada, para que el juego no cambie el hueco a la vez, y se lee o se construye con ella abierta.
   if (!obra.gate->enter()) return false;
+  for (EstSlot& q : est_)
+    if (q.state.load(std::memory_order_acquire) == QUEUED) {
+      q.state.store(LOADING, std::memory_order_release);
+      const WObra& o = w_->obra[q.est];
+      obra.gate->leave();
+      return q.state.store(fetch(file_, "gp4/mundo.bin", {o.ofs, o.size, o.crc}, q.data) ? (uint8_t)LOADED : (uint8_t)BAD, std::memory_order_release), true;
+    }
   auto queued = [](const Slot& q) { return q.state.load(std::memory_order_acquire) == QUEUED; };
   Slot *s = nullptr, *what = nullptr;
   CarSlot* car = nullptr;

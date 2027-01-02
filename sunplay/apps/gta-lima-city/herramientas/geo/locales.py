@@ -95,6 +95,23 @@ L_CENTRO = [
     ("Comisaría de Barboncito", "police", -77.0700, -12.0309, "Civic", 2, "real"), ("Comisaría La Victoria", "police", -77.0259, -12.0631, "Civic", 2, "real"), ("Comisaría de Apolo", "police", -77.0099, -12.0714, "Civic", 2, "real"), ("Comisaría San Cosme", "police", -77.0076, -12.0644, "Civic", 2, "real"),
 ]
 assert all(q[1] not in ("hospital", "police") for q in L_CENTRO[:36]) and len({q[0] for q in L_CENTRO}) == len(L_CENTRO)
+# Los siete distritos del sur, detras de los del centro. Los comercios son inventados; hospitales y comisarias, con su nombre y donde los pone el dato abierto
+L_SUR = [
+    ("Bodega Circunvalación", "market", -76.9975, -12.0745, "Shops", 2, ""), ("Minimarket Las Artes", "market", -76.9990, -12.0990, "Shops", 3, ""), ("Minimarket Marsano", "market", -77.0000, -12.1330, "Shops", 3, ""), ("Bodega Los Héroes", "market", -76.9700, -12.1600, "Shops", 2, ""),
+    ("Bodega Pachacútec", "market", -76.9510, -12.1660, "Shops", 2, ""), ("Bodega Tablada", "market", -76.9290, -12.1930, "Shops", 2, ""), ("Bodega El Triángulo", "market", -76.9380, -12.2080, "Shops", 2, ""), ("Bodega Primer Sector", "market", -76.9430, -12.2000, "Shops", 2, ""),
+    ("Galería Higuereta", "clothes", -77.0010, -12.1275, "Mall", 3, ""), ("Galería El Trébol", "clothes", -76.9400, -12.1990, "Mall", 2, ""), ("Mueblería Separadora", "clothes", -76.9290, -12.2050, "Mall", 2, ""),
+    ("Chifa Aviación", "food", -77.0005, -12.0950, "Shops", 3, ""), ("Cevichería Surquillo", "food", -77.0180, -12.1130, "Shops", 2, ""), ("Pollería San Juan", "food", -76.9720, -12.1550, "Shops", 2, ""), ("Anticuchería La Arena", "food", -76.9400, -12.2140, "Shops", 2, ""), ("Chifa Nueva Esperanza", "food", -76.9330, -12.1790, "Shops", 2, ""),
+    ("Café Chacarilla", "cafe", -76.9880, -12.1120, "Shops", 2, ""), ("Juguería Higuereta", "cafe", -76.9980, -12.1290, "Shops", 2, ""), ("Bar El Viñedo", "bar", -77.0060, -12.1460, "Shops", 2, ""),
+    ("Banco de San Borja", "bank", -76.9960, -12.1000, "Office", 5, ""), ("Caja del Cono Sur", "bank", -76.9690, -12.1590, "Office", 3, ""), ("Caja Industrial", "bank", -76.9330, -12.2100, "Office", 3, ""), ("Autos Benavides", "dealer", -76.9900, -12.1290, "Mall", 2, ""),
+    ("Taller Villa María", "garage", -76.9450, -12.1640, "Warehouse", 1, ""), ("Mecánica El Sol", "garage", -76.9350, -12.2150, "Warehouse", 1, ""), ("Grifo Javier Prado", "gas", -76.9940, -12.0870, "Gas", 1, ""), ("Grifo Marsano", "gas", -77.0040, -12.1210, "Gas", 1, ""), ("Grifo Atocongo", "gas", -76.9820, -12.1480, "Gas", 1, ""),
+    ("Grifo Lima", "gas", -76.9370, -12.1660, "Gas", 1, ""), ("Grifo Velasco", "gas", -76.9380, -12.2200, "Gas", 1, ""), ("Hostal Panamericana", "motel", -76.9760, -12.1500, "Walkup", 4, ""), ("Gimnasio Surco", "gym", -76.9950, -12.1400, "Shops", 3, ""),
+    ("Instituto de Enfermedades Neoplásicas", "hospital", -76.9983, -12.1124, "Hospital", 6, "real"), ("Instituto de Salud del Niño", "hospital", -76.9924, -12.0861, "Hospital", 5, "real"), ("Hospital María Auxiliadora", "hospital", -76.9586, -12.1610, "Hospital", 4, "real"),
+    ("Hospital de Emergencias VES", "hospital", -76.9343, -12.2329, "Hospital", 4, "real"), ("Hospital Uldarico Rocca", "hospital", -76.9321, -12.2111, "Hospital", 3, "real"),
+    ("Comisaría de San Luis", "police", -76.9996, -12.0731, "Civic", 2, "real"), ("Comisaría de San Borja", "police", -76.9992, -12.1055, "Civic", 2, "real"), ("Comisaría de Surquillo", "police", -77.0225, -12.1189, "Civic", 2, "real"), ("Comisaría Monterrico", "police", -76.9736, -12.0948, "Civic", 2, "real"),
+    ("Comisaría de Sagitario", "police", -76.9967, -12.1648, "Civic", 2, "real"), ("Comisaría San Juan de Miraflores", "police", -76.9752, -12.1580, "Civic", 2, "real"), ("Comisaría Villa María del Triunfo", "police", -76.9479, -12.1657, "Civic", 2, "real"), ("Comisaría Nueva Esperanza", "police", -76.9226, -12.1676, "Civic", 2, "real"),
+    ("Comisaría Villa El Salvador", "police", -76.9385, -12.2126, "Civic", 2, "real"), ("Comisaría Laderas de Villa", "police", -76.9576, -12.1907, "Civic", 2, "real"),
+]
+assert len({q[0] for q in L_SUR + L_CENTRO}) == len(L_SUR) + len(L_CENTRO)
 LETRA = {"market": "tienda", "clothes": "tienda", "food": "comida", "cafe": "comida", "bar": "comida", "bank": "banco", "dealer": "tienda", "garage": "taller", "gas": "grifo", "motel": "hotel", "gym": "ocio", "hospital": "salud", "police": "institucion"}
 # Lugares de la historia: longitud y latitud, o metros en el mundo. mundo.py los lleva a la vereda mas cercana
 PLACES = [("Mirador de Huáscar", 2798, 10884), ("Losa del barrio", -77.0030, -11.9590), ("Óvalo de Bayóvar", -76.9876, -11.9590), ("Escalera del cerro", -77.0040, -11.9550), ("Puente nuevo", -77.0085, -12.0330), ("Malecón Checa", -76.9900, -12.0300),
@@ -140,7 +157,7 @@ def elegir(c, ST, lugares, stations, G, K, cons, hz, este=False):
     Los 63 rotulos de la textura son de San Juan de Lurigancho; los del `este` llevan letrero propio (vestir.py), que se escribe al acercarse."""
     global L, PLACES
     if este:
-        L, PLACES = L_CENTRO if CLAVE == "centro" else L_ESTE, PLACES_ESTE
+        L, PLACES = {"centro": L_CENTRO, "sur": L_SUR}.get(CLAVE, L_ESTE), PLACES_ESTE
     pois, used = [], set()
     solid = c["row"] & ~c["gone"]
     keep_id = np.cumsum(~c["gone"]) - 1

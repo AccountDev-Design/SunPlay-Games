@@ -39,7 +39,7 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPaso), 2, 2, sizeof(WBarrio), sizeof(WPieza), sizeof(WMayor)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPaso), 2, 2, sizeof(WBarrio), sizeof(WObra), sizeof(WMayor)};
   for (int i = 0; i < WS_COUNT; ++i)
     if (h.sec[i].ofs % 4 || h.sec[i].ofs > h.indexSize || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
@@ -48,17 +48,20 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   poi = at<WPoi>(WS_POI), npoi = count(WS_POI), place = at<WPlace>(WS_PLACE), nplace = count(WS_PLACE), barrio = at<WBarrio>(WS_BARRIO), nbarrio = count(WS_BARRIO), distrito = at<WDistrito>(WS_DISTRITO), ndistrito = count(WS_DISTRITO);
   rail = at<WRail>(WS_RAIL), nrail = count(WS_RAIL), station = at<WStation>(WS_STATION), nstation = count(WS_STATION), via = at<WRail>(WS_VIA), nvia = count(WS_VIA), poli = at<WPoli>(WS_POLI), npoli = count(WS_POLI), punto = at<WMPt>(WS_PUNTO);
   const uint16_t* m = at<uint16_t>(WS_MAP);
-  mapW = m[0], mapH = m[1], map = (const uint8_t*)(m + 2);
-  bool bien = count(WS_HOJA) == kHojas && count(WS_MAP) >= 4 + mapW * mapH / 2 && nrail >= 2 && nbarrio >= 1 && nmnode > 1 && nmnode + kNodos < 65535 && count(WS_MFIRST) == nmnode + 1 && mfirst[nmnode] == count(WS_MADJ);
+  mapW = m[0], mapH = m[1], mapFila = m + 2, map = (const uint8_t*)(mapFila + mapH + 1), obra = at<WObra>(WS_PIEZA);
+  for (int16_t& f : deFila_) f = -1;
+  bool bien = count(WS_HOJA) == kHojas && mapW > 0 && mapW <= kAncho && mapH > 0 && count(WS_MAP) >= 6 + mapH * 2 && count(WS_MAP) >= 6 + mapH * 2 + mapFila[mapH] && nstation <= kEstaciones && count(WS_PIEZA) == nstation && nrail >= 2 && nbarrio >= 1 && nmnode > 1 && nmnode + kNodos < 65535 && count(WS_MFIRST) == nmnode + 1 && mfirst[nmnode] == count(WS_MADJ);
+  for (int i = 0; i < mapH && bien; ++i) bien = mapFila[i] <= mapFila[i + 1];
+  for (int i = 0; i < nstation && bien; ++i) bien = obra[i].size % sizeof(WPieza) == 0 && obra[i].size <= h.maxObra && obra[i].nboca <= 4;
   for (int i = 0; i < npoli && bien; ++i) bien = (uint64_t)poli[i].primero + poli[i].n <= (uint64_t)count(WS_PUNTO);
   for (int i = 0; i < nmedge && bien; ++i) bien = medge[i].a < nmnode && medge[i].b < nmnode && medge[i].pts + medge[i].npt <= count(WS_MPT);
   for (int i = 0; i < count(WS_MADJ) && bien; ++i) bien = madj[i] < nmedge;
   for (int i = 0; i < kHojas && bien; ++i) bien = donde[i].size <= h.maxHoja;
   if (!bien) return "El índice de mundo.bin está dañado";
-  vi::preparaMetro(station, nstation, rail, nrail, at<WPieza>(WS_PIEZA), count(WS_PIEZA), at<WMayor>(WS_MAYOR), count(WS_MAYOR));
+  vi::preparaMetro(station, nstation, rail, nrail, obra, at<WMayor>(WS_MAYOR), count(WS_MAYOR));
   if (!first) return nullptr;
-  hoja = (Hoja*)bigAlloc(sizeof(Hoja) * kSlots), hojaOf_ = (uint8_t*)bigAlloc(kHojas), deBloque_ = (uint8_t*)bigAlloc(kNodos / kBloque);
-  if (!hoja || !hojaOf_ || !deBloque_) return "Falta memoria para el mundo";
+  fila_ = (uint8_t(*)[kAncho])bigAlloc(kFilas * kAncho), hoja = (Hoja*)bigAlloc(sizeof(Hoja) * kSlots), hojaOf_ = (uint8_t*)bigAlloc(kHojas), deBloque_ = (uint8_t*)bigAlloc(kNodos / kBloque);
+  if (!fila_ || !hoja || !hojaOf_ || !deBloque_) return "Falta memoria para el mundo";
   for (int i = 0; i < kSlots; ++i) new (hoja + i) Hoja;
   memset(hojaOf_, 255, kHojas), memset(deBloque_, 255, kNodos / kBloque);
   node = (WNode*)bigAlloc(sizeof(WNode) * nnode), arm = (uint16_t*)bigAlloc(2 * kArms * nnode), edge = (WEdge*)bigAlloc(sizeof(WEdge) * nedge), pt = (WPt*)bigAlloc(sizeof(WPt) * kPages * kPt);
@@ -165,6 +168,18 @@ int WorldData::cruceReal(const Hoja& h, int n) const {
 int WorldData::crucePrincipal(int m) const {
   const Hoja* h = hojaDe(mnode[m].hoja);
   return h && mnode[m].local < h->nnode ? (int)h->base + mnode[m].local : kNodos + m;
+}
+uint8_t WorldData::mapIndex(int x, int y) const {
+  if ((unsigned)x >= (unsigned)mapW || (unsigned)y >= (unsigned)mapH) return 0;
+  const int k = y & (kFilas - 1);                // se pide de fila en fila: con cuatro basta para el punto y los tres de al lado
+  if (deFila_[k] != y) {
+    int at = 0;
+    for (const uint8_t *q = map + mapFila[y], *e = map + mapFila[y + 1]; q < e && at < mapW; ++q)
+      for (int n = (*q & 31) + 1; n-- > 0 && at < mapW;) fila_[k][at++] = (uint8_t)(*q >> 5);
+    while (at < mapW) fila_[k][at++] = 0;
+    deFila_[k] = (int16_t)y;
+  }
+  return fila_[k][x];
 }
 uint16_t WorldData::mapAt(float x, float z) const {
   if (const Hoja* h = hojaAt(x, z)) {

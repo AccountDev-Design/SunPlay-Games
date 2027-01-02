@@ -71,6 +71,7 @@ constexpr float kPilarDoble = 2.1f;              // de los dos fustes de un pila
 struct Hit;
 void rayoMetro(V3 o, V3 d, float& far, Hit& h);  // la obra de la estacion en la que se esta: acorta `far` si algo se cruza
 bool suelaMetro(float x, float z, float y, float& h);
+bool bajoAnden(float x, float z, float y);       // en la via, entre los andenes
 bool chocaMetro(V3& p, float r, float alto, V3* n, float* dep);
 int estacionDe(float x, float z, float margen);
 int layout(const Building& b, Box out[kMaxBoxes]);
@@ -118,6 +119,13 @@ struct Grupo { float x, z, r, y0, y1; uint16_t n; uint16_t muro[3]; };   // las 
 struct Hit { float t; V3 n; int building; };     // building -1: suelo o tablero
 struct Tree { float x, y, z, yaw, scale; uint8_t kind; };
 
+// Lo que se mueve y se pisa: los trenes de la Linea 1 (game/traffic/tren). Responde por los que estan cerca del jugador; los demas no los toca nadie
+struct Movil {
+  virtual bool suela(float x, float z, float y, float& h) const = 0;               // suelo mas alto por debajo de y + 1
+  virtual bool choca(V3& p, float r, float alto, V3* n, float* dep) const = 0;
+  virtual void rayo(V3 o, V3 d, float& far, Hit& h) const = 0;
+};
+extern Movil* movil;                             // nullptr: nada cerca
 class Mundo {
  public:
   bool prepare();                                // memoria de las tablas; una vez

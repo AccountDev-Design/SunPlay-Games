@@ -90,9 +90,9 @@ def trazado(rail, P):
     return dict(eje=eje, vias=vias, ramal=ramal, patio=patio, bajada=LineString(r0).length, nudo=float(eje.project(Point(r0[0]))), corte=corte)
 
 
-def sigue(rail, M, P):
+def sigue(rail, M, P, atras=1310):
     """La linea de la etapa anterior, prolongada hacia el sur hasta donde sale de `P`. Lo que ya estaba no cambia: el eje sale de las mismas vias, muestreadas desde el
-    mismo sitio, y solo es nuevo de Caja de Agua en adelante (corte)."""
+    mismo sitio, y solo es nuevo de Caja de Agua en adelante (corte). atras: a cuantos metros del final viejo empieza lo nuevo; en la punta, el eje se suavizo sin saber que seguia."""
     largas = sorted([l for l, nm, _, _ in rail if l.length > 20000 and nm == "Metro de Lima"], key=lambda l: -l.length)[:2]
     assert len(largas) == 2
     viejo, vias = M["eje"], []
@@ -116,7 +116,7 @@ def sigue(rail, M, P):
     m = np.column_stack([gaussian_filter1d(m[:, 0], 3, mode="nearest"), gaussian_filter1d(m[:, 1], 3, mode="nearest")])
     m[0], m[-1] = fin
     eje = LineString(m)
-    corte = viejo.length - 1310                              # recien pasada la cubierta de Caja de Agua
+    corte = viejo.length - atras                             # 1310: recien pasada la cubierta de Caja de Agua
     s = np.arange(0, corte, 24.0)
     d = np.hypot(*(shapely.get_coordinates(shapely.line_interpolate_point(eje, s)) - shapely.get_coordinates(shapely.line_interpolate_point(viejo, s))).T).max()
     assert d < .01, f"la linea vieja se ha movido {d:.3f} m"
@@ -397,9 +397,9 @@ def invaden(T, st, casa, desde=0.0):
     return fuera, dict(tocaban=len(toca), quitadas=int(fuera.sum()), recortadas=len(toca) - int(fuera.sum()))
 
 
-def pilares(T, ss, y, G, edges, st, mayores=(), viejos=None, bocas=None):
+def pilares(T, ss, y, G, edges, st, mayores=(), viejos=None, bocas=None, evita=()):
     """Un pilar por vano, en el sitio libre mas cercano. Devuelve por tramo la posicion (0..1) o -1, y las distancias que quedan entre pilares. mayores: los puentes en
-    voladizo, con sus cuatro apoyos y ninguno mas. viejos: los que ya estaban puestos. bocas: trozos del eje en los que se anda bajo las vias."""
+    voladizo, con sus cuatro apoyos y ninguno mas. viejos: los que ya estaban puestos. evita: metros del eje con una puerta o unos torniquetes. bocas: trozos del eje en los que se anda bajo las vias."""
     eje = T["eje"]
     L = np.array([e["l"] for e in edges])
     tr = STRtree(L)
@@ -409,7 +409,7 @@ def pilares(T, ss, y, G, edges, st, mayores=(), viejos=None, bocas=None):
     paso_ = [q["anden"] + k * (q["landen"] / 2 + 5.2 / .62 + 1.2) for q in st for k in (-1, 1)] if bocas is None else []
 
     def libre(s, holgura):
-        if any(abs(s - q) < 2.6 for q in paso_):
+        if any(abs(s - q) < 2.6 for q in paso_) or any(abs(s - q) < 1.5 for q in evita):
             return False
         p = eje.interpolate(s)
         return all(L[i].distance(p) > hw[i] + holgura for i in tr.query(p.buffer(14)))

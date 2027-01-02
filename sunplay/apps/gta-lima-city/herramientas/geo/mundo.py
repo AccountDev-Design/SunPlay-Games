@@ -27,6 +27,7 @@ from shapely import LineString, Point, Polygon, STRtree, box
 
 import correr
 import linea1
+import linea1_sur
 import locales
 import lugares
 import puentes
@@ -84,7 +85,7 @@ NUEVO = V[-1]                                      # el que se estrena; los dema
 VIEJO = [v for v in V[:-1]] if AP.base else []
 zanja = NUEVO["P"].buffer(26)
 shapely.prepare(zanja)
-DURO = shapely.union_all([g for n, g in NUEVO["distritos"].items() if n in ("Lima", "Rímac", "La Victoria")]) if NUEVO["territorio"] == "centro" else None   # suelo urbano de cemento
+DURO = shapely.union_all([g for v in V for n, g in v["distritos"].items() if n in ("Lima", "Rímac", "La Victoria", "San Luis", "San Borja", "Surquillo", "Santiago de Surco")]) if NUEVO["territorio"] in ("centro", "sur") else None   # suelo urbano de cemento
 if DURO is not None:
     shapely.prepare(DURO)
 caja = lambda k: box(k % GX * SECTOR, k // GX * SECTOR, (k % GX + 1) * SECTOR, (k // GX + 1) * SECTOR)
@@ -96,7 +97,7 @@ COTA_VIEJA = {}
 if VIEJO:
     BASE = pathlib.Path(AP.base).read_bytes()
     Hb = struct.unpack_from("<16I", BASE, 0)
-    assert Hb[0] == 0x314D494C and Hb[1] in (3, 4) and Hb[10] == N0, "--base tiene que ser un mundo.bin de GTA Lima City con la misma esquina norte"
+    assert Hb[0] == 0x314D494C and Hb[1] in (3, 4, 5) and Hb[10] == N0, "--base tiene que ser un mundo.bin de GTA Lima City con la misma esquina norte"
     BX, BZ, BD = Hb[11], Hb[12], (Hb[9] - E0) // SECTOR    # su reja, y a cuantos sectores de esta empieza
     assert Hb[9] - E0 == BD * SECTOR and BD >= 0 and BD % 8 == 0
     Pv = shapely.union_all([v["P"] for v in VIEJO])
@@ -878,7 +879,8 @@ def page(k, grueso=1.0):
             if inS((a.x + b.x) / 2, (a.y + b.y) / 2):
                 f = C["pilar"][j]
                 mayor = any(m["s"][0] - 2 < (ss[j] + ss[j + 1]) / 2 < m["s"][3] + 2 for m in C.get("mayores") or [])   # los dos puentes en voladizo: tablero de 8,6 m
-                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], 4.3 if mayor else linea1.ANCHO, linea1.CAJON if mayor else linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 and not bajo_techo(ss[j]) else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
+                ras = C.get("tipo_via") is not None and C["tipo_via"][j]
+                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], 4.3 if mayor else linea1_sur.ANCHO_RAS if ras else linea1.ANCHO, linea1.CAJON if mayor else linea1.TERRAPLEN if ras else linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 and not bajo_techo(ss[j]) else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
     for n_, (pts, sv, sube) in enumerate(C["patio"]):
         for j in range(len(pts) - 1):
             a, b = pts[j], pts[j + 1]
@@ -1047,6 +1049,12 @@ def haz_pasarelas():
             continue
         c = shapely.get_coordinates(l.simplify(.6))
         arriba = max([float(G(*q)) for q in c] + [float(G(*shapely.get_coordinates(l.interpolate(t, normalized=True))[0])) for t in np.linspace(0, 1, 9)]) + 5.5
+        if C.get("tipo_via") is not None and l.intersects(axis):
+            s_ = axis.project(shapely.intersection(l, axis).centroid)
+            if any(q.get("tipo") and abs(s_ - q["s"]) < q["largo"] / 2 + 45 for q in stations):
+                continue                             # es el puente de una estacion de superficie: lo trae su obra
+            y_ = float(np.interp(s_, *C["rail"]))
+            arriba = max(arriba, y_ + 6.5) if y_ < arriba + 1 else arriba
         tramos, bien = [], True
         for p, q in ((c[0], c[1]), (c[-1], c[-2])):
             d = (p - q) / max(1e-6, np.hypot(*(p - q)))
@@ -1432,12 +1440,20 @@ def main():
     sitios = [q for q in places if not (q[0] in boca and (q[0] in visto or visto.add(q[0])))]
     plb = b"".join(struct.pack("<Ifff", ofs(n), a, float(G(a, b)), b) for n, a, b in sitios)
     railb = b"".join(struct.pack("<ffff", *axis.interpolate(s).coords[0], y, s) for s, y in zip(*C["rail"]))
-    stb = b"".join(struct.pack("<I11f", ofs("Estación " + q["name"]), q["x"], q["y"], q["z"], q["s"], q["largo"], q["anden"], q["landen"], q["der"][0], q["der"][1], q["izq"][0], q["izq"][1]) for q in stations)
+    stb = b"".join(struct.pack("<I12fBBH", ofs("Estación " + q["name"]), q["x"], q["y"], q["z"], q["s"], q["largo"], q["anden"], q["landen"], q["der"][0], q["der"][1], q["izq"][0], q["izq"][1], q.get("corre", 0.0), q.get("estilo", 0), q.get("tipo", 0), 0) for q in stations)
     # La obra de cada estacion, en 1/256 m desde su centro y desde el carril; y los dos puentes en voladizo: metro del eje de sus cuatro apoyos y canto en los pilares, en el centro y en las puntas
     Q8 = lambda v: int(np.clip(round(v * 256), -32767, 32767))
-    pieb = b"".join(struct.pack("<6h4B", *(Q8(v) for v in p[3:9]), p[0], p[1], p[2], 0) for p in C.get("obra") or [])
+    # Cada obra va aparte, fuera de la raiz: la consola solo tiene las tres que le quedan mas cerca (WObra)
+    corre_ = {q["n"]: q.get("corre", 0.0) for q in stations}
+    OBRAS = [b"".join(struct.pack("<6h4B", *(Q8(v) for v in (p[3] - corre_[n], p[4] - corre_[n], *p[5:9])), p[0], p[1], p[2], 0) for p in C.get("obra") or [] if p[0] == n) for n in range(len(stations))]
+    radio_ = [max((math.hypot(max(abs(p[3]), abs(p[4])), max(abs(p[5]), abs(p[6]))) for p in C["obra"] if p[0] == n), default=0) for n in range(len(stations))]
+    boca_ = [[(p[3], p[5]) for p in C["obra"] if p[0] == n and p[1] == 13][:4] for n in range(len(stations))]
+    say("obra de las estaciones: piezas", [len(b) // 16 for b in OBRAS], "radios", [round(r) for r in radio_])
+    pieb = b"\0" * 52 * len(stations)                # se rellena al colocarlas
     mayb = b"".join(struct.pack("<I7f", ofs(m["nombre"]), *m["s"], *m["canto"]) for m in C.get("mayores") or [])
-    viab = b"".join(struct.pack("<ffff", p[0], p[1], p[2], s) for pts, sv, _ in C["patio"] for p, s in zip(pts, sv))
+    # Vias en las que descansan trenes: las seis del patio de Bayovar y las mas largas del de Villa El Salvador, estas con la mitad de puntos
+    sur_ = sorted((q for q in C["patio"][6:] if q[1][-1] > 190 and axis.distance(Point(q[0][len(q[0]) // 2][:2])) > 24), key=lambda q: -q[1][-1])[:4]
+    viab = b"".join(struct.pack("<ffff", p[0], p[1], p[2], s) for pts, sv, _ in list(C["patio"][:6]) + [(q[0][::2], q[1][::2] - q[1][0], 0) for q in sur_] for p, s in zip(pts, sv))
     disb, polis, puntos = b"", b"", b""
     for q, d in enumerate(DISTRITOS):
         g = limites.get(d[0])
@@ -1454,7 +1470,16 @@ def main():
     barb = struct.pack("<IHHHBB", 0, 0, 0, 0, 0, 0) + b"".join(struct.pack("<IHHHBB", ofs(n), int(hx[b + 1] / UNIDAD), int(hz_[b + 1] / UNIDAD), int(min(65535, cuenta[b + 1])), int(dist[min(CZ - 1, int(hz_[b + 1] / SUB)), min(CX - 1, int(hx[b + 1] / SUB))]), 0) for b, (n, *_) in enumerate(HOODS))
     m96 = distrito(small, 96)
     m96 = m96[:m96.shape[0] & ~1, :m96.shape[1] & ~1]
-    mapa = struct.pack("<HH", m96.shape[1], m96.shape[0]) + (m96[:, 0::2] | m96[:, 1::2] << 4).astype(np.uint8).tobytes()
+    # Por filas y en tandas: tres bits de color y cinco de largo. Casi todo el recuadro es mar y desierto
+    tandas, filas_ = bytearray(), [0]
+    for f_ in m96:
+        k_ = np.concatenate([[0], np.nonzero(np.diff(f_))[0] + 1, [len(f_)]])
+        for a, b in zip(k_, k_[1:]):
+            for q in range(a, b, 32):
+                tandas.append(int(f_[a]) << 5 | min(32, b - q) - 1)
+        filas_.append(len(tandas))
+    mapa = struct.pack("<HH", m96.shape[1], m96.shape[0]) + np.array(filas_, np.uint16).tobytes() + bytes(tandas)
+    assert len(tandas) < 65536 and m96.max() < 8
     mnb = b"".join(struct.pack("<HHHH", int(round(nodes[n][0] / UNIDAD)), int(round(nodes[n][1] / UNIDAD)), int(hoja_n[n]), int(num[n])) for n in orden)
     meb, mpb, madj = bytearray(), bytearray(), [[] for _ in orden]
     for q, (a, b, l) in enumerate(cadenas):
@@ -1476,7 +1501,9 @@ def main():
         coste = sum(length[i] * 10 / max(4.0, float(vel[i])) + 12 for i, _ in l)
         e = edges[l[0][0]]
         i = l[0][0]
-        meb += struct.pack("<7H2B", mi[a], mi[b], int(min(65535, round(coste))), int(min(65535, round(sum(length[i] for i, _ in l)))), ofs(e["name"]), len(mpb) // 2, int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2 | min(31, int(round(hw[i] * 2))) << 3, len(c), min(255, len(l)))
+        largo_ = sum(length[i] for i, _ in l)
+        media = largo_ * 10 / max(1, coste - 12 * len(l))   # m/s: con ella y el numero de cruces sale el coste (WMEdge::coste)
+        meb += struct.pack("<5H4B", mi[a], mi[b], int(min(65535, round(largo_))), ofs(e["name"]), len(mpb) // 2, int(e["one"] != 0) | int(K[i] <= 2) << 1 | int(K[i] == 3) << 2 | min(31, int(round(hw[i] * 2))) << 3, len(c), min(255, len(l)), int(np.clip(round(media * 8), 1, 255)))
         mpb += c.tobytes()
         madj[mi[a]].append(q)
         if b != a:
@@ -1485,7 +1512,7 @@ def main():
     mfirst = np.concatenate([[0], np.cumsum([len(l) for l in madj])]).astype(np.uint16).tobytes()
     madjb = np.array([q for l in madj for q in l], np.uint16).tobytes()
     HEAD = 64
-    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 16), (bytes(mpb), 2), (mfirst, 2), (madjb, 2), (barb, 12), (pieb, 16), (mayb, 32)]
+    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 56), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 14), (bytes(mpb), 2), (mfirst, 2), (madjb, 2), (barb, 12), (pieb, 52), (mayb, 32)]
     secs[3] = (texts.bytes(), 1)
     out, table = bytearray(HEAD + 8 * len(secs)), b""
     for p, u in secs:
@@ -1518,8 +1545,13 @@ def main():
         tab += struct.pack("<III", len(out), len(b), zlib.crc32(b))
         out += b + b"\0" * (-len(b) % 512)
     out[o0:o0 + len(tab)] = tab
+    o1 = struct.unpack_from("<I", table, 8 * 17)[0]
+    for n, b in enumerate(OBRAS):
+        e_ = (boca_[n] + [boca_[n][0]] * 4)[:4] if boca_[n] else [(0, 0)] * 4
+        struct.pack_into("<3If8fHH", out, o1 + 52 * n, len(out), len(b), zlib.crc32(b), radio_[n], *(v for q in e_ for v in q), len(boca_[n]), 0)
+        out += b + b"\0" * (-len(b) % 512)
     most = max(map(len, near.values()))
-    out[:HEAD] = struct.pack("<16I", 0x314D494C, 4, raiz, 0, len(out), most, len(secs), max(len(f) for f, _ in lejos.values()), int(tam.max()), E0, N0, GX, GZ, max(n for *_, n, _ in HOJAS.values()), len(streets), 0)
+    out[:HEAD] = struct.pack("<16I", 0x314D494C, 5, raiz, 0, len(out), most, len(secs), max(len(f) for f, _ in lejos.values()), int(tam.max()), E0, N0, GX, GZ, max(n for *_, n, _ in HOJAS.values()), len(streets), max(map(len, OBRAS)))
     out[12:16] = struct.pack("<I", zlib.crc32(out[:raiz]))
     open(AP.salida, "wb").write(out)
     (pathlib.Path(AP.salida).parent / "rotulos.txt").write_text("\n".join(p["rotulo"] or " " for p in V[0]["pois"]) + "\n", encoding="utf8")

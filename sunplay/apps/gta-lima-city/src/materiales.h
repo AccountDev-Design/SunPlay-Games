@@ -25,6 +25,8 @@ enum Mt : uint8_t {
   // Luz propia de noche
   MT_NEONP, MT_NEONC, MT_NEONA, MT_NEONG, MT_LAMP, MT_REDL,
   MT_CIELO,                                                                         // cielo raso de las estaciones: siempre iluminado
+  // Estaciones del sur (fotos de Wikimedia Commons: docs/25): cristal que deja ver, amarillo de Angamos y de las cerchas, cenefa naranja, boveda azul, ceramica ocre, marquesina rojiza
+  MT_VIDRIO, MT_AMAR, MT_NARANJA, MT_AZUL, MT_CERAM, MT_ROJIZO,
   MT_SHADOW, MT_COUNT
 };
 struct MatRef { int16_t tex; uint16_t pal; uint8_t flags, alpha; uint16_t flags2; };

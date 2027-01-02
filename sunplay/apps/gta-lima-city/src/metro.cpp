@@ -2,34 +2,34 @@
 #include <algorithm>
 namespace vi {
 // ---- La obra de cada estacion -----------------------------------------------------------------------------------------------------------------
-static struct { float ux, uz, r; int a, pisos, z; } gObra[16];   // giro: hacia el norte, por la via; radio; sus piezas: a..z, y hasta `pisos` las que se pisan
-static const WPieza* gPieza = nullptr;
+static struct { float ux, uz, r, corre; const WPieza* p; int pisos, z; const WObra* w; } gObra[kEstaciones];   // giro: hacia el norte, por la via; radio; sus piezas: z, y hasta `pisos` las que se pisan
 static const WMayor* gMayor = nullptr;
 static int gMayores = 0;
 Anden anden(const WStation& q) {
   // El giro sale del edificio: su fachada mira al lado izquierdo de la via
   Anden a;
   a.A = -q.anden, a.H = q.landen / 2, a.R = q.y + 1.05f;
-  a.zi = minF2(q.izq1, 7.2f) - .3f, a.zd = minF2(-q.der1, 7.2f) - .3f;   // como en estaciones.py
+  const float tope = q.tipo ? 8.9f : 7.2f;       // como en estaciones.py
+  a.zi = minF2(q.izq1, tope) - .3f, a.zd = minF2(-q.der1, tope) - .3f;
   a.o = {q.x, q.y, q.z}, a.ux = 0, a.uz = -1;
   return a;
 }
-void preparaMetro(const WStation* q, int n, const WRail* via, int nvia, const WPieza* pieza, int npieza, const WMayor* mayor, int nmayor) {
-  estaciones = q, numEstaciones = std::min(n, 16), gPieza = pieza, gMayor = mayor, gMayores = nmayor;
-  for (int i = 0, k = 0; i < numEstaciones; ++i) {
+void preparaMetro(const WStation* q, int n, const WRail* via, int nvia, const WObra* obra, const WMayor* mayor, int nmayor) {
+  estaciones = q, numEstaciones = std::min(n, kEstaciones), gMayor = mayor, gMayores = nmayor;
+  for (int i = 0; i < numEstaciones; ++i) {
     auto en = [&](float s) { int k = 0; while (k + 2 < nvia && via[k + 1].s < s) ++k; const float t = (s - via[k].s) / maxF2(via[k + 1].s - via[k].s, .1f); return V3{mix(via[k].x, via[k + 1].x, t), 0, mix(via[k].z, via[k + 1].z, t)}; };
     const V3 d = norm(en(q[i].s - 30) - en(q[i].s + 30));
-    auto& o = gObra[i];
-    o = {d.x, d.z, q[i].landen / 2 + fabsf(q[i].anden) + 4, k, k, k};
-    for (; k < npieza && pieza[k].estacion == i; ++k) {
-      const Pieza p(pieza[k]);
-      if (p.tipo <= TP_MECANICA) o.pisos = k + 1;
-      const float x = maxF2(fabsf(p.x0), fabsf(p.x1)), z = maxF2(fabsf(p.z0), fabsf(p.z1));
-      o.r = maxF2(o.r, sqrtf(x * x + z * z));
-    }
-    o.z = k;
+    gObra[i] = {d.x, d.z, maxF2(q[i].landen / 2 + fabsf(q[i].anden) + 4, obra[i].r + .5f), q[i].corre, nullptr, 0, 0, obra + i};
   }
 }
+void ponObra(int e, const WPieza* p, int n) {
+  auto& o = gObra[e];
+  o.p = n ? p : nullptr, o.z = o.pisos = 0;
+  if (!n) return;
+  while (o.pisos < n && p[o.pisos].tipo <= TP_MECANICA) ++o.pisos;
+  o.z = n;
+}
+bool tieneObra(int e) { return gObra[e].z > 0; }
 static Anden de(int e) {
   Anden a = anden(estaciones[e]);
   return a.ux = gObra[e].ux, a.uz = gObra[e].uz, a;
@@ -43,16 +43,27 @@ int estacionDe(float x, float z, float margen) {
   return -1;
 }
 Anden andenDe(int e) { return de(e); }
-int entradas(int e) { int n = 0; for (int k = gObra[e].pisos; k < gObra[e].z; ++k) n += gPieza[k].tipo == TP_ENTRADA; return n; }
+bool enTorno(V3 P) {
+  const int e = estacionDe(P.x, P.z, 0);
+  if (e < 0) return false;
+  const Anden a = de(e);
+  const V3 p = a.local(P);
+  const float y = p.y - a.o.y;
+  for (int k = gObra[e].pisos; k < gObra[e].z; ++k) {
+    if (gObra[e].p[k].tipo != TP_TORNO) continue;
+    const Pieza q(gObra[e].p[k], gObra[e].corre);
+    if (fabsf(y - q.y0) > .6f) continue;
+    const bool z = q.ejeZ && q.z1 - q.z0 > q.x1 - q.x0;   // en casi todas se pasa a lo largo de la via; en San Borja Sur, de traves
+    if (z ? p.z > q.z0 && p.z < q.z1 && fabsf(p.x - (q.x0 + q.x1) / 2) < .9f : p.x > q.x0 && p.x < q.x1 && fabsf(p.z - (q.z0 + q.z1) / 2) < .9f) return true;
+  }
+  return false;
+}
+int entradas(int e) { return gObra[e].w->nboca; }
 V3 entradaDe(int e, int cual) {
   const Anden a = de(e);
-  V3 p = a.world({a.A, 0, 10});
-  for (int k = gObra[e].pisos, n = 0; k < gObra[e].z; ++k) {
-    if (gPieza[k].tipo != TP_ENTRADA) continue;
-    const Pieza q(gPieza[k]);
-    if (n == 0 || n == cual) p = a.world({q.x0, 0, q.z0});
-    if (n++ == cual) break;
-  }
+  const WObra& w = *gObra[e].w;
+  const int k = cual < w.nboca ? cual : 0;
+  V3 p = a.world(w.nboca ? V3{w.boca[k][0], 0, w.boca[k][1]} : V3{a.A, 0, 10});
   return p.y = mundo->terrain(p.x, p.z) + kCurb, p;
 }
 bool ascensor(V3 P, V3& sale) {
@@ -61,11 +72,11 @@ bool ascensor(V3 P, V3& sale) {
   const Anden a = de(e);
   const V3 p = a.local(P);
   for (int k = gObra[e].pisos; k < gObra[e].z; ++k) {
-    if (gPieza[k].tipo != TP_ASCENSOR) continue;
-    const Pieza q(gPieza[k]);
+    if (gObra[e].p[k].tipo != TP_ASCENSOR) continue;
+    const Pieza q(gObra[e].p[k], gObra[e].corre);
     const float w = q.z0 + q.z1 > 0 ? 1.f : -1.f, dentro = w > 0 ? q.z0 : q.z1;   // la puerta mira a la via: arriba da al anden y abajo a la sala
     if (p.x < q.x0 - .2f || p.x > q.x1 + .2f || (dentro - p.z) * w < -.1f || (dentro - p.z) * w > 1.5f) continue;
-    const float abajo = a.o.y + q.y0 + .2f, arriba = a.R, x = (q.x0 + q.x1) / 2;
+    const float abajo = a.o.y + q.y0 + .2f, arriba = a.o.y + q.y1 - 2.9f, x = (q.x0 + q.x1) / 2;
     if (fabsf(P.y - abajo) < 1.2f) return sale = a.world({x, arriba, dentro - .75f * w}), true;
     if (fabsf(P.y - arriba) < 1.2f) return sale = a.world({x, abajo, dentro - .75f * w}), true;
   }
@@ -78,16 +89,17 @@ bool suelaMetro(float x, float z, float y, float& h) {
   const Anden a = de(e);
   const V3 p = a.local({x, 0, z});
   const float tope = y + 1 - a.o.y;
-  const int px = (int)(p.x * 256), pz = (int)(p.z * 256);
+  const int px = (int)((p.x - gObra[e].corre) * 256), pz = (int)(p.z * 256);
   bool ok = false;
-  for (int k = gObra[e].a; k < gObra[e].pisos; ++k) {
-    const WPieza& w = gPieza[k];
+  for (int k = 0; k < gObra[e].pisos; ++k) {
+    const WPieza& w = gObra[e].p[k];
     if (px < w.x0 - 6 || px > w.x1 + 6 || pz < w.z0 - 6 || pz > w.z1 + 6) continue;
-    const float q = Pieza(w).alto(p.x, p.z);
+    const float q = Pieza(w, gObra[e].corre).alto(p.x, p.z);
     if (q <= tope && (!ok || q + a.o.y > h)) h = q + a.o.y, ok = true;
   }
   return ok;
 }
+static bool esAnden(const Pieza& q) { return fabsf(q.y0 - 1.05f) < .01f && minF2(fabsf(q.z0), fabsf(q.z1)) < kBorde + .1f; }
 namespace {
 // Empuja un circulo fuera de una caja, por la cara mas cercana
 bool saca(float& x, float& z, float r, float x0, float z0, float x1, float z1) {
@@ -99,8 +111,9 @@ bool saca(float& x, float& z, float r, float x0, float z0, float x1, float z1) {
   return true;
 }
 template <class F> void macizos(const Pieza& q, F f) {   // las cajas que paran el paso
+  // El canto del anden (TP_BORDE) no para a nadie: a la via se puede bajar
   switch (q.tipo) {
-    case TP_MURO: case TP_ANTEPECHO: case TP_VIDRIO: case TP_REJA: case TP_TORNO: case TP_BOLETERIA: case TP_BORDE: case TP_COLUMNA: case TP_MAQUINA: case TP_ASCENSOR: f(q.x0, q.z0, q.x1, q.z1, q.y0, q.y1); break;
+    case TP_MURO: case TP_ANTEPECHO: case TP_VIDRIO: case TP_REJA: case TP_TORNO: case TP_BOLETERIA: case TP_COLUMNA: case TP_MAQUINA: case TP_ASCENSOR: case TP_FACHADA: case TP_TECHO: case TP_BARANDA: case TP_TOTEM: case TP_SETO: case TP_CERAMICO: f(q.x0, q.z0, q.x1, q.z1, q.y0, q.y1); break;
     case TP_PORTICO: {
       const float z = q.z0 + q.z1 > 0 ? q.z1 - .3f : q.z0;
       f(q.x0, z, q.x0 + .3f, z + .3f, q.y0, q.y1), f(q.x1 - .3f, z, q.x1, z + .3f, q.y0, q.y1);
@@ -110,6 +123,13 @@ template <class F> void macizos(const Pieza& q, F f) {   // las cajas que paran 
   }
 }
 }  // namespace
+bool bajoAnden(float x, float z, float y) {
+  const int e = estacionDe(x, z, 0);
+  if (e < 0) return false;
+  const Anden a = de(e);
+  const V3 p = a.local({x, 0, z});
+  return fabsf(p.x - a.A) < a.H && fabsf(p.z) < kBorde && fabsf(y - a.o.y) < .6f;
+}
 bool chocaMetro(V3& P, float r, float alto, V3* n, float* dep) {
   const int e = estacionDe(P.x, P.z, r);
   if (e < 0) return false;
@@ -118,11 +138,15 @@ bool chocaMetro(V3& P, float r, float alto, V3* n, float* dep) {
   const float y = p.y - a.o.y;
   float x = p.x, z = p.z;
   bool toca = false;
-  const int mx = (int)(r * 256) + 8, px = (int)(p.x * 256), pz = (int)(p.z * 256);
-  for (int k = gObra[e].a; k < gObra[e].z; ++k) {
-    const WPieza& w = gPieza[k];
-    if (px < w.x0 - mx || px > w.x1 + mx || pz < w.z0 - mx || pz > w.z1 + mx || w.tipo == TP_PISO) continue;
-    const Pieza q(w);
+  const int mx = (int)(r * 256) + 8, px = (int)((p.x - gObra[e].corre) * 256), pz = (int)(p.z * 256);
+  for (int k = 0; k < gObra[e].z; ++k) {
+    const WPieza& w = gObra[e].p[k];
+    if (px < w.x0 - mx || px > w.x1 + mx || pz < w.z0 - mx || pz > w.z1 + mx) continue;
+    const Pieza q(w, gObra[e].corre);
+    if (q.tipo == TP_PISO) {                     // desde la via, el anden es una pared de un metro: se salta encima
+      if (esAnden(q) && y < q.y0 - .56f && y + alto > q.y0 - (q.dato & PD_MACIZO ? 2.2f : .75f)) toca |= saca(x, z, r, q.x0, q.z0, q.x1, q.z1);
+      continue;
+    }
     if (q.tipo == TP_ESCALERA || q.tipo == TP_MECANICA) {
       if (q.ejeZ || x < q.x0 || x > q.x1) continue;
       const float h = q.alto(x, z), bajo = minF2(q.y0, q.y1);
@@ -155,8 +179,8 @@ void rayoMetro(V3 o, V3 d, float& far, Hit& hit) {
   auto inv = [](float v) { return fabsf(v) < 1e-6f ? (v < 0 ? -1e6f : 1e6f) : 1 / v; };
   const float ix = inv(k.x), iy = inv(d.y), iz = inv(k.z);
   for (int j = gObra[e].pisos; j < gObra[e].z; ++j)
-    macizos(Pieza(gPieza[j]), [&](float x0, float z0, float x1, float z1, float y0, float y1) {
-      if (gPieza[j].tipo == TP_BORDE || gPieza[j].tipo == TP_TORNO || gPieza[j].tipo == TP_REJA) return;   // no tapan la vista
+    macizos(Pieza(gObra[e].p[j], gObra[e].corre), [&](float x0, float z0, float x1, float z1, float y0, float y1) {
+      if (const uint8_t t = gObra[e].p[j].tipo; t == TP_TORNO || t == TP_REJA || t == TP_BARANDA || t == TP_SETO) return;   // no tapan la vista
       float t0 = (x0 - q.x) * ix, t1 = (x1 - q.x) * ix, u0 = (y0 - q.y) * iy, u1 = (y1 - q.y) * iy, v0 = (z0 - q.z) * iz, v1 = (z1 - q.z) * iz;
       if (t0 > t1) std::swap(t0, t1);
       if (u0 > u1) std::swap(u0, u1);
@@ -172,7 +196,7 @@ void rayoMetro(V3 o, V3 d, float& far, Hit& hit) {
 int cajas(const Building& b, Box* o, int max) {
   int n = 0;
   auto add = [&](float x0, float z0, float x1, float z1, float y0, float y1) { if (n < max) o[n++] = {x0, z0, x1, z1, y0, y1}; };
-  const WStation& q = estaciones[b.look & 15];
+  const WStation& q = estaciones[b.look & 31];
   const Anden a = anden(q);
   add(a.A - a.H, kBorde, a.A + a.H, a.zi, a.R - .75f, a.R), add(a.A - a.H, -a.zd, a.A + a.H, -kBorde, a.R - .75f, a.R);
   const float L = q.largo / 2;
@@ -211,15 +235,27 @@ void tramo(Mesher& m, const Pieza& q, float Y, bool near) {
   }
 }
 }  // namespace
+// Con que se viste cada una: cubierta por fuera y por dentro, canto, muros de la sala y boveda del vestibulo. El 0, las trece de Bayovar a Arriola. Comprobado con fotos: el amarillo
+// de Angamos, la cubierta gris con arcos sobre las vias de San Borja Sur, la ceramica de Maria Auxiliadora, la boveda azul de Pumacahua y la de hormigon de Villa El Salvador
+struct Pinta { Mt techo, cielo, canto, muro, boveda; bool arcos; };
+static const Pinta kPinta[14] = {
+  {MT_METAL, MT_CIELO, MT_PINT1, MT_WHITE, MT_METAL, false},
+  {MT_METAL, MT_CIELO, MT_STEEL, MT_TANQUE, MT_METAL, true}, {MT_METAL, MT_CIELO, MT_STEEL, MT_WHITE, MT_METAL, true}, {MT_AMAR, MT_CIELO, MT_TANQUE, MT_TANQUE, MT_METAL, true},
+  {MT_METAL, MT_CIELO, MT_STEEL, MT_TANQUE, MT_METAL, true}, {MT_METAL, MT_CIELO, MT_STEEL, MT_TANQUE, MT_METAL, true}, {MT_METAL, MT_CIELO, MT_STEEL, MT_TANQUE, MT_METAL, true},
+  {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_ROJIZO, false},
+  {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_AZUL, false}, {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_AZUL, false}, {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_AZUL, false},
+  {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_AZUL, false}, {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_AZUL, false}, {MT_ROJIZO, MT_ROJIZO, MT_STEEL, MT_WALL0, MT_BASE, false}};
 void estacion(Mesher& m, const Building& b, bool near) {
-  const int e = b.look & 15;
+  const int e = b.look & 31;
   const WStation& q = estaciones[e];
   const Anden a = anden(q);
+  const Pinta& T = kPinta[q.estilo < 14 ? q.estilo : 0];
+  const bool ras = q.tipo == 1, nueva = q.estilo > 0;
   m.street = -1e6f;
   const float L = q.largo / 2, x0 = a.A - a.H, x1 = a.A + a.H, Y = q.y, R = a.R;
   // Un tramo de losa, pared o techo a lo largo de la via, partido para que la luz y la textura no se estiren
   auto tira = [&](float xa, float xb, float paso, auto f) { const int k = std::max(1, (int)ceilf((xb - xa) / paso)); for (int i = 0; i < k; ++i) f(mix(xa, xb, (float)i / (float)k), mix(xa, xb, (float)(i + 1) / (float)k)); };
-  auto pieza = [&](auto f) { for (int k = gObra[e].a; k < gObra[e].z; ++k) f(Pieza(gPieza[k])); };
+  auto pieza = [&](auto f) { for (int k = 0; k < gObra[e].z; ++k) f(Pieza(gObra[e].p[k], gObra[e].corre)); };
   // Hasta donde llega la losa del anden en ese punto, y si por alli se sale a una escalera
   auto ancho = [&](float x, float w, bool& boca) { float z = 0; pieza([&](const Pieza& p) { if (p.tipo == TP_PISO && fabsf(p.y0 - 1.05f) < .01f && (p.z0 + p.z1) * w > 0 && x >= p.x0 && x <= p.x1) { const float o = w > 0 ? p.z1 : -p.z0, i = w > 0 ? p.z0 : -p.z1; if (i < kBorde + .1f) z = maxF2(z, o); else boca = true; } }); return z; };
   for (float w : {1.f, -1.f}) {
@@ -227,11 +263,11 @@ void estacion(Mesher& m, const Building& b, bool near) {
     // Canto blanco y franja amarilla de aviso, a lo largo de todo el anden
     tira(x0, x1, near ? 24 : 60, [&](float xa, float xb) {
       const float e0 = (kBorde + .42f) * w, e1 = (kBorde + .82f) * w;
-      m.quad(MT_NEONA, {xa, R + .015f, maxF2(e0, e1)}, {xb, R + .015f, maxF2(e0, e1)}, {xb, R + .015f, minF2(e0, e1)}, {xa, R + .015f, minF2(e0, e1)});
+      m.quad(nueva ? MT_AMAR : MT_NEONA, {xa, R + .015f, maxF2(e0, e1)}, {xb, R + .015f, maxF2(e0, e1)}, {xb, R + .015f, minF2(e0, e1)}, {xa, R + .015f, minF2(e0, e1)});
       if (near) m.quad(MT_WHITE, {xa, R + .012f, maxF2(in, in + .16f * w)}, {xb, R + .012f, maxF2(in, in + .16f * w)}, {xb, R + .012f, minF2(in, in + .16f * w)}, {xa, R + .012f, minF2(in, in + .16f * w)});
     });
     // Mensulas que llevan el vuelo del anden al borde del tablero
-    if (near) for (float x = x0 + 3; x < x1; x += 12) {
+    if (near && !ras) for (float x = x0 + 3; x < x1; x += 12) {
       const float p = 4.55f * w, k = (fuera - .1f) * w;
       const V3 A{x - .22f, R - .75f, p}, B{x - .22f, R - .75f, k}, C{x - .22f, R - 2.1f, p}, d{.44f, 0, 0};
       const uint8_t ao[3] = {200, 200, 170};
@@ -247,18 +283,18 @@ void estacion(Mesher& m, const Building& b, bool near) {
       for (int i = 0; i < P; ++i) {
         const V3 A{xa, yy[i], zz[i]}, B{xb, yy[i], zz[i]}, C{xb, yy[i + 1], zz[i + 1]}, D{xa, yy[i + 1], zz[i + 1]}, u{0, -.10f, 0};
         const float v = largo / P / 3, r = (xb - xa) / 3;
-        if (w > 0) m.quad(MT_METAL, A, B, C, D, {0, v}, {r, v}, {r, 0}, {0, 0}); else m.quad(MT_METAL, B, A, D, C, {0, v}, {r, v}, {r, 0}, {0, 0});
-        if (w > 0) m.quad(MT_CIELO, B + u, A + u, D + u, C + u); else m.quad(MT_CIELO, A + u, B + u, C + u, D + u);
+        if (w > 0) m.quad(T.techo, A, B, C, D, {0, v}, {r, v}, {r, 0}, {0, 0}); else m.quad(T.techo, B, A, D, C, {0, v}, {r, v}, {r, 0}, {0, 0});
+        if (w > 0) m.quad(T.cielo, B + u, A + u, D + u, C + u, {0, v}, {r, v}, {r, 0}, {0, 0}); else m.quad(T.cielo, A + u, B + u, C + u, D + u, {0, v}, {r, v}, {r, 0}, {0, 0});
       }
       // Canto de la cubierta, por fuera y junto a la via
       const V3 u{0, -.26f, 0};
       const V3 A{xa, yy[0], zz[0]}, B{xb, yy[0], zz[0]}, C{xa, yy[P], zz[P]}, D{xb, yy[P], zz[P]};
-      if (w > 0) m.quad(MT_PINT1, A + u, B + u, B, A), m.quad(MT_PINT1, D + u, C + u, C, D); else m.quad(MT_PINT1, B + u, A + u, A, B), m.quad(MT_PINT1, C + u, D + u, D, C);
+      if (w > 0) m.quad(T.canto, A + u, B + u, B, A), m.quad(T.canto, D + u, C + u, C, D); else m.quad(T.canto, B + u, A + u, A, B), m.quad(T.canto, C + u, D + u, D, C);
     });
     // Testeros
     for (float s : {1.f, -1.f}) for (int i = 0; i < P; ++i) {
       const V3 A{L * s, yy[i], zz[i]}, B{L * s, yy[i + 1], zz[i + 1]}, u{0, -.26f, 0};
-      if (w * s > 0) m.quad(MT_PINT1, A + u, B + u, B, A); else m.quad(MT_PINT1, B + u, A + u, A, B);
+      if (w * s > 0) m.quad(T.canto, A + u, B + u, B, A); else m.quad(T.canto, B + u, A + u, A, B);
     }
     // Porticos: pie derecho en el borde del anden y brazo que sigue la curva
     for (float x = maxF2(-L, x0) + 3; x < minF2(L, x1) - 1; x += near ? 12.f : 24.f) {
@@ -282,6 +318,17 @@ void estacion(Mesher& m, const Building& b, bool near) {
       m.box(MT_STEEL, {x, R + .42f, minF2(z0, z1)}, {x + 2.4f, R + .48f, maxF2(z0, z1)}), m.box(MT_STEEL, {x + .25f, R, minF2(z0, z1) + .15f}, {x + 2.15f, R + .42f, maxF2(z0, z1) - .15f}, 0, 12);
     }
   }
+  // Los arcos que van de una cubierta a la otra por encima de las vias
+  if (T.arcos) for (float x = -L + 3; x < L - 1; x += near ? 12.f : 36.f) {
+    const float za = -q.der0, zb = q.izq0, ya = R + 2.75f + (1.3f + (-q.der1 + q.der0) * .10f) * sinF(PI * .55f), yb = R + 2.75f + (1.3f + (q.izq1 - q.izq0) * .10f) * sinF(PI * .55f);
+    V3 p{};
+    for (int k = 0; k <= 4; ++k) {
+      const float t = (float)k * .25f;
+      const V3 c{x, mix(ya, yb, t) + .75f * sinF(PI * t), mix(-za, zb, t)}, h{0, .2f, 0}, g{.18f, 0, 0};
+      if (k) m.quad(MT_STEEL, p, c, c + h, p + h), m.quad(MT_STEEL, c + g, p + g, p + g + h, c + g + h), m.quad(MT_STEEL, p + g, c + g, c, p);
+      p = c;
+    }
+  }
   // La obra: losas, escaleras, muros, rejas, torniquetes...
   pieza([&](const Pieza& p) {
     const V3 A{p.x0, Y + p.y0, p.z0}, B{p.x1, Y + p.y1, p.z1};
@@ -289,8 +336,12 @@ void estacion(Mesher& m, const Building& b, bool near) {
     const bool aX = p.x1 - p.x0 >= p.z1 - p.z0;  // a lo largo de la via
     switch (p.tipo) {
       case TP_PISO: {
-        const bool and_ = fabsf(p.y0 - 1.05f) < .01f && minF2(fabsf(p.z0), fabsf(p.z1)) < kBorde + .1f;
-        tira(p.x0, p.x1, near ? 30 : 60, [&](float xa, float xb) { m.box(MT_CONCRETE, {xa, Y + p.y0 - (and_ ? .75f : .32f), p.z0}, {xb, Y + p.y0, p.z1}, 6, 3u); });
+        const bool and_ = esAnden(p);
+        const float g = p.dato & PD_MACIZO ? 1.9f : and_ ? .75f : .32f;
+        const Mt t = ras && p.y0 > 4 ? MT_CERAM : MT_CONCRETE;
+        if (aX) tira(p.x0, p.x1, near ? 30 : 60, [&](float xa, float xb) { m.box(t, {xa, Y + p.y0 - g, p.z0}, {xb, Y + p.y0, p.z1}, 6, 3u); });
+        else m.box(t, {p.x0, Y + p.y0 - g, p.z0}, {p.x1, Y + p.y0, p.z1}, 6);
+        if (!and_ && aX) m.box(MT_CONCRETE, {p.x0, Y + p.y0 - g, p.z0}, {p.x1, Y + p.y0, p.z1}, 6, 4 | 8 | 48);
         break;
       }
       case TP_ESCALERA: case TP_MECANICA: tramo(m, p, Y, near); break;
@@ -313,7 +364,57 @@ void estacion(Mesher& m, const Building& b, bool near) {
         } else if (near && aX) m.box(MT_STEEL, {p.x0, Y + s, p.z0}, {p.x1, Y + s + .05f, p.z1}, 0, 8 | 3);
         break;
       }
-      case TP_VIDRIO: m.box(MT_GLASS1, A, B, 5, 8); break;
+      case TP_VIDRIO:
+        m.box(nueva ? MT_VIDRIO : MT_GLASS1, A, B, nueva ? 0.f : 5.f, 8);
+        if (nueva && near) for (int k = 0; k < 2; ++k) { const float y = k ? B.y - .07f : A.y; m.box(MT_DARK, {A.x - .02f, y, A.z - .02f}, {B.x + .02f, y + .07f, B.z + .02f}, 0, aX ? 3 : 48); }
+        break;
+      case TP_FACHADA:
+        m.box(T.muro, A, B, 4, p.dato & PD_DINTEL ? 0 : 8);
+        if (near && ras && !(p.dato & PD_DINTEL) && p.y1 - p.y0 > 2) m.box(MT_ROJIZO, {A.x - .03f, A.y, A.z - .03f}, {B.x + .03f, A.y + .9f, B.z + .03f}, 3, 8);
+        break;
+      case TP_TECHO: {
+        if (!(p.dato & PD_BOVEDA)) { m.box(MT_GREY, A, B, 4); break; }
+        const int n = near ? 8 : 5;              // boveda de medio punto rebajada, a lo largo de la via
+        const float zc = (A.z + B.z) / 2, hz = (B.z - A.z) / 2, sube = B.y - A.y;
+        auto en = [&](int k, float dy) { const float t = PI * (float)k / (float)n; return V2{zc + hz * cosF(t), A.y + sube * sinF(t) + dy}; };   // de +z a -z
+        tira(A.x, B.x, near ? 14 : 60, [&](float xa, float xb) {
+          for (int k = 0; k < n; ++k) {
+            const V2 p0 = en(k, 0), p1 = en(k + 1, 0);
+            const float l = (xb - xa) / 3, v = hz * PI / (float)n / 3;
+            m.quad(T.boveda, {xa, p0.v, p0.u}, {xb, p0.v, p0.u}, {xb, p1.v, p1.u}, {xa, p1.v, p1.u}, {0, v}, {l, v}, {l, 0}, {0, 0});
+            m.quad(T.boveda, {xb, p0.v - .1f, p0.u}, {xa, p0.v - .1f, p0.u}, {xa, p1.v - .1f, p1.u}, {xb, p1.v - .1f, p1.u}, {0, v}, {l, v}, {l, 0}, {0, 0});
+          }
+        });
+        const Mt arco = T.boveda == MT_AZUL ? MT_AMAR : MT_GREY;
+        for (float x = A.x; x <= B.x + .1f; x += maxF2(4.f, (B.x - A.x) / (near ? 5.f : 1.f) - .01f)) {   // cerchas
+          for (int k = 0; k < n; ++k) { const V2 p0 = en(k, -.34f), p1 = en(k + 1, -.34f); const V3 a0{x - .06f, p0.v, p0.u}, a1{x - .06f, p1.v, p1.u}, h{0, .26f, 0}, g{.12f, 0, 0}; m.quad(arco, a1, a0, a0 + h, a1 + h), m.quad(arco, a0 + g, a1 + g, a1 + g + h, a0 + g + h); if (near) m.quad(arco, a0, a1, a1 + g, a0 + g); }
+          if (near) m.box(arco, {x - .05f, A.y + .05f, A.z}, {x + .05f, A.y + .17f, B.z}, 0, 48);
+        }
+        break;
+      }
+      case TP_BARANDA: {
+        const float y0 = A.y + .3f, y1 = B.y;
+        V3 P0, P1;
+        if (p.ejeZ) { const float x = (A.x + B.x) / 2; P0 = {x, y0, A.z}, P1 = {x, y0, B.z}; } else { const float z = (A.z + B.z) / 2; P0 = {A.x, y0, z}, P1 = {B.x, y0, z}; }
+        const V3 h{0, y1 - y0 - .05f, 0}, c{0, .06f, 0};
+        const float l = len(P1 - P0) / 2;
+        m.quad(MT_REJA, P0, P1, P1 + h, P0 + h, {0, 1}, {l, 1}, {l, .5f}, {0, .5f}), m.quad(MT_REJA, P1, P0, P0 + h, P1 + h, {0, 1}, {l, 1}, {l, .5f}, {0, .5f});
+        m.quad(MT_STEEL, P0 + h, P1 + h, P1 + h + c, P0 + h + c), m.quad(MT_STEEL, P1 + h, P0 + h, P0 + h + c, P1 + h + c);
+        if (near) m.box(MT_GREY, {A.x, A.y, A.z}, {B.x, A.y + .32f, B.z}, 4, 4);
+        break;
+      }
+      case TP_TOTEM:
+        m.box(MT_AWN3, A, {B.x, B.y - .8f, B.z}, 4, 8 | 4), m.box(MT_WHITE, {A.x, B.y - .8f, A.z}, B, 4, 8);
+        if (near) m.box(MT_AWN3, {A.x - .01f, B.y - .55f, A.z + .15f}, {B.x + .01f, B.y - .25f, B.z - .15f}, 4, 4 | 8 | 48);
+        break;
+      case TP_SETO: m.box(MT_WOODS, A, B, 2, 8); break;
+      case TP_GUIA: if (near) m.quad(MT_AMAR, {A.x, A.y, B.z}, {B.x, A.y, B.z}, {B.x, A.y, A.z}, {A.x, A.y, A.z}); break;
+      case TP_CERAMICO: {                        // muro forrado, pilastras mas oscuras y la cenefa con el nombre de la estacion
+        tira(aX ? p.x0 : 0, aX ? p.x1 : 1, near ? 24 : 60, [&](float xa, float xb) { m.box(MT_CERAM, {aX ? xa : A.x, A.y, A.z}, {aX ? xb : B.x, B.y - .42f, B.z}, 3, 8 | (aX ? 3 : 0)); });
+        m.box(MT_NARANJA, {A.x - .02f, B.y - .42f, A.z - .03f}, {B.x + .02f, B.y - .05f, B.z + .03f}, 0, 8);
+        if (near && aX) tira(p.x0, p.x1, 8, [&](float xa, float) { m.box(MT_ROJIZO, {xa + .2f, A.y, A.z - .04f}, {xa + .75f, B.y - .42f, B.z + .04f}, 3, 8 | 4); });
+        break;
+      }
       case TP_REJA: {                            // barrotes de suelo a dintel: se ve la sala desde la calle
         const float c = (p.z0 + p.z1) / 2, l = (p.x1 - p.x0) / 2, t = p.y1 - 2.7f;
         m.box(MT_GREY, {p.x0, Y + p.y0, p.z0}, {p.x1, Y + t + .35f, p.z1}, 4, 8 | 3);
@@ -340,10 +441,10 @@ void estacion(Mesher& m, const Building& b, bool near) {
         break;
       }
       case TP_ASCENSOR: {
-        m.box(MT_GLASS1, A, B, 5, 8), m.box(MT_WHITE, {A.x - .08f, B.y, A.z - .08f}, {B.x + .08f, B.y + .2f, B.z + .08f}, 4);
+        m.box(nueva ? MT_VIDRIO : MT_GLASS1, A, B, nueva ? 0.f : 5.f, 8), m.box(MT_WHITE, {A.x - .08f, B.y, A.z - .08f}, {B.x + .08f, B.y + .2f, B.z + .08f}, 4);
         for (float x : {A.x, B.x}) for (float z : {A.z, B.z}) m.box(MT_STEEL, {x - .09f, A.y, z - .09f}, {x + .09f, B.y, z + .09f}, 0, 12);
         const float z = (w > 0 ? p.z0 : p.z1) - .1f * w, xa = A.x + .35f, xb = B.x - .35f;
-        for (float y : {A.y + .2f, R}) { const V3 a0{xa, y, z}, a1{xb, y, z}, h{0, 2.1f, 0}; if (w > 0) m.quad(MT_STEEL, a1, a0, a0 + h, a1 + h); else m.quad(MT_STEEL, a0, a1, a1 + h, a0 + h); if (near) m.box(MT_NEONG, {xb + .08f, y + 1.1f, minF2(z, z - .03f * w)}, {xb + .2f, y + 1.3f, maxF2(z, z - .03f * w)}); }
+        for (float y : {A.y + .2f, B.y - 2.9f}) { const V3 a0{xa, y, z}, a1{xb, y, z}, h{0, 2.1f, 0}; if (w > 0) m.quad(MT_STEEL, a1, a0, a0 + h, a1 + h); else m.quad(MT_STEEL, a0, a1, a1 + h, a0 + h); if (near) m.box(MT_NEONG, {xb + .08f, y + 1.1f, minF2(z, z - .03f * w)}, {xb + .2f, y + 1.3f, maxF2(z, z - .03f * w)}); }
         break;
       }
       case TP_COLUMNA: m.box(MT_GREY, A, B, 3, 12); break;
@@ -486,13 +587,13 @@ void viaducto(Mesher& m, int sub, V3 at, bool detail) {
     Eje e;
     e.a = V3{d.x0, d.y0, d.z0} - at, e.b = V3{d.x1, d.y1, d.z1} - at, e.f = norm(V3{e.b.x - e.a.x, 0, e.b.z - e.a.z}), e.r = {e.f.z, 0, -e.f.x}, e.L = len(e.b - e.a), e.h = d.half;
     if (d.kind >= DK_CARRETERA) { puente(m, d, e, at, detail); continue; }
-    const bool cajon = d.kind == DK_CAJON, dos = d.kind == DK_VIADUCTO || cajon, ras = d.kind == DK_RAS, ramal = d.at & 0x8000;
+    const bool cajon = d.kind == DK_CAJON, ras = d.kind == DK_RAS, dos = d.kind == DK_VIADUCTO || cajon || (ras && d.half > 3), ramal = d.at & 0x8000;
     const float h = d.half, over = .12f;
     Eje w = e;                                     // los tramos se montan un palmo: en las curvas no se abre rendija
     w.a = e.a - e.f * over, w.b = e.b + e.f * over;
     const uint8_t O[4] = {240, 240, 240, 240};
     // Balasto y rieles. La textura lleva las dos vias; para una sola se toma su mitad
-    const float u0 = dos ? 0 : .2865f - h / 9.6f, u1 = dos ? 1 : .2865f + h / 9.6f;
+    const float u0 = dos ? .5f - h / 9.2f : .2865f - h / 9.6f, u1 = dos ? .5f + h / 9.2f : .2865f + h / 9.6f;
     const V2 T[4] = {{u0, 0}, {u1, 0}, {u1, e.L / 9.2f}, {u0, e.L / 9.2f}};
     m.quad(MT_RAIL, w.a + e.r * h, w.a - e.r * h, w.b - e.r * h, w.b + e.r * h, T, O);
     const bool principio = dos ? d.at == 0 : false;
@@ -500,6 +601,13 @@ void viaducto(Mesher& m, int sub, V3 at, bool detail) {
       for (float s : {1.f, -1.f}) {
         auto pie = [&](V3 p) { const V3 q = p + e.r * (s * (h + .9f)); return V3{q.x, minF2(p.y - .25f, mundo->terrain(q.x + at.x, q.z + at.z) - at.y - .12f), q.z}; };
         const V3 A = w.a + e.r * (h * s), B = w.b + e.r * (h * s), C = pie(w.a), D = pie(w.b);
+        if (const float alto = (A.y + B.y - C.y - D.y) / 2; dos && alto > 1.3f) {   // donde el terreno se va, muro de contencion y no talud
+          const V3 z{0, -alto - .6f, 0};
+          const float v = (alto + .6f) / 4, l = e.L / 5;
+          if (s > 0) m.quad(MT_GREY, B + z, A + z, A, B, {0, v}, {l, v}, {l, 0}, {0, 0}); else m.quad(MT_GREY, A + z, B + z, B, A, {0, v}, {l, v}, {l, 0}, {0, 0});
+          lados(m, MT_GREY, w, s > 0 ? h : -h + .2f, s > 0 ? h - .2f : -h, 0, .9f, 7);
+          continue;
+        }
         if (s < 0) m.quad(MT_YARD, C, D, B, A, {0, .3f}, {e.L / 8, .3f}, {e.L / 8, 0}, {0, 0}); else m.quad(MT_YARD, D, C, A, B, {0, .3f}, {e.L / 8, .3f}, {e.L / 8, 0}, {0, 0});
       }
     } else {

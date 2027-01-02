@@ -186,6 +186,18 @@ for _ in range(4):
     if k < 5:
         break
 
+# ---- 0b. La Linea 1 en los distritos del sur va a trozos a ras de suelo: el terreno se hace a ella antes de dar cota a las calles -----------------------
+VIA = None
+if CLAVE == "sur":
+    import linea1_sur
+    EST_ = linea1_sur.estaciones(B["metro"], B["crudas"])
+    TODO = [e for V in VEC for e in V["edges"]] + edges
+    VIA = linea1_sur.rasante(B["metro"], Relief(H), EST_, B["crudas"], VEC[-1]["rail"], TODO)
+    PATIO_ = linea1_sur.recinto(B["rail"])
+    H = linea1_sur.allana(H, B["metro"], *VIA[:3], hondo=VIA[3], patio=PATIO_)
+    say("calles bajo la via:", len(VIA[4]), "; hundidas por falta de sitio:", [(n, round(s), round(m, 1)) for s, m, n in VIA[3]])
+    B["metro_ras"] = [shapely.ops.substring(B["metro"]["eje"], VIA[0][j], VIA[0][j + 1]) for j in np.nonzero(VIA[2])[0]]
+
 # ---- 1. Rasantes: cada calle sigue el terreno suavizado, y el terreno se allana a lo ancho de la calzada -----------------------------
 G = Relief(H)
 ny = G(nodes[:, 0], nodes[:, 1]).astype(float)
@@ -252,6 +264,8 @@ ry = (w * Y[qq]).sum(1) / np.maximum(w.sum(1), 1e-12)
 near = e_.min(1).reshape(H.shape)
 ry = ry.reshape(H.shape)
 H = encaja(np.where(near < 24, ry + (H - ry) * smooth(4, 24, near), H), 2, 36)
+if VIA:                                            # entre las dos calzadas, otra vez a la cota de la via
+    H = linea1_sur.allana(H, B["metro"], *VIA[:3], cerca=6.0, lejos=13.0)
 G = Relief(H)
 say("relieve allanado bajo las calles; separacion media entre calzada y terreno", round(float(np.abs(G(S[:, 0], S[:, 1]) - Y).mean()), 3), "m")
 
@@ -301,10 +315,14 @@ say("trozos por zona", dict(collections.Counter(zone.ravel().tolist())))
 hoods = [(n, x, z) for n, t, x, z in B["hoods"] if t != "locality" and not n.startswith("San Juan de Lur")]
 if CLAVE != "sjl":                                 # el nombre de un distrito no es el de un barrio
     hoods = [h_ for h_ in hoods if h_[0] not in TERR["distritos"]]
-    assert len(hoods) < 255
+    if CLAVE == "sur":                             # el dato trae aqui 538, muchos de una sola manzana: los que mandan en tres trozos o mas
+        d_, q_ = cKDTree([(x, z) for _, x, z in hoods]).query(np.column_stack([cx.ravel(), cz.ravel()]))
+        n_ = np.bincount(q_[(d_ < 1500) & urban.ravel()], minlength=len(hoods))
+        say("barrios:", len(hoods), "en el dato;", int((n_ > 2).sum()), "con tres trozos o mas")
+        hoods = [h_ for h_, k_ in zip(hoods, n_) if k_ > 2]
 hk = cKDTree([(x, z) for _, x, z in hoods])
 dist, near_h = hk.query(np.column_stack([cx.ravel(), cz.ravel()]))
-hood = np.where((dist < 1500) & (cnt.ravel() + urban.ravel() > 0), near_h + 1, 0).reshape(CZ, CX).astype(np.uint8)
+hood = np.where((dist < 1500) & (cnt.ravel() + urban.ravel() > 0), near_h + 1, 0).reshape(CZ, CX).astype(np.uint8 if len(hoods) < 255 else np.uint16)
 zone_at = lambda x, z: zone[np.clip((np.asarray(z) / SUB).astype(int), 0, CZ - 1), np.clip((np.asarray(x) / SUB).astype(int), 0, CX - 1)]
 
 # ---- 4. Viviendas: cada una mira a su calle -------------------------------------------------------------------------------------------------------
@@ -426,8 +444,23 @@ say("edificios", len(casa["x"]), "(", int(casa["split"].sum()), "salen de partir
 
 # ---- 5. Linea 1: eje del viaducto, de la cola de via al otro lado del rio, ramal y patio de Bayovar --------------------------------------------------------
 MT = B["metro"]
-mayores, obra = [], []
-if MT and TERR["linea1"] == "sigue":               # de Caja de Agua a Arriola: pasa tambien por distritos ya hechos, asi que mira las calles y el relieve de todos
+mayores, obra, tipo_via = [], [], None
+if VIA:                                            # de Arriola a Villa El Salvador: las trece estaciones de antes y todo lo suyo, tal cual; detras, las nuevas
+  axis, ANTES = MT["eje"], VEC[-1]
+  st, mayores = [dict(q) for q in ANTES["stations"]] + EST_, ANTES["mayores"]
+  ss, rail_y, tipo_via = VIA[:3]
+  nj = int(np.searchsorted(ss, MT["corte_sur"]))
+  ya = ANTES["pilar"][:nj]
+  patio = ANTES["patio"] + linea1_sur.patio(B["rail"], G, MT, ss, rail_y)
+  libre_ = [(round(float(np.interp(s, ss, rail_y)) - linea1.TABLERO - float(G(*MT["eje"].interpolate(s).coords[0])), 1), n, round(s)) for s, _, _, n in VIA[4]]
+  say("pendiente mayor de la via:", round(float(np.abs(np.diff(rail_y) / np.diff(ss)).max()) * 100, 1), "%; metros libres sobre cada calle que pasa por debajo, el menor:", min(libre_), sorted(libre_)[:9])
+  assert [q["name"] for q in st] == list(estaciones.TODAS) + list(linea1_sur.NOMBRES)
+  obra, bocas = estaciones.obra(MT, st, B["crudas"], ss, rail_y, G, TODO, [ss[j] + ya[j] * (ss[j + 1] - ss[j]) for j in range(nj) if ya[j] >= 0], hechas=ANTES["obra"])
+  at_, vanos = linea1.pilares(MT, ss, rail_y, G, TODO, st, mayores, ya, bocas, evita=bocas)
+  at_[(tipo_via == 1) & (np.arange(len(at_)) >= nj)] = -1
+  say("Linea 1:", round(axis.length), "m;", [(q["name"], round(q["s"])) for q in st[13:]], "; piezas de las estaciones:", len(obra), "; a ras:", int(tipo_via.sum()) * 24, "m")
+  say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1))
+elif MT and TERR["linea1"] == "sigue":               # de Caja de Agua a Arriola: pasa tambien por distritos ya hechos, asi que mira las calles y el relieve de todos
   axis, ANTES = MT["eje"], VEC[0]
   C_ = B["crudas"]
   st = [dict(q) for q in ANTES["stations"]] + linea1.estaciones(MT, dict(subway_station=[(q["punto"], n_) for n_, q in C_.items()], anden=[(a, "") for q in C_.values() for a in q["andenes"]]),
@@ -514,5 +547,5 @@ say("duplicadas quitadas:", int((come > .6).sum()), "; recortadas por detras:", 
 for k in list(casa):
     casa[k] = [v for v, q in zip(casa[k], fuera) if not q] if isinstance(casa[k], list) else casa[k][~fuera]
 say("quitadas", int(fuera.sum()), "de", len(fuera))
-pickle.dump(dict(territorio=CLAVE, distritos=B.get("distritos"), costura=costura, alto=alto, nalto=nalto, puentes=B.get("puentes", []), tren=B.get("tren", []), B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, mayores=mayores, obra=obra, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
+pickle.dump(dict(territorio=CLAVE, distritos=B.get("distritos"), costura=costura, alto=alto, nalto=nalto, puentes=B.get("puentes", []), tren=B.get("tren", []), B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, mayores=mayores, obra=obra, tipo_via=tipo_via, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
 say("listo")

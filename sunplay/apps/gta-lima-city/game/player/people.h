@@ -52,6 +52,7 @@ struct Body {
   void land(float speed);            // cae al suelo: las piernas amortiguan
   void shift(V3 d);                  // el origen del cuerpo cambia de sitio sin que se note
   void settle() { known = false; }   // aparece en otro lugar
+  void carga(V3 d, float a) { last = last + d, lastYaw += a; }   // lo lleva un tren: el suelo que pisa se ha movido con el
   bool over() const { return t >= gestureTime(anim); }
 
   struct Leg {

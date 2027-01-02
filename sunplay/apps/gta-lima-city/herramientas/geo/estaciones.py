@@ -19,13 +19,14 @@ def _capa(src, n, cols):
     return shapely.transform(shapely.from_wkb(t["geometry"].to_numpy(zero_copy_only=False)), xz), {c: t[c].to_pylist() for c in cols}
 
 
-def crudas(carpetas):
-    """{estacion: punto, cuerpos, andenes, escaleras [(linea, nombre)], pasos [(linea, clase, nombre)]}. De cada una, lo que traiga la primera carpeta que la tenga entera."""
+def crudas(carpetas, cuales=TODAS, minimo=2):
+    """{estacion: punto, cuerpos, andenes, escaleras [(linea, nombre)], pasos [(linea, clase, nombre)]}. De cada una, lo que traiga la primera carpeta que la tenga entera.
+    minimo: cuantos cuerpos y andenes ha de traer; en las de superficie, las dos cubiertas son un solo cuerpo y alguna no trae mas que un anden."""
     out = {}
-    nom = lambda q: ((q or {}).get("primary") or "").strip()
+    nom = lambda q: ((q or {}).get("primary") or "").strip().removeprefix("Estacion ").removeprefix("Estación ")
     for src in carpetas:
         gi, ci = _capa(src, "infrastructure", ["class", "names", "source_tags"])
-        sitio = {nom(n): g.centroid for g, c, n in zip(gi, ci["class"], ci["names"]) if c == "subway_station" and nom(n) in TODAS}
+        sitio = {nom(n): g.centroid for g, c, n in zip(gi, ci["class"], ci["names"]) if c == "subway_station" and nom(n) in cuales}
         falta = {n: p for n, p in sitio.items() if n not in out}
         if not falta:
             continue
@@ -33,16 +34,18 @@ def crudas(carpetas):
         gs, cs = _capa(src, "segment", ["class", "subtype", "names"])
         est = np.array([c == "train_station" for c in cb["class"]])
         anden = np.array([dict(t or []).get("railway") == "platform" and "Polygon" in g.geom_type for g, t in zip(gi, ci["source_tags"])])
+        if minimo == 1:                            # algunos del tramo 1 vienen sin la marca del ferrocarril, o dibujados solo por su borde
+            anden |= np.array([dict(t or []).get("public_transport") == "platform" and g.length > 110 for g, t in zip(gi, ci["source_tags"])])
         pie = np.array([c in ("steps", "footway", "pedestrian", "path") for c in cs["class"]])
         for n, p in falta.items():
             cerca = lambda g, m, d: [i for i in np.nonzero(m)[0] if g[i].distance(p) < d]
             a = [gi[i] for i in cerca(gi, anden, 120)]
             c = [gb[i] for i in cerca(gb, est, 120)]
-            if len(a) < 2 or len(c) < 2:
+            if len(a) < minimo or len(c) < minimo:
                 continue
             k = cerca(gs, pie, 130)
             out[n] = dict(punto=p, cuerpos=c, andenes=a, escaleras=[(gs[i], nom(cs["names"][i])) for i in k if cs["class"][i] == "steps"], pasos=[(gs[i], cs["class"][i], nom(cs["names"][i])) for i in k if cs["class"][i] != "steps"])
-    assert set(out) == set(TODAS), set(TODAS) - set(out)
+    assert set(out) == set(cuales), set(cuales) - set(out)
     return out
 
 
@@ -69,7 +72,8 @@ class Estacion:
         self.y = float(np.interp(self.s, ss, yy))
         self.R = ALTO_ANDEN
         self.A, self.H = -(q["anden"] - q["s"]), q["landen"] / 2
-        self.zp = {1: min(q["izq"][1], 7.2) - .3, -1: min(-q["der"][1], 7.2) - .3}
+        tope = q.get("tope", 7.2)                  # en las de superficie el anden puede ser mas ancho: no cuelga de nada
+        self.zp = {1: min(q["izq"][1], tope) - .3, -1: min(-q["der"][1], tope) - .3}
         self.techo = {1: q["izq"][1], -1: -q["der"][1]}
         self.p = []
         self.pil = [-(s - self.s) for s in pilares if abs(s - self.s) < 95]
@@ -239,9 +243,10 @@ def _salidas_calle(E, c):
     return sorted(out)
 
 
-def _dos_niveles(E, c):
-    """Calle y andenes: la sala esta a pie de calle, bajo las vias, entre las dos calzadas. Asi son todas menos Miguel Grau."""
-    R, tops = E.R, _tops(E, c)
+def _dos_niveles(E, c, tops=None, sala=None, mecanica=True):
+    """Calle y andenes: la sala esta a pie de calle, bajo las vias, entre las dos calzadas. Asi son todas las del tramo 2 menos Miguel Grau. tops, sala y mecanica: los de
+    estaciones_sur.py, para las que se entra de frente."""
+    R, tops = E.R, _tops(E, c) if tops is None else tops
     huecos, rell, abiertas = {1: [], -1: []}, {1: [], -1: []}, {}
     dentro, hechas, nota = [], {1: 0, -1: 0}, []
     cruz = []                                      # calles que pasan por debajo, de lado a lado
@@ -274,7 +279,7 @@ def _dos_niveles(E, c):
         if z1 - z0 < 1.2:
             dentro.append((w, x, d, None))
             continue
-        f = _baja(E, w, x, d, z0, z1, R, yb)
+        f = _baja(E, w, x, d, z0, z1, R, yb, mecanica)
         huecos[w].append((min(x, f), max(x, f), z0 - .05))
         rell[w].append((min(x, x - d * 1.7), max(x, x - d * 1.7), z1))
         a, b = sorted((x, x - d * 1.7))
@@ -317,7 +322,7 @@ def _dos_niveles(E, c):
     _andenes(E, huecos, rell), _puntas(E, abiertas)
     pies = [(w, x, d, f) for w, x, d, f in dentro if f is not None]
     assert hechas[1] and hechas[-1], (E.q["name"], hechas, tops)
-    return _sala(E, c, pies, cruz, nota)
+    return (sala or _sala)(E, c, pies, cruz, nota)
 
 
 AL_SUR = ("El Ángel", "Arriola")                   # "el ingreso es unico en el lado sur de la estacion y se encuentra a nivel de calle" (Wikipedia, una ficha por estacion)
@@ -535,22 +540,43 @@ def _tres_niveles(E, c):
     return bocas, {**info, "pasarela": None if pas is None else round(pas)}
 
 
-def obra(T, st, crudas_, ss, yy, G, edges, pilares=()):
-    """Todas las piezas y los puntos del eje en los que no puede caer un pilar. Imprime que ha salido en cada estacion."""
+def _planta(E):
+    """Lo que pisa: sin los bordes, los rotulos ni los puentes peatonales, que pasan por encima de las casas de nadie."""
+    return shapely.union_all([shapely.Polygon([E.mundo(x, z) for x, z in ((p[3], p[5]), (p[4], p[5]), (p[4], p[6]), (p[3], p[6]))]).buffer(.5) for p in E.p if p[1] not in (BORDE, ENTRADA, PANEL) and p[4] - p[3] > .01 and p[6] - p[5] > .01])
+
+
+def obra(T, st, crudas_, ss, yy, G, edges, pilares=(), hechas=()):
+    """Todas las piezas y los puntos del eje en los que no puede caer un pilar. Imprime que ha salido en cada estacion. hechas: las piezas de las estaciones ya publicadas,
+    que se copian tal cual."""
+    import estaciones_sur
     L = np.array([e["l"] for e in edges])
     arbol = shapely.STRtree(L)
     out, evita, plantas = [], [], []
+    ya = {p[0] for p in hechas}
     for n, q in enumerate(st):
         E = Estacion(n, q, T, ss, yy, G, edges, arbol, pilares)
-        b, info = (_tres_niveles if q["name"] == "Miguel Grau" else _dos_niveles)(E, crudas_[q["name"]])
+        if n in ya:
+            E.p = [p for p in hechas if p[0] == n]
+            out += E.p
+            plantas.append((n, _planta(E)))
+            continue
+        if q["name"] in estaciones_sur.NOMBRES:
+            b, info = estaciones_sur.construye(E, crudas_[q["name"]], float(T["eje"].project(crudas_[q["name"]]["punto"])))
+        else:
+            b, info = (_tres_niveles if q["name"] == "Miguel Grau" else _dos_niveles)(E, crudas_[q["name"]])
         # El rotulo grande de cada costado va a la altura del carril, en el borde de la cubierta: su bastidor
         for w in (1, -1):
+            if q["name"] in estaciones_sur.SUPERFICIE:
+                break
             for x in (q["largo"] / 2 - 14, -q["largo"] / 2 + 14):
                 E.pon(PANEL, x - 4.9, x + 4.9, w * (E.techo[w] - .02), w * (E.techo[w] + .09), .02, 1.4)
+        # Las piezas se guardan en 1/256 m con 16 bits: si un puente peatonal se aleja a mas de 128 m del centro, todas se cuentan desde `corre`
+        lo_, hi_ = min(p[3] for p in E.p), max(p[4] for p in E.p)
+        q["corre"] = 0.0 if max(-lo_, hi_) < 127 else float(round((lo_ + hi_) / 2))
         for p in E.p:
-            assert max(abs(v) for v in p[3:]) < 127.9, (q["name"], p)
+            assert max(abs(p[3] - q["corre"]), abs(p[4] - q["corre"]), *(abs(v) for v in p[5:])) < 127.9, (q["name"], p)
         out += sorted(E.p, key=lambda p: p[1])
-        plantas.append((n, shapely.union_all([shapely.Polygon([E.mundo(x, z) for x, z in ((p[3], p[5]), (p[4], p[5]), (p[4], p[6]), (p[3], p[6]))]).buffer(.5) for p in E.p if p[1] not in (BORDE, ENTRADA, PANEL) and p[4] - p[3] > .01 and p[6] - p[5] > .01])))
+        plantas.append((n, _planta(E)))
         evita += b
         print("   ", q["name"], info, "piezas", len(E.p), flush=True)
     T["plantas"] = plantas

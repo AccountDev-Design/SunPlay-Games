@@ -24,6 +24,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, WorldData* w, Render
   if (!doors.begin(w, &col, c)) return "Faltan puertas en comun.gp4";
   crowd.doors = &doors, crowd.acc = &accidentes;
   if (!tren.begin(w, c)) return "Falta el tren en comun.gp4";
+  if (const char* e = tren.pasaje.carga(*fs, "gp4/metro.bin")) return e;
   if (!letreros.begin(c)) return "Faltan los letreros en comun.gp4";
   dialogo.begin(this), crowd.boca = &dialogo;
   accidentes.begin(this);
@@ -45,7 +46,7 @@ const char* Session::begin(FileSystem* fs, const Assets* c, WorldData* w, Render
   return nullptr;
 }
 void Session::start(V3 p, float yaw, float hour, uint32_t seed) {
-  tren.baja(), cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden(), accidentes.clear();
+  tren.corta(), cars.clear(), traffic.clear(), crowd.clear(), gps.clear(), view.clearHidden(), accidentes.clear();
   weather.begin(seed, hour);
   crowd.folk.plan(hour, weather.day(), p), cars.fleet.settle(p);   // a esta hora, cada uno en lo suyo
   r->gfx->setEnvironment(environment());
@@ -404,7 +405,7 @@ void Session::arrive() {  // la pantalla esta en negro: se hace el cambio
         nroom = nshow = 0, poi_ = -1, crowd.leaveRoom();
       }
       if (crime.busted) crime.clear();  // detenido: se limpia con la pantalla ya en negro
-      if (tren.viaja()) tren.baja();
+      tren.corta();
       player.ejectAt({goP_.x, fmaxf(goP_.y, 0), goP_.z}, goYaw_);
       cam.reset(player.target());
       r->gfx->setEnvironment(environment());
@@ -458,7 +459,7 @@ void Session::findPrompt() {
     return;
   }
   if (player.state == PState::Seat) {
-    snprintf(q.text, sizeof q.text, "Muévete para levantarte");
+    snprintf(q.text, sizeof q.text, tren.dentro() ? "Muévete: levantarte. Mantén Correr: avanzar" : "Muévete para levantarte");
     return;
   }
   if (player.state != PState::Foot) return;
@@ -480,6 +481,10 @@ void Session::findPrompt() {
       q.what = w, q.id = (int)i;
       snprintf(q.text, sizeof q.text, "%s", w == Do::Counter ? (!strcmp(poiType(poi_), "gym") ? "Entrenar" : "Hablar en el mostrador") : w == Do::Seat ? "Sentarse" : "Dormir y guardar");
     }
+    return;
+  }
+  if (tren.dentro()) {                           // en el vagon: los asientos libres, al alcance de la mano
+    if (const int k = tren.asiento(p); k >= 0) q.what = Do::Asiento, q.id = k, snprintf(q.text, sizeof q.text, "Sentarse");
     return;
   }
   for (int i = 0; i < world->npoi; ++i) {
@@ -516,7 +521,7 @@ void Session::findPrompt() {
   }
   if (const int e = tren.estacion(p); e >= 0 && !crime.wanted.stars() && player.state == PState::Foot) {
     q.what = Do::Tren, q.id = e;
-    snprintf(q.text, sizeof q.text, "%.40s (S/ 2)", world->str(world->station[e].name));
+    snprintf(q.text, sizeof q.text, "%.38s: horarios", world->str(world->station[e].name));
     return;
   }
   const int occupied = crime.jackable(p);
@@ -615,6 +620,7 @@ bool Session::act(const Prompt& q) {
       return false;
     }
     case Do::Surrender: crime.surrender(); return true;
+    case Do::Asiento: tren.sienta(*this, q.id); return true;
     case Do::Ascensor: if (V3 sale; vi::ascensor(player.p, sale)) go(Go::Place, -1, sale + V3{0, .1f, 0}, player.yaw); return true;
     default: return false;
   }
@@ -703,7 +709,7 @@ void Session::step(float dt, const Input& in0, bool control, bool live) {
   } else
     black_ = fmaxf(0, black_ - dt / .4f);
 
-  if (live) weather.update(dt), tren.update(dt);
+  if (live) weather.update(dt);
   ev.thunder = weather.thunder();
   // La luz se recalcula poco a poco: cada 3 s empieza una vuelta con la hora actual.
   if (poi_ < 0) {
@@ -715,8 +721,9 @@ void Session::step(float dt, const Input& in0, bool control, bool live) {
   const V3 focus = intro ? cam.camera().eye : where();
   if (live && !frozen) {
     player.hurry = crime.wanted.stars() > 0 || crime.provoke > 0 || grace > 0;
-    if (tren.viaja()) tren.lleva(*this, dt, in);
-    else player.update(dt, in, cam.yaw, control && !wantBlack_ && crime.arrest != CrimeSystem::Arrest::Ticket);
+    tren.update(*this, dt, in);                  // primero avanzan los trenes y llevan a quien va dentro; despues, cada uno da su paso
+    player.update(dt, in, cam.yaw, control && !wantBlack_ && crime.arrest != CrimeSystem::Arrest::Ticket);
+    tren.despues(*this, dt);
     if (player.state == PState::Pass && go_ == Go::None && !passOut_) {
       if (player.pulling()) doors.use(passId_, .9f);
       if (player.through()) go(Go::Enter, passId_);
@@ -802,7 +809,7 @@ void Session::step(float dt, const Input& in0, bool control, bool live) {
       }
     }
   }
-  if (!intro && !tren.viaja()) cam.update(dt, control ? in : Input{}, player.target(), col);
+  if (!intro) cam.update(dt, control ? in : Input{}, player.target(), col);
   findPrompt();
   // Dentro de un local el mundo exterior sigue cargado alrededor de la puerta.
   const int pc = player.car();
@@ -893,7 +900,7 @@ void Session::draw(const Camera& c) {
     crime.armory.draw(view, g, true);
     if (!heroHidden) player.draw(g, view, people);
   } else {
-    if ((!intro || heroShown) && !tren.viaja()) player.draw(g, view, people);
+    if (!intro || heroShown) player.draw(g, view, people);
     figurantes.clear(), siluetas.frame();
     cars.draw(g, view, time, player.car());
     drivers(g), riders(g);

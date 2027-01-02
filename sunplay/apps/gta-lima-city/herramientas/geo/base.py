@@ -365,11 +365,18 @@ for i, e in enumerate(edges):
     e["hw"], e["free"] = round(hw * 16) / 16, f
     e["sw"] = 0.0 if e["k"] >= 5 else round(min(3.4, max(.75, f - hw - .1)) * 8) / 8   # en las laderas estrechas se camina pegado a las casas
 nodes = np.array(nodes, float)
-metro = linea1.sigue(rail, VEC[0]["metro"], P) if TERR["linea1"] == "sigue" else linea1.trazado(rail, P) if TERR["linea1"] else None
+metro = linea1.sigue(rail, VEC[-1]["metro"], P, 150) if CLAVE == "sur" else linea1.sigue(rail, VEC[0]["metro"], P) if TERR["linea1"] == "sigue" else linea1.trazado(rail, P) if TERR["linea1"] else None
+if CLAVE == "sur":
+    import estaciones
+    import estaciones_sur
+    import linea1_sur
+    crudas = estaciones.crudas([SRC], estaciones_sur.NOMBRES, 1)
 if not metro:
     say("calzadas dobles que no cabian:", linea1.separa(edges, None)[0])
 else:
     say("calzadas mas estrechas para dejar sitio a la berma y a los pilares:", linea1.separa(edges, metro["eje"]), "cruces apartados del viaducto:", linea1.aparta(edges, nodes, metro["eje"]))
+    if CLAVE == "sur":
+        say("calzadas que dejan sitio a los andenes de superficie:", linea1_sur.separa(edges, metro, crudas))
 hw = np.array([e["hw"] for e in edges])
 say("medias calzadas (m), percentiles 5 50 95:", np.percentile(hw, [5, 50, 95]).round(2), "sin acera:", sum(e["sw"] == 0 for e in edges))
 
@@ -402,10 +409,12 @@ g, c = table("division", ["names", "subtype"])
 hoods = [(name(c["names"][i]), c["subtype"][i], g[i].x, g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if name(c["names"][i])]
 say("lugares", len(places), "barrios", len(hoods))
 
-crudas = None
-if TERR["linea1"] == "sigue":                      # estaciones de la Linea 1, tambien las que caen en distritos ya hechos: cuerpos, andenes, y por donde se anda y se sube
+if CLAVE != "sur":
+    crudas = None
+if TERR["linea1"] == "sigue" and CLAVE != "sur":                      # estaciones de la Linea 1, tambien las que caen en distritos ya hechos: cuerpos, andenes, y por donde se anda y se sube
     import estaciones
     crudas = estaciones.crudas([SRC, SRC.parent.parent / "sjl" / "geo"])
+if crudas:
     say("estaciones de la Linea 1:", {n: (len(q["cuerpos"]), len(q["andenes"]), len(q["escaleras"])) for n, q in crudas.items()})
 say("trozos elevados", len(puentes), "; ferrocarril a ras", round(sum(l.length for l in tren) / 1000, 1), "km")
 pickle.dump(dict(crudas=crudas, puentes=puentes, tren=tren, territorio=CLAVE, distritos={n: q for n, (q, _) in DIST.items()}, costura=costura, P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))

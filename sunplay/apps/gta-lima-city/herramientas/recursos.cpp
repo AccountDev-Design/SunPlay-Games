@@ -144,6 +144,8 @@ int main(int argc, char** argv) {
   if (poi.size() < 40) die("rotulos.txt");
   static Texture tx[T_COUNT];
   buildSjlTextures(tx, poi);
+  // De GTA VI TSE quedan texturas y objetos que en Lima no se usan nunca: ocupaban 265 KB de PSRAM. Conservan su numero y su nombre, y nada mas
+  for (int t : {(int)T_WINDOWS, (int)T_COURT, (int)T_PATH, (int)T_FOREST}) { Texture& q = tx[t]; q.w = q.h = 4, q.levels = 1; for (auto& l : q.level) l.clear(); q.level[0].assign(16, rgb(128, 128, 128)), q.hole.clear(); }
   static Baker baker(tx);
   bk = &baker;
   skyPanorama(baker.sky);
@@ -184,6 +186,7 @@ int main(int argc, char** argv) {
   const uint16_t AW[4] = {rgb(230, 70, 70), rgb(60, 110, 176), rgb(250, 190, 70), rgb(66, 146, 84)};
   for (int i = 0; i < 4; ++i) mat((Mt)(MT_AWN0 + i), T_TUNNEL, AW[i], 0, true);
   mat(MT_NEONP, T_NONE, rgb(255, 80, 180), EM_NIGHT), mat(MT_NEONC, T_NONE, rgb(70, 225, 240), EM_NIGHT), mat(MT_NEONA, T_NONE, rgb(255, 200, 70), EM_NIGHT), mat(MT_NEONG, T_NONE, rgb(120, 250, 170), EM_NIGHT), mat(MT_LAMP, T_NONE, rgb(255, 240, 206), EM_NIGHT), mat(MT_REDL, T_NONE, rgb(240, 40, 44), EM_NIGHT), mat(MT_CIELO, T_NONE, rgb(168, 172, 176), EM_ALWAYS);
+  mat(MT_VIDRIO, T_NONE, rgb(158, 196, 204), 0, false, false, false, 6), mat(MT_AMAR, T_NONE, rgb(236, 184, 48)), mat(MT_NARANJA, T_NONE, rgb(226, 104, 74)), mat(MT_AZUL, T_METAL, rgb(104, 150, 190)), mat(MT_CERAM, T_PAVING, rgb(214, 150, 92)), mat(MT_ROJIZO, T_METAL, rgb(176, 104, 84));
   x.mat[MT_SHADOW] = {-1, x.mat[MT_STEEL].pal, (uint8_t)(CF_FLAT | CF_SHADOW), 32, 0};
   // ---- Carrocerias, ropa y piel ----
   const uint16_t PA[kPaints] = {rgb(190, 40, 44), rgb(238, 238, 236), rgb(40, 104, 160), rgb(52, 80, 66), rgb(40, 42, 50), rgb(156, 162, 170), rgb(226, 122, 48), rgb(28, 50, 96), rgb(96, 100, 108), rgb(206, 198, 180), rgb(110, 30, 40), rgb(80, 140, 150), rgb(236, 200, 80), rgb(122, 86, 60), rgb(200, 206, 212), rgb(120, 60, 110)};
@@ -255,6 +258,12 @@ int main(int argc, char** argv) {
   for (int k = 0; k < (int)PropKind::Count; ++k) {
     const PropKind p = (PropKind)k;
     const bool tree = p == PropKind::Palm0 || p == PropKind::Palm1 || p == PropKind::Tree || p == PropKind::Tree2 || p == PropKind::Pine, huge = p == PropKind::Crane || p == PropKind::Lighthouse || p == PropKind::Chimney || p == PropKind::Tank;
+    if (p == PropKind::Palm1 || p == PropKind::Pine || p == PropKind::Crane || p == PropKind::Table || p == PropKind::Chimney || p == PropKind::Boat || p == PropKind::Pool || p == PropKind::Cone || p == PropKind::Hydrant || p == PropKind::Rock || p == PropKind::Sign || p == PropKind::Stop) {
+      Builder b;                                 // mundo.py no coloca ninguno
+      b.mat.color = rgb(128, 128, 128), b.tri({0, 0, 0}, {.01f, 0, 0}, {0, .01f, 0});
+      add(kPropName[k], {b.finish()}, 0, 0, false);
+      continue;
+    }
     add(kPropName[k], lods(3, [&](int l) { return buildSjlProp(p, l); }), huge ? 60 : tree ? 14 : 12, huge ? 140 : tree ? 28 : 26);
   }
   for (auto& s : sets) if (!strcmp(s.name, "container")) { const uint16_t CC[4] = {rgb(214, 96, 70), rgb(74, 122, 160), rgb(90, 140, 96), rgb(222, 180, 90)}; for (int i = 0; i < 4; ++i) s.paint[i] = pal(T_METAL, CC[i]); s.npaint = 4; }
@@ -302,8 +311,13 @@ int main(int argc, char** argv) {
   add("sh_heli", {buildShadow(1.3f, 3.4f, .42f)}, 0, 0, false);
   loose = true;
   // ---- Linea 1 ----
-  add("tren_punta", lods(3, [&](int l) { return buildTren(ex, true, l); }), 40, 120, false), add("tren_coche", lods(3, [&](int l) { return buildTren(ex, false, l); }), 40, 120, false), add("tren_dentro", {buildTrenDentro()}, 0, 0, false);
-  add("tren_punta2", lods(3, [&](int l) { return buildTren(ex, true, l, true); }), 40, 120, false), add("tren_coche2", lods(3, [&](int l) { return buildTren(ex, false, l, true); }), 40, 120, false);
+  // De cerca (menos de 20 m) y a media distancia, la caja con sus huecos, las hojas aparte y el interior; de lejos, el coche con los costados pintados
+  for (int r = 0; r < 2; ++r) {
+    const std::string n = r ? "2" : "";
+    add("tren_punta" + n, {buildTrenCaja(true, 0, r), buildTrenCaja(true, 1, r), buildTren(ex, true, 2, r)}, 20, 62, false), add("tren_coche" + n, {buildTrenCaja(false, 0, r), buildTrenCaja(false, 1, r), buildTren(ex, false, 2, r)}, 20, 62, false);
+    add("tren_hojaA" + n, {buildTrenHojas(1, 0, r)}, 0, 0, false), add("tren_hojaB" + n, {buildTrenHojas(-1, 0, r)}, 0, 0, false);
+  }
+  add("tren_dentro", {buildTrenDentro(false, 0), buildTrenDentro(false, 1)}, 20, 0, false), add("tren_dentroC", {buildTrenDentro(true, 0), buildTrenDentro(true, 1)}, 20, 0, false);
   // ---- Letreros (game/world/letreros): texturas en blanco que se escriben jugando, y una paleta con fondo, letra y filo de cada clase ----
   {
     static const uint16_t LE[gp4::CL_COUNT][3] = {   // tienda, comida, mercado, farmacia, banco, salud, colegio, templo, hotel, grifo, taller, belleza, ocio, institucion, servicio, super, calle, estacion

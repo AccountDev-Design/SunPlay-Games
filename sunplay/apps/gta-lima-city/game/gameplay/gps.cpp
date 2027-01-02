@@ -137,7 +137,7 @@ bool Gps::step(int budget) {
       const bool back = E.b == m && E.a != m;
       if (back && (E.flags & 1) && drove_) continue;
       // Un segundo mas que calle a calle: si las dos valen, la que trae las curvas
-      mira(u, w_->crucePrincipal(back ? E.a : E.b), kMain | w_->madj[k], drove_ ? E.cost + 10u : (uint32_t)((float)E.len * (10 / 3.f)) + 12u * E.n + 10u, tx, tz);
+      mira(u, w_->crucePrincipal(back ? E.a : E.b), kMain | w_->madj[k], drove_ ? E.coste() + 10u : (uint32_t)((float)E.len * (10 / 3.f)) + 12u * E.n + 10u, tx, tz);
     }
   };
   while (budget-- > 0) {

@@ -6,6 +6,7 @@
 #include <utility>
 namespace vi {
 Mundo* mundo = nullptr;
+Movil* movil = nullptr;
 const WStation* estaciones = nullptr;
 int numEstaciones = 0;
 float floorHeight(Style s) {
@@ -279,6 +280,7 @@ float Mundo::ground(float x, float z, float y, int* on) const {
     if (y + 1.f >= h && h > best) { best = h; if (on) *on = id; }
   });
   if (float h; suelaMetro(x, z, y, h) && h > best) { best = h; if (on) *on = -1; }   // andenes y escaleras de la Linea 1
+  if (float h; movil && movil->suela(x, z, y, h) && h > best) { best = h; if (on) *on = -1; }   // y el piso de un tren
   return best;
 }
 V3 Mundo::normal(float x, float z) const { return norm({terrain(x - 2, z) - terrain(x + 2, z), 4, terrain(x, z - 2) - terrain(x, z + 2)}); }
@@ -363,7 +365,7 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   bool hit = false;
   const float lo = p.y + .45f, hi = p.y + h;
   decksNear(p.x, p.z, [&](int, const Deck& d) {   // las columnas del viaducto, y los petos y muros de puentes y rampas
-    if (d.kind >= DK_CARRETERA) hit |= lado(d, p, r, n, dep);
+    if (d.kind != DK_RAS) hit |= lado(d, p, r, n, dep);   // tambien los del viaducto: se anda por las vias
     if (!(d.flags & 1)) return;
     const V3 q = pilar(d);
     if (fabsf(p.x - q.x) < 5 && fabsf(p.z - q.z) < 5 && p.y < q.y - 2) {
@@ -402,6 +404,7 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
     return false;
   });
   hit |= chocaMetro(p, r, h, n, dep);
+  if (movil) hit |= movil->choca(p, r, h, n, dep);
   p.x = clampf(p.x, 24 + r, kWorldW - 24 - r), p.z = clampf(p.z, 24 + r, kWorldD - 24 - r);
   return hit;
 }
@@ -473,6 +476,7 @@ bool Mundo::ray(V3 o, V3 d, float far, Hit* out) const {
     else t = tz, tz += dz, j += sj;
   }
   rayoMetro(o, d, best, h);
+  if (movil) movil->rayo(o, d, best, h);
   if (!out && best < far) return true;
   // Suelo y viaducto
   const float step = 5;

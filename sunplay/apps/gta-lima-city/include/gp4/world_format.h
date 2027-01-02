@@ -13,14 +13,14 @@
 #include <cstdint>
 namespace gp4 {
 constexpr uint32_t kWorldMagic = 0x314D494C;  // "LIM1"
-constexpr uint32_t kWorldVersion = 4;
+constexpr uint32_t kWorldVersion = 5;
 constexpr int32_t kOrigenE = 267288, kOrigenN = 8688600;                           // esquina noroeste de la reja, UTM 18 Sur (EPSG:32718)
 // Con San Martin de Porres la reja nace 24 sectores mas al oeste que en la 1.0 a la 2.0. Una posicion de entonces -partidas guardadas, sitios escritos a mano- es ahora
 // la misma mas `kCorrido` metros. Es un numero entero de cuadros de poblacion (kTorus): cada sector conserva sus vecinos y sus plazas
 constexpr int32_t kOrigenPrimero = 278520;
 constexpr float kCorrido = (float)(kOrigenPrimero - kOrigenE);
 #ifndef GP4_REJA                                                                  // al compilar una prueba de otra reja: -DGP4_REJA=148,224
-#define GP4_REJA 116, 60
+#define GP4_REJA 116, 104
 #endif
 constexpr int kReja[2] = {GP4_REJA}, kBigX = kReja[0], kBigZ = kReja[1], kBig = kBigX * kBigZ;                        // sectores que se leen de la unidad
 constexpr float kBigSize = 468.f;
@@ -32,6 +32,7 @@ static_assert(kWorldW < 65535 * kUnidad && kWorldD < 65535 * kUnidad);
 struct Metro { uint16_t v; constexpr operator float() const { return (float)v * kUnidad; } };
 constexpr int kHoja = 4, kHojasX = (kBigX + kHoja - 1) / kHoja, kHojasZ = (kBigZ + kHoja - 1) / kHoja, kHojas = kHojasX * kHojasZ;
 constexpr float kHojaSize = kHoja * kBigSize;
+// El plano general va por filas: u16 ancho, alto; u16 principio de cada fila, y uno mas; y tandas de un byte: color << 5 | puntos - 1
 constexpr float kMapScale = 48.f, kPlanoScale = 96.f;                             // fondo del mapa (relieve y mancha urbana): el de las hojas y el general, en metros por punto
 
 // ---- Raiz ----
@@ -39,7 +40,7 @@ enum WSection { WS_HOJA, WS_POI, WS_PLACE, WS_STR, WS_MAP, WS_RAIL, WS_STATION, 
 struct WSec { uint32_t ofs, n; };
 struct WHeader {
   uint32_t magic, version, indexSize, indexCrc, fileSize, maxSector, nsec, maxFar;
-  uint32_t maxHoja; int32_t origenE, origenN; uint32_t bigX, bigZ, maxNode, nstreet, pad;
+  uint32_t maxHoja; int32_t origenE, origenN; uint32_t bigX, bigZ, maxNode, nstreet, maxObra;
   WSec sec[WS_COUNT];
 };
 static_assert(sizeof(WHeader) == 64 + 8 * WS_COUNT, "WHeader");
@@ -56,11 +57,15 @@ struct WBarrio { uint32_t name; Metro x, z; uint16_t peso; uint8_t distrito, pad
 static_assert(sizeof(WBarrio) == 12, "WBarrio");
 // Red principal: avenidas, colectoras y lo justo para llegar a todas partes, con los cruces intermedios quitados
 struct WMNode { Metro x, z; uint16_t hoja, local; };   // y que cruce es en su hoja
-struct WMEdge { uint16_t a, b, cost, len, name, pts, flags; uint8_t npt, n; };   // cost: decimas de segundo en coche; len: metros; pts, npt: primero en WS_MPT y cuantos; n: tramos que resume
+struct WMEdge {                  // len: metros; pts, npt: primero en WS_MPT y cuantos; n: tramos que resume; vel: velocidad media, en octavos de m/s. flags: los de WGEdge
+  uint16_t a, b, len, name, pts;
+  uint8_t flags, npt, n, vel;
+  uint32_t coste() const { return (uint32_t)len * 80u / (vel ? vel : 1u) + 12u * n; }   // decimas de segundo en coche
+};
 struct WMPt { Metro x, z; };                            // contornos: WS_PUNTO
 struct WMPaso { int8_t x, z; };                          // WS_MPT: las curvas de la red principal, de dos en dos metros, cada punto desde el anterior y el primero desde el cruce `a`
 constexpr float kPasoRed = 2;
-static_assert(sizeof(WMNode) == 8 && sizeof(WMEdge) == 16 && sizeof(WMPt) == 4 && sizeof(WMPaso) == 2);
+static_assert(sizeof(WMNode) == 8 && sizeof(WMEdge) == 14 && sizeof(WMPt) == 4 && sizeof(WMPaso) == 2);
 
 // ---- Hoja: coordenadas en 1/16 m desde su centro ----
 enum HPart { HP_SECTOR, HP_ZONE, HP_HOOD, HP_DIST, HP_MAP, HP_NODE, HP_GHOST, HP_FIRST, HP_ADJ, HP_EDGE, HP_CURVA, HP_MAIN, HP_LUGAR, HP_POLI, HP_PUNTO, HP_STREET, HP_BARRIO, HP_STR, HP_COUNT };
@@ -82,8 +87,13 @@ struct WPlace { uint32_t name; float x, y, z; };
 struct WRail { float x, z, y, s; };                                                // eje del viaducto de la Linea 1, cada 24 m
 // Cada estacion con sus medidas de verdad. largo: el de la cubierta, centrada en s; anden: centro del anden respecto a s, y su largo; der, izq: de donde a donde
 // llega la cubierta a cada lado del eje, en metros (izquierda, positiva, yendo al sur)
-struct WStation { uint32_t name; float x, y, z, s, largo, anden, landen, der0, der1, izq0, izq1; };
-static_assert(sizeof(WStation) == 48, "WStation");
+// corre: desde que x se cuentan las piezas de su obra. estilo: 0, las de Bayovar a Arriola; las demas, cada una el suyo (vi::kPinta). tipo: 1, andenes a ras de suelo
+struct WStation { uint32_t name; float x, y, z, s, largo, anden, landen, der0, der1, izq0, izq1, corre; uint8_t estilo, tipo; uint16_t pad; };
+static_assert(sizeof(WStation) == 56, "WStation");
+constexpr int kEstaciones = 32;
+// Donde esta la obra de cada estacion (WPieza), que no va en la raiz: se carga al acercarse. Siempre se sabe hasta donde llega y donde estan sus entradas de la calle
+struct WObra { uint32_t ofs, size, crc; float r, boca[4][2]; uint16_t nboca, pad; };   // boca: x, z en los ejes de la estacion
+static_assert(sizeof(WObra) == 52, "WObra");
 // La obra de cada estacion, pieza a pieza (herramientas/geo/estaciones.py): x hacia el norte por la via y z hacia la izquierda yendo al sur, desde el centro de su cubierta; y
 // desde el carril; todo en 1/256 m. En una escalera, y0 es la altura en x0 e y1 en x1 (o en z0 y z1, con el bit 0 de dato). Las de una estacion van seguidas y por tipo
 struct WPieza { int16_t x0, x1, z0, z1, y0, y1; uint8_t estacion, tipo, dato, pad; };

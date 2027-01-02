@@ -4,6 +4,7 @@
 #include "gp4/mesh.h"
 #include "gp4/model.h"
 #include "texturas_sjl.h"
+#include "src/vagon.h"
 namespace gp4 {
 struct MototaxiSpec { float L, W, H, r, frontZ, rearZ; uint16_t paint, seat; int trim, deco, cargo; };
 inline Model buildMototaxi(const MototaxiSpec& s, int lod) {
@@ -93,7 +94,7 @@ inline void rotulaPNP(Model& m, int16_t tex, float L, float W, float belt, float
   for (const Part& p : b.finish(40).parts) m.parts.push_back(p);
 }
 // ---- Linea 1 -------------------------------------------------------------------------------------------------------------------------------
-// Un coche. Origen 0,35 m sobre el carril; el piso de viajeros, a 0,70 m. `punta`: con cabina de conduccion hacia +Z. Medidas publicadas: Alstom Metropolis 9000,
+// Un coche de lejos, con los costados pintados. Origen 0,35 m sobre el carril; el piso de viajeros, a 0,70 m. `punta`: con cabina de conduccion hacia +Z. Medidas publicadas: Alstom Metropolis 9000,
 // 102 m de tren, 2,71 de ancho y 3,86 de alto; AnsaldoBreda MB-300 (`rojo`), 107, 2,85 y 3,67. La forma del frente, los equipos y el reparto de puertas (cuatro
 // por costado) son estimados
 inline Model buildTren(const Extras& e, bool punta, int lod, bool rojo = false) {
@@ -180,60 +181,210 @@ inline Model buildTren(const Extras& e, bool punta, int lod, bool rojo = false) 
   }
   return b.finish(30);
 }
-// Por dentro: asientos corridos verdes, pasamanos amarillos, puertas y ventanas por las que se ve la calle
-inline Model buildTrenDentro() {
+// ---- El tren de cerca: carroceria con sus huecos, hojas de puerta que se mueven, cristal por el que se ve e interior entero. Medidas comunes con el juego: src/vagon.h ----
+namespace tren {
+using namespace vagon;
+inline Mat liso(uint16_t c) { Mat m; m.color = c; return m; }
+inline Mat cristal() { Mat m; m.color = rgb(150, 186, 196), m.alpha = 44, m.twoSided = true; return m; }   // poco tinte: se ve la ciudad desde dentro y los pasajeros desde fuera
+// Ventanas entre puerta y puerta: de donde a donde
+constexpr float kV0 = 1.50f, kV1 = 2.46f;
+constexpr Banco kVentana[5] = {{-8.05f, -6.98f}, {-5.12f, -2.98f}, {-1.12f, 1.12f}, {2.98f, 5.12f}, {6.98f, 8.05f}};
+}  // namespace tren
+// La caja por fuera, sin las hojas de las puertas. lod: 0 cerca, 1 a media distancia
+inline Model buildTrenCaja(bool punta, int lod, bool rojo) {
+  using namespace tren;
   Builder b;
-  auto flat = [](uint16_t c) { Mat m; m.color = c; return m; };
-  const float W = 1.28f, H = 2.90f, z0 = -8.3f, z1 = 8.3f, y0 = .70f, yv = 1.55f, yt = 2.50f;
-  const Mat claro = flat(rgb(216, 220, 220)), gris = flat(rgb(140, 146, 150)), verde = flat(rgb(66, 146, 84)), amarillo = flat(rgb(236, 200, 80));
-  Mat piso;
-  piso.tex = T_CONCRETE, piso.color = rgb(176, 180, 182), b.mat = piso;
-  for (int i = 0; i < 6; ++i) { const float a = mix(z0, z1, (float)i / 6), c = mix(z0, z1, (float)(i + 1) / 6); b.quad({-W, y0, c}, {W, y0, c}, {W, y0, a}, {-W, y0, a}, {0, 1}, {1, 1}, {1, 0}, {0, 0}); }
-  b.mat = claro;
-  b.quad({W, H, z1}, {-W, H, z1}, {-W, H, z0}, {W, H, z0});
-  Mat luz = flat(rgb(250, 250, 240));
-  luz.unlit = true, b.mat = luz;
-  for (float x : {-.62f, .62f}) for (int i = 0; i < 6; ++i) { const float z = -7.4f + 2.95f * (float)i; b.quad({x + .09f, H - .01f, z + 1.1f}, {x - .09f, H - .01f, z + 1.1f}, {x - .09f, H - .01f, z - 1.1f}, {x + .09f, H - .01f, z - 1.1f}); }
-  static const float D[4] = {-6.3f, -2.1f, 2.1f, 6.3f};                               // centro de las puertas
+  const float W = rojo ? 1.425f : 1.355f, H = rojo ? 3.32f : 3.51f, L = rojo ? 17.5f : 16.7f, z0 = -L / 2, z1 = L / 2, y0 = .10f, cab = punta ? (rojo ? 1.90f : 1.57f) : 0, zc = z1 - cab;
+  const uint16_t claro = rojo ? rgb(206, 208, 210) : rgb(238, 242, 242), marca = rojo ? rgb(190, 44, 46) : rgb(84, 184, 52), negro = rgb(26, 28, 32), techo = rgb(150, 154, 158), bajo = rgb(58, 62, 68);
+  const float hs = H - .38f, xh = W * .62f, X1 = W * .985f, X2 = W * .90f, yd = kPiso + kDintel;
+  const int nv = punta ? 4 : 5;
   for (float s : {1.f, -1.f}) {
-    auto pared = [&](float a, float c, float ya, float yb) { s > 0 ? b.quad({W, ya, a}, {W, ya, c}, {W, yb, c}, {W, yb, a}) : b.quad({-W, ya, c}, {-W, ya, a}, {-W, yb, a}, {-W, yb, c}); };
-    b.mat = claro;
-    float z = z0;
-    for (int i = 0; i <= 4; ++i) {
-      const float e = i < 4 ? D[i] - .72f : z1;
-      if (e > z + .1f) {
-        pared(z, e, y0, yv), pared(z, e, yt, H), pared(z, z + .12f, yv, yt), pared(e - .12f, e, yv, yt);
-        if (e - z > 2) pared((z + e) / 2 - .05f, (z + e) / 2 + .05f, yv, yt);
-      }
-      z = i < 4 ? D[i] + .72f : z1;
+    // Un pano del costado entre dos alturas; por fuera siempre
+    auto pano = [&](float a, float c, float ya, float xa, float yb, float xb) { s > 0 ? b.quad({xa, ya, c}, {xa, ya, a}, {xb, yb, a}, {xb, yb, c}) : b.quad({-xa, ya, a}, {-xa, ya, c}, {-xb, yb, c}, {-xb, yb, a}); };
+    b.mat = liso(bajo), pano(z0, zc, y0, W * .955f, .52f, W * .98f);                  // faldon
+    b.mat = liso(rojo ? marca : claro);
+    float a = z0;
+    for (int k = 0; k <= kPuertas; ++k) {                                            // bajo las ventanas, de puerta a puerta
+      const float c = k < kPuertas ? kPuerta[k] - kAnchoHoja : zc;
+      if (c > a) pano(a, c, .52f, W * .98f, kV0, W);
+      a = k < kPuertas ? kPuerta[k] + kAnchoHoja : zc;
     }
+    b.mat = liso(claro);
+    a = z0;
+    for (int k = 0; k < nv; ++k) { pano(a, kVentana[k].z0, kV0, W, kV1, X1); a = kVentana[k].z1; if (k < nv - 1 || !punta) { const float p0 = k < kPuertas ? kPuerta[k] - kAnchoHoja : zc, p1 = k < kPuertas ? kPuerta[k] + kAnchoHoja : zc; if (k < kPuertas) pano(a, p0, kV0, W, kV1, X1), a = p1; } }
+    if (punta) { pano(a, kPuerta[3] - kAnchoHoja, kV0, W, kV1, X1), pano(kPuerta[3] + kAnchoHoja, zc, kV0, W, kV1, X1); } else pano(a, zc, kV0, W, kV1, X1);
+    a = z0;
+    for (int k = 0; k <= kPuertas; ++k) { const float c = k < kPuertas ? kPuerta[k] - kAnchoHoja : zc; pano(a, c, kV1, X1, yd, X1); a = k < kPuertas ? kPuerta[k] + kAnchoHoja : zc; }
+    pano(z0, zc, yd, X1, hs - .16f, X2 + .012f);
+    b.mat = liso(marca), pano(z0, zc, hs - .16f, X2 + .012f, hs, X2);                 // filete a lo largo del techo
+    b.mat = liso(negro);                                                             // marco de cada ventana y de cada vano
+    if (lod == 0) for (int k = 0; k < nv; ++k) { const Banco& v = kVentana[k]; const float g = .06f, x = W + .004f; pano(v.z0 - g, v.z1 + g, kV0 - g, x, kV0, x), pano(v.z0 - g, v.z1 + g, kV1, x - .016f, kV1 + g, x - .02f), pano(v.z0 - g, v.z0, kV0, x, kV1, x - .016f), pano(v.z1, v.z1 + g, kV0, x, kV1, x - .016f); }
+    if (lod == 0) for (float p : kPuerta) pano(p - kAnchoHoja, p + kAnchoHoja, kPiso - .18f, W + .01f, kPiso, W + .01f);   // estribo
+    b.mat = cristal();
+    for (int k = 0; k < nv; ++k) pano(kVentana[k].z0, kVentana[k].z1, kV0, W - .03f, kV1, X1 - .03f);
+  }
+  b.mat = liso(techo);
+  b.quad({X2, hs, zc}, {X2, hs, z0}, {xh, H, z0}, {xh, H, zc}), b.quad({-X2, hs, z0}, {-X2, hs, zc}, {-xh, H, zc}, {-xh, H, z0}), b.quad({-xh, H, zc}, {xh, H, zc}, {xh, H, z0}, {-xh, H, z0});
+  // Testeros con el paso abierto, y el fuelle que lo une con el coche de al lado
+  const float fu = (rojo ? kPasoR : kPaso) / 2;
+  auto testero = [&](float z, float s) {
+    auto q = [&](V3 p, V3 o, V3 c, V3 d) { s > 0 ? b.quad(p, o, c, d) : b.quad(o, p, d, c); };
+    const float h = kPiso + 1.98f, g = kPasillo;
+    b.mat = liso(claro);
+    q({-W * .955f, y0, z}, {-g, y0, z}, {-g, h, z}, {-W, h, z}), q({g, y0, z}, {W * .955f, y0, z}, {W, h, z}, {g, h, z}), q({-W, h, z}, {W, h, z}, {X2, hs, z}, {-X2, hs, z}), q({-X2, hs, z}, {X2, hs, z}, {xh, H, z}, {-xh, H, z});
+    b.mat = liso(rgb(52, 54, 60));
+    const float e = s * fu;
+    for (float x : {g + .10f, -g - .10f}) { const bool d = x > 0; const V3 A{x, kPiso - .1f, z}, B{x, kPiso - .1f, e}, u{0, h + .1f - kPiso + .1f, 0}; (d == (s > 0)) ? b.quad(B, A, A + u, B + u) : b.quad(A, B, B + u, A + u); const float y = d ? g : -g; const V3 a{y, kPiso, z}, c{y, kPiso, e}, v{0, h - kPiso, 0}; (d == (s > 0)) ? b.quad(a, c, c + v, a + v) : b.quad(c, a, a + v, c + v); }
+    q({-g, h, z}, {-g, h, e}, {g, h, e}, {g, h, z}), q({-g - .1f, h + .1f, e}, {-g - .1f, h + .1f, z}, {g + .1f, h + .1f, z}, {g + .1f, h + .1f, e});
+    b.mat = liso(rgb(110, 114, 118)), q({g, kPiso, z}, {g, kPiso, e}, {-g, kPiso, e}, {-g, kPiso, z});
+  };
+  testero(z0, -1);
+  if (!punta) testero(z1, 1);
+  else {
+    Mat luna = cristal();
+    luna.alpha = 84, luna.color = rgb(70, 90, 100);
+    const float yb = rojo ? 1.62f : 1.42f, yt = rojo ? 2.75f : H - .42f;
+    if (rojo) {                                  // MB-300: frente plano, dos lunas y la puerta de emergencia en medio
+      const float zf = z1, x1 = W * .90f, X0 = W * .955f;
+      b.mat = liso(marca);
+      b.quad({X0, y0, zf - .12f}, {X0, y0, zc}, {W, yb, zc}, {x1, yb, zf}), b.quad({-X0, y0, zc}, {-X0, y0, zf - .12f}, {-x1, yb, zf}, {-W, yb, zc}), b.quad({-X0, y0, zf - .12f}, {X0, y0, zf - .12f}, {x1, yb, zf}, {-x1, yb, zf});
+      b.mat = liso(claro);
+      b.quad({x1, yb, zf}, {W, yb, zc}, {X1, hs, zc}, {x1, yt, zf - .22f}), b.quad({-W, yb, zc}, {-x1, yb, zf}, {-x1, yt, zf - .22f}, {-X1, hs, zc});
+      b.quad({-x1, yt, zf - .22f}, {x1, yt, zf - .22f}, {X2, hs, zc}, {-X2, hs, zc}), b.quad({-X2, hs, zc}, {X2, hs, zc}, {xh, H, zc}, {-xh, H, zc});
+      b.mat = liso(marca), b.quad({-.34f, yb, zf}, {.34f, yb, zf}, {.34f, yt, zf - .22f}, {-.34f, yt, zf - .22f});
+      b.mat = luna;
+      for (float s : {1.f, -1.f}) { const float a = s > 0 ? .34f : -x1, c = s > 0 ? x1 : -.34f; b.quad({a, yb, zf}, {c, yb, zf}, {c, yt, zf - .22f}, {a, yt, zf - .22f}); }
+      Mat luz = liso(rgb(244, 246, 236));
+      luz.unlit = true, b.mat = luz;
+      for (float x : {-.92f, .92f}) b.box({x, 1.18f, zf + .0f}, {.34f, .22f, .06f}, 0, Builder::SKIP_NZ);
+    } else {                                     // Metropolis 9000: morro redondeado, luna envolvente hasta el techo, labio verde y destino en ambar
+      const float X0 = W * .955f, xc = W * .56f, xl = W * .95f, zl = z1 - .42f, zs = zc + .34f;
+      const V3 a0{-xc, y0, z1 - .10f}, a1{xc, y0, z1 - .10f}, b0{-xc, yb, z1}, b1{xc, yb, z1}, l0{-xl, y0, zl - .06f}, l1{xl, y0, zl - .06f}, m0{-xl, yb, zl}, m1{xl, yb, zl};
+      const V3 t0{-xc * .92f, yt, zs}, t1{xc * .92f, yt, zs}, s0{-xl * .93f, yt - .12f, zc + .12f}, s1{xl * .93f, yt - .12f, zc + .12f};
+      b.mat = liso(marca);
+      b.quad(a0, a1, b1, b0), b.quad(a1, l1, m1, b1), b.quad(l0, a0, b0, m0), b.quad(l1, {X0, y0, zc}, {W, yb, zc}, m1), b.quad({-X0, y0, zc}, l0, m0, {-W, yb, zc});
+      b.mat = luna, b.quad(b0, b1, t1, t0), b.quad(b1, m1, s1, t1), b.quad(m0, b0, t0, s0);
+      b.mat = liso(negro);
+      b.quad(m1, {W, yb, zc}, {X1, hs, zc}, s1), b.quad({-W, yb, zc}, m0, s0, {-X1, hs, zc});
+      b.quad(t0, t1, {xh, H, zc}, {-xh, H, zc}), b.quad(t1, s1, {X2, hs, zc}, {xh, H, zc}), b.quad(s0, t0, {-xh, H, zc}, {-X2, hs, zc});
+      Mat luz = liso(rgb(246, 248, 240));
+      luz.unlit = true, b.mat = luz;
+      for (float s : {1.f, -1.f}) b.box({s * xc * .86f, .98f, z1 - .03f}, {.26f, .18f, .08f}, 0, Builder::SKIP_NZ);
+      b.mat = liso(negro), b.box({0, mix(yb, yt, .82f), mix(z1, zs, .82f) - .06f}, {1.15f, .24f, .05f});
+      Mat led = liso(rgb(255, 150, 40));
+      led.unlit = true, b.mat = led;
+      if (lod == 0) for (int i = 0; i < 9; ++i) b.box({-.44f + .11f * (float)i, mix(yb, yt, .82f), mix(z1, zs, .82f) - .03f}, {.07f, .11f, .02f}, 0, Builder::SKIP_NZ);
+      b.mat = liso(bajo), b.box({0, .34f, z1 + .06f}, {.42f, .26f, .36f}, 0, Builder::SKIP_NZ), b.box({0, .22f, z1 - .10f}, {W * 1.7f, .24f, .30f}, 0, Builder::SKIP_NZ);   // enganche y paragolpes
+    }
+    // El puesto de conduccion: mamparo, piso, pupitre y silla
+    b.mat = liso(rgb(92, 98, 104));
+    b.quad({-W, kPiso, kCabina + .03f}, {W, kPiso, kCabina + .03f}, {W, hs, kCabina + .03f}, {-W, hs, kCabina + .03f}), b.quad({-W, kPiso, z1 - .2f}, {W, kPiso, z1 - .2f}, {W, kPiso, kCabina}, {-W, kPiso, kCabina});
+    b.mat = liso(rgb(44, 48, 54)), b.box({0, kPiso + .42f, z1 - .58f}, {2.1f, .84f, .50f}, 0, Builder::SKIP_NY), b.box({.35f, kPiso + .62f, kCabina + .34f}, {.46f, .80f, .10f}), b.box({.35f, kPiso + .40f, kCabina + .52f}, {.46f, .12f, .40f});
+  }
+  b.mat = liso(bajo);
+  for (float z : {6.1f, -6.1f}) {                // bogies
+    for (float x : {-.98f, .98f}) b.box({x, .06f, z}, {.16f, .30f, 2.7f});
+    if (lod == 0) for (float x : {-.76f, .76f}) for (float o : {-1.05f, 1.05f}) b.tube({x - .06f, .08f, z + o}, {x + .06f, .08f, z + o}, .42f, .42f, 8, true, true);
+    else for (float x : {-.76f, .76f}) b.box({x, .0f, z}, {.12f, .55f, 2.4f});
+  }
+  for (float z : {-2.6f, .4f, 2.9f}) b.box({0, -.02f, z}, {2.2f, .50f, z == .4f ? 2.0f : 1.7f}, 0, Builder::SKIP_PY);
+  b.mat = liso(rgb(188, 192, 194));
+  for (float z : {3.9f, -3.9f}) b.box({0, H + .13f, z}, {1.55f, .26f, 3.3f}, 0, Builder::SKIP_NY);
+  if (punta && lod == 0) {                       // pantografo
+    b.mat = liso(rgb(70, 72, 78));
+    for (float x : {-.45f, .45f}) b.tube({x, H + .04f, -1.5f}, {x * .8f, H + .72f, .2f}, .03f, .03f, 4, false, false), b.tube({x * .8f, H + .72f, .2f}, {x * .5f, H + 1.18f, -1.0f}, .025f, .025f, 4, false, false);
+    b.box({0, H + 1.20f, -1.0f}, {1.7f, .05f, .26f}), b.box({0, H + .05f, -1.1f}, {1.3f, .08f, 1.4f}, 0, Builder::SKIP_NY);
+  }
+  return b.finish(30);
+}
+// Cuatro hojas de un costado, las que se corren juntas: `mano` 1 hacia +z, -1 hacia -z. Cerradas; el juego las mueve enteras. Con x hacia fuera; para el otro costado se giran
+inline Model buildTrenHojas(int mano, int lod, bool rojo) {
+  using namespace tren;
+  Builder b;
+  const float W = (rojo ? 1.425f : 1.355f) + .012f, X1 = W * .985f, yd = kPiso + kDintel, y0 = kPiso - .02f, m = .11f, va = kPiso + .82f, vb = yd - .20f;
+  const Mat verde = liso(rojo ? rgb(190, 44, 46) : rgb(74, 174, 46)), goma = liso(rgb(30, 32, 36));
+  for (float p : kPuerta) {
+    const float a = mano > 0 ? p + .012f : p - kAnchoHoja, c = mano > 0 ? p + kAnchoHoja : p - .012f;
+    auto cara = [&](float za, float zb, float ya, float yb) {
+      const float xa = mix(W, X1, clampf((ya - 1.5f) / .96f, 0, 1)), xb = mix(W, X1, clampf((yb - 1.5f) / .96f, 0, 1));
+      b.quad({xa, ya, zb}, {xa, ya, za}, {xb, yb, za}, {xb, yb, zb}), b.quad({xa - .05f, ya, za}, {xa - .05f, ya, zb}, {xb - .05f, yb, zb}, {xb - .05f, yb, za});
+    };
     b.mat = verde;
-    for (float d : D) { pared(d - .72f, d + .72f, y0, yv - .15f), pared(d - .72f, d + .72f, yt, H); b.mat = gris; pared(d - .72f, d - .62f, yv - .15f, yt), pared(d + .62f, d + .72f, yv - .15f, yt), pared(d - .03f, d + .03f, yv - .15f, yt); b.mat = verde; }
-    for (int i = 0; i < 3; ++i) {                                                      // bancos
-      const float a = D[i] + .86f, c = D[i + 1] - .86f, m = (a + c) / 2, l = c - a;
-      b.box({s * (W - .24f), y0 + .43f, m}, {.46f, .06f, l}), b.box({s * (W - .03f), y0 + .72f, m}, {.05f, .50f, l});
+    cara(a, c, y0, va), cara(a, c, vb, yd), cara(a, a + m, va, vb), cara(c - m, c, va, vb);
+    b.mat = goma;
+    const float g = mano > 0 ? a : c, x = W - .05f;                                   // el labio de goma
+    if (lod == 0) { if (mano > 0) b.quad({x, y0, g}, {W, y0, g}, {X1, yd, g}, {X1 - .05f, yd, g}); else b.quad({W, y0, g}, {x, y0, g}, {X1 - .05f, yd, g}, {X1, yd, g}); }
+    b.mat = cristal();
+    const float xm = (W + X1) / 2 - .025f;
+    b.quad({xm, va, c - m}, {xm, va, a + m}, {xm, vb, a + m}, {xm, vb, c - m});
+  }
+  return b.finish(30);
+}
+// Por dentro. punta: con el mamparo de la cabina. lod: 0 entero; 1, lo que se ve por la ventana desde el anden o desde el coche de al lado
+inline Model buildTrenDentro(bool punta, int lod) {
+  using namespace tren;
+  Builder b;
+  const float W = kAncho, y0 = kPiso, H = kPiso + kAlto, z0 = -kLargo, z1 = punta ? kCabina : kLargo, yd = kPiso + kDintel;
+  const Mat claro = liso(rgb(222, 226, 226)), gris = liso(rgb(140, 146, 150)), verde = liso(rgb(66, 156, 74)), rojo = liso(rgb(206, 66, 52)), amarillo = liso(rgb(240, 200, 60)), oscuro = liso(rgb(40, 44, 50));
+  Mat piso;
+  piso.tex = T_CONCRETE, piso.color = rgb(150, 154, 158), b.mat = lod ? liso(rgb(128, 132, 136)) : piso;
+  const int np = lod ? 1 : 6;
+  for (int i = 0; i < np; ++i) { const float a = mix(z0, z1, (float)i / (float)np), c = mix(z0, z1, (float)(i + 1) / (float)np); b.quad({-W, y0, c}, {W, y0, c}, {W, y0, a}, {-W, y0, a}, {0, 1}, {1, 1}, {1, 0}, {0, 0}); }
+  b.mat = claro, b.quad({W, H, z1}, {-W, H, z1}, {-W, H, z0}, {W, H, z0});
+  Mat luz = liso(rgb(252, 252, 244));
+  luz.unlit = true, b.mat = luz;
+  const int nl = lod ? 2 : 6;
+  for (float x : {-.62f, .62f}) for (int i = 0; i < nl; ++i) { const float l = (z1 - z0) / (float)nl, z = z0 + l * ((float)i + .5f), e = l * .40f; b.quad({x + .09f, H - .01f, z + e}, {x - .09f, H - .01f, z + e}, {x - .09f, H - .01f, z - e}, {x + .09f, H - .01f, z - e}); }
+  const int nv = punta ? 4 : 5;
+  for (float s : {1.f, -1.f}) {
+    auto pared = [&](float a, float c, float ya, float yb) { if (c - a > .01f) { if (s > 0) b.quad({W, ya, a}, {W, ya, c}, {W, yb, c}, {W, yb, a}); else b.quad({-W, ya, c}, {-W, ya, a}, {-W, yb, a}, {-W, yb, c}); } };
+    b.mat = claro;
+    float a = z0;
+    for (int k = 0; k <= kPuertas; ++k) { const float c = k < kPuertas ? kPuerta[k] - kAnchoHoja : z1; pared(a, c, y0, kV0), pared(a, c, kV1, H); a = k < kPuertas ? kPuerta[k] + kAnchoHoja : z1; }
+    for (float p : kPuerta) pared(p - kAnchoHoja, p + kAnchoHoja, yd, H);
+    a = z0;                                      // montantes entre ventana y puerta
+    for (int k = 0; k < nv; ++k) { pared(a, kVentana[k].z0, kV0, kV1); const float c = k < kPuertas ? kPuerta[k] - kAnchoHoja : z1; pared(kVentana[k].z1, c, kV0, kV1); a = k < kPuertas ? kPuerta[k] + kAnchoHoja : z1; }
+    if (punta) pared(a, z1, kV0, kV1);
+    // Bancos, con sus plazas marcadas; las reservadas, de otro color
+    const int nb = punta ? 4 : 5;
+    for (int k = 0; k < nb; ++k) {
+      const Banco& q = kBancos[k];
+      const float x = s * (W + kBanco) / 2, w = W - kBanco;
+      b.mat = gris, b.box({x + s * .06f, y0 + .20f, (q.z0 + q.z1) / 2}, {w * .7f, .40f, q.z1 - q.z0 - .1f}, 0, Builder::SKIP_NY | Builder::SKIP_PY);
+      if (lod) { b.mat = verde, b.box({x, y0 + kAsientoY - .03f, (q.z0 + q.z1) / 2}, {w, .07f, q.z1 - q.z0}), b.box({s * (W - .05f), y0 + .74f, (q.z0 + q.z1) / 2}, {.07f, .52f, q.z1 - q.z0}); continue; }
+      for (int i = 0; i < fila(punta); ++i) {
+        const float z = kAsiento[i];
+        if (z < q.z0 || z > q.z1) continue;
+        b.mat = reservado(i) ? rojo : verde;
+        b.box({x, y0 + kAsientoY - .03f, z}, {w, .06f, .47f}, 0, Builder::SKIP_NY), b.box({s * (W - .05f), y0 + .72f, z}, {.06f, .50f, .47f}, 0, Builder::SKIP_NY);
+      }
+      b.mat = gris;                              // mampara de cristal al final del banco: solo el marco
+      for (float z : {q.z0, q.z1}) b.box({s * 1.04f, y0 + .78f, z}, {.46f, .03f, .03f});
     }
     b.mat = amarillo;
-    for (float d : D) for (float o : {-.80f, .80f}) b.tube({s * (W - .48f), y0, d + o}, {s * (W - .48f), H, d + o}, .018f, .018f, 5, false, false);
-    b.tube({s * .62f, 2.62f, z0}, {s * .62f, 2.62f, z1}, .016f, .016f, 5, false, false);
+    if (lod == 0) for (int k = 0; k < nb; ++k) b.box({s * .80f, y0 + 1.90f, (kBancos[k].z0 + kBancos[k].z1) / 2}, {.035f, .035f, kBancos[k].z1 - kBancos[k].z0});
+    if (lod == 0) for (int k = 0; k < kPuertas; ++k) {   // sobre cada puerta, el plano de la linea; al lado, el tirador de emergencia
+      b.mat = liso(rgb(248, 250, 248)), b.box({s * (W - .01f), yd + .11f, kPuerta[k]}, {.02f, .16f, 1.2f});
+      b.mat = liso(rgb(74, 174, 46)), b.box({s * (W - .025f), yd + .10f, kPuerta[k]}, {.02f, .025f, 1.1f});
+      b.mat = rojo, b.box({s * (W - .02f), y0 + 1.25f, kPuerta[k] + kAnchoHoja + .09f}, {.05f, .16f, .10f});
+    }
   }
-  // Asideros colgantes, plano de la linea sobre las puertas y el paso abierto al coche de al lado
   b.mat = amarillo;
-  for (float x : {-.62f, .62f}) for (int i = 0; i < 14; ++i) { const float z = -7.4f + 1.12f * (float)i; b.quad({x - .05f, 2.36f, z}, {x + .05f, 2.36f, z}, {x + .02f, 2.61f, z}, {x - .02f, 2.61f, z}), b.quad({x + .05f, 2.36f, z}, {x - .05f, 2.36f, z}, {x - .02f, 2.61f, z}, {x + .02f, 2.61f, z}); }
-  for (float s : {1.f, -1.f}) for (float d : D) {
-    const float x = s * (W - .012f), z = d;
-    auto placa = [&](Mat m, float a, float c, float ya, float yb, float o) { b.mat = m; const float X = x - s * o; s > 0 ? b.quad({X, ya, a}, {X, ya, c}, {X, yb, c}, {X, yb, a}) : b.quad({X, ya, c}, {X, ya, a}, {X, yb, a}, {X, yb, c}); };
-    placa(claro, z - .62f, z + .62f, 2.56f, 2.80f, 0), placa(verde, z - .54f, z + .54f, 2.665f, 2.695f, .004f);
-    for (int i = 0; i < 8; ++i) placa(gris, z - .52f + .148f * (float)i - .018f, z - .52f + .148f * (float)i + .018f, 2.655f, 2.705f, .008f);   // las ocho estaciones del distrito
-  }
-  const Mat fuelle = flat(rgb(74, 78, 84));
-  for (float z : {z0, z1}) {
-    const float s = z > 0 ? 1.f : -1.f;
-    auto pano = [&](float xa, float xb, float ya, float yb, float zz) { s > 0 ? b.quad({xb, ya, zz}, {xa, ya, zz}, {xa, yb, zz}, {xb, yb, zz}) : b.quad({xa, ya, zz}, {xb, ya, zz}, {xb, yb, zz}, {xa, yb, zz}); };
-    b.mat = claro, pano(-W, -.72f, y0, H, z), pano(.72f, W, y0, H, z), pano(-.72f, .72f, 2.62f, H, z);
-    b.mat = fuelle, pano(-.72f, .72f, y0, 2.62f, z + s * .7f);
-    s > 0 ? (void)(b.quad({.72f, y0, z}, {.72f, y0, z + .7f}, {.72f, 2.62f, z + .7f}, {.72f, 2.62f, z}), b.quad({-.72f, y0, z + .7f}, {-.72f, y0, z}, {-.72f, 2.62f, z}, {-.72f, 2.62f, z + .7f})) : (void)(b.quad({.72f, y0, z - .7f}, {.72f, y0, z}, {.72f, 2.62f, z}, {.72f, 2.62f, z - .7f}), b.quad({-.72f, y0, z}, {-.72f, y0, z - .7f}, {-.72f, 2.62f, z - .7f}, {-.72f, 2.62f, z}));
-  }
+  if (lod == 0) for (int k = 0; k < kBarras; ++k) { const Sitio p = barra(k); if (!punta || p.z < z1) b.tube({p.x, y0, p.z}, {p.x, H, p.z}, .019f, .019f, 5, false, false); }
+  else for (int k = 8; k < kBarras; ++k) b.box({barra(k).x, (y0 + H) / 2, barra(k).z}, {.04f, kAlto, .04f}, 0, Builder::SKIP_NY | Builder::SKIP_PY);
+  // Testeros con el paso al otro coche; en el de punta, la puerta de la cabina
+  auto testero = [&](float z, float s, bool paso) {
+    auto q = [&](float xa, float xb, float ya, float yb, float d = 0) { const float k = z - s * d; if (s > 0) b.quad({xb, ya, k}, {xa, ya, k}, {xa, yb, k}, {xb, yb, k}); else b.quad({xa, ya, k}, {xb, ya, k}, {xb, yb, k}, {xa, yb, k}); };
+    const float g = kPasillo, h = y0 + 1.98f;
+    b.mat = claro;
+    if (paso) q(-W, -g, y0, H), q(g, W, y0, H), q(-g, g, h, H);
+    else q(-W, W, y0, H), b.mat = gris, q(-.38f, .38f, y0, y0 + 1.95f, .01f);
+    b.mat = oscuro, q(-.52f, .52f, h + .03f, H - .02f, .02f);                          // panel de la proxima estacion
+    Mat led = liso(rgb(255, 150, 40));
+    led.unlit = true, b.mat = led;
+    for (int i = 0; i < 9; ++i) q(-.44f + .1f * (float)i, -.38f + .1f * (float)i, h + .07f, H - .06f, .03f);
+  };
+  testero(z0, -1, true), testero(z1, 1, !punta);
   return b.finish(30);
 }
 }  // namespace gp4

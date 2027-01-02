@@ -38,6 +38,8 @@ TERRITORIOS = {
     "este": dict(reja=(92, 56), corre=0, distritos=["El Agustino", "Santa Anita", "Ate", "Lurigancho", "Chaclacayo"], sobre=["sjl"], linea1=False, recuadro=(-77.07, -12.09, -76.63, -11.80)),
     # Lima centro. San Martin de Porres llega 10,3 km al oeste de la esquina vieja: 24 sectores. La Linea 1 sigue de Caja de Agua a Arriola (linea1.sigue)
     "centro": dict(reja=(116, 60), corre=24, distritos=["Lima", "Rímac", "San Martín de Porres", "La Victoria"], sobre=["sjl", "este"], linea1="sigue", recuadro=(-77.145, -12.105, -76.985, -11.925)),
+    # Los siete distritos por los que la Linea 1 va de Arriola a Villa El Salvador. La reja solo crece hacia el sur: no cambia ninguna coordenada publicada
+    "sur": dict(reja=(116, 104), corre=24, distritos=["San Luis", "San Borja", "Surquillo", "Santiago de Surco", "San Juan de Miraflores", "Villa María del Triunfo", "Villa El Salvador"], sobre=["sjl", "este", "centro"], linea1="sigue", recuadro=(-77.045, -12.295, -76.855, -12.045)),
 }
 CLAVE = os.environ.get("TERRITORIO", "centro")
 T = TERRITORIOS[CLAVE]

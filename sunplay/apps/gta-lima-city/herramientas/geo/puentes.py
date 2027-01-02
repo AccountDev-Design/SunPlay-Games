@@ -43,6 +43,7 @@ def _eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say, quita):
     T = STRtree([q[0] for q in L])
     todas = STRtree(line)
     tren = STRtree(B["tren"]) if B["tren"] else None
+    metro = STRtree(B["metro_ras"]) if B.get("metro_ras") else None     # la Linea 1 a ras de suelo: hace falta mas, por la catenaria
     est = {}                                       # calle -> por cada punto del perfil, si va sobre un tablero
     for i, e in enumerate(edges):
         if e["lv"] <= 0 or i in quita:
@@ -114,6 +115,10 @@ def _eleva(B, edges, nodes, ny, arms, line, length, prof, fijos, say, quita):
             for g in getattr(x, "geoms", [x]):
                 if g.geom_type == "Point" and m[int(np.argmin(np.abs(s - line[i].project(g))))]:
                     pide[i].append((line[i].project(g), GALIBO + .6))
+        for j in (metro.query(line[i], predicate="intersects") if metro else []):
+            x = shapely.intersection(line[i], metro.geometries[j])
+            if x.geom_type == "Point" and m[int(np.argmin(np.abs(s - line[i].project(x))))]:
+                pide[i].append((line[i].project(x), GALIBO + 1.5))
     # ---- hasta donde puede subir cada cruce: cuesta TOPE desde el cruce a ras mas cercano, y llano en la boca del cruce: si no, la rampa pisa la calzada de al lado
     llano = np.array([0.0 if libre(n) or len(arms[n]) < 4 else 7.0 for n in range(len(nodes))])
     sube = lambda n, d: np.maximum(0, d - llano[n])

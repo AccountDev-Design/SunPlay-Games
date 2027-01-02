@@ -472,16 +472,26 @@ void Game::scrPhone() {
     if (e.debt) snprintf(q, sizeof q, "Multas sin pagar: S/ %d", e.debt), ui.label(q, Coral);
     if (n) ui.label("Cambia de ropa o de carro.", Sand);
     home();
-  } else if (page_ == 6) {                       // Linea 1: a que estacion
-    const Tren& T = S.tren;
-    for (int i = S.world->nstation - 1; i >= 0; --i) {
-      snprintf(v, sizeof v, i == trenDe_ ? "aquí" : "S/ 2");
-      if (ui.item(T.nombre(i), v, i != trenDe_, I_BUS)) {
-        if (S.eco.pay(2)) S.tren.sube(trenDe_, i), go(Screen::Play), audio.play(Sfx::Ok); else note("No alcanza para el pasaje");
-        break;
-      }
+  } else if (page_ == 6) {                       // Linea 1: los proximos trenes y donde avisar. El tren para en todas, se elija lo que se elija
+    Tren& T = S.tren;
+    const int fin = S.world->nstation - 1, aqui = std::clamp(trenDe_, 0, fin);
+    char q[72];
+    ui.label(T.nombre(aqui), Sand);
+    for (int dir : {1, -1}) {
+      if (dir > 0 ? aqui == fin : aqui == 0) continue;
+      float t;
+      T.siguiente(aqui, dir, &t);
+      snprintf(q, sizeof q, "A %s", T.corto(dir > 0 ? fin : 0));
+      if (t <= 0) snprintf(v, sizeof v, "en andén"); else snprintf(v, sizeof v, "%d:%02d", (int)t / 60, (int)t % 60);
+      ui.item(q, v, false, I_BUS);
     }
-    if (screen == Screen::Phone && (ui.item("No viajar") || ui.back())) close();
+    ui.label("Avisarme al llegar a", Dim);
+    for (int i = 0; i <= fin; ++i) {
+      if (i == aqui) continue;
+      snprintf(v, sizeof v, "%s", i == T.destino ? "elegida" : i > aqui ? "sur" : "norte");
+      if (ui.item(T.corto(i), v, true, I_BUS)) { T.destino = T.destino == i ? -1 : i, audio.play(Sfx::Ok), close(); break; }
+    }
+    if (screen == Screen::Phone && (ui.item("Cerrar") || ui.back())) close();
   } else if (page_ == 7) {                       // favores: los que tocan en esta etapa, y los que ya se hicieron
     int n = 0;
     for (int i = 0; i < kFavores && screen == Screen::Phone; ++i) {

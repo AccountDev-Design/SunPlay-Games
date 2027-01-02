@@ -67,7 +67,9 @@ struct WorldData {
   const WMPt* punto = nullptr;
   const WDistrito* distrito = nullptr;           // los 50, tambien los que faltan por construir
   const WBarrio* barrio = nullptr;
-  const uint8_t* map = nullptr;                  // el plano general, a 96 m por punto
+  const uint8_t* map = nullptr;                  // el plano general, a 96 m por punto: por filas y en tandas (mapIndex)
+  const uint16_t* mapFila = nullptr;
+  const WObra* obra = nullptr;                   // la de cada estacion, por el mismo orden
   int nmnode = 0, nmedge = 0, npoi = 0, nplace = 0, nrail = 0, nstation = 0, nvia = 0, npoli = 0, ndistrito = 0, nbarrio = 0, mapW = 0, mapH = 0;
   // ---- Hojas ----
   Hoja* hoja = nullptr;                          // kSlots huecos; id < 0: vacio
@@ -139,7 +141,7 @@ struct WorldData {
   int zoneAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? h->zone[k] : (int)WZ_MOUNTAIN; }
   const char* hoodAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? str(barrio[h->barrio[h->hood[k]]].name) : ""; }
   int distritoAt(float x, float z) const { int k; const Hoja* h = trozo(x, z, k); return h ? h->dist[k] - 1 : -1; }   // en `distrito`, o -1
-  uint8_t mapIndex(int x, int y) const { if ((unsigned)x >= (unsigned)mapW || (unsigned)y >= (unsigned)mapH) return 0; const uint32_t k = (uint32_t)(y * mapW + x); return map[k >> 1] >> ((k & 1) << 2) & 15; }
+  uint8_t mapIndex(int x, int y) const;          // solo desde el hilo que dibuja la interfaz: recuerda las ultimas filas abiertas
   uint16_t mapAt(float x, float z) const;         // color del plano en ese punto, con el detalle que haya
   static const uint16_t kMapColor[16];
   static int sectorAt(float x, float z) {
@@ -197,6 +199,9 @@ struct WorldData {
   PageUser* user_[8] = {};
   int nuser_ = 0;
   uint8_t* folkMem_ = nullptr;
+  static constexpr int kFilas = 4, kAncho = (int)(kWorldW / kPlanoScale) + 2;
+  uint8_t (*fila_)[kAncho] = nullptr;            // filas del plano ya abiertas
+  mutable int16_t deFila_[kFilas] = {-1, -1, -1, -1};
 };
 extern const char* const kZoneName[WZ_COUNT];
 // Punto del cuadro de poblacion (8 x 8 sectores que se repiten) mas cercano a `near`

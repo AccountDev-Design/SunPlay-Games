@@ -15,7 +15,7 @@
 #include "game/render.h"
 #include "gp4/hud.h"
 namespace gp4 {
-enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Loot, Rob, Closed, Tren, Ascensor, Count };
+enum class Do : uint8_t { None, EnterCar, LeaveCar, Door, Leave, Counter, Clerk, Seat, Bed, Talk, Bench, Fuel, Garage, Bus, Rescue, Mission, Jack, Gear, Surrender, Use, Swap, Loot, Rob, Closed, Tren, Ascensor, Asiento, Count };
 struct Prompt {  // lo que ofrece el sitio donde esta el jugador
   Do what = Do::None;
   int id = -1;

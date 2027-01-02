@@ -615,12 +615,7 @@ void Game::prompts(const Input& in) {
       S.traffic.driver(p.id).pause = fmaxf(S.traffic.driver(p.id).pause, 5);  // el conductor lo espera
       S.player.ride(p.id, 0);
       break;
-    case Do::Tren:                               // Linea 1: con destino de la mision, directo; si no, se elige en la lista
-      if (S.tren.pedida() >= 0 && S.tren.pedida() != p.id) {
-        if (!S.eco.pay(2)) S.eco.earn(2), S.eco.pay(2);   // en la historia, el pasaje lo invita quien lo acompana
-        S.tren.sube(p.id, S.tren.pedida()), audio.play(Sfx::Ok);
-      } else trenDe_ = p.id, open(Screen::Phone), page_ = 6;
-      break;
+    case Do::Tren: trenDe_ = p.id, open(Screen::Phone), page_ = 6; break;   // Linea 1: a que hora pasa el proximo, y donde se quiere bajar
     case Do::Rescue:
       if (!S.rescue()) audio.play(Sfx::Fail, .5f);
       break;

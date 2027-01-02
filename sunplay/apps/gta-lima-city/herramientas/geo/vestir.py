@@ -200,6 +200,46 @@ def estilos_del_centro():
     say("propios de Lima centro:", dict(collections.Counter(STYLES[i] for i in style[k | r_ | gal | bloque | fab])), "hitos", len(HITO), sorted(set(HITOS) - set(HITO.values())))
 
 
+def estilos_del_sur():
+    """Lo que distingue a los siete distritos por los que la Linea 1 llega a Villa El Salvador. El sitio, la planta y el distrito son del dato; que casa es de cada tipo, estimado.
+
+      San Borja, Surco       chales con jardin delantero y edificios de departamentos de cinco a doce plantas en las avenidas
+      Surquillo, San Luis    casa de dos y tres plantas pegada a la vereda, y multifamiliares
+      San Juan de Miraflores, Villa Maria del Triunfo    casa de ladrillo en el llano; en los cerros, vivienda precaria
+      Villa El Salvador      manzanas regulares de casas bajas, muchas a medio levantar, y el Parque Industrial -> Factory, Warehouse"""
+    global style, fl, look
+    q = np.random.default_rng(150142)
+    d1, d2, d3, d4 = q.random(M), q.random(M), q.random(M), q.random(M)
+    en = {}
+    for n, g in C["distritos"].items():
+        shapely.prepare(g)
+        en[n] = shapely.contains_xy(g, x, z)
+    casa_ = (style == ST["Casa"]) | (style == ST["Precaria"])
+    sabe = np.asarray(casa["floors"]) > 0
+    jardin = en["San Borja"] | en["Santiago de Surco"]
+    llano_ = en["San Luis"] | en["Surquillo"]
+    medidas = (np.minimum(w_, d_) > 6.0) & (area > 62) & (area < 520)
+    k = jardin & casa_ & medidas & ~ave & (d1 < .78)
+    style[k] = np.where((area > 130) & (d2 < .62), ST["Villa"], ST["House"])[k]
+    fl[k] = np.where(d3 < .8, 2, 3)[k]
+    torre = (jardin | llano_) & (casa_ | (style == ST["Walkup"])) & ~k & (area > 150) & (np.minimum(w_, d_) > 9) & (ave | sabe | (d1 < .30))
+    fl[torre] = np.where(sabe, np.clip(np.asarray(casa["floors"]), 3, 24), np.where(ave, 6, 4) + (d2 * 5).astype(int))[torre]
+    style[torre] = np.where(fl >= 12, ST["Tower"], np.where((fl >= 6) | (np.maximum(w_, d_) > 22), ST["Slab"], ST["Walkup"]))[torre]
+    pinta = (jardin | llano_) & casa_ & ~k & ~torre          # aqui casi todo esta tarrajeado y pintado
+    style[pinta] = ST["Casa"]
+    look[pinta] = np.where(d4 < .72, 1, np.where(d4 < .9, 2, 3))[pinta] | look[pinta] & ~7
+    bloque = ~k & ~torre & ((casa_ & (fl >= 5) & (area > 110)) | (np.isin(cls, ["apartments", "residential"]) & (area > 130)))
+    style[bloque] = np.where(np.maximum(w_, d_) > 22, ST["Slab"], ST["Walkup"])[bloque]
+    fl[bloque] = np.maximum(fl, np.where(d3 < .5, 5, 4))[bloque]
+    ves = en["Villa El Salvador"] & (style == ST["Casa"])     # lotes de siete por veinte, de una o dos plantas y los fierros esperando
+    fl[ves] = np.minimum(fl, np.where(d2 < .55, 2, np.where(d2 < .85, 1, 3)))[ves]
+    fab = (hz == Z_INDUS) & (area > 260) & np.isin(style, [ST["Warehouse"], ST["Mall"], ST["Office"]])
+    style[fab] = np.where(d2 < .22, ST["Factory"], ST["Warehouse"])[fab]
+    style[(cls == "silo") | (fab & (d2 > .97) & (area < 1500))] = ST["Tanks"]
+    fl[fab] = np.where(d3 < .45, 1, np.where(d3 < .9, 2, 3))[fab]
+    say("propios del sur:", dict(collections.Counter(STYLES[i] for i in style[k | torre | bloque | fab])))
+
+
 # ---- 2. Edificios: estilo, acabado y locales --------------------------------------------------------------------------------------
 M = len(casa["x"])
 x, z, w_, d_, fx, fz = (casa[k].copy() for k in ("x", "z", "w", "d", "fx", "fz"))
@@ -251,6 +291,8 @@ if CLAVE == "este":
     estilos_del_este()
 elif CLAVE == "centro":
     estilos_del_centro()
+elif CLAVE == "sur":
+    estilos_del_sur()
 sign = np.zeros(M, int)
 gone = np.zeros(M, bool)
 # Estaciones: cada una con el largo, los andenes y las cubiertas que tiene de verdad (linea1.estaciones)
@@ -265,7 +307,7 @@ for n_, e_ in enumerate(C["stations"]):
     d0 = np.array(axis.interpolate(s - k + 1).coords[0]) - np.array(axis.interpolate(s - k - 1).coords[0])
     d0 /= np.hypot(*d0)
     pie = np.array(axis.interpolate(s - k).coords[0]) + np.array([d0[1], -d0[0]]) * 6.3 - d0 * 4.2
-    stations.append(dict(name=e_["name"], x=q[0], z=q[1], ux=u[0], uz=u[1], y=y, s=s, ex=float(pie[0]), ez=float(pie[1]), n=n_, largo=e_["largo"], landen=e_["landen"], anden=e_["anden"] - s, der=e_["der"], izq=e_["izq"]))
+    stations.append(dict(name=e_["name"], x=q[0], z=q[1], ux=u[0], uz=u[1], y=y, s=s, ex=float(pie[0]), ez=float(pie[1]), n=n_, largo=e_["largo"], landen=e_["landen"], anden=e_["anden"] - s, der=e_["der"], izq=e_["izq"], tope=e_.get("tope", 7.2), estilo=e_.get("estilo", 0), tipo=e_.get("tipo", 0), corre=e_.get("corre", 0.0)))
 add = collections.defaultdict(list)
 
 
@@ -600,9 +642,9 @@ for q in stations:
                 continue
             y = float(np.interp(q["s"] + q["anden"] + s, *C["rail"])) + 1.05
             borde = (q["izq"][1] if lado > 0 else -q["der"][1])
-            m_ = a + v * (min(borde, 7.2) - .42)
+            m_ = a + v * (min(borde, q["tope"]) - .42)
             letrero(m_[0], m_[1], y + 1.75, math.atan2(-v[0], -v[1]), 3.4, .44, "estacion", 0, q["name"])
-    for s in (-q["largo"] / 2 + 14, q["largo"] / 2 - 14):
+    for s in (() if q["tipo"] else (-q["largo"] / 2 + 14, q["largo"] / 2 - 14)):
         for lado in (1, -1):
             a, b = en(q["s"] + s), en(q["s"] + s + .5)
             d = (b - a) / np.hypot(*(b - a))
@@ -611,6 +653,11 @@ for q in stations:
             letrero(m_[0], m_[1], float(np.interp(q["s"] + s, *C["rail"])) + .1, math.atan2(v[0], v[1]), 9.6, 1.2, "estacion", 0, "Estación " + q["name"])
 for p in C.get("obra", []):
     q = next((q for q in stations if q["n"] == p[0]), None)
+    if q and p[1] == 18 and p[2] & 4 and p[6] - p[5] > 2:   # dinteles de estaciones_sur: se entra de frente, y el nombre se lee por fuera y por dentro
+        n_ = np.array([-q["ux"], -q["uz"]])
+        for s_ in (1, -1):
+            m_ = np.array([q["x"], q["z"]]) + n_ * ((p[4] if s_ > 0 else p[3]) + .05 * s_) + np.array([-n_[1], n_[0]]) * (p[5] + p[6]) / 2
+            letrero(m_[0], m_[1], q["y"] + p[7] + .12, math.atan2(n_[0] * s_, n_[1] * s_), min(5.8, p[6] - p[5] - .1), min(.7, p[8] - p[7] - .2), "estacion", 0, "Estación " + q["name"])
     if q is None or p[1] != 15:                         # estaciones.PORTICO
         continue
     lado = 1 if p[5] + p[6] > 0 else -1
@@ -618,7 +665,8 @@ for p in C.get("obra", []):
     n_ = np.array([-q["ux"], -q["uz"]])                 # hacia el norte por la via: el eje x de la obra
     m_, v = np.array([q["x"], q["z"]]) + n_ * (p[3] + p[4]) / 2 + np.array([-n_[1], n_[0]]) * fuera_, np.array([-n_[1], n_[0]]) * lado
     letrero(m_[0], m_[1], q["y"] + p[8] - .78, math.atan2(v[0], v[1]), 5.6, .7, "estacion", 0, "Estación " + q["name"])
-L1 = set(linea1.NUEVAS) if C.get("obra") else set()
+import estaciones_sur
+L1 = (set(linea1.NUEVAS) | set(estaciones_sur.NOMBRES) | {"Estacion La Cultura"}) if C.get("obra") else set()
 for g, n in ([q for q in B["infra"].get("subway_station", []) if q[1] not in L1] if CLAVE != "sjl" else []):   # Linea 2: la senal de cada boca, junto a su calzada
     i = int(e_tree.query_nearest(g.centroid)[0])
     s = float(np.clip(line[i].project(g.centroid), 2, max(2, line[i].length - 2)))
@@ -645,5 +693,5 @@ hitos_ += MONU
 pickle.dump(dict(territorio=CLAVE, distritos=C.get("distritos") or {"San Juan de Lurigancho": P}, costura=C.get("costura", {}), P=P, H=H, nodes=nodes, edges=edges, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood,
                  hoods=B["hoods"], infra=B["infra"], foot=B["foot"], water=B["water"], trees=B["trees"], land=land, terrenos=B["land"], places_raw=B["places"], origin=B["origin"], tren=C.get("tren", []), alto=C.get("alto") or {}, nalto=C.get("nalto"), puentes=C.get("puentes", []),
                  kerb=kerb, dirt=dirt, ezone=ezone, vel=vel, cols=cols, cy=cy, kerbed=kerbed, letreros=LETREROS, pois=pois, places=places, lug=LUG, lugar_en=lugar_en,
-                 stations=TODAS_EST, axis=axis, mayores=C.get("mayores", []), obra=C.get("obra", []), rail=C["rail"], pilar=C["pilar"], patio=C["patio"], metro=C["metro"], patio_g=patio_, hitos=hitos_), open(sys.argv[2], "wb"))
+                 stations=TODAS_EST, axis=axis, mayores=C.get("mayores", []), obra=C.get("obra", []), tipo_via=C.get("tipo_via"), rail=C["rail"], pilar=C["pilar"], patio=C["patio"], metro=C["metro"], patio_g=patio_, hitos=hitos_), open(sys.argv[2], "wb"))
 say("listo")

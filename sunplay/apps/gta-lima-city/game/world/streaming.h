@@ -105,6 +105,10 @@ class Streamer {
   void hojas(V3 p, V3 q);                        // que partes del indice hacen falta
   bool sueltaHoja(int k);                        // false: ahora no se puede
   HojaSlot hoja_[WorldData::kSlots];
+  // La obra de las estaciones de la Linea 1 que quedan mas cerca: cada una, unos tres KB
+  static constexpr int kObras = 3;
+  struct EstSlot { std::atomic<uint8_t> state{FREE}; int8_t est = -1; uint8_t* data = nullptr; } est_[kObras];
+  void estaciones(V3 p);
   Arena hojaArena_;
   bool openCars();
   bool fetchCar(int id, uint8_t* to);            // tarea: lee y descomprime
