@@ -8,6 +8,6 @@ for m in tts-models/sherpa-onnx-supertonic-tts-int8-2026-03-06 tts-models/kokoro
   [ -d "$M/${m#*/}" ] || curl -fsSL "$U/$m.tar.bz2" | tar -xj -C "$M"
 done
 make -s -C "$D/sim" "$R/build/sim_lima/volcar_guion"
-"$R/build/sim_lima/volcar_guion" > "$B/guion.tsv"
+"$R/build/sim_lima/volcar_guion" "$(dirname "$O")" > "$B/guion.tsv"   # con el mapa: la megafonia dice los nombres que trae
 python3 "$D/herramientas/voces.py" historia "$B/guion.tsv" "$O/voces.bin" "$M" "$B/voces"
 python3 "$D/herramientas/voces.py" calle "$O" "$M" "$B/voces"

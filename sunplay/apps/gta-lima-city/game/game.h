@@ -114,6 +114,8 @@ class Game {
   void hud(float dt);
   void actions(float dt);
   void subtitles();
+  void letreroTren();
+  void sonidosTren(float dt, float muffle);
   bool cinema() const;                           // la camara manda: sin indicadores
   bool mapBox(float& x, float& y, float& w, float& h) const;   // donde va el minimapa; false: no se ve
   void minimap(float x, float y, float w, float h, float dt);
@@ -146,6 +148,9 @@ class Game {
   int backSel_[6] = {}, backPage_[6] = {};
   int depth_ = 0, page_ = 0, restoreSel_ = -1;
   int trenDe_ = 0;                               // estacion en la que esta al abrir la lista de la Linea 1
+  struct Megafono { char t[112]; V3 at; bool cerca; float edad; } mega_[5];   // lo que le queda por decir a la megafonia, en orden
+  int nmega_ = 0, megaVoz_ = -1;
+  float junta_ = 0;                              // metros de via desde la ultima junta
   const char* note_ = nullptr;
   const uint16_t* portada_ = nullptr;            // la portada, mientras carga: de prestado, como los logotipos
   float noteT_ = 0;

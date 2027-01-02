@@ -71,6 +71,37 @@ def separa(edges, T, C):
     return n
 
 
+def aparta(edges, nodes, ras, fijos=()):
+    """Las calles que corren pegadas a la via a ras: el dato las trae con un solo eje y la calzada medida pisaria los rieles. Se corren lo justo -dos metros como mucho- y se quedan en dos carriles."""
+    u, cabe, n = shapely.union_all(ras), 3.6, 0
+    quiere = ANCHO_RAS + .9 + cabe
+
+    def corre(p):
+        g = Point(p)
+        d = g.distance(u)
+        if d >= quiere or d < 1:
+            return p
+        o = shapely.get_coordinates(shapely.line_interpolate_point(u, shapely.line_locate_point(u, g)) if u.geom_type == "LineString" else shapely.ops.nearest_points(u, g)[0])[0]
+        return p + (p - o) * ((quiere - d) / d)
+    junto = [e for e in edges if e["lv"] == 0 and 1 < e["l"].distance(u) < ANCHO_RAS + .9 + e["hw"]]
+    tocan = {k for e in junto for k in (e["a"], e["b"])} - set(fijos)
+    for k in tocan:
+        nodes[k] = corre(np.array(nodes[k]))
+    for e in edges:
+        suyo = any(e is q for q in junto) if e["a"] in tocan or e["b"] in tocan else False
+        if not suyo and e["a"] not in tocan and e["b"] not in tocan:
+            continue
+        c = np.array(shapely.get_coordinates(e["l"]))
+        if suyo:
+            c[1:-1] = [corre(p) for p in c[1:-1]] if len(c) > 2 else c[1:-1]
+            n += 1
+        c[0], c[-1] = nodes[e["a"]], nodes[e["b"]]
+        e["l"] = shapely.LineString(c)
+        if suyo:
+            e["hw"] = round(min(e["hw"], max(2.6, e["l"].distance(u) - ANCHO_RAS - .9)) * 16) / 16
+    return n
+
+
 def tipos(T, C, ss):
     """Por tramo de 24 m del eje: 0 elevada, 1 a ras."""
     d = T["eje"].project(C[CERO[0]]["punto"]) - CERO[1]

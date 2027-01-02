@@ -2,6 +2,7 @@
 // Juega la campana solo, con las mismas teclas que una persona: camina, sube, conduce, habla, sigue coches, se defiende, despista
 // a la policia y toma decisiones. Si algo es imposible o se bloquea, la prueba falla.
 #include "game/opt/autopilot.h"
+#include "src/metro.h"
 #include "game/game.h"
 namespace gp4 {
 struct Bot {
@@ -41,6 +42,80 @@ struct Bot {
     }
     return false;
   }
+  // En la Linea 1, como un viajero: de la calle al anden por su camino, espera, sube por una puerta, se sienta, y baja en `meta`. Con las teclas
+  int est = -1, via = 0, dir = 0;
+  void recto(Session& s, Input& in, V3 a) {      // hacia ahi, sin rodeos
+    const V3 d = a - s.player.p;
+    release(in);
+    in.held |= 1u << A_FORWARD, s.cam.yaw = atan2f(d.x, d.z);
+  }
+  void tren(Session& s, Input& in, float dt, int meta) {
+    Tren& T = s.tren;
+    if (!s.player.driving() && s.player.state != PState::Foot && s.player.state != PState::Seat) return release(in);
+    if (T.dentro()) {
+      est = -1;
+      const auto f = T.suyo();
+      const Tren::Vivo& v = T.vivo_[T.abordo_];
+      const bool aqui = f.en >= 0 && f.est == meta, pronto = f.en < 0 && f.prox == meta && f.falta < 26;
+      const float z = vagon::kPuerta[vagon::vano(T.loc_.z)];
+      auto A = [&](float x, float zz) { return v.m[T.coche_].point({x, vagon::kPiso, zz}); };
+      if (s.player.state == PState::Seat) { release(in); if (aqui || pronto) in.held |= 1u << A_FORWARD; else in.held |= 1u << A_RUN; return; }
+      if (aqui || pronto) {
+        if (fabsf(z - T.loc_.z) > .3f) recto(s, in, A(fabsf(T.loc_.x) > .45f && fabsf(z - T.loc_.z) > .9f ? 0 : clampf(T.loc_.x, -.3f, .35f), fabsf(T.loc_.x) > .45f && fabsf(z - T.loc_.z) > .9f ? T.loc_.z : z));
+        else if (aqui && v.abre > .9f && f.en > 1.9f) recto(s, in, A(2.8f, z)); else release(in);
+        return;
+      }
+      if (s.prompt().what == Do::Asiento) { release(in), tap(A_USE, 1.2f); return; }
+      if (f.en >= 0 && T.loc_.x > .9f) return recto(s, in, A(.1f, z));
+      int best = -1;
+      float bd = 1e9f;
+      for (int k = 0; k < 2 * vagon::kFila; ++k) {
+        const vagon::Sitio w = vagon::sitio(k);
+        if (fabsf(w.z) > vagon::kCabina - .2f || T.pasaje.ocupado(T.abordo_, T.coche_, k)) continue;
+        if (const float d = fabsf(w.z - T.loc_.z) + .2f * fabsf(w.x - T.loc_.x); d < bd) bd = d, best = k;
+      }
+      if (best < 0) return release(in);
+      const vagon::Sitio w = vagon::sitio(best);
+      return recto(s, in, fabsf(w.z - T.loc_.z) > .4f ? A(.35f * sinf(t * 2), T.loc_.z + (w.z > T.loc_.z ? .7f : -.7f)) : A(w.x * .5f, w.z));
+    }
+    int e = 0;
+    for (int i = 1; i < T.estaciones(); ++i) if (i != meta && (e == meta || flat(T.entrada(i), s.player.p) < flat(T.entrada(e), s.player.p))) e = i;
+    const int lado = meta > e ? 1 : -1;
+    const Pasaje::Camino c = T.pasaje.camino(e, lado);
+    const vi::Anden a = vi::andenDe(e);
+    if (!c.n) return release(in);
+    if (e != est || lado != dir) est = e, dir = lado, via = 0;
+    if (via >= c.n) {                            // arriba: espera, y a la puerta mas cercana
+      const Tren::Vivo* q = nullptr;
+      for (const auto& v : T.vivo_) if (v.k >= 0 && v.f.servicio && v.f.dir == lado && v.f.est == e && v.f.en > 2.2f && v.abre > .95f && v.f.en < T.parada - 5) q = &v;
+      if (!q) { if (const V3 p = a.local(s.player.p); fabsf(p.z) < vi::kBorde + .5f) return recto(s, in, a.world({p.x, 0, (float)lado * (vi::kBorde + 1.1f)})); return release(in); }
+      float bd = 1e9f, bz = 0;
+      int bc = 0;
+      for (int k = 0; k < vagon::kCoches; ++k) for (float z : vagon::kPuerta) if (const float d = flat(q->m[k].point({2.2f, 0, z}), s.player.p); d < bd) bd = d, bc = k, bz = z;
+      const V3 p = q->i[bc].point(s.player.p);
+      return recto(s, in, q->m[bc].point({fabsf(p.z - bz) < .25f ? .1f : 2.1f, vagon::kPiso, bz}));
+    }
+    const V3 m = a.world({c.punto(via).x, 0, c.punto(via).z});
+    if (via == 0) { if (flat(m, s.player.p) < 1.2f) via = 1; else reach(s, in, dt, m, 1, false, true); return; }
+    if (flat(m, s.player.p) < .25f) { ++via; return release(in); }
+    recto(s, in, m);
+    if (flat(m, s.player.p) > 60) via = 0;
+  }
+  int sale = -1, saleE = 0, saleL = 0;
+  bool salir(Session& s, Input& in) {            // del anden a la calle, por el mismo camino. true: aun va por dentro
+    Tren& T = s.tren;
+    if (s.player.state != PState::Foot || T.dentro()) return sale = -1, false;
+    if (sale < 0) {
+      int l;
+      const int e = T.estacion(s.player.p);
+      if (e < 0 || !T.enAnden(e, s.player.p, &l)) return false;
+      saleE = e, saleL = l, sale = T.pasaje.camino(e, l).n - 1;
+    }
+    const V3 q = T.pasaje.camino(saleE, saleL).punto(sale), m = vi::andenDe(saleE).world({q.x, 0, q.z});
+    if (flat(m, s.player.p) < (sale ? .25f : 1)) { --sale; return sale >= 0; }
+    if (flat(m, s.player.p) > 130) return sale = -1, false;
+    return recto(s, in, m), true;
+  }
   bool getIn(Session& s, Input& in, float dt, int car) {
     if (s.player.driving() && s.player.car() == car) return true;
     if (!getOut(s, in) && s.player.driving()) return false;
@@ -65,6 +140,7 @@ struct Bot {
   }
   // Ir a un punto: en coche si esta lejos, y a pie el final.
   bool reach(Session& s, Input& in, float dt, V3 to, float r, bool needCar, bool needFoot) {
+    if (salir(s, in)) return false;
     const float d = flat(to, s.player.pos());
     if (s.edad < 2 || (needFoot && d < 420)) {   // andando, por la calle que dice el GPS y pegado a un lado
       if (!getOut(s, in)) return false;
@@ -207,10 +283,7 @@ struct Bot {
         break;
       }
       case Op::Tren: {
-        if (s.tren.viaja()) { release(in); tap(A_USE, 3); break; }
-        int e = 0;
-        for (int i = 1; i < s.world->nstation; ++i) if (i != s.tren.pedida() && (e == s.tren.pedida() || flat(s.tren.entrada(i), s.player.p) < flat(s.tren.entrada(e), s.player.p))) e = i;
-        if (s.tren.estacion(s.player.p) >= 0 && s.player.state == PState::Foot) release(in), tap(A_USE, 1.5f); else reach(s, in, dt, s.tren.entrada(e), 2, false, true);
+        if (s.tren.pedida() >= 0) tren(s, in, dt, s.tren.pedida()); else release(in);
         break;
       }
       default: release(in); break;

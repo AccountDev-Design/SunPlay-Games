@@ -72,6 +72,7 @@ struct Hit;
 void rayoMetro(V3 o, V3 d, float& far, Hit& h);  // la obra de la estacion en la que se esta: acorta `far` si algo se cruza
 bool suelaMetro(float x, float z, float y, float& h);
 bool bajoAnden(float x, float z, float y);       // en la via, entre los andenes
+bool entreAndenes(float x, float z);             // a la altura de los andenes, donde el viaducto no lleva peto
 bool chocaMetro(V3& p, float r, float alto, V3* n, float* dep);
 int estacionDe(float x, float z, float margen);
 int layout(const Building& b, Box out[kMaxBoxes]);

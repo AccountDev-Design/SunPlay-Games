@@ -44,7 +44,7 @@ void Game::actions(float) {
       case Do::Closed: e = I_CLOCK; break;
       case Do::Leave: e = I_EXIT; break;
       case Do::Counter: e = strcmp(S.inside() >= 0 ? S.poiType(S.inside()) : "", "gym") ? I_CART : I_PGYM; break;
-      case Do::Seat: case Do::Bench: e = I_SIT; break;
+      case Do::Seat: case Do::Bench: case Do::Asiento: e = I_SIT; break;
       case Do::Bed: e = I_BED; break;
       case Do::Talk: e = I_TALK; break;
       case Do::Fuel: e = I_FUEL; break;
@@ -102,6 +102,41 @@ void Game::actions(float) {
     art.round(396 - W, q.y, W, 19, Night, back);
     art.icon(396 - W + 11, q.y + 9.5f, (Icon)q.icon, White, al);
     ui.key(396 - w - 3, q.y + 3.5f, b, al);
+  }
+}
+// Linea 1: como el letrero de la estacion y el del vagon. En el anden, lo que falta para el proximo; a bordo, la estacion que viene
+void Game::letreroTren() {
+  Session& S = *s;
+  const Tren& T = S.tren;
+  if (S.inside() >= 0 || S.moving() || !cfg.hud) return;
+  char a[64], b[40] = "";
+  uint16_t c = c565(255, 176, 40);
+  int lado, e;
+  auto reloj = [&](float t) { const int q = (int)fmaxf(0, t); snprintf(b, sizeof b, "%d:%02d", q / 60, q % 60); };
+  if (T.dentro()) {
+    const Tren::Ficha f = T.suyo();
+    if (!f.servicio) snprintf(a, sizeof a, "Fin de servicio");
+    else if (f.en >= 0) snprintf(a, sizeof a, "%s", T.corto(f.est)), snprintf(b, sizeof b, "%s", f.puertas == Puertas::Abiertas ? "puertas abiertas" : f.puertas == Puertas::Bloqueadas ? "puerta obstruida" : f.puertas >= Puertas::PorCerrar ? "cierre de puertas" : "");
+    else snprintf(a, sizeof a, "Próxima: %s", T.corto(f.prox)), reloj(f.falta);
+    const int meta = T.pedida() >= 0 ? T.pedida() : T.destino;
+    if (meta >= 0 && meta == (f.en >= 0 ? f.est : f.prox)) c = Green, snprintf(b, sizeof b, f.en >= 0 ? "baja aquí" : "es la tuya");
+  } else if ((e = T.estacion(S.player.p)) >= 0 && T.enAnden(e, S.player.p, &lado)) {
+    const int fin = lado > 0 ? T.estaciones() - 1 : 0;
+    if (e == fin) return;
+    float t;
+    T.siguiente(e, lado, &t);
+    snprintf(a, sizeof a, "A %s", T.corto(fin));
+    if (t <= 0) snprintf(b, sizeof b, "en el andén"); else reloj(t);
+  } else return;
+  const float w = art.width(a) + (*b ? art.width(b) + 12 : 0) + 14, x = 200 - w / 2;
+  art.round(x, 6, w, 15, c565(18, 16, 20), 27);
+  art.text(x + 7, 8.5f, a, c);
+  if (*b) art.textR(x + w - 7, 8.5f, b, White);
+  if (T.dentro() && S.player.seated()) {         // avanzar deprisa: el reloj de toda la linea, no un salto
+    const char* k = keyName(cfg.key[A_RUN]);
+    const char* q = T.rapido ? "avanzando" : "mantener: avanzar";
+    const float kw = fmaxf(12, art.width(k) + 7), tw = art.width(q) + kw + 5;
+    ui.key(200 - tw / 2, 25, k, T.rapido ? 32 : 24), art.text(200 - tw / 2 + kw + 5, 25, q, White, F_TEXT, 24);
   }
 }
 void Game::subtitles() {
@@ -387,6 +422,7 @@ void Game::hud(float dt) {
       ui.key(px + 18 - fmaxf(12, art.width(k) + 7) / 2, 130, k);
     }
   }
+  letreroTren();
   subtitles();
   if (flashT_ > 0) art.blend(0, 0, 400, 240, White, (int)(flashT_ * 32));
 }

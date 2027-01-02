@@ -86,17 +86,17 @@ int Pasaje::plaza(int vivo, int c, const Viajero& q) const {
   return best;
 }
 bool Pasaje::enUmbral(int vivo) const {
-  for (int i = 0; i < kMax; ++i) if (const Viajero& q = v_[i]; q.dentro() && q.vivo == vivo && q.p.x > 1.02f && q.p.x < 1.72f) return true;
+  for (int i = 0; i < kMax; ++i) if (const Viajero& q = v_[i]; (q.st == Viajero::Entra || q.st == Viajero::Cruza) && q.vivo == vivo && q.p.x > 1.02f && q.p.x < 1.72f) return true;
   return false;
 }
 void Pasaje::choca(int vivo, int c, V3& q, float r) const {
   for (int i = 0; i < kMax; ++i) {
     const Viajero& o = v_[i];
-    if (!o.dentro() || o.vivo != vivo || o.coche != c || o.st == Viajero::Sentado) continue;
+    if (!o.dentro() || o.vivo != vivo || o.coche != c || o.st == Viajero::Sentado || o.v > .15f) continue;   // quien camina se aparta el: no lo empuja
     const float x = q.x - o.p.x, z = q.z - o.p.z, d2 = x * x + z * z, R = r + .17f;
     if (d2 >= R * R || d2 < 1e-6f) continue;
-    const float d = sqrtf(d2);
-    q.x = o.p.x + x / d * R, q.z = o.p.z + z / d * R;
+    const float d = sqrtf(d2), m = fminf(R - d, .04f);   // poco a poco, sin tirones
+    q.x += x / d * m, q.z += z / d * m;
   }
 }
 M4 Pasaje::marco(const Viajero& q) const {
@@ -127,6 +127,25 @@ V3 Pasaje::cola(const Viajero& q) const {
   const float s = t_->para(q.est) + (float)q.lado * ((2.5f - (float)q.coche) * Tren::paso(k) + kPuerta[q.puerta]), x = -(s - t_->w_->station[q.est].s);
   return {x + (q.cola & 1 ? 1.f : -1.f) * (1.0f + .12f * vi::hash01(q.quien, 3)), 1.05f, (float)q.lado * (vi::kBorde + 1.0f + .72f * (float)(q.cola >> 1))};
 }
+bool Pasaje::cabe(const Viajero& q) const {
+  const vi::Anden a = vi::andenDe(q.est);
+  const V3 c = cola(q);
+  V3 w = a.world({c.x, a.R, c.z}), o = w;
+  if (fabsf(vi::mundo->ground(w.x, w.z, a.R) - a.R) > .1f) return false;
+  return !vi::mundo->collide(w, .2f, 1.7f) || dxz(w, o) < .03f;
+}
+void Pasaje::pideCola(Viajero& q, int i) {       // el primer puesto libre de su puerta
+  for (q.cola = 0; q.cola < 8; ++q.cola) {
+    bool no = false;
+    for (int o = 0; o < kMax && !no; ++o) no = o != i && v_[o].st == Viajero::Espera && v_[o].est == q.est && v_[o].lado == q.lado && v_[o].coche == q.coche && v_[o].puerta == q.puerta && v_[o].cola == q.cola;
+    if (!no && cabe(q)) return;
+  }
+  q.cola = 0;
+}
+void Pasaje::porAnden(Viajero& q, V3 a, float v, float dt) {
+  const float z = (float)q.lado * (vi::kBorde + .72f);
+  if (fabsf(a.x - q.p.x) > 1.1f) anda(q, {fabsf(q.p.z - z) > .35f ? q.p.x + clampf(a.x - q.p.x, -.5f, .5f) : a.x, 0, z}, v, dt); else anda(q, a, v, dt);
+}
 void Pasaje::anda(Viajero& q, V3 a, float v, float dt) {
   const V3 d{a.x - q.p.x, 0, a.z - q.p.z};
   const float l = sqrtf(d.x * d.x + d.z * d.z);
@@ -145,7 +164,10 @@ void Pasaje::anda(Viajero& q, V3 a, float v, float dt) {
       const V3 j = q.dentro() ? t_->vivo_[q.vivo].i[q.coche].point(jugador_) : V3{1e9f, 0, 0};
       if (q.dentro()) { const float x = j.x - q.p.x, z = j.z - q.p.z, al = x * ux + z * uz; para = al > 0 && al < .6f && fabsf(x * uz - z * ux) < .34f && fabsf(j.y - q.p.y) < 1; }
     }
-    if (para) w = 0, q.tapado += dt; else q.tapado = fmaxf(0, q.tapado - dt * 2);
+    if (para) {
+      w = 0, q.tapado += dt;
+      if (q.dentro() && fabsf(uz) > .7f && q.tapado > .4f) q.p.x = clampf(q.p.x + (q.quien & 1 ? .5f : -.5f) * dt, -.55f, .55f);   // por el pasillo, a un lado
+    } else q.tapado = fmaxf(0, q.tapado - dt * 2);
   } else if (q.tapado > 0) { if ((q.tapado += dt) > 2.6f) q.tapado = 0; }
   q.v += clampf(w - q.v, -6 * dt, 4 * dt);
   const float k = l > 1e-4f ? fminf(1, q.v * dt / l) : 0;
@@ -175,7 +197,7 @@ bool Pasaje::paso(Session& S, Viajero& q, float dt) {
         const V3 a = c.punto(q.paso);
         const float lat = .22f * (vi::hash01(q.quien, 5) - .5f);
         anda(q, {a.x + lat, 0, a.z + lat}, ritmo, dt);
-        if (dxz(a, q.p) < .42f) ++q.paso;
+        if (dxz(a, q.p) < .30f) ++q.paso;
         break;
       }
       // En el anden: la puerta que mas le conviene, cerca de por donde mira el jugador para que se vea trabajar la estacion
@@ -186,14 +208,13 @@ bool Pasaje::paso(Session& S, Viajero& q, float dt) {
       const float u = (-(x) + t_->w_->station[q.est].s - t_->para(q.est)) * (float)q.lado;   // hacia la cabeza del tren
       q.coche = (int8_t)std::clamp((int)floorf(3 - u / kPaso), 0, kCoches - 1);
       q.puerta = (int8_t)vano(u - (2.5f - (float)q.coche) * kPaso);
-      q.cola = 0;
-      for (bool otra = true; otra && q.cola < 8;) { otra = false; for (int i = 0; i < kMax; ++i) if (const Viajero& o = v_[i]; &o != &q && o.st == St::Espera && o.est == q.est && o.lado == q.lado && o.coche == q.coche && o.puerta == q.puerta && o.cola == q.cola) { ++q.cola, otra = true; break; } }
+      pideCola(q, (int)(&q - v_));
       q.st = St::Espera, q.t = 0, ++cuenta.llegan;
       break;
     }
     case St::Espera: {
       const V3 a = cola(q);
-      anda(q, a, ritmo, dt);
+      porAnden(q, a, ritmo, dt);
       if (dxz(a, q.p) < .25f) mira(q.lado > 0 ? PI : 0), q.v *= .5f;
       int iv = -1;
       for (int j = 0; j < Tren::kVivos; ++j) if (const Tren::Vivo& v = t_->vivo_[j]; v.k >= 0 && v.f.en >= 0 && v.f.est == q.est && v.f.dir == q.lado && v.f.prox != v.f.est) iv = j;
@@ -276,8 +297,8 @@ bool Pasaje::paso(Session& S, Viajero& q, float dt) {
       if (q.paso > 0) {
         const V3 a = c.punto(q.paso - 1);
         const float lat = .22f * (vi::hash01(q.quien, 5) - .5f);
-        anda(q, {a.x + lat, 0, a.z + lat}, ritmo, dt);
-        if (dxz(a, q.p) < .42f) --q.paso;
+        if (q.paso == c.n) porAnden(q, a, ritmo, dt); else anda(q, {a.x + lat, 0, a.z + lat}, ritmo, dt);
+        if (dxz(a, q.p) < .30f) --q.paso;
         break;
       }
       // Ya en la vereda: sigue siendo la misma persona, ahora como un vecino mas
@@ -294,8 +315,8 @@ bool Pasaje::paso(Session& S, Viajero& q, float dt) {
   if (!q.dentro()) {
     const vi::Anden a = vi::andenDe(q.est);
     const V3 w = a.world({q.p.x, 0, q.p.z});
-    const float y = vi::mundo->ground(w.x, w.z, a.o.y + q.p.y - .35f) - a.o.y;
-    q.p.y += clampf(y - q.p.y, -4 * dt, 4 * dt);
+    const float y = vi::mundo->ground(w.x, w.z, a.o.y + q.p.y - .05f) - a.o.y;
+    if (fabsf(y - q.p.y) < .96f) q.p.y += clampf(y - q.p.y, -4 * dt, 4 * dt);   // rozando un hueco no se cae: la esquina siguiente lo devuelve al piso
   } else if (q.p.x < 1.5f) q.p.y = kPiso; else q.p.y += clampf(kPiso - q.p.y, -dt, dt);
   return true;
 }
@@ -325,7 +346,7 @@ void Pasaje::puebla(Session& S, float dt) {
           const int k = (int)((h0 + (uint32_t)u * 7u) % (2 * kFila));   // 7 y 38 no tienen divisores comunes: pasa por todos
           const V3 a = deSitio(k);
           Plaza p;
-          if ((c == 0 && a.z > kCabina - .2f) || (c == kCoches - 1 && a.z < -kCabina + .2f) || !ocupante(*t_, v.k, c, k, v.f.est, v.f.dir, p) || (v.f.en >= 0 && p.baja == v.f.est)) continue;
+          if ((c == 0 && a.z > kCabina - .2f) || (c == kCoches - 1 && a.z < -kCabina + .2f) || ocupado(j, c, k) || !ocupante(*t_, v.k, c, k, v.f.est, v.f.dir, p) || (v.f.en >= 0 && p.baja == v.f.est)) continue;
           if (t_->abordo_ == j && t_->coche_ == c && t_->asiento_ == k) continue;
           const int i = libre();
           if (i < 0) break;
@@ -372,7 +393,7 @@ void Pasaje::puebla(Session& S, float dt) {
         q = Viajero{};
         q.quien = vi::hash(ids_++, (uint32_t)e) | 1u, q.look = folkLook(q.quien, (q.quien & 7) == 0), q.est = (int8_t)e, q.lado = (int8_t)lado, q.body.seed = q.quien;
         q.coche = (int8_t)(q.quien >> 4 & 3), q.coche = (int8_t)(1 + q.coche), q.puerta = (int8_t)(q.quien >> 7 & 3);
-        for (bool otra = true; otra && q.cola < 8;) { otra = false; for (int o = 0; o < kMax; ++o) if (o != i && v_[o].st == St::Espera && v_[o].est == e && v_[o].lado == lado && v_[o].coche == q.coche && v_[o].puerta == q.puerta && v_[o].cola == q.cola) { ++q.cola, otra = true; break; } }
+        pideCola(q, i);
         q.p = cola(q), q.yaw = lado > 0 ? PI : 0, q.st = St::Espera;
       }
     }

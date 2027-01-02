@@ -75,14 +75,18 @@ class Tren : public vi::Movil {
   void pide(const char* e) { pide_ = numero(e), llego_ = false; }   // la mision espera que viaje hasta alli
   int pedida() const { return pide_; }
   bool llego() const { return llego_; }
+  // Por donde tiene que pasar quien acompana al jugador para subir o bajar con el. false: ya estan en el mismo sitio. `ya`: se cierran las puertas, hay que ponerlo en `meta`
+  bool guia(V3 p, V3& meta, bool& ya) const;
   bool enVia(V3 p) const;                        // anda por las vias
   // Lo que se oye: lo recoge Game
   float rumor = 0, rumorV = 0;                   // rodadura: cuanto y a que velocidad (0..1)
-  struct Ruido { uint8_t que; V3 at; } ruido[8]; // 1 se abren las puertas, 2 timbre de cierre, 3 se cierran, 4 bocina
+  struct Ruido { uint8_t que; V3 at; } ruido[8]; // 1 se abren las puertas, 2 timbre de cierre, 3 se cierran, 4 bocina, 5 torniquete
+  static const char* sonido(int que);            // y como se llama su grabacion
   int nruido = 0;
   struct Aviso { char texto[112]; V3 at; bool cerca; } aviso[4];   // frases de la megafonia (voces.bin, voz kMegafono)
   int naviso = 0;
   static constexpr int kMegafono = 20;
+  static bool frase(int i, const char* const* estacion, int n, char* t, size_t cabe);   // todas las que puede decir, una a una: para grabarlas y para comprobar que estan
   // ---- vi::Movil ----
   bool suela(float x, float z, float y, float& h) const override;
   bool choca(V3& p, float r, float alto, V3* n, float* dep) const override;
@@ -118,6 +122,7 @@ class Tren : public vi::Movil {
   void di(const char* t, V3 at, bool cerca);
   void suena(uint8_t que, V3 at) { if (nruido < 8) ruido[nruido++] = {que, at}; }
   void atropella(Session& s, const Vivo& v);
+  bool atropellado() const { return golpe_ > 0 && abordo_ < 0; }   // acaba de golpear al jugador: por un momento es macizo, que no acabe dentro
   void pinta(Gfx& g, const WorldView& w, const M4* m, float abre, int k, bool mio) const;
   void patio(Gfx& g, const WorldView& w) const;
   Via enPatio(int v, float s) const;

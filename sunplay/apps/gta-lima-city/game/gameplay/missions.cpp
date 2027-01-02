@@ -665,6 +665,12 @@ void Missions::buddies(float dt) {
   Session& s = *s_;
   s.nrider = 0;
   const int pc = s.player.car();
+  const bool obra = pc < 0 && (vi::estacionDe(s.player.p.x, s.player.p.z, 14) >= 0 || s.tren.dentro());
+  if (!obra) nrastro_ = 0;
+  else if (!s.tren.dentro() && (!nrastro_ || len(s.player.p - rastro_[nrastro_ - 1]) > .8f)) {
+    if (nrastro_ == 36) { for (int i = 1; i < 36; ++i) rastro_[i - 1] = rastro_[i]; --nrastro_; }
+    rastro_[nrastro_++] = s.player.p;
+  }
   for (int k = 0; k < kCast; ++k) {
     if (cast_[k] < 0) continue;
     Ped& p = s.crowd.ped[cast_[k]];
@@ -705,6 +711,21 @@ void Missions::buddies(float dt) {
     }
     const V3 to = s.player.p - V3{sinF(s.player.yaw), 0, cosF(s.player.yaw)} * 1.5f + V3{cosF(s.player.yaw), 0, -sinF(s.player.yaw)} * (1.1f - (float)k);
     const float d = flat(p.p, s.player.p);
+    if (obra) {                                  // por las escaleras, los torniquetes y las puertas del tren, tras el
+      V3 m = to;
+      bool ya = false;
+      const bool puerta = s.tren.guia(p.p, m, ya);
+      if (puerta && ya) { p.p = m, p.body.settle(), s.crowd.walkTo(cast_[k], m, 1); continue; }
+      if (!puerta && !s.tren.dentro() && (d > 2.4f || fabsf(p.p.y - s.player.p.y) > .8f)) {
+        int b = nrastro_ - 1;
+        float bd = 1e9f;
+        for (int i = 0; i < nrastro_; ++i) if (const float q = flat(p.p, rastro_[i]) + 2.5f * fabsf(p.p.y - rastro_[i].y); q < bd) bd = q, b = i;
+        if (b >= 0 && bd < 12) m = rastro_[std::min(b + (bd < 1.1f ? 2 : 0), nrastro_ - 1)];
+        else if (bd > 30 && !s.r->gfx->visible(p.p + V3{0, 1, 0}, 1)) p.p = rastro_[std::max(0, nrastro_ - 6)], p.body.settle();
+      }
+      if ((puerta || d > 1.8f || fabsf(p.p.y - s.player.p.y) > .8f) && fmodf(t_ + (float)k * .1f, .2f) < dt * 1.01f) s.crowd.walkTo(cast_[k], m, clampf(d * .8f, 1.5f, 4.6f));
+      continue;
+    }
     if (d > 45) {  // se ha quedado atras y no se le ve
       if (!s.r->gfx->visible(p.p + V3{0, 1, 0}, 1) && !s.r->gfx->visible(to + V3{0, 1, 0}, 1)) p.p = to;
     } else if (d > 3 && fmodf(t_ + (float)k * .1f, .35f) < dt * 1.01f)

@@ -365,7 +365,7 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
   bool hit = false;
   const float lo = p.y + .45f, hi = p.y + h;
   decksNear(p.x, p.z, [&](int, const Deck& d) {   // las columnas del viaducto, y los petos y muros de puentes y rampas
-    if (d.kind != DK_RAS) hit |= lado(d, p, r, n, dep);   // tambien los del viaducto: se anda por las vias
+    if (d.kind != DK_RAS && !(d.kind <= DK_UNA && entreAndenes(p.x, p.z))) hit |= lado(d, p, r, n, dep);   // tambien los del viaducto: se anda por las vias
     if (!(d.flags & 1)) return;
     const V3 q = pilar(d);
     if (fabsf(p.x - q.x) < 5 && fabsf(p.z - q.z) < 5 && p.y < q.y - 2) {

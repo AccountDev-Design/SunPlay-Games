@@ -12,6 +12,7 @@ namespace {
 constexpr float kAce = 1.0f;                     // m/s2, al salir y al frenar
 // La parada, en segundos desde que el tren queda quieto: aguarda, abre, baja y sube la gente, avisa, cierra y comprueba
 constexpr float kAguarda = .5f, kAbre = 1.2f, kAvisa = 3.9f, kCierra = 2.1f, kVerifica = .7f;
+constexpr float kCola = 225, kEspera = 8;        // cola de via: metros desde el anden hasta donde se para, y segundos que aguarda antes de volver
 constexpr float kCajaX = 1.42f, kTecho = 3.50f;
 float tiempo(float d, float vel) {               // de parada a parada
   const float f = vel * vel / kAce;
@@ -60,21 +61,20 @@ bool Tren::begin(const WorldData* w, const Assets* c) {
   n = std::min(w->nstation, kEstaciones);
   if (n < 2 || !interior_ || !interiorC_) return false;
   for (int i = 0; i < n; ++i) para_[i] = w->station[i].s + w->station[i].anden;   // el centro del anden, que no siempre es el de la cubierta
-  // La velocidad de crucero que da el viaje publicado, con las paradas que se hacen aqui
-  float lo = 5, hi = 24;
-  for (int k = 0; k < 30; ++k) {
-    vel_ = (lo + hi) / 2;
-    float t = (float)(n - 2) * parada;
-    for (int i = 0; i + 1 < n; ++i) t += tiempo(para_[i + 1] - para_[i], vel_);
-    if (t > viaje * (float)(n - 1) / 25.f) lo = vel_; else hi = vel_;
-  }
-  llega_[0] = 0;
-  for (int i = 0; i + 1 < n; ++i) llega_[i + 1] = llega_[i] + parada + tiempo(para_[i + 1] - para_[i], vel_);
-  // Las colas de via: el tren sigue, espera y vuelve por la otra via, sin cruzarse con el que viene detras
-  cola_[1] = fminf(largo_ - 60, para_[n - 1] + 420), cola_[0] = fmaxf(60, para_[0] - 420);
-  tcola_[1] = tiempo(cola_[1] - para_[n - 1], vel_), tcola_[0] = tiempo(para_[0] - cola_[0], vel_);
-  const float ida = llega_[n - 1] + parada, fijo = 2 * ida + 2 * tcola_[0] + 2 * tcola_[1];
-  n_ = (int)ceilf((fijo + 2 * 8) / cada), ciclo_ = (float)n_ * cada, giro_ = (ciclo_ - fijo) / 2;
+  // La velocidad de crucero que da el viaje publicado, con las paradas que se hacen aqui; y despues, un pelo mas o menos para que la vuelta entera sea un numero justo de trenes
+  const float cola = fminf(kCola, fminf(para_[0], largo_ - para_[n - 1]) - 55);
+  auto vuelta_ = [&](float v) {
+    vel_ = v, llega_[0] = 0;
+    for (int i = 0; i + 1 < n; ++i) llega_[i + 1] = llega_[i] + parada + tiempo(para_[i + 1] - para_[i], v);
+    return 2 * (llega_[n - 1] + parada + 2 * tiempo(cola, v) + kEspera);
+  };
+  auto busca = [&](float meta, bool solo) { float lo = 5, hi = 24; for (int k = 0; k < 34; ++k) { const float m = (lo + hi) / 2, t = vuelta_(m); ((solo ? llega_[n - 1] - parada : t) > meta ? lo : hi) = m; } return vuelta_(hi); };
+  n_ = (int)lroundf(busca(viaje * (float)(n - 1) / 25.f, true) / cada), ciclo_ = (float)n_ * cada;
+  busca(ciclo_, false);
+  // Las colas de via: el tren sigue, pasa a la otra via (lateral), espera y vuelve. Cortas, para que deje libre el cruce antes de que entre el de detras
+  cola_[1] = para_[n - 1] + cola, cola_[0] = para_[0] - cola, tcola_[0] = tcola_[1] = tiempo(cola, vel_);
+  const float ida = llega_[n - 1] + parada;
+  giro_ = ciclo_ / 2 - ida - 2 * tcola_[0];
   fin_[1] = ida, norte_ = ida + 2 * tcola_[1] + giro_, fin_[0] = norte_ + ida;
   for (auto& d : demora_) d = {};
   for (Vivo& v : vivo_) v = Vivo{};
@@ -180,12 +180,10 @@ float Tren::proyecta(V3 p, float* dd) const {
 float Tren::lateral(const Ficha& f, float s) const {
   const float va = kVia * (float)f.dir;
   if (f.servicio) return va;
-  // En la cola: entra por su via y, al volver, cambia a la otra nada mas arrancar, entre 60 y 140 m del punto en el que ha esperado
+  // En la cola: al entrar cambia a la otra via, pasado el anden; para volver ya esta en la suya
   const int k = f.est == 0 ? 0 : 1;
-  const bool entra = (k == 1) == (f.dir > 0);
-  if (entra) return va;
-  const float lejos = k ? cola_[1] - s : s - cola_[0];   // metros ya recorridos de vuelta, contados desde el centro parado
-  return mix(-va, va, smooth(60, 140, lejos));
+  if ((k == 1) != (f.dir > 0)) return va;
+  return mix(va, -va, smooth(70, 150, k ? s - para_[n - 1] : para_[0] - s));
 }
 M4 Tren::matriz(const Ficha& f, int c, float L) const {
   const float k = (float)f.dir, m = f.s + k * ((float)(kCoches - 1) * .5f - (float)c) * L;
@@ -221,11 +219,11 @@ bool Tren::local(V3 p, int& iv, int& ic, V3& q) const {
 bool Tren::suela(float x, float z, float y, float& h) const {
   int j, c;
   V3 q;
-  if (!local({x, y, z}, j, c, q)) return false;
+  if (atropellado() || !local({x, y, z}, j, c, q)) return false;
   const Vivo& v = vivo_[j];
   const float ax = fabsf(q.x);
   bool ok = false;
-  auto mira = [&](float ly) { const float w = v.m[c].point({q.x, ly, q.z}).y; if (w <= y + 1 && (!ok || w > h)) h = w, ok = true; };
+  auto mira = [&](float ly) { const float w = v.m[c].point({q.x, ly, q.z}).y; if (w <= y + .62f && (!ok || w > h)) h = w, ok = true; };   // desde la via no se sube: el piso queda a un metro
   if (ax < kCajaX || (q.x > 0 && ax < 1.56f && v.abre > .3f && enVano(q.z))) mira(kPiso);   // el estribo llega hasta el canto del anden
   if (ax < 1.25f) mira(kTecho);
   return ok;
@@ -241,8 +239,12 @@ bool Tren::choca(V3& P, float r, float alto, V3* nn, float* dep) const {
   const int k = vano(q.z);
   const float dz = q.z - kPuerta[k];
   const bool abierta = v.abre > .62f && q.x > 0 && h > -.6f;
-  if (h < -.6f) {                                // junto al tren, a la altura de la via: la caja es maciza
-    if (fabsf(q.x) < kCajaX + r) q.x = q.x > 0 ? kCajaX + r : -kCajaX - r;
+  if (h < -.6f || atropellado()) {               // junto al tren, a la altura de la via: la caja es maciza
+    if (fabsf(q.x) >= kCajaX + r) return false;
+    // Por delante lo empuja el testero; por los lados, hacia el hueco entre las dos vias, que es donde cabe: por fuera estan el anden o el peto. A ras de suelo, por donde quede mas cerca
+    const float frente = (c == 0 && q.z > 7.6f) ? 8.55f - q.z : 9, lado_ = kCajaX + r - fabsf(q.x);
+    const bool fuera = q.x > .4f && !vi::entreAndenes(P.x, P.z) && vi::mundo->terrain(P.x, P.z) > P.y - 1.3f;
+    if (frente < lado_) q.z = 8.56f; else q.x = fuera || q.x > kCajaX + r - .12f ? kCajaX + r : -kCajaX - r;
   } else if (fabsf(q.x) < kAncho) {              // dentro
     const bool delante = c > 0, detras = c < kCoches - 1;   // se pasa al coche de al lado
     const float zm = q.z > 0 ? (delante ? kLargo : kCabina) : (detras ? kLargo : kCabina), paso_ = q.z > 0 ? delante : detras, az = fabsf(q.z);
@@ -389,11 +391,11 @@ void Tren::atropella(Session& S, const Vivo& v) {
   if (fabsf(a.x) < 2.2f && a.z > 8 && a.z < 130 && fabsf(a.y) < 3 && fmodf(t_, 3.2f) < .05f) suena(4, v.m[0].point({0, 2, 8}));
   int j, c;
   V3 q;
-  if (!local(p, j, c, q) || vivo_ + j != &v || fabsf(q.x) > kCajaX + .22f || q.y > kTecho - .5f || q.y > kPiso - .45f + 3) return;
+  if (!local(p, j, c, q) || vivo_ + j != &v || fabsf(q.x) > kCajaX + .32f || q.y > kTecho - .5f || q.y > kPiso - .45f + 3) return;
   if (q.y > kPiso - .4f && fabsf(q.x) > kCajaX) return;   // en el anden, rozandolo: lo aparta la caja
   const V3 z{v.m[c].m[8], 0, v.m[c].m[10]}, x{v.m[c].m[0], 0, v.m[c].m[2]};
   S.player.health = fmaxf(5, S.player.health - f.v * 5);
-  S.player.knock(z * (f.v * .8f) + x * (q.x > 0 ? 3.2f : -3.2f));
+  S.player.knock(z * (f.v * 1.5f) + x * (q.x > .4f && !vi::entreAndenes(p.x, p.z) && vi::mundo->terrain(p.x, p.z) > p.y - 1.3f ? 6.f : -6.f));
   golpe_ = 2.5f;
 }
 void Tren::update(Session& S, float dt, const Input& in) {
@@ -443,7 +445,7 @@ void Tren::despues(Session& S, float) {
   int j, c;
   V3 q;
   const bool pie = P.state == PState::Foot || P.state == PState::Seat || P.state == PState::Stoop || P.state == PState::Down || P.state == PState::Held;
-  const bool esta = pie && S.inside() < 0 && local(P.p, j, c, q) && ((fabsf(q.x) < kAncho + .05f && q.y > kPiso - .35f && q.y < kPiso + 2.2f) || (fabsf(q.x) < 1.3f && q.y > kTecho - .3f && P.ground));
+  const bool esta = pie && !atropellado() && S.inside() < 0 && local(P.p, j, c, q) && ((fabsf(q.x) < kAncho + .05f && q.y > kPiso - .35f && q.y < kPiso + 2.2f) || (fabsf(q.x) < 1.3f && q.y > kTecho - .3f && P.ground));
   if (esta) {
     const bool nuevo = abordo_ != j;
     // Mientras no se mueva, su sitio no se vuelve a calcular: una hora de viaje no lo corre ni un milimetro
@@ -471,6 +473,23 @@ void Tren::despues(Session& S, float) {
   for (Vivo& v : vivo_) if (v.k >= 0) habla(S, v, 0);
 }
 // ---- Megafonia: que se dice y cuando. Las grabaciones, en voces.bin (herramientas/megafonia.py) -----------------------------------------------------------------
+namespace {
+const char* const INFO[7] = {"Ceda el asiento reservado a adultos mayores, embarazadas y personas con discapacidad o con niños en brazos.", "Por su seguridad, cuide sus pertenencias en todo momento.", "Mantenga despejadas las puertas. No se apoye en ellas.", "La Línea 1 recorre veintiséis estaciones, de Villa El Salvador a Bayóvar.",
+  "Por su seguridad, sujétese de los pasamanos mientras el tren está en movimiento.", "En caso de emergencia, accione la palanca roja que se encuentra junto a las puertas.", "Gracias por mantener limpios los trenes y las estaciones."};
+enum { F_SALIR, F_CIERRE, F_HOLA, F_TIEMPO, F_FIN, F_VACIO, F_FIJAS };
+const char* const FIJA[F_FIJAS] = {"Por favor, permita salir a los pasajeros antes de ingresar.", "Atención, cierre de puertas.", "Línea 1 les da la bienvenida.", "Tiempo estimado de viaje: aproximadamente 54 minutos.", "Hemos llegado a la estación terminal. Gracias por viajar en la Línea 1. Hasta pronto.", "Este tren ha finalizado su servicio."};
+const char* const SONIDO[5] = {"#abre", "#timbre", "#cierra", "#bocina", "#torno"};
+const char *const PROX = "Próxima estación: %s.", *const LLEGA = "Estación %s.", *const HACIA = "Este tren se dirige hacia la estación %s.", *const VIENE_ = "Atención. Tren con dirección a la estación %s.";
+}  // namespace
+bool Tren::frase(int i, const char* const* E, int n, char* t, size_t cabe) {
+  if (i < 2 * n) return snprintf(t, cabe, i < n ? PROX : LLEGA, E[i % n]), true;
+  if ((i -= 2 * n) < 4) return snprintf(t, cabe, i & 1 ? VIENE_ : HACIA, E[i < 2 ? 0 : n - 1]), true;
+  if ((i -= 4) < F_FIJAS) return snprintf(t, cabe, "%s", FIJA[i]), true;
+  if ((i -= F_FIJAS) < 7) return snprintf(t, cabe, "%s", INFO[i]), true;
+  if ((i -= 7) < 5) return snprintf(t, cabe, "%s", SONIDO[i]), true;
+  return false;
+}
+const char* Tren::sonido(int que) { return SONIDO[std::clamp(que - 1, 0, 4)]; }
 void Tren::di(const char* t, V3 at, bool cerca) {
   if (naviso < 4) { Aviso& a = aviso[naviso++]; snprintf(a.texto, sizeof a.texto, "%s", t), a.at = at, a.cerca = cerca; }
 }
@@ -485,32 +504,30 @@ void Tren::habla(Session& S, Vivo& v, float) {
   char t[112];
   const int fin = f.dir > 0 ? n - 1 : 0;
   auto paso_ = [&](int k) { if (v.dicho >= k) return false; v.dicho = (int8_t)k; return true; };
-  if (!f.servicio) { if (mio && paso_(9)) di("Este tren ha finalizado su servicio.", a, true); return; }
+  if (!f.servicio) { if (mio && paso_(9)) di(FIJA[F_VACIO], a, true); return; }
   if (f.en >= 0) {                               // parado
     if (v.dicho < 3 || v.dicho > 5) v.dicho = 3;
-    if (v.antes >= Puertas::Abriendo && paso_(4)) di("Por favor, permita salir a los pasajeros antes de ingresar.", a, mio);
-    if (v.antes == Puertas::PorCerrar && paso_(5)) di("Atención, cierre de puertas.", a, mio);
+    if (v.antes >= Puertas::Abriendo && paso_(4)) di(FIJA[F_SALIR], a, mio);
+    if (v.antes == Puertas::PorCerrar && paso_(5)) di(FIJA[F_CIERRE], a, mio);
     return;
   }
   const float hecho = tiempo(fabsf(para_[f.prox] - para_[f.est]), vel_) - f.falta;
   if (v.dicho >= 3) v.dicho = -1, dicho_ = 0;
-  if (!mio) { if (f.prox == e && f.falta < 15 && paso_(2)) snprintf(t, sizeof t, "Atención. Tren con dirección a la estación %s.", corto(fin)), di(t, a, false); return; }
+  if (!mio) { if (f.prox == e && f.falta < 15 && paso_(2)) snprintf(t, sizeof t, VIENE_, corto(fin)), di(t, a, false); return; }
   if (hecho > 2.5f && f.falta > 12 && paso_(0)) {
     if (sube_ >= 0 && sube_ == f.est) {
-      di("Línea 1 les da la bienvenida.", a, true);
-      snprintf(t, sizeof t, "Este tren se dirige hacia la estación %s.", corto(fin)), di(t, a, true);
-      if (f.est == n - 1 - fin) di("Tiempo estimado de viaje: aproximadamente 54 minutos.", a, true);
+      di(FIJA[F_HOLA], a, true);
+      snprintf(t, sizeof t, HACIA, corto(fin)), di(t, a, true);
+      if (f.est == n - 1 - fin) di(FIJA[F_TIEMPO], a, true);
     }
-    snprintf(t, sizeof t, "Próxima estación: %s.", corto(f.prox)), di(t, a, true);
+    snprintf(t, sizeof t, PROX, corto(f.prox)), di(t, a, true);
   }
   if (hecho > 30 && f.falta > 30 && paso_(1)) {
-    static const char* const INFO[7] = {"Recuerde ceder el asiento reservado a adultos mayores, mujeres embarazadas, personas con discapacidad o personas que viajan con niños en brazos.", "Por su seguridad, cuide sus pertenencias en todo momento.", "Mantenga despejadas las puertas. No se apoye en ellas.", "La Línea 1 recorre treinta y cuatro kilómetros y veintiséis estaciones, de Villa El Salvador a Bayóvar.",
-      "Por su seguridad, sujétese de los pasamanos mientras el tren está en movimiento.", "En caso de emergencia, accione la palanca roja que se encuentra junto a las puertas.", "Gracias por mantener limpios los trenes y las estaciones."};
     di(INFO[turno_++ % 7], a, true);
   }
   if (f.falta < 9 && paso_(2)) {
-    snprintf(t, sizeof t, "Estación %s.", corto(f.prox)), di(t, a, true);
-    if (f.prox == fin) di("Hemos llegado a la estación terminal. Gracias por viajar en la Línea 1. Hasta pronto.", a, true);
+    snprintf(t, sizeof t, LLEGA, corto(f.prox)), di(t, a, true);
+    if (f.prox == fin) di(FIJA[F_FIN], a, true);
   }
 }
 
@@ -536,7 +553,7 @@ bool Tren::enAnden(int e, V3 p, int* lado) const {
   const vi::Anden a = vi::andenDe(e);
   const V3 q = a.local(p);
   if (lado) *lado = q.z > 0 ? 1 : -1;
-  return fabsf(q.x - a.A) < a.H && fabsf(q.z) > vi::kBorde - .3f && fabsf(q.z) < 9 && fabsf(p.y - a.R) < 1.3f;
+  return fabsf(q.x - a.A) < a.H && fabsf(q.z) > vi::kBorde - .3f && fabsf(q.z) < 9 && fabsf(p.y - a.R) < .5f;
 }
 int Tren::estacion(V3 p) const {
   for (int i = 0; i < n; ++i) {
@@ -547,8 +564,22 @@ int Tren::estacion(V3 p) const {
   }
   return -1;
 }
+bool Tren::guia(V3 p, V3& meta, bool& ya) const {
+  int j, c;
+  V3 q;
+  const bool el = local(p, j, c, q) && fabsf(q.x) < kAncho + .05f && q.y > kPiso - .35f;
+  if (el == dentro() && (!el || j == abordo_)) return false;
+  const Vivo& v = vivo_[el ? j : abordo_];
+  float bd = 1e9f, z = 0;
+  int b = 0;
+  for (int k = 0; k < kCoches; ++k) { if (el && k != c) continue; for (float w : kPuerta) { const V3 o = v.m[k].point({el ? .6f : 2.2f, kPiso, w}) - p; if (const float d = o.x * o.x + o.z * o.z; d < bd) bd = d, b = k, z = w; } }
+  q = v.i[b].point(p);
+  ya = v.f.en < 0 || v.f.puertas >= Puertas::PorCerrar;
+  const bool frente = fabsf(q.z - z) < .35f;
+  meta = v.m[b].point({el ? (ya || frente ? 2.7f : .6f) : ya || (frente && q.x < 2.7f) ? .35f : 2.2f, kPiso, z});
+  return true;
+}
 bool Tren::enVia(V3 p) const {
-  if (ncerca_ == 0 && mira_ > 0) { }
   float d;
   const float s = proyecta(p, &d);
   return d < 4 && fabsf(p.y - at(s, 0).p.y) < .7f && abordo_ < 0;

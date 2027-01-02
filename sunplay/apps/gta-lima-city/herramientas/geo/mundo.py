@@ -85,6 +85,10 @@ NUEVO = V[-1]                                      # el que se estrena; los dema
 VIEJO = [v for v in V[:-1]] if AP.base else []
 zanja = NUEVO["P"].buffer(26)
 shapely.prepare(zanja)
+RAS = None                                         # la Linea 1 a ras de suelo: ahi no se estaciona ni se planta nada
+if NUEVO.get("tipo_via") is not None:
+    RAS = shapely.union_all([shapely.ops.substring(NUEVO["axis"], NUEVO["rail"][0][j], NUEVO["rail"][0][j + 1]) for j in np.nonzero(NUEVO["tipo_via"])[0]])
+    shapely.prepare(RAS)
 DURO = shapely.union_all([g for v in V for n, g in v["distritos"].items() if n in ("Lima", "Rímac", "La Victoria", "San Luis", "San Borja", "Surquillo", "Santiago de Surco")]) if NUEVO["territorio"] in ("centro", "sur") else None   # suelo urbano de cemento
 if DURO is not None:
     shapely.prepare(DURO)
@@ -781,6 +785,8 @@ def page(k, grueso=1.0):
     def prop(a, b, kk, yaw=0.0, sc=1.0, var=0, r=2.0, force=False):
         if not inS(a, b):
             return False
+        if RAS is not None and RAS.dwithin(Point(a, b), 4.7):
+            return False
         key = (int(a / r), int(b / r))
         if not force and (key in taken or at(a, b) in (G_ROAD, G_CROSS, G_BUILDING, G_WATER, G_LIMIT, G_RURAL)):
             return False
@@ -820,7 +826,7 @@ def page(k, grueso=1.0):
                     if rng.random() < (.30 if zz != Z_LADERA else .12) and len(spots) < 250:
                         a, b = offset(l, s, sd * (h - (.95 if h > 3.6 else .55)))
                         c, d = offset(l, s + 1, sd * (h - (.95 if h > 3.6 else .55)))
-                        if inS(a, b):
+                        if inS(a, b) and not (RAS is not None and RAS.dwithin(Point(a, b), 5.4)):
                             spots.append((a, b, math.atan2(c - a, d - b) + (0 if sd < 0 else math.pi)))
     for n in ns:
         if signal[n] and not en_alto[n]:

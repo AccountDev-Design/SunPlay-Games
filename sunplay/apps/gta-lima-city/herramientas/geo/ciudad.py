@@ -197,6 +197,8 @@ if CLAVE == "sur":
     H = linea1_sur.allana(H, B["metro"], *VIA[:3], hondo=VIA[3], patio=PATIO_)
     say("calles bajo la via:", len(VIA[4]), "; hundidas por falta de sitio:", [(n, round(s), round(m, 1)) for s, m, n in VIA[3]])
     B["metro_ras"] = [shapely.ops.substring(B["metro"]["eje"], VIA[0][j], VIA[0][j + 1]) for j in np.nonzero(VIA[2])[0]]
+    say("calles corridas para no pisar la via a ras:", linea1_sur.aparta(edges, nodes, B["metro_ras"], costura))
+    tablas()
 
 # ---- 1. Rasantes: cada calle sigue el terreno suavizado, y el terreno se allana a lo ancho de la calzada -----------------------------
 G = Relief(H)

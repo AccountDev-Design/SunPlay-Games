@@ -691,6 +691,29 @@ void Game::crimeSounds(V3 ear) {
     copStep_ = ph;
   }
 }
+// La Linea 1: puertas, timbre, bocina y torniquetes, la rodadura y la megafonia. Todo grabado en voces.bin; se lee de la unidad al sonar y no ocupa memoria
+void Game::sonidosTren(float dt, float muffle) {
+  Session& S = *s;
+  Tren& T = S.tren;
+  for (int i = 0; i < T.nruido; ++i) { const auto& q = T.ruido[i]; audio.say(audio.track(Tren::sonido(q.que), Tren::kMegafono), q.at, false, 1, false, 0, q.que == 4 ? 170.f : 30.f, q.que == 4 ? 1.f : .8f); }
+  T.nruido = 0;
+  if (T.rumor > .01f) {                          // motores y aire; y el golpe de las juntas, cada dieciocho metros
+    const float v = T.rumorV, dentro = T.dentro() ? 1.f : .8f;
+    audio.loop(Sfx::EngineHeavy, 1100, .16f * T.rumor * dentro * muffle, 1.1f + 1.3f * v), audio.loop(Sfx::Wind, 1101, .34f * T.rumor * dentro * muffle, .45f + .5f * v);
+    if ((junta_ += v * 12.4f * dt * (T.rapido ? 4 : 1)) > 18) junta_ = fmodf(junta_, 18), audio.play(Sfx::Bump, .10f * T.rumor * muffle, .62f);
+  }
+  for (int i = 0; i < T.naviso; ++i) if (nmega_ < 5) { Megafono& m = mega_[nmega_++]; snprintf(m.t, sizeof m.t, "%s", T.aviso[i].texto), m.at = T.aviso[i].at, m.cerca = T.aviso[i].cerca, m.edad = 0; }
+  T.naviso = 0;
+  for (int i = 0; i < nmega_; ++i) mega_[i].edad += dt;
+  if (audio.saying(megaVoz_)) return audio.moveVoice(megaVoz_, S.player.pos() + V3{0, 2, 0}), (void)0;
+  megaVoz_ = -1;
+  if (!nmega_) return;
+  const Pista p = audio.track(mega_[0].t, Tren::kMegafono);
+  const int k = p.ms ? audio.say(p, mega_[0].at, mega_[0].cerca, 1, false, 1, 60, mega_[0].cerca ? .62f : .8f) : -1;
+  if (k == -2 && mega_[0].edad < 9) return;      // todos los huecos hablan: espera su turno, no corta a nadie
+  megaVoz_ = k, --nmega_;
+  for (int i = 0; i < nmega_; ++i) mega_[i] = mega_[i + 1];
+}
 void Game::sounds(float dt) {
   Session& S = *s;
   const V3 ear = S.inside() >= 0 ? S.player.p : S.cam.camera().eye;
@@ -734,6 +757,7 @@ void Game::sounds(float dt) {
     const float a = 1 - nd[k] / 45;
     audio.loop(engine(c), near[k], .42f * a * a, (.55f + c.rpm() * 1.35f) * tone(c));
   }
+  sonidosTren(dt, muffle);
   // Ambiente segun el barrio, el mar, la lluvia y la hora
   const V3 p = S.where();
   const int z = world_->zoneAt(p.x, p.z);

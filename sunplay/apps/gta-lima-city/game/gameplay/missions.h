@@ -171,6 +171,8 @@ class Missions {
   char text_[8][56];
   static constexpr int kCast = 6;
   int cast_[kCast] = {-1, -1, -1, -1, -1, -1};
+  V3 rastro_[36];                          // por donde ha ido el jugador dentro de una estacion: quien lo acompana pasa por el mismo torniquete y la misma escalera
+  int nrastro_ = 0;
   bool aboard_[kCast] = {}, join_[kCast] = {};
   uint8_t seat_[kCast] = {};
   bool alight_[kCast] = {};                // se baja en cuanto pare el coche, y va a alightAt_

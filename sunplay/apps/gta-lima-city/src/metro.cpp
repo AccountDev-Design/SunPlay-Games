@@ -123,6 +123,13 @@ template <class F> void macizos(const Pieza& q, F f) {   // las cajas que paran 
   }
 }
 }  // namespace
+bool entreAndenes(float x, float z) {
+  const int e = estacionDe(x, z, 0);
+  if (e < 0) return false;
+  const Anden a = de(e);
+  const V3 p = a.local({x, 0, z});
+  return fabsf(p.x - a.A) < a.H + .4f && fabsf(p.z) < kBorde + 2;
+}
 bool bajoAnden(float x, float z, float y) {
   const int e = estacionDe(x, z, 0);
   if (e < 0) return false;

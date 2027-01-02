@@ -54,6 +54,9 @@ class Pasaje {
  private:
   int libre() const;
   V3 cola(const Viajero& q) const;               // donde le toca esperar
+  bool cabe(const Viajero& q) const;             // en ese puesto de la cola hay anden y no hay un banco ni una escalera
+  void porAnden(Viajero& q, V3 a, float v, float dt);   // a lo largo del anden, por la franja libre junto al borde
+  void pideCola(Viajero& q, int i);
   void anda(Viajero& q, V3 a, float v, float dt);   // un paso hacia `a`, en los ejes en los que este
   bool paso(Session& s, Viajero& q, float dt);   // false: desaparece
   void aCoche(Viajero& q, int vivo, int coche);  // de los ejes de la estacion a los del coche, y al reves
