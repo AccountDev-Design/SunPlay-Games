@@ -220,17 +220,17 @@ void baranda(Mesher& m, V3 p, V3 q, bool near, float s) {   // por los dos lados
   if (near) { if (s > 0) m.quad(MT_STEEL, p + h, q + h, q + h + c, p + h + c); else m.quad(MT_STEEL, q + h, p + h, p + h + c, q + h + c); }
 }
 // Un tramo de escalera. Se dibuja en el eje x; si baja de lado, se cambian los ejes
-void tramo(Mesher& m, const Pieza& q, float Y, bool near) {
+void tramo(Mesher& m, const Pieza& q, float Y, bool near, float cada, Mt bajo) {
   const bool mec = q.tipo == TP_MECANICA;
   auto V = [&](float u, float y, float v) { return q.ejeZ ? V3{v, Y + y, u} : V3{u, Y + y, v}; };
   const float u0 = q.ejeZ ? q.z0 : q.x0, u1 = q.ejeZ ? q.z1 : q.x1, v0 = q.ejeZ ? q.x0 : q.z0, v1 = q.ejeZ ? q.x1 : q.z1, l = (u1 - u0) / 1.5f, g = .34f;
   auto cara = [&](Mt t, V3 a, V3 b, V3 c, V3 d, V2 ta = {}, V2 tb = {}, V2 tc = {}, V2 td = {}) { if (q.ejeZ) m.quad(t, b, a, d, c, tb, ta, td, tc); else m.quad(t, a, b, c, d, ta, tb, tc, td); };   // al cambiar los ejes se invierte el giro
   const V3 A = V(u0, q.y0, v0), B = V(u0, q.y0, v1), C = V(u1, q.y1, v1), D = V(u1, q.y1, v0), b{0, -g, 0};
   cara(mec ? MT_DARK : MT_STEPS, B, C, D, A, {0, 0}, {0, l}, {1, l}, {1, 0});
-  cara(MT_GREY, A + b, D + b, C + b, B + b);
+  cara(bajo, A + b, D + b, C + b, B + b, {0, 0}, {l / 3, 0}, {l / 3, .8f}, {0, .8f});
   cara(MT_GREY, B + b, C + b, C, B), cara(MT_GREY, D + b, A + b, A, D);
   if (mec && near) {                             // peldanos claros cada metro y balaustradas de acero y vidrio
-    const int n = (int)((u1 - u0) / 1.6f);
+    const int n = (int)((u1 - u0) / cada);
     for (int i = 0; i < n; ++i) { const float t = ((float)i + .5f) / (float)n, u = mix(u0, u1, t), y = mix(q.y0, q.y1, t), s = (q.y1 - q.y0) / (u1 - u0); cara(MT_GREY, V(u - .05f, y + .02f - s * .05f, v1 - .12f), V(u + .05f, y + .02f + s * .05f, v1 - .12f), V(u + .05f, y + .02f + s * .05f, v0 + .12f), V(u - .05f, y + .02f - s * .05f, v0 + .12f)); }
   }
   for (float v : {v0, v1}) {
@@ -257,7 +257,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
   const WStation& q = estaciones[e];
   const Anden a = anden(q);
   const Pinta& T = kPinta[q.estilo < 14 ? q.estilo : 0];
-  const bool ras = q.tipo == 1, nueva = q.estilo > 0;
+  const bool ras = q.tipo == 1, nueva = q.estilo > 0, mucha = nueva && gObra[e].z > 200;   // mucha: con dos salas completas, lo repetido va algo mas espaciado para que quepa en la mesa de trabajo
   m.street = -1e6f;
   const float L = q.largo / 2, x0 = a.A - a.H, x1 = a.A + a.H, Y = q.y, R = a.R;
   // Un tramo de losa, pared o techo a lo largo de la via, partido para que la luz y la textura no se estiren
@@ -274,7 +274,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
       if (near) m.quad(MT_WHITE, {xa, R + .012f, maxF2(in, in + .16f * w)}, {xb, R + .012f, maxF2(in, in + .16f * w)}, {xb, R + .012f, minF2(in, in + .16f * w)}, {xa, R + .012f, minF2(in, in + .16f * w)});
     });
     // Mensulas que llevan el vuelo del anden al borde del tablero
-    if (near && !ras) for (float x = x0 + 3; x < x1; x += 12) {
+    if (near && !ras) for (float x = x0 + 3; x < x1; x += mucha ? 18 : 12) {
       const float p = 4.55f * w, k = (fuera - .1f) * w;
       const V3 A{x - .22f, R - .75f, p}, B{x - .22f, R - .75f, k}, C{x - .22f, R - 2.1f, p}, d{.44f, 0, 0};
       const uint8_t ao[3] = {200, 200, 170};
@@ -304,7 +304,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
       if (w * s > 0) m.quad(T.canto, A + u, B + u, B, A); else m.quad(T.canto, B + u, A + u, A, B);
     }
     // Porticos: pie derecho en el borde del anden y brazo que sigue la curva
-    for (float x = maxF2(-L, x0) + 3; x < minF2(L, x1) - 1; x += near ? 12.f : 24.f) {
+    for (float x = maxF2(-L, x0) + 3; x < minF2(L, x1) - 1; x += !near ? 24.f : mucha ? 16.f : 12.f) {
       bool boca = false;
       const float z = minF2(ancho(x, w, boca), t1);
       if (z < kBorde + .5f) continue;
@@ -326,7 +326,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
     }
   }
   // Los arcos que van de una cubierta a la otra por encima de las vias
-  if (T.arcos) for (float x = -L + 3; x < L - 1; x += near ? 12.f : 36.f) {
+  if (T.arcos) for (float x = -L + 3; x < L - 1; x += !near ? 36.f : mucha ? 24.f : 12.f) {
     const float za = -q.der0, zb = q.izq0, ya = R + 2.75f + (1.3f + (-q.der1 + q.der0) * .10f) * sinF(PI * .55f), yb = R + 2.75f + (1.3f + (q.izq1 - q.izq0) * .10f) * sinF(PI * .55f);
     V3 p{};
     for (int k = 0; k <= 4; ++k) {
@@ -351,7 +351,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
         if (!and_ && aX) m.box(MT_CONCRETE, {p.x0, Y + p.y0 - g, p.z0}, {p.x1, Y + p.y0, p.z1}, 6, 4 | 8 | 48);
         break;
       }
-      case TP_ESCALERA: case TP_MECANICA: tramo(m, p, Y, near); break;
+      case TP_ESCALERA: case TP_MECANICA: tramo(m, p, Y, near, mucha ? 3.2f : 1.6f, nueva ? MT_WHITE : MT_GREY); break;
       case TP_MURO: {
         m.box(MT_WHITE, A, B, 4, 8);
         const float o = .02f, g = .55f;          // zocalo verde, como el de toda la linea
@@ -365,7 +365,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
           const float t = .05f;
           if (aX) {
             tira(p.x0, p.x1, near ? 12 : 60, [&](float xa, float xb) { m.box(MT_GLASS1, {xa, Y + s, p.z0 + t}, {xb, Y + s + 1.3f, p.z1 - t}, 5, 8 | 3 | (near ? 0 : 4)); });
-            if (near) tira(p.x0, p.x1, 8, [&](float, float xb) { m.box(MT_STEEL, {xb - .06f, Y + s, p.z0}, {xb + .06f, Y + s + 1.37f, p.z1}, 0, 8 | 4 | 3); });
+            if (near) tira(p.x0, p.x1, mucha ? 16 : 8, [&](float, float xb) { m.box(MT_STEEL, {xb - .06f, Y + s, p.z0}, {xb + .06f, Y + s + 1.37f, p.z1}, 0, 8 | 4 | 3); });
           }
           else m.box(MT_GLASS1, {p.x0 + t, Y + s, p.z0}, {p.x1 - t, Y + s + 1.3f, p.z1}, 5, 8 | 48);
         } else if (near && aX) m.box(MT_STEEL, {p.x0, Y + s, p.z0}, {p.x1, Y + s + .05f, p.z1}, 0, 8 | 3);
@@ -373,7 +373,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
       }
       case TP_VIDRIO:
         m.box(nueva ? MT_VIDRIO : MT_GLASS1, A, B, nueva ? 0.f : 5.f, 8);
-        if (nueva && near) for (int k = 0; k < 2; ++k) { const float y = k ? B.y - .07f : A.y; m.box(MT_DARK, {A.x - .02f, y, A.z - .02f}, {B.x + .02f, y + .07f, B.z + .02f}, 0, aX ? 3 : 48); }
+        if (nueva && near) for (int k = mucha ? 1 : 0; k < 2; ++k) { const float y = k ? B.y - .07f : A.y; m.box(MT_DARK, {A.x - .02f, y, A.z - .02f}, {B.x + .02f, y + .07f, B.z + .02f}, 0, aX ? 3 : 48); }
         break;
       case TP_FACHADA:
         m.box(T.muro, A, B, 4, p.dato & PD_DINTEL ? 0 : 8);
@@ -433,7 +433,7 @@ void estacion(Mesher& m, const Building& b, bool near) {
         m.box(MT_STEEL, {p.x0, A.y, p.z0}, {p.x1, B.y, p.z1}, 0, near ? 8 : 8 | 3);
         if (near) {                              // el brazo y la luz verde
           const float x = (p.x0 + p.x1) / 2, y = B.y;
-          m.box(MT_DARK, {x - .03f, y - .24f, p.z1}, {x + .03f, y - .15f, p.z1 + .45f}, 0, 8 | 48 | 2);
+          if (mucha) m.quad(MT_DARK, {x, y - .15f, p.z1}, {x, y - .24f, p.z1}, {x, y - .24f, p.z1 + .45f}, {x, y - .15f, p.z1 + .45f}); else m.box(MT_DARK, {x - .03f, y - .24f, p.z1}, {x + .03f, y - .15f, p.z1 + .45f}, 0, 8 | 48 | 2);
           m.quad(MT_NEONG, {p.x0 + .1f, y + .012f, p.z1 - .05f}, {p.x0 + .32f, y + .012f, p.z1 - .05f}, {p.x0 + .32f, y + .012f, p.z0 + .05f}, {p.x0 + .1f, y + .012f, p.z0 + .05f});
         }
         break;

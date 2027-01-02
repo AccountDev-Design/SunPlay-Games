@@ -866,7 +866,7 @@ void Missions::update(float dt, const Input& in) {
       if (pc < 0) break;
       Ped& p = s.crowd.ped[c];
       const bool in = embark(q.k, 2.4f, dt);
-      if (!in && t_ > 25 && !p.riding() && flat(p.p, s.cars[pc].p) < 40 && !s.r->gfx->visible(p.p + V3{0, 1, 0}, 1)) p.st = PedDo::Aboard;  // atascado donde nadie lo ve
+      if (!in && t_ > 25 && !p.riding() && flat(p.p, s.cars[pc].p) < 40 && (t_ > 55 || !s.r->gfx->visible(p.p + V3{0, 1, 0}, 1))) p.st = PedDo::Aboard;  // atascado donde nadie lo ve; y si se le ve, al minuto: la historia no se queda parada
       if (in) next();
       break;
     }

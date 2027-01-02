@@ -45,11 +45,21 @@ int main(int c, char** v) {
   for (int e = 0; e < n; ++e) {
     s.go(Session::Go::Place, -1, vi::entradaDe(e, 0) + V3{0, .5f, 0}, 0), P.settle();
     int hay[2] = {0, 0};
+    std::vector<std::pair<float, std::vector<V3>>> todos[2];   // por lado, del mas corto al mas largo
     for (int k = 0; k < vi::entradas(e); ++k) {
       B.busca(e, k);
       for (int l = 0; l < 2; ++l) {
-        if (hay[l] == C || B.meta[l] < 0) continue;
+        if (B.meta[l] < 0) continue;
         const std::vector<V3> r = Buscador::estira(B.ruta(l));
+        float m = 0;
+        for (size_t i = 1; i < r.size(); ++i) m += hypotf(r[i].x - r[i - 1].x, r[i].z - r[i - 1].z);
+        todos[l].push_back({m, r});
+      }
+    }
+    for (int l = 0; l < 2; ++l) {
+      std::sort(todos[l].begin(), todos[l].end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+      for (const auto& [m, r] : todos[l]) {
+        if (hay[l] == C || m > todos[l][0].first + 60) break;   // por la puerta de enfrente habria que cruzar la avenida
         mas = std::max(mas, (int)r.size());
         if (r.size() > Pasaje::kPuntos) { printf("  %s: camino de %zu puntos\n", s.tren.nombre(e), r.size()); continue; }
         uint16_t* q = t.data() + ((e * 2 + l) * C + hay[l]++) * 2;

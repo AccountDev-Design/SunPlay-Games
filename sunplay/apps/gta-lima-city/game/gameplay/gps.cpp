@@ -115,18 +115,19 @@ meta:
   busca_ = from_ >= 0 && goal_ >= 0;
   if (!busca_) return;
   turno_ = mia_ = this;
+  unidad_ = direct < (driving ? 14000.f : 5000.f) ? 1 : 4;   // en decimas de segundo caben 108 minutos; de un extremo a otro del mapa hacen falta mas
   memset(cost_, 255, 2 * (size_t)w_->numCruces()), memset(done_, 0, (size_t)w_->numCruces() / 8 + 1);
   nheap_ = 0, cost_[from_] = 0, prev_[from_] = kNada, cerca_ = from_, cercaD_ = 1e18f;
   push(from_, 0);
 }
 void Gps::mira(int u, int v, uint32_t e, uint32_t c, float tx, float tz) {
   if (v < 0 || v == u || done_[v >> 3] >> (v & 7) & 1) return;
-  c += cost_[u];
+  c = (c + unidad_ - 1) / unidad_ + cost_[u];
   if (c >= cost_[v] || c > 65000) return;
   cost_[v] = (uint16_t)c, prev_[v] = e;
   float x, z;
   w_->sitio(v, x, z);
-  push(v, c + (uint32_t)(sqrtf((x - tx) * (x - tx) + (z - tz) * (z - tz)) * 10 / (drove_ ? 17.f : 3.2f)));
+  push(v, c + (uint32_t)(sqrtf((x - tx) * (x - tx) + (z - tz) * (z - tz)) * 10 / (float)unidad_ / (drove_ ? 17.f : 3.2f)));
 }
 bool Gps::step(int budget) {
   float tx, tz;

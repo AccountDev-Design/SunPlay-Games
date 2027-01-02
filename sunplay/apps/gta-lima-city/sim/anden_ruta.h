@@ -18,7 +18,7 @@ struct Buscador {
     if (i < 0 || j < 0 || i >= NX || j >= NZ) return;
     V3 p = sitio(i, j);
     const float h = vi::mundo->ground(p.x, p.z, y);
-    if (fabsf(h - y) > .55f) return;
+    if (fabsf(h - y) > .33f) return;         // por el pie de la escalera, no por un lado
     uint8_t& k = visto[((size_t)j * NX + (size_t)i) * 16 + (size_t)std::clamp((int)((h - y0) / 1.5f), 0, 15)];
     if (k) return;
     p.y = h;

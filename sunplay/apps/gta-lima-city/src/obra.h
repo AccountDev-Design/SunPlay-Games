@@ -67,7 +67,7 @@ class Bloques {
 class Obra {
  public:
   static constexpr int kNear = 32, kDetail = 16, kFarN = 256;
-  static constexpr uint32_t kNearBytes = 2000 << 10, kDetailBytes = 400 << 10, kFarBytes = 1500 << 10, kTemp = 148 << 10;
+  static constexpr uint32_t kNearBytes = 2000 << 10, kDetailBytes = 400 << 10, kFarBytes = 1500 << 10, kTemp = 160 << 10;
   bool begin(const Extra* x);                    // reserva todo
   // Hilo principal
   void want(V3 eye, V3 look, float radius);      // trozos cercanos que hacen falta

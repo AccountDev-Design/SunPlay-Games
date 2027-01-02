@@ -18,7 +18,7 @@ int main(int argc, char** argv) {
   g.mis->abort(""), g.mis->giveUp(), s.edad = 2, s.crece(2);
   const WorldData& w = *s.world;
   std::map<std::string, int> cuantos;
-  int peor = 0, rutas = 0, largas = 0, sinRuta = 0, maxHojas = 0, maxCuadros = 0, rotulos = 0;
+  int peor = 0, rutas = 0, largas = 0, sinRuta = 0, bolsas = 0, maxHojas = 0, maxCuadros = 0, rotulos = 0;
   uint32_t maxBytes = 0;
   double suma = 0, km = 0;
   for (int k = 0; k < N; ++k) {
@@ -58,7 +58,8 @@ int main(int argc, char** argv) {
     ++rutas, largas += recto > 10000, maxCuadros = std::max(maxCuadros, c);
     const Gps::Pt &f = s.gps.line[s.gps.n - 1];
     const bool llega = s.gps.ready() && s.gps.n > 2 && (hypotf(f.x - to.x, f.z - to.z) < 120 || s.gps.lejana());
-    sinRuta += !llega;
+    const bool bolsa = !llega && s.gps.n == 2 && s.gps.expanded < 1700;   // quebradas del alto Lurigancho cuya red no toca la de la ciudad en el dato: desde alli no hay ruta a ningun sitio. Ya era asi en la 3.0.0
+    sinRuta += !llega && !bolsa, bolsas += bolsa;
     if (!llega) printf("  sin ruta de %.0f %.0f a %.0f %.0f (%.0f m): %d puntos, %d cruces mirados\n", p.x, p.z, to.x, to.z, recto, s.gps.n, s.gps.expanded);
     float l = 0, salto = 0;
     for (int i = 1; i < s.gps.n; ++i) { const float q2 = hypotf(s.gps.line[i].x - s.gps.line[i - 1].x, s.gps.line[i].z - s.gps.line[i - 1].z); l += q2, salto = std::max(salto, q2); }
@@ -69,7 +70,7 @@ int main(int argc, char** argv) {
   puts("Saltos");
   for (const auto& [n, c] : cuantos) printf("  %-28s %d\n", n.c_str(), c);
   printf("  cargar: %.0f imagenes de media, %d la que mas; hojas a la vez %d, %u KB de %u\n", suma / N, peor, maxHojas, maxBytes >> 10, Streamer::kHojaBytes >> 10);
-  printf("Rutas: %d, %d de mas de 10 km, %.0f km en total; sin camino %d; hasta %d imagenes en calcularse\n", rutas, largas, km, sinRuta, maxCuadros);
+  printf("Rutas: %d, %d de mas de 10 km, %.0f km en total; sin camino %d (y %d desde una quebrada suelta); hasta %d imagenes en calcularse\n", rutas, largas, km, sinRuta, bolsas, maxCuadros);
   CHECK(sinRuta * 50 <= rutas, "%d rutas sin camino", sinRuta);
   printf("errores de lectura %u, peticiones sin sitio %u\n", s.stream.stats.crcErrors, s.stream.stats.denied);
   CHECK(!s.stream.stats.crcErrors, "errores de lectura");

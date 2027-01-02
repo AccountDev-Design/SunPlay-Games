@@ -62,7 +62,7 @@ int main(int c, char** v) {
   for (int k = 0; k < 30 * 20 && s.prompt().what != Do::Asiento; ++k) { Input in; in.held |= 1u << A_FORWARD; const M4& m = T.vivo_[T.abordo_].m[T.coche_]; const V3 d = m.point({.55f * sinf((float)k * .02f), .7f, T.loc_.z + (T.coche_ ? 2.f : -2.f)}) - s.player.p; s.cam.yaw = atan2f(d.x, d.z); P.frame(in, 1 / 30.f, false); }
   printf("asiento: %s\n", s.prompt().text);
   if (s.prompt().what == Do::Asiento) { s.act(s.prompt()); espera([&] { return s.player.seated(); }, 8); printf("sentado %d en %d\n", s.player.seated(), T.asiento_); s.cam.yaw = s.player.yaw + PI + .5f; foto("sentado_de_frente"); s.cam.yaw = s.player.yaw + .3f; foto("sentado_ventana"); }
-  { const Pasaje::Cuenta& q = T.pasaje.cuenta; int dentro = 0, fuera = 0; for (int i = 0; i < Pasaje::kMax; ++i) if (T.pasaje.v_[i].st) ++(T.pasaje.v_[i].dentro() ? dentro : fuera); printf("viajeros: %d dentro, %d fuera; suben %d bajan %d sentados %d\n", dentro, fuera, q.suben, q.bajan, q.sentados); }
+  { const Pasaje::Cuenta& q = T.pasaje.cuenta; int dentro = 0, fuera = 0; for (int i = 0; i < Pasaje::kMax; ++i) if (T.pasaje.v_[i].st) ++(T.pasaje.v_[i].dentro() ? dentro : fuera); int aqui = 0; for (int i = 0; i < Pasaje::kMax; ++i) aqui += T.pasaje.v_[i].dentro() && T.pasaje.v_[i].vivo == T.abordo_ && T.pasaje.v_[i].coche == T.coche_; printf("en su coche %d; cada uno ocupa %zu bytes\n", aqui, sizeof(Viajero)); printf("viajeros: %d dentro, %d fuera; suben %d bajan %d sentados %d\n", dentro, fuera, q.suben, q.bajan, q.sentados); }
   // Desde fuera, a la altura de las ventanas y desde la calle
   espera([&] { return T.suyo().en < 0 && T.suyo().v > 9; }, 60);
   for (int k = 0; k < 3; ++k) {

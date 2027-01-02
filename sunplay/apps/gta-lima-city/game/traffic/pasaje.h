@@ -2,7 +2,7 @@
 // Los viajeros de la Linea 1. Cada uno sale de una estacion y va a otra: llega andando de la calle, pasa los torniquetes, sube al anden, hace cola junto a una puerta, deja salir,
 // entra, busca asiento -o una barra, si no quedan-, se levanta antes de su parada, baja, vuelve a la calle y sigue por la vereda como cualquier vecino.
 //
-//   de verdad    los del anden y del vagon en los que esta el jugador: hasta 60, con su cuerpo. Andan por el camino que trae cada estacion (gp4/metro.bin) y por el pasillo del coche
+//   de verdad    los del anden y del vagon en los que esta el jugador: hasta 64, con su cuerpo. Andan por el camino que trae cada estacion (gp4/metro.bin) y por el pasillo del coche
 //   de cuenta    los demas: ocupante() dice quien va en cada asiento de cada tren sin guardar nada, y demanda(), cuantos entran en cada estacion. Al acercarse, esos mismos toman cuerpo
 #include "game/player/people.h"
 #include "gp4/world_format.h"
@@ -29,7 +29,7 @@ struct Viajero {
 };
 class Pasaje {
  public:
-  static constexpr int kMax = 60, kPuntos = 28, kCaminos = 2;
+  static constexpr int kMax = 64, kPuntos = 28, kCaminos = 2, kCoche = 14;   // kCoche: sentados con cuerpo en cada uno de los tres coches mas cercanos
   bool begin(Tren* t);
   const char* carga(FileSystem& fs, const char* path);   // metro.bin: los caminos de cada estacion
   void update(Session& s, float dt);

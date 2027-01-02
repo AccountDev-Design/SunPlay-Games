@@ -202,6 +202,15 @@ void Streamer::estaciones(V3 p) {
     }
   }
 }
+// Un sector con estacion no se pone hasta que han llegado las piezas de esta: si no, su malla se haria sin ellas y se quedaria asi
+bool Streamer::conObra(int sector) const {
+  const float x0 = (float)(sector % kBigX) * kBigSize, z0 = (float)(sector / kBigX) * kBigSize;
+  for (int i = 0; i < w_->nstation; ++i) {
+    const WStation& q = w_->station[i];
+    if (w_->obra[i].size && q.x > x0 - 90 && q.x < x0 + kBigSize + 90 && q.z > z0 - 90 && q.z < z0 + kBigSize + 90 && !vi::tieneObra(i)) return false;
+  }
+  return true;
+}
 void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
   ++frame_, focus_ = p, active_ = active;
   if (!obra.gate->enter()) return;               // la tarea esta eligiendo trabajo: a la proxima imagen
@@ -228,7 +237,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
       Slot& s = sec_[at];
       s.used = frame_, s.prio = need[i].d;
       const uint8_t st = s.state.load(std::memory_order_acquire);
-      if (st == LOADED && obra.free()) {  // lo que hace falta de el ya se puede usar
+      if (st == LOADED && obra.free() && conObra(s.chunk)) {  // lo que hace falta de el ya se puede usar
         vi::Page P;
         const WPage* W = w_->pagina(s.chunk);
         if (W && P.attach(s.chunk, W->baseY, s.data, W->near.size)) w_->mount(at, P), s.state.store(READY, std::memory_order_release);

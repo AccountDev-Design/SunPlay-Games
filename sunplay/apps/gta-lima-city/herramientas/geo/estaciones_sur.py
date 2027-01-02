@@ -175,6 +175,8 @@ def _dos_edificios(E, c, X):
                 E.pon(MURO, a, a + .18, w * u, w * v, yb - .6, yb + 3.2), E.pon(VIDRIO if k % 2 == 0 else MURO, a, a + .18, w * u, w * v, yb + 3.2, alto, 4)
         E.pon(MURO, x0, x1, w * (z1 - .18), w * z1, yb - .6, alto)
         E.pon(TECHO, x0 - .3, x1 + .3, w * (z0 - .4), w * (z1 + .3), alto, alto + .3)
+        for k in range(4):                          # el piso de la sala: el terreno de alli es un parque
+            E.pon(PISO, x0 + .1, x1 - .1, w * (z0 + (z1 - z0) * k / 4), w * (z0 + (z1 - z0) * (k + 1) / 4), yb + .04)
         zt = z0 + 7.5                               # torniquetes, a lo ancho de la sala; la escalera queda detras
         E.pon(MURO, e1 + .1, e1 + .22, w * (z0 + .2), w * (pie - 1.0), yb - .3, yb + 2.6)
         x = e1 + .75

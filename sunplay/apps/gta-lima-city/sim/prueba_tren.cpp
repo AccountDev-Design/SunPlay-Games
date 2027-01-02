@@ -322,8 +322,7 @@ static void gente() {
   Session& s = G->s;
   Tren& T = s.tren;
   puts("Pasajeros en las estaciones, hora punta");
-  static const int E[] = {11, 13, 15, 19, 22, 25, 0, 14};
-  for (int e : E) {
+  for (int e = 0; e < T.estaciones(); ++e) {
     if (solo >= 0 && e != solo) continue;
     s.start(vi::entradaDe(e, 0) + V3{0, .5f, 0}, 0, 17.8f, 3), s.crece(2), G->settle();
     T.pasaje.cuenta = {};

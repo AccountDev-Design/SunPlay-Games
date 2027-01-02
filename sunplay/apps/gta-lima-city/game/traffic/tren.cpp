@@ -445,7 +445,7 @@ void Tren::despues(Session& S, float) {
   int j, c;
   V3 q;
   const bool pie = P.state == PState::Foot || P.state == PState::Seat || P.state == PState::Stoop || P.state == PState::Down || P.state == PState::Held;
-  const bool esta = pie && !atropellado() && S.inside() < 0 && local(P.p, j, c, q) && ((fabsf(q.x) < kAncho + .05f && q.y > kPiso - .35f && q.y < kPiso + 2.2f) || (fabsf(q.x) < 1.3f && q.y > kTecho - .3f && P.ground));
+  const bool esta = pie && !atropellado() && S.inside() < 0 && local(P.p, j, c, q) && ((fabsf(q.x) < kAncho + .05f && q.y > kPiso - .35f && q.y < kPiso + 2.2f) || (fabsf(q.x) < 1.3f && q.y > kTecho - .3f && q.y < kTecho + .4f && P.ground));
   if (esta) {
     const bool nuevo = abordo_ != j;
     // Mientras no se mueva, su sitio no se vuelve a calcular: una hora de viaje no lo corre ni un milimetro

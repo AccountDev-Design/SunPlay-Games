@@ -47,7 +47,8 @@ class Gps {
   Traffic* t_ = nullptr;
   const WorldData* w_ = nullptr;
   // Las tablas de la busqueda son de todos: busca uno cada vez
-  static inline uint16_t* cost_ = nullptr;                        // decimas de segundo
+  static inline uint16_t* cost_ = nullptr;                        // en unidades de unidad_ decimas de segundo
+  uint32_t unidad_ = 1;
   static inline uint32_t* prev_ = nullptr;                        // tramo por el que se llego: hueco de hoja << 24 | tramo, o kMain | tramo de la red principal
   static inline uint8_t* done_ = nullptr;
   static inline const Gps* turno_ = nullptr;

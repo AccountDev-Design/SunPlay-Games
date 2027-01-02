@@ -109,6 +109,7 @@ class Streamer {
   static constexpr int kObras = 3;
   struct EstSlot { std::atomic<uint8_t> state{FREE}; int8_t est = -1; uint8_t* data = nullptr; } est_[kObras];
   void estaciones(V3 p);
+  bool conObra(int sector) const;
   Arena hojaArena_;
   bool openCars();
   bool fetchCar(int id, uint8_t* to);            // tarea: lee y descomprime

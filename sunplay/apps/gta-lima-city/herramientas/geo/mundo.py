@@ -86,6 +86,16 @@ VIEJO = [v for v in V[:-1]] if AP.base else []
 zanja = NUEVO["P"].buffer(26)
 shapely.prepare(zanja)
 RAS = None                                         # la Linea 1 a ras de suelo: ahi no se estaciona ni se planta nada
+SALAS = None                                       # lo que ocupan en planta las salas y escaleras de las estaciones nuevas: dentro no crece un arbol
+if NUEVO["territorio"] == "sur":
+    q_ = []
+    for p_ in NUEVO["obra"]:
+        s_ = NUEVO["stations"][int(p_[0])]
+        if s_["n"] >= 13 and (p_[1] in (4, 6, 7, 8, 9, 10, 18, 2, 3) or (p_[1] == 1 and p_[7] < -4)):   # muros, vidrios, rejas, torniquetes, boleterias, ascensores, fachadas y escaleras
+            c_ = [(s_["x"] + a_ * -s_["ux"] - b_ * -s_["uz"], s_["z"] + a_ * -s_["uz"] + b_ * -s_["ux"]) for a_, b_ in ((p_[3], p_[5]), (p_[4], p_[5]), (p_[4], p_[6]), (p_[3], p_[6]))]
+            q_.append((int(p_[0]), Polygon(c_).buffer(.3)))
+    SALAS = shapely.union_all([shapely.union_all([g_ for k_, g_ in q_ if k_ == n_]).buffer(3.5).buffer(-3.2) for n_ in sorted({k_ for k_, _ in q_})])
+    shapely.prepare(SALAS)
 if NUEVO.get("tipo_via") is not None:
     RAS = shapely.union_all([shapely.ops.substring(NUEVO["axis"], NUEVO["rail"][0][j], NUEVO["rail"][0][j + 1]) for j in np.nonzero(NUEVO["tipo_via"])[0]])
     shapely.prepare(RAS)
@@ -786,6 +796,8 @@ def page(k, grueso=1.0):
         if not inS(a, b):
             return False
         if RAS is not None and RAS.dwithin(Point(a, b), 4.7):
+            return False
+        if SALAS is not None and SALAS.contains(Point(a, b)):
             return False
         key = (int(a / r), int(b / r))
         if not force and (key in taken or at(a, b) in (G_ROAD, G_CROSS, G_BUILDING, G_WATER, G_LIMIT, G_RURAL)):
