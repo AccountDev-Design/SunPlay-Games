@@ -156,7 +156,7 @@ int main(int n, char** argv) {
   s.crime.cases.report(Crime::Robbery, 2300, 1500, 6, s.crime.appearance(), CLUE_CLOTHES | CLUE_CAMERA, s.crime.clock(), 1), s.crime.cases.robbed(6, s.weather.day());
   s.crowd.folk.remember(1234, Memory::Hurt, 1), s.crowd.folk.remember(77, Memory::Hurt, 1);
   s.weather.setHour(16.5f);
-  s.go(Session::Go::Place, -1, {4423, 271, 12390}, 1), A.settle();
+  s.go(Session::Go::Place, -1, antes(4423, 271, 12390), 1), A.settle();
   auto a = std::make_unique<SaveData>(), b = std::make_unique<SaveData>();
   CHECK(g.saveSlot(3, false), "no deja guardar: jugando %d ocupado %d moviendo %d mision %d cine %d estrellas %d detenido %d", g.playing, g.saves.busy(), s.moving(), g.mis->active(), g.film.playing(), s.crime.wanted.stars(), s.crime.holds());
   for (int i = 0; i < 60; ++i) A.frame({}, false);

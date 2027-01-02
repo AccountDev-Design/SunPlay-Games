@@ -24,7 +24,8 @@ inline bool raised(uint8_t g) { return (g >= G_SIDEWALK && g <= G_CONCRETE) || g
 inline bool wild(uint8_t g) { return g == G_WILD || g == G_ROCK || g == G_SAND || g == G_FOREST || g == G_LIMIT; }
 enum class Style : uint8_t {
   Tower, Twin, Octagon, Fins, Cross, Slab, Corner, Deco, Motel, Walkup, Row, House, Bungalow, Villa, Court, Mall, Shops, Hotel, Hospital, Civic, Warehouse, Factory, Tanks,
-  Garage, Office, Church, Hangar, Terminal, Control, Stilt, Gas, Lookout, Kiosk, Boatyard, Casa, Precaria, Colegio, Estacion, Mercado, Muro, Templo, Count
+  Garage, Office, Church, Hangar, Terminal, Control, Stilt, Gas, Lookout, Kiosk, Boatyard, Casa, Precaria, Colegio, Estacion, Mercado, Muro, Templo,
+  Casona, Republicano, Catedral, Palacio, Acho, Galeria, Count   // Lima centro
 };
 struct Building {
   float x, z, y;               // centro de la planta y cota de la planta baja
@@ -57,15 +58,18 @@ struct GroundPart {
 static_assert(sizeof(GroundPart) == 16, "GroundPart");
 struct Deck {                                    // tramo recto del viaducto, de un puente o de una pasarela
   float x0, z0, x1, z1, y0, y1, half;
-  uint8_t kind, flags;                           // kind: 4 viaducto de dos vias, 5 de una, 6 via a ras de suelo, 7 puente de carretera, 8 su rampa, con muros hasta el suelo, 9 pasarela de peatones. flags: 1 pilar, y en <<1 a que decimo del tramo; 32 poste de catenaria; 64 y 128, sin peto a la izquierda y a la derecha
+  uint8_t kind, flags;                           // kind: 3 viaducto de dos vias en un puente en voladizo, 4 viaducto de dos vias, 5 de una, 6 via a ras de suelo, 7 puente de carretera, 8 su rampa, con muros hasta el suelo, 9 pasarela de peatones. flags: 1 pilar, y en <<1 a que decimo del tramo; 32 poste de catenaria; 64 y 128, sin peto a la izquierda y a la derecha
   uint16_t at;                                   // de 7 y 8, el firme (GroundMatV); de 9, 1 si es la escalera; de los demas, numero de tramo desde el final de la cola de via; con el bit 15, ramal y patio
 };
 static_assert(sizeof(Deck) == 32, "Deck");
-enum : uint8_t { DK_VIADUCTO = 4, DK_UNA, DK_RAS, DK_CARRETERA, DK_RAMPA, DK_PASARELA };
+enum : uint8_t { DK_CAJON = 3, DK_VIADUCTO = 4, DK_UNA, DK_RAS, DK_CARRETERA, DK_RAMPA, DK_PASARELA };
 inline V3 pilar(const Deck& d) { const float t = (float)(d.flags >> 1 & 15) * .1f; return {d.x0 + (d.x1 - d.x0) * t, d.y0 + (d.y1 - d.y0) * t, d.z0 + (d.z1 - d.z0) * t}; }
 struct Box { float x0, z0, x1, z1, y0, y1; };    // volumen macizo en los ejes del edificio (la cota, absoluta)
 constexpr int kMaxBoxes = 12;
 int cajas(const Building& b, Box* o, int max);   // las de una estacion (metro.cpp)
+constexpr float kPilarDoble = 2.1f;              // de los dos fustes de un pilar de puente en voladizo, a su centro
+struct Hit;
+void rayoMetro(V3 o, V3 d, float& far, Hit& h);  // la obra de la estacion en la que se esta: acorta `far` si algo se cruza
 bool suelaMetro(float x, float z, float y, float& h);
 bool chocaMetro(V3& p, float r, float alto, V3* n, float* dep);
 int estacionDe(float x, float z, float margen);
@@ -107,7 +111,8 @@ struct Lejana {                                  // lo que se sabe de un sector 
   const int16_t* h = nullptr;
   const uint8_t* g = nullptr;
   const PMasa* masa = nullptr;
-  int nmasa = 0;
+  const PVia* via = nullptr;                     // avenidas
+  int nmasa = 0, nvia = 0;
 };
 struct Grupo { float x, z, r, y0, y1; uint16_t n; uint16_t muro[3]; };   // las casas de una casilla: donde estan y las que mas tapan (0xFFFF: ninguna)
 struct Hit { float t; V3 n; int building; };     // building -1: suelo o tablero

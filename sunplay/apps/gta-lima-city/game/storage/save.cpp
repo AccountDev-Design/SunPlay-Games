@@ -43,6 +43,7 @@ bool SaveSystem::readOne(FileSystem& fs, const char* p, SaveFile& f, bool& bad) 
   if (ok && f.version > kSaveVersion) bad = true, ok = false;  // de un juego mas nuevo: no se toca
   if (ok) ok = fs.read(h, H, &f.data, f.size) == (int32_t)f.size && f.sum() == f.crc;
   fs.close(h);
+  if (ok && f.size < offsetof(SaveData, origen) + 4) f.data.origen = kOrigenPrimero;
   return ok;
 }
 bool SaveSystem::fetch(FileSystem& fs, int slot, Slot& o, SaveFile t[2]) {
@@ -56,7 +57,7 @@ bool SaveSystem::fetch(FileSystem& fs, int slot, Slot& o, SaveFile t[2]) {
     if (!readOne(fs, p, t[0], o.badVersion)) continue;
     if (from >= 0 && t[0].seq <= o.seq) continue;
     from = i;
-    o.used = true, o.seq = t[0].seq, o.data = t[0].data;
+    o.used = true, o.seq = t[0].seq, o.data = t[0].data, o.data.corre();
     o.data.place[sizeof o.data.place - 1] = 0;
   }
   o.recovered = from > 0;

@@ -4,10 +4,10 @@ namespace gp4 {
 #include "game/crime/crime.h"
 // Avenida, mercado, pasajes, conduccion a fondo (carga de sectores), subida al cerro, persecucion y, en la explanada junto a Las Maquinarias, los coches en corro
 static const Escenario::Sitio kSitio[Escenario::kN] = {
-    {"avenida densa", Escenario::Maneja, {5019, 304, 11384}, 18, {3734, 247, 13123}, 17, 1.6f}, {"mercado", Escenario::Maneja, {3159, 246, 12913}, 11, {2796, 210, 17382}, 9, 1},
-    {"pasajes", Escenario::Maneja, {3359, 285, 11409}, 17, {4461, 302, 11070}, 10, 1},          {"a fondo", Escenario::Maneja, {3105, 215, 16650}, 13, {2550, 193, 18974}, 28, 1},
-    {"cerro", Escenario::Maneja, {5643, 349, 10327}, 9, {6028, 387, 9115}, 14, 1},              {"persecucion", Escenario::Huye, {4423, 271, 12390}, 20, {3105, 213, 16650}, 24, 1},
-    {"en corro", Escenario::Corro, {3470, 220, 16765}, 12, {}, 0, 0},                           {"choques", Escenario::Vuela, {3470, 220, 16765}, 12, {}, 0, 0}};
+    {"avenida densa", Escenario::Maneja, antes(5019, 304, 11384), 18, antes(3734, 247, 13123), 17, 1.6f}, {"mercado", Escenario::Maneja, antes(3159, 246, 12913), 11, antes(2796, 210, 17382), 9, 1},
+    {"pasajes", Escenario::Maneja, antes(3359, 285, 11409), 17, antes(4461, 302, 11070), 10, 1},          {"a fondo", Escenario::Maneja, antes(3105, 215, 16650), 13, antes(2550, 193, 18974), 28, 1},
+    {"cerro", Escenario::Maneja, antes(5643, 349, 10327), 9, antes(6028, 387, 9115), 14, 1},              {"persecucion", Escenario::Huye, antes(4423, 271, 12390), 20, antes(3105, 213, 16650), 24, 1},
+    {"en corro", Escenario::Corro, antes(3470, 220, 16765), 12, {}, 0, 0},                           {"choques", Escenario::Vuela, antes(3470, 220, 16765), 12, {}, 0, 0}};
 const Escenario::Sitio& Escenario::sitio(int k) { return kSitio[k]; }
 void Escenario::anillo(Session& s, int n, float r, bool hurt) {
   static const CarKind K[8] = {CarKind::Sedan, CarKind::Hatch, CarKind::Suv, CarKind::Pickup, CarKind::Van, CarKind::Sport, CarKind::Truck, CarKind::Bus};

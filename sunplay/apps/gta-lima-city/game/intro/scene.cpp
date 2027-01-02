@@ -379,7 +379,7 @@ void MenuView::start(Session& s) {
 void MenuView::update(float dt, Session& s) {
   t_ += dt;
   const int k = s.world->placeNamed("Estación Bayóvar");
-  const V3 o = k < 0 ? V3{5057, 302, 11461} : V3{s.world->place[k].x, s.world->place[k].y, s.world->place[k].z};
+  const V3 o = k < 0 ? antes(5057, 302, 11461) : V3{s.world->place[k].x, s.world->place[k].y, s.world->place[k].z};
   const float a = .16f * sinF(t_ * .05f);
   const V3 at = o + V3{-60 + 20 * sinF(t_ * .03f), 14, -140}, eye = o + V3{70 + 160 * sinF(a), 40 + 6 * sinF(t_ * .04f), 130};
   Camera& c = s.cam.manual;

@@ -7,6 +7,7 @@ import math
 import numpy as np
 
 from comun import xz
+from territorios import CLAVE
 
 # El orden es el numero de interior (herramientas/interiores.cpp): el mismo que en GTA VI TSE, y al final los propios
 KINDS = ["casa", "depto", "market", "gas", "clothes", "cafe", "food", "garage", "dealer", "hospital", "police", "bank", "gym", "bar", "taxi", "motel", "oficina", "varadero", "casa2", "casa3", "armeria", "penal"]
@@ -76,6 +77,24 @@ L_ESTE = [
     ("Comisaría El Agustino", "police", -76.9976, -12.0494, "Civic", 2, "real"), ("Comisaría Villa Hermosa", "police", -76.9887, -12.0414, "Civic", 2, "real"), ("Comisaría de Santa Anita", "police", -76.9767, -12.0448, "Civic", 2, "real"), ("Comisaría de Salamanca", "police", -76.9887, -12.0757, "Civic", 2, "real"), ("Comisaría de Vitarte", "police", -76.9196, -12.0260, "Civic", 2, "real"),
     ("Comisaría Santa Clara", "police", -76.8843, -12.0169, "Civic", 2, "real"), ("Comisaría Huachipa", "police", -76.9374, -12.0146, "Civic", 2, "real"), ("Comisaría de Chaclacayo", "police", -76.7655, -11.9771, "Civic", 2, "real"),
 ]
+# Lima centro, detras de los del este y con la misma regla: los 36 primeros entran en la memoria de atracos. Los comercios son inventados; los hospitales y las comisarias,
+# con su nombre y donde los pone el dato abierto
+L_CENTRO = [
+    ("Bodega Amazonas", "market", -77.0205, -12.0480, "Shops", 2, ""), ("Minimarket La Colmena", "market", -77.0365, -12.0515, "Shops", 3, ""), ("Bodega Habich", "market", -77.0555, -12.0225, "Shops", 2, ""), ("Minimarket Avenida Perú", "market", -77.0800, -12.0300, "Shops", 3, ""),
+    ("Bodega Condevilla", "market", -77.0870, -12.0190, "Shops", 2, ""), ("Bodega Alcázar", "market", -77.0260, -12.0290, "Shops", 2, ""), ("Minimarket Matute", "market", -77.0240, -12.0710, "Shops", 3, ""), ("Bodega Mirones", "market", -77.0680, -12.0500, "Shops", 2, ""),
+    ("Minimarket Universitaria", "market", -77.0800, -12.0040, "Shops", 3, ""), ("Bodega Amancaes", "market", -77.0300, -12.0150, "Shops", 2, ""),
+    ("Galería El Hilo Dorado", "clothes", -77.0135, -12.0665, "Mall", 4, ""), ("Galería Puntada Fina", "clothes", -77.0150, -12.0690, "Mall", 4, ""), ("Galería Los Portales", "clothes", -77.0338, -12.0492, "Mall", 3, ""),
+    ("Chifa Perla de Oriente", "food", -77.0245, -12.0510, "Shops", 3, ""), ("Pollería Malambo", "food", -77.0310, -12.0370, "Shops", 2, ""), ("Anticuchería Doña Meche", "food", -77.0190, -12.0495, "Shops", 2, ""), ("Cevichería La Victoriana", "food", -77.0210, -12.0660, "Shops", 2, ""), ("Pollería El Tizón", "food", -77.0880, -12.0310, "Shops", 2, ""),
+    ("Café El Jirón", "cafe", -77.0320, -12.0480, "Shops", 2, ""), ("Juguería Caquetá", "cafe", -77.0420, -12.0290, "Shops", 2, ""), ("Peña Barrios Altos", "bar", -77.0185, -12.0500, "Shops", 2, ""), ("Bar La Alameda", "bar", -77.0270, -12.0380, "Shops", 2, ""),
+    ("Banco de la Plaza", "bank", -77.0325, -12.0495, "Office", 4, ""), ("Caja Gamarra", "bank", -77.0125, -12.0645, "Office", 4, ""), ("Caja Lima Norte", "bank", -77.0690, -12.0100, "Office", 3, ""), ("Autos México", "dealer", -77.0200, -12.0740, "Mall", 2, ""),
+    ("Taller La Parada", "garage", -77.0090, -12.0640, "Warehouse", 1, ""), ("Mecánica Perú", "garage", -77.0760, -12.0295, "Warehouse", 1, ""), ("Grifo Alfonso Ugarte", "gas", -77.0425, -12.0540, "Gas", 1, ""), ("Grifo Zarumilla", "gas", -77.0520, -12.0290, "Gas", 1, ""),
+    ("Grifo Canadá", "gas", -77.0160, -12.0830, "Gas", 1, ""), ("Grifo José Granda", "gas", -77.0800, -12.0160, "Gas", 1, ""), ("Grifo Argentina", "gas", -77.0690, -12.0430, "Gas", 1, ""), ("Hostal La Colmena", "motel", -77.0385, -12.0500, "Walkup", 4, ""), ("Hostal Tomás Valle", "motel", -77.0650, -12.0130, "Walkup", 4, ""), ("Gimnasio El Porvenir", "gym", -77.0170, -12.0640, "Shops", 3, ""),
+    ("Hospital Nacional Dos de Mayo", "hospital", -77.0154, -12.0558, "Hospital", 4, "real"), ("Hospital Nacional Arzobispo Loayza", "hospital", -77.0442, -12.0502, "Hospital", 4, "real"), ("Hospital Nacional Guillermo Almenara", "hospital", -77.0224, -12.0595, "Hospital", 5, "real"), ("Hospital Nacional Cayetano Heredia", "hospital", -77.0550, -12.0228, "Hospital", 4, "real"),
+    ("Comisaría de San Andrés", "police", -77.0235, -12.0512, "Civic", 2, "real"), ("Comisaría de Monserrat", "police", -77.0393, -12.0413, "Civic", 2, "real"), ("Comisaría Alfonso Ugarte", "police", -77.0416, -12.0572, "Civic", 2, "real"), ("Comisaría Cotabambas", "police", -77.0342, -12.0582, "Civic", 2, "real"),
+    ("Comisaría Rímac", "police", -77.0280, -12.0396, "Civic", 2, "real"), ("Comisaría Ciudad y Campo", "police", -77.0283, -12.0244, "Civic", 2, "real"), ("Comisaría San Martín de Porres", "police", -77.0559, -12.0257, "Civic", 2, "real"), ("Comisaría Condevilla", "police", -77.0855, -12.0204, "Civic", 2, "real"),
+    ("Comisaría de Barboncito", "police", -77.0700, -12.0309, "Civic", 2, "real"), ("Comisaría La Victoria", "police", -77.0259, -12.0631, "Civic", 2, "real"), ("Comisaría de Apolo", "police", -77.0099, -12.0714, "Civic", 2, "real"), ("Comisaría San Cosme", "police", -77.0076, -12.0644, "Civic", 2, "real"),
+]
+assert all(q[1] not in ("hospital", "police") for q in L_CENTRO[:36]) and len({q[0] for q in L_CENTRO}) == len(L_CENTRO)
 LETRA = {"market": "tienda", "clothes": "tienda", "food": "comida", "cafe": "comida", "bar": "comida", "bank": "banco", "dealer": "tienda", "garage": "taller", "gas": "grifo", "motel": "hotel", "gym": "ocio", "hospital": "salud", "police": "institucion"}
 # Lugares de la historia: longitud y latitud, o metros en el mundo. mundo.py los lleva a la vereda mas cercana
 PLACES = [("Mirador de Huáscar", 2798, 10884), ("Losa del barrio", -77.0030, -11.9590), ("Óvalo de Bayóvar", -76.9876, -11.9590), ("Escalera del cerro", -77.0040, -11.9550), ("Puente nuevo", -77.0085, -12.0330), ("Malecón Checa", -76.9900, -12.0300),
@@ -121,7 +140,7 @@ def elegir(c, ST, lugares, stations, G, K, cons, hz, este=False):
     Los 63 rotulos de la textura son de San Juan de Lurigancho; los del `este` llevan letrero propio (vestir.py), que se escribe al acercarse."""
     global L, PLACES
     if este:
-        L, PLACES = L_ESTE, PLACES_ESTE
+        L, PLACES = L_CENTRO if CLAVE == "centro" else L_ESTE, PLACES_ESTE
     pois, used = [], set()
     solid = c["row"] & ~c["gone"]
     keep_id = np.cumsum(~c["gone"]) - 1
@@ -129,7 +148,7 @@ def elegir(c, ST, lugares, stations, G, K, cons, hz, este=False):
     for k, (name, kind, _, _, st, fl, rot) in enumerate(L):
         w0, d0, wmax, dmax = {"Warehouse": (9, 9, 30, 30), "Hospital": (22, 16, 60, 45), "Mall": (14, 12, 34, 30), "Gas": (15, 13, 24, 22), "Civic": (10, 9, 26, 24), "Office": (8, 9, 18, 20)}.get(st, (6.5, 8, 12, 16))
         d = np.hypot(c["x"] - q[k, 0], c["z"] - q[k, 1])
-        ok = np.nonzero(solid & (d < 420) & (c["w"] > 5) & (c["style"] != ST["Colegio"]))[0]
+        ok = np.nonzero(solid & (d < 420) & (c["w"] > 5) & (c["style"] != ST["Colegio"]) & ~np.isin(c["style"], [ST[q] for q in ("Catedral", "Palacio", "Acho") if q in ST]))[0]
         ok = np.array([i for i in ok if i not in used])
         lack = np.maximum(0, w0 - c["w"][ok]) + np.maximum(0, d0 - c["d"][ok])
         i = int(ok[np.argmin(d[ok] + 14 * lack + 25 * (K[c["edge"][ok]] > 4))])

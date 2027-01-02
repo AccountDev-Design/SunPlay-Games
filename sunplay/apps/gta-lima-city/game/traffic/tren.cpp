@@ -29,7 +29,7 @@ bool Tren::begin(const WorldData* w, const Assets* c) {
     pv_[npv_ - 1].b = i, pv_[npv_ - 1].largo = w->via[i].s;
   }
   largo_ = w->rail[w->nrail - 1].s;
-  n_ = std::min(w->nstation, 10);
+  n_ = std::min(w->nstation, 16);
   for (int i = 0; i < n_; ++i) para_[i] = w->station[i].s + w->station[i].anden;   // el centro del anden, que no siempre es el de la cubierta
   std::sort(para_, para_ + n_);
   float t = 0;
@@ -66,9 +66,10 @@ int Tren::numero(const char* n) const {
   for (int i = 0; i < n_; ++i) if (const char* q = nombre(i); !strcmp(q, n) || (strlen(q) > strlen(n) && !strcmp(q + strlen(q) - strlen(n), n))) return i;
   return -1;
 }
-V3 Tren::entrada(int e, float* yaw) const {      // la boca del lado norte, que en las ocho estaciones queda en la berma
-  if (yaw) { const Via v = at(para_[e], 0); *yaw = atan2f(v.d.x, v.d.z); }
-  return vi::pieEscalera(e, true);
+V3 Tren::entrada(int e, float* yaw) const {
+  const V3 p = vi::entradaDe(e, 0);
+  if (yaw) { const WStation& q = w_->station[e]; *yaw = atan2f(p.x - q.x, p.z - q.z); }
+  return p;
 }
 V3 Tren::llegada(int e, int dir, float* yaw) const {
   const vi::Anden a = vi::andenDe(e);
@@ -85,9 +86,9 @@ bool Tren::enAnden(int e, V3 p) const {
 int Tren::estacion(V3 p) const {
   for (int i = 0; i < n_; ++i) {
     const WStation& q = w_->station[i];
-    if (fabsf(q.x - p.x) > 105 || fabsf(q.z - p.z) > 105) continue;
+    if (fabsf(q.x - p.x) > 125 || fabsf(q.z - p.z) > 125) continue;
     if (enAnden(i, p)) return i;
-    for (int k = 0; k < 2; ++k) if (const V3 e = vi::pieEscalera(i, k); fabsf(p.y - e.y) < 2.5f && (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z) < 3.6f * 3.6f) return i;
+    for (int k = 0, n = vi::entradas(i); k < n; ++k) if (const V3 e = vi::entradaDe(i, k); fabsf(p.y - e.y) < 2.5f && (p.x - e.x) * (p.x - e.x) + (p.z - e.z) * (p.z - e.z) < 3.6f * 3.6f) return i;
   }
   return -1;
 }
@@ -216,6 +217,7 @@ void Tren::andenes(Gfx& g, const WorldView& w, People& people) const {
       const Via v = at(at0, side * (4.7f + (float)(h >> 8 & 7) * .24f));
       const V3 p = v.p + V3{0, kPiso + .02f, 0};
       if (len(p - e) > 42 || !g.visible(p + V3{0, 1, 0}, 1)) continue;
+      if (float h; !vi::suelaMetro(p.x, p.z, p.y, h) || fabsf(h - p.y) > .3f) continue;   // ahi baja una escalera
       people.simple = len(p - e) > 12;
       people.draw(g, w, folkLook(h, false), idlePose(t_ + (float)k, h, false), translate(p) * rotY(atan2f(-v.d.z * side, v.d.x * side)), 20, false);
     }

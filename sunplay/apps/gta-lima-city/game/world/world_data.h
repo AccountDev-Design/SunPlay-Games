@@ -13,6 +13,7 @@
 #include "gp4/world_format.h"
 #include "../../src/mundo.h"
 namespace gp4 {
+constexpr V3 antes(float x, float y, float z) { return {x + kCorrido, y, z}; }   // un sitio apuntado con la esquina de la 1.0 a la 2.0 (kOrigenPrimero)
 class PageUser {
  public:
   virtual void pageIn(int slot) = 0;             // ya se puede usar. Los cruces del borde de las paginas vecinas pueden tener brazos nuevos

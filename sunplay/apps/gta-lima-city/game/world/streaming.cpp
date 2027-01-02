@@ -252,7 +252,7 @@ void Streamer::update(V3 p, V3 v, V3 look, const Gfx&, int, bool active) {
           f.used = frame_, f.prio = d;
           if (const uint8_t st = f.state.load(std::memory_order_acquire); st == LOADED && obra.free()) {
             const uint32_t size = W->farSize & 0xFFFF, nm = W->farSize >> 16;
-            if (size >= (uint32_t)kFarHead + nm * sizeof(PMasa)) mundo->putFar(at, {s, (const int16_t*)f.data, f.data + kFarH * kFarH * 2, (const PMasa*)(f.data + kFarHead), (int)nm}), f.state.store(READY, std::memory_order_release);
+            if (const uint32_t m = (uint32_t)kFarHead + nm * sizeof(PMasa); size >= m) mundo->putFar(at, {s, (const int16_t*)f.data, f.data + kFarH * kFarH * 2, (const PMasa*)(f.data + kFarHead), (const PVia*)(f.data + m), (int)nm, (int)((size - m) / sizeof(PVia))}), f.state.store(READY, std::memory_order_release);
           } else if (st == BAD) f.state.store(QUEUED, std::memory_order_release);
           continue;
         }

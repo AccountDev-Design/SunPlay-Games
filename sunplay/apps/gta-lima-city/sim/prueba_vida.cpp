@@ -8,7 +8,7 @@ int main(int argc, char** argv) {
   Session& s = P.s;
   const char* out = argc > 2 ? argv[2] : nullptr;
   const int secs = argc > 3 ? atoi(argv[3]) : 40;
-  struct Place { const char* name; V3 p; float yaw, hour; } L[] = {{"avenida", {4423, 271, 12390}, 0, 9}, {"mercado", {3159, 246, 12913}, 0, 11}, {"barrio", {3359, 285, 11409}, 0, 18}, {"San Carlos", {2996, 231, 14220}, 0, 13}, {"cerro", {5643, 349, 10327}, 0, 15}, {"Bayovar", {5019, 304, 11384}, 1, 20}};
+  struct Place { const char* name; V3 p; float yaw, hour; } L[] = {{"avenida", antes(4423, 271, 12390), 0, 9}, {"mercado", antes(3159, 246, 12913), 0, 11}, {"barrio", antes(3359, 285, 11409), 0, 18}, {"San Carlos", antes(2996, 231, 14220), 0, 13}, {"cerro", antes(5643, 349, 10327), 0, 15}, {"Bayovar", antes(5019, 304, 11384), 1, 20}};
   for (auto& q : L) {
     s.start(q.p, q.yaw, q.hour, 5);
     CHECK(P.settle(), "%s: no termina de cargar", q.name);

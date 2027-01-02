@@ -7,7 +7,7 @@ int main(int c, char** v) {
   if (c < 3) return puts("paseo RAIZ CARPETA < planos"), 2;
   static Partida P(v[1]);
   Session& s = P.s;
-  s.start({4800, 500, 11800}, 0, 11, 1), s.crece(2);
+  s.start(antes(4800, 500, 11800), 0, 11, 1), s.crece(2);
   static Art art;                                // la letra de la interfaz, para los letreros
   if (const int64_t n = P.fs.size("gp4/interfaz.bin"); n > 0) {
     uint8_t* b = (uint8_t*)bigAlloc((size_t)n);

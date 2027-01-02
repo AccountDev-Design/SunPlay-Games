@@ -15,6 +15,8 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter, gaussian_filt
 from scipy.spatial import cKDTree
 from shapely import LineString, MultiPoint, Point, Polygon, STRtree
 
+import correr
+import estaciones
 import linea1
 from territorios import CLAVE, T as TERR
 from comun import D, GX, GZ, HC, NHX, NHZ, SECTOR, SUB, W, Relief, smooth
@@ -25,7 +27,7 @@ B = pickle.load(open(sys.argv[1], "rb"))
 P, H, nodes, edges = B["P"], B["H"], B["nodes"], B["edges"]
 shapely.prepare(P)
 rng = np.random.default_rng(1967)                  # el distrito se creo el 13 de enero de 1967
-VEC = [pickle.load(open(a, "rb")) for a in sys.argv[3:]]   # territorios ya construidos
+VEC = [correr.carga(a) for a in sys.argv[3:]]       # territorios ya construidos, llevados a esta esquina
 costura = dict(B.get("costura", {}))               # cruce de aqui -> (vecino, cruce de alli)
 
 
@@ -424,7 +426,27 @@ say("edificios", len(casa["x"]), "(", int(casa["split"].sum()), "salen de partir
 
 # ---- 5. Linea 1: eje del viaducto, de la cola de via al otro lado del rio, ramal y patio de Bayovar --------------------------------------------------------
 MT = B["metro"]
-if MT:
+mayores, obra = [], []
+if MT and TERR["linea1"] == "sigue":               # de Caja de Agua a Arriola: pasa tambien por distritos ya hechos, asi que mira las calles y el relieve de todos
+  axis, ANTES = MT["eje"], VEC[0]
+  C_ = B["crudas"]
+  st = [dict(q) for q in ANTES["stations"]] + linea1.estaciones(MT, dict(subway_station=[(q["punto"], n_) for n_, q in C_.items()], anden=[(a, "") for q in C_.values() for a in q["andenes"]]),
+                                                               dict(poly=[c for q in C_.values() for c in q["cuerpos"]], cls=["train_station"] * sum(len(q["cuerpos"]) for q in C_.values())), G, linea1.NUEVAS)
+  assert [q["name"] for q in st] == list(estaciones.TODAS), [q["name"] for q in st]
+  TODO = [e for V in VEC for e in V["edges"]] + edges
+  rios = [g for S_ in VEC + [dict(B=B)] for k_, g, _ in S_["B"]["water"] if k_ == "river" and "Polygon" in g.geom_type]
+  mayores = linea1.puentes_mayores(MT, [shapely.union_all(rios)])
+  ss, rail_y = linea1.rasante_sur(MT, G, st, ANTES["rail"], mayores, TODO)
+  patio = ANTES["patio"]
+  say("pendiente mayor de la via:", round(float(np.abs(np.diff(rail_y) / np.diff(ss)).max()) * 100, 1), "%")
+  say("puentes en voladizo:", [(q["nombre"], [round(v) for v in q["s"]]) for q in mayores])
+  nj = int(np.searchsorted(ss, MT["corte_sur"]))   # hasta aqui, los pilares que ya estaban
+  ya = ANTES["pilar"][:nj]
+  obra, bocas = estaciones.obra(MT, st, C_, ss, rail_y, G, TODO, [ss[j] + ya[j] * (ss[j + 1] - ss[j]) for j in range(nj) if ya[j] >= 0])
+  at_, vanos = linea1.pilares(MT, ss, rail_y, G, TODO, st, mayores, ya, bocas)
+  say("Linea 1:", round(axis.length), "m;", [(q["name"], round(q["s"])) for q in st], "; piezas de las estaciones:", len(obra))
+  say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1), "; los mayores", np.sort(vanos)[-8:].round(1))
+elif MT:
   axis = MT["eje"]
   st = linea1.estaciones(MT, B["infra"], h, G)
   ss, rail_y, patio = linea1.rasante(MT, G, st)
@@ -432,7 +454,7 @@ if MT:
   at_, vanos = linea1.pilares(MT, ss, rail_y, G, edges, st)
   say("Linea 1:", round(axis.length), "m; bajada al patio", round(MT["pendiente"] * 100, 1), "%;", [(q["name"], round(q["s"])) for q in st])
   say("pilares", int((at_ >= 0).sum()), "vanos: mediana", round(float(np.median(vanos)), 1), "mayor", round(float(vanos.max()), 1), "; de mas de 40 m:", int((vanos > 40).sum()))
-else:                                              # la Linea 1 es entera de San Juan de Lurigancho
+else:                                              # el este no tiene Linea 1 propia: pasa por El Agustino, y la trae la etapa 2
   axis, st, ss, rail_y, patio, at_ = None, [], np.zeros(0), np.zeros(0), [], np.zeros(0)
 
 # ---- La calzada, libre -----------------------------------------------------------------------------------------------------------------------------
@@ -452,7 +474,7 @@ for i, e in enumerate(edges):
 pts, medio = shapely.points(np.array(pts)), np.array(medio)
 fuera, quien = linea1.invaden(MT, st, casa) if MT else (np.zeros(len(casa["x"]), bool), {})
 for V in VEC:                                      # el viaducto del vecino se asoma a este lado
-    if V["metro"]:
+    if V["metro"] and not MT:
         mas, quien = linea1.invaden(V["metro"], V["stations"], casa)
         fuera |= mas
 say("en el corredor del tren:", quien)
@@ -492,5 +514,5 @@ say("duplicadas quitadas:", int((come > .6).sum()), "; recortadas por detras:", 
 for k in list(casa):
     casa[k] = [v for v, q in zip(casa[k], fuera) if not q] if isinstance(casa[k], list) else casa[k][~fuera]
 say("quitadas", int(fuera.sum()), "de", len(fuera))
-pickle.dump(dict(territorio=CLAVE, distritos=B.get("distritos"), costura=costura, alto=alto, nalto=nalto, puentes=B.get("puentes", []), tren=B.get("tren", []), B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
+pickle.dump(dict(territorio=CLAVE, distritos=B.get("distritos"), costura=costura, alto=alto, nalto=nalto, puentes=B.get("puentes", []), tren=B.get("tren", []), B=dict(P=P, limit=B["limit"], land=B["land"], water=B["water"], trees=B["trees"], peaks=B["peaks"], infra=B["infra"], foot=B["foot"], places=B["places"], hoods=hoods, origin=B["origin"], YMIN=B["YMIN"]), H=H, nodes=nodes, ny=ny, edges=edges, prof=prof, trim=trim, hulls=hulls, node_r=node_r, signal=signal, arms=arms, zone=zone, hood=hood, casa=casa, axis=axis, rail=(ss, rail_y), stations=st, patio=patio, pilar=at_, metro=MT, mayores=mayores, obra=obra, edificios=[(n, c, float(a), float(b)) for n, c, a, b in zip(h["name"], h["cls"], h["x"], h["z"]) if n and c != "train_station"]), open(sys.argv[2], "wb"))
 say("listo")

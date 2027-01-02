@@ -4,7 +4,7 @@
   [raiz, siempre en memoria][hojas: el indice de cada 1,9 x 1,9 km][paginas de sector cercanas][paginas lejanas]
 
 Un territorio ya publicado no se rehace: con --base, sus paginas salen tal cual de aquel archivo, byte a byte, salvo las de los sectores que toca el territorio
-nuevo. En esas se anade lo nuevo detras de lo que habia: los numeros de cruce y de tramo del vecino no cambian, porque otras paginas los nombran.
+nuevo o por los que pasa la prolongacion de la Linea 1. Las paginas lejanas si se hacen todas: son un resumen de las otras, y el de antes tapaba calles (relieve_lejano). En esas se anade lo nuevo detras de lo que habia: los numeros de cruce y de tramo del vecino no cambian, porque otras paginas los nombran.
 El formato, en include/gp4/world_format.h."""
 import argparse
 import collections
@@ -25,12 +25,13 @@ import shapely.prepared
 from PIL import Image
 from shapely import LineString, Point, Polygon, STRtree, box
 
+import correr
 import linea1
 import locales
 import lugares
 import puentes
 from territorios import DISTRITOS, TERRITORIOS
-from comun import CELL, D, E0, GX, GZ, N0, SECTOR, SUB, W, Relief
+from comun import CELL, CORRE, D, E0, GX, GZ, N0, SECTOR, SUB, W, Relief
 
 AP = argparse.ArgumentParser()
 AP.add_argument("salida")
@@ -41,7 +42,7 @@ AP.add_argument("--solo")
 AP = AP.parse_args()
 T0 = time.time()
 say = lambda *a: print(f"[{time.time() - T0:5.1f}]", *a, flush=True)
-V = [pickle.load(open(a, "rb")) for a in AP.vestidas]
+V = [correr.carga(a) for a in AP.vestidas]
 HOJA = 4                                           # sectores por lado de una hoja del indice
 HGX, HGZ = -(-GX // HOJA), -(-GZ // HOJA)
 LADO = HOJA * SECTOR
@@ -52,7 +53,7 @@ M_STREET, M_AVENUE, M_ASPHALT, M_CROSSWALK, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD,
 RAISED = (G_SIDEWALK, G_PLAZA, G_PARK, G_YARD, G_CONCRETE, G_PITCH)
 PLANAR = (M_ASPHALT, M_SIDEWALK, M_PLAZA, M_PARK, M_YARD, M_CONCRETE, M_PITCH)
 SC = {M_ASPHALT: 10, M_SIDEWALK: 4, M_PLAZA: 7, M_PARK: 9, M_YARD: 8, M_CONCRETE: 9, M_PITCH: 24, M_RURAL: 8}
-STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo".split()
+STYLES = "Tower Twin Octagon Fins Cross Slab Corner Deco Motel Walkup Row House Bungalow Villa Court Mall Shops Hotel Hospital Civic Warehouse Factory Tanks Garage Office Church Hangar Terminal Control Stilt Gas Lookout Kiosk Boatyard Casa Precaria Colegio Estacion Mercado Muro Templo Casona Republicano Catedral Palacio Acho Galeria".split()
 ST = {n: i for i, n in enumerate(STYLES)}
 PROPS = "Lamp Lamp2 Palm0 Palm1 Tree Tree2 Pine Bush Bench Bin Hydrant Signal Stop BusStop Pole Fence Container Tank Crane Umbrella Fountain Rock Table Sign Chimney Boat Kiosk Barrier Pool Swing Hedge Lighthouse Billboard Cone".split()
 PK = {n: i for i, n in enumerate(PROPS)}
@@ -83,27 +84,40 @@ VIEJO = [v for v in V[:-1]] if AP.base else []
 zanja = NUEVO["P"].buffer(26)
 shapely.prepare(zanja)
 caja = lambda k: box(k % GX * SECTOR, k // GX * SECTOR, (k % GX + 1) * SECTOR, (k // GX + 1) * SECTOR)
-COPIA = {}                                         # sector de ahora -> sector en el archivo viejo
-if VIEJO:
-    vx, vz = TERRITORIOS[VIEJO[-1]["territorio"]]["reja"]
-    Pv = shapely.union_all([v["P"] for v in VIEJO])
-    shapely.prepare(Pv)
-    for j in range(vz):
-        for i in range(vx):
-            k = j * GX + i
-            if Pv.intersects(caja(k)) and not zanja.intersects(caja(k)):
-                COPIA[k] = j * vx + i
+COPIA = {}                                         # sector de ahora -> donde estan sus dos paginas en el archivo viejo: (desde, bytes, crc, cota)
+VIA = [v for v in V if v["axis"] is not None][-1]   # la Linea 1: la trae entera el ultimo territorio que la alarga
 H = NUEVO["H"].copy()
 assert H.shape == (GZ * 52 + 1, GX * 52 + 1)
-for v in V[:-1]:
-    h = v["H"]
-    gx_, gz_ = np.meshgrid(np.arange(h.shape[1]) * 9, np.arange(h.shape[0]) * 9)
-    m = shapely.contains_xy(v["P"], gx_, gz_)
-    assert np.abs(H[:h.shape[0], :h.shape[1]] - h)[m].max() < 1e-9, "el relieve del vecino ha cambiado"
-    for k in range(GX * GZ):                       # en las paginas que se copian, tambien lo de fuera del limite: los bordes casan vertice a vertice
-        if k in COPIA:
-            a, b = k // GX * 52, k % GX * 52
-            H[a:a + 53, b:b + 53] = h[a:a + 53, b:b + 53]
+COTA_VIEJA = {}
+if VIEJO:
+    BASE = pathlib.Path(AP.base).read_bytes()
+    Hb = struct.unpack_from("<16I", BASE, 0)
+    assert Hb[0] == 0x314D494C and Hb[1] in (3, 4) and Hb[10] == N0, "--base tiene que ser un mundo.bin de GTA Lima City con la misma esquina norte"
+    BX, BZ, BD = Hb[11], Hb[12], (Hb[9] - E0) // SECTOR    # su reja, y a cuantos sectores de esta empieza
+    assert Hb[9] - E0 == BD * SECTOR and BD >= 0 and BD % 8 == 0
+    Pv = shapely.union_all([v["P"] for v in VIEJO])
+    shapely.prepare(Pv)
+    nueva_via = shapely.ops.substring(VIA["axis"], VIA["metro"]["corte_sur"] - 24, VIA["axis"].length).buffer(48) if "corte_sur" in VIA["metro"] else Polygon()
+    shapely.prepare(nueva_via)
+    o0 = struct.unpack_from("<I", BASE, 64)[0]
+    for h in range(-(-BX // HOJA) * -(-BZ // HOJA)):
+        o = struct.unpack_from("<I", BASE, o0 + 12 * h)[0]
+        t0 = struct.unpack_from("<I", BASE, o)[0]
+        for q in range(HOJA * HOJA):
+            i, j = h % -(-BX // HOJA) * HOJA + q % HOJA, h // -(-BX // HOJA) * HOJA + q // HOJA
+            if i >= BX or j >= BZ:
+                continue
+            k = j * GX + i + BD
+            if not Pv.intersects(caja(k)) or zanja.intersects(caja(k)) or nueva_via.intersects(caja(k)):
+                continue
+            n_o, n_n, n_c, _, _, x = struct.unpack_from("<6I", BASE, o + t0 + 24 * q)
+            if not n_n:
+                continue
+            COPIA[k] = (n_o, n_n, n_c)
+            COTA_VIEJA[k] = struct.unpack("<h", struct.pack("<H", x >> 16))[0]
+            hh = np.frombuffer(BASE, np.int16, 53 * 53, n_o + struct.unpack_from("<I", BASE, n_o + 8)[0]).reshape(53, 53)
+            a, b = k // GX * 52, k % GX * 52       # el relieve publicado, tal como lo lee la consola: los bordes casan vertice a vertice
+            H[a:a + 53, b:b + 53] = COTA_VIEJA[k] + hh / 32
 G = Relief(H)
 nodes, edges, trim, hulls, node_r, signal, arms, nalto, ALTO = [], [], [], [], [], [], [], [], {}
 kerb, dirt, ezone, vel, TER_E = [], [], [], [], []
@@ -160,11 +174,21 @@ for n in COSIDO:                                   # en la costura las dos calza
     for i, end in arms[n]:
         trim[i][end] = 0.0
 cols = {k_: np.concatenate(a) for k_, a in cols.items()}
+# Lo que los territorios de antes tenian donde ahora pasa la via: fuera. Solo en paginas que se rehacen
+SOBRA = np.zeros(len(cy), bool)
+if VIEJO and "corte_sur" in VIA["metro"]:
+    n_v = solapa[-1][2]
+    sub = {k_: np.array(cols[k_][:n_v], float) for k_ in ("x", "z", "fx", "fz", "w", "d")}
+    f_, quien = linea1.invaden(VIA["metro"], VIA["stations"], sub, VIA["metro"]["corte_sur"])
+    en_copia = np.array([secof(a, b) in COPIA for a, b in zip(sub["x"], sub["z"])])
+    say("construcciones de antes en el sitio de la via nueva:", quien, "; en paginas que se copian:", int((f_ & en_copia).sum()))
+    SOBRA[:n_v] = f_ & ~en_copia
+    for k_ in ("w", "d"):
+        cols[k_][:n_v] = np.where(en_copia, cols[k_][:n_v], sub[k_])
 cy, kerbed = np.array(cy), np.array(kerbed, bool)
 nodes, node_r, signal, trim, nalto = np.array(nodes), np.array(node_r), np.array(signal), np.array(trim), np.array(nalto)
 kerb, dirt, ezone, vel = np.array(kerb), np.array(dirt), np.array(ezone), np.array(vel)
 E, N, M = len(edges), len(nodes), len(cy)
-VIA = next((v for v in V if v["axis"] is not None), None)   # la Linea 1 es de un solo territorio
 axis, stations, C = VIA["axis"], VIA["stations"], VIA
 patio_ = [g for v in V for g in v["patio_g"]]
 line = np.array([e["l"] for e in edges])
@@ -280,6 +304,7 @@ ez = (np.abs(cols["fx"]) * cols["w"] + np.abs(cols["fz"]) * cols["d"]) / 2
 F_, R_ = np.column_stack([cols["fx"], cols["fz"]]), np.column_stack([cols["fz"], -cols["fx"]])
 c_, a_, b_ = np.column_stack([cols["x"], cols["z"]]), R_ * cols["w"][:, None] / 2, F_ * cols["d"][:, None] / 2
 rects = shapely.polygons(np.stack([c_ - a_ - b_, c_ + a_ - b_, c_ + a_ + b_, c_ - a_ + b_], axis=1))
+rects[SOBRA], cs[SOBRA] = Polygon(), GX * GZ
 r_tree = STRtree(rects)
 POI_I = {p["i2"] for p in pois if p["i2"] >= 0}
 RO = collections.defaultdict(list)
@@ -306,7 +331,7 @@ def base_y(k):
     return int(math.floor(H[j:j + 53, i:i + 53].min() / 8) * 8)
 
 
-BASEY = [base_y(k) for k in range(GX * GZ)]
+BASEY = [COTA_VIEJA[k] if k in COTA_VIEJA else base_y(k) for k in range(GX * GZ)]
 
 
 def sin_peto(a, b, otro, medio):
@@ -445,7 +470,8 @@ def page(k, grueso=1.0):
     S = box(X0, Z0, X0 + SECTOR, Z0 + SECTOR)
     big = S.buffer(26, join_style="mitre")
     i_, j_ = k % GX, k // GX                       # el azar de un sector de San Juan de Lurigancho es el de siempre, mida lo que mida la reja
-    rng = np.random.default_rng(1000 + j_ * 33 + i_ if i_ < 33 and j_ < 44 else 100000 + j_ * 1000 + i_)
+    i_ -= CORRE
+    rng = np.random.default_rng(1000 + j_ * 33 + i_ if 0 <= i_ < 33 and j_ < 44 else 100000 + j_ * 1000 + i_ if i_ >= 0 else 300000 + j_ * 1000 - i_)
     es = sorted(e_tree.query(big, predicate="intersects"))
     ns = [n for n in n_tree.query(big, predicate="intersects")]
     hs = sorted(r_tree.query(big, predicate="intersects"))
@@ -782,7 +808,7 @@ def page(k, grueso=1.0):
             ix, iz = offset(line[i], s, 0)
             prop(a, b, "BusStop", math.atan2(ix - a, iz - b), r=6, force=at(a, b) in (G_SIDEWALK, G_PLAZA, G_YARD, G_PARK, G_CONCRETE))
     for a, b in trees:
-        prop(a, b, "Tree" if (a * 7 + b) % 2 < 1 else "Tree2", (a + b) % 6, .8 + (a * 3 % 5) * .08)
+        prop(a, b, "Tree" if (a * 7 + b) % 2 < 1 else "Tree2", (a + b) % 6, .8 + ((a - CORRE * SECTOR) * 3 % 5) * .08)
     for g, _ in infra["bench"]:
         prop(g.x, g.y, "Bench", (g.x * 3 + g.y) % 6)
     for g, _ in infra["power_tower"]:
@@ -818,7 +844,8 @@ def page(k, grueso=1.0):
             a, b = axis.interpolate(ss[j]), axis.interpolate(ss[j + 1])
             if inS((a.x + b.x) / 2, (a.y + b.y) / 2):
                 f = C["pilar"][j]
-                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], linea1.ANCHO, linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 and not bajo_techo(ss[j]) else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
+                mayor = any(m["s"][0] - 2 < (ss[j] + ss[j + 1]) / 2 < m["s"][3] + 2 for m in C.get("mayores") or [])   # los dos puentes en voladizo: tablero de 8,6 m
+                db += struct.pack("<7fBBH", a.x, a.y, b.x, b.y, yy[j], yy[j + 1], 4.3 if mayor else linea1.ANCHO, linea1.CAJON if mayor else linea1.VIADUCTO, (1 | int(round(f * 10)) << 1 if f >= 0 else 0) | (32 if j % 2 == 0 and not bajo_techo(ss[j]) else 0) | en_anden((ss[j] + ss[j + 1]) / 2) | sin_peto((a.x, a.y), (b.x, b.y), C["metro"]["ramal"], 1.0), j)
     for n_, (pts, sv, sube) in enumerate(C["patio"]):
         for j in range(len(pts) - 1):
             a, b = pts[j], pts[j + 1]
@@ -853,7 +880,7 @@ def page(k, grueso=1.0):
 
 
 # ---- 5. Una pagina lejana: relieve cada 39 m, que hay y las masas de casas -----------------------------------------------------------------
-FARM = None
+FARM = LEJOS = None
 
 
 def page_(k):
@@ -872,8 +899,7 @@ def page_(k):
 def far_page(k):
     X0, Z0 = k % GX * SECTOR, k // GX * SECTOR
     S = box(X0, Z0, X0 + SECTOR, Z0 + SECTOR)
-    gx, gz = np.meshgrid(X0 + np.arange(13) * 39.0, Z0 + np.arange(13) * 39.0)
-    h = np.round(G(gx, gz) * 8).astype(np.int16)
+    h = np.round(LEJOS[k // GX * 12:k // GX * 12 + 13, k % GX * 12:k % GX * 12 + 13] * 8).astype(np.int16)
     m = [i for i in r_tree.query(S, predicate="intersects") if cs[i] == k]
     out = bytearray()
     if m:
@@ -910,10 +936,71 @@ def far_page(k):
             if (cols["st"][i] == ST["Warehouse"]).any():
                 hh = max(hh, 6)
             y = float(np.median(cy[i]))
-            look = int(np.bincount(np.where(cols["st"][i] == ST["Precaria"], 3, cols["look"][i] & 3), minlength=4).argmax())
+            look = int(np.bincount(np.where(cols["st"][i] == ST["Precaria"], 3, np.where(cols["st"][i] >= ST["Casona"], 1, cols["look"][i] & 3)), minlength=4).argmax())
             out += struct.pack("<HHhHBBBB", int(np.clip((c[0] - X0) * 64, 0, 65535)), int(np.clip((c[1] - Z0) * 64, 0, 65535)), int(round(y * 8)), int(round(math.atan2(-a[1], a[0]) / 2 / math.pi * 65536)) & 65535, int(np.clip(la * 2, 2, 255)), int(np.clip(lb * 2, 2, 255)), int(np.clip(hh * 4, 4, 255)), look | int(cols["seed"][i[0]] & 63) << 2)
     farm = FARM[k // GX * 12:k // GX * 12 + 12, k % GX * 12:k % GX * 12 + 12]
-    return k, h.tobytes() + farm.tobytes() + bytes(out), len(out) // 12
+    return k, h.tobytes() + farm.tobytes() + bytes(out) + vias_lejanas(k, S), len(out) // 12
+
+
+def vias_lejanas(k, S):
+    """Avenidas y colectoras, a su cota: de lejos el suelo va por cuadros de 39 m y una avenida no lo llena, asi que desaparecia a 205 m del jugador. struct PVia."""
+    X0, Z0, out = k % GX * SECTOR, k // GX * SECTOR, bytearray()
+    for i in sorted(e_tree.query(S, predicate="intersects")):
+        if K[i] > 3 or edges[i]["link"]:
+            continue
+        c = shapely.get_coordinates(shapely.segmentize(line[i].simplify(2.0), 78))
+        s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(c, axis=0).T))])
+        y = altura_de(i, s) if i in VUELA else G(c[:, 0], c[:, 1])
+        for a, b, ya, yb in zip(c, c[1:], y, y[1:]):
+            m = (a + b) / 2
+            if not (X0 <= m[0] < X0 + SECTOR and Z0 <= m[1] < Z0 + SECTOR):
+                continue
+            q = [int(np.clip(round((v - o) * 64), -8000, 32767)) for v, o in ((a[0], X0), (a[1], Z0), (b[0], X0), (b[1], Z0))]
+            out += struct.pack("<4h2hBB", *q, int(round(float(ya) * 8)), int(round(float(yb) * 8)), int(min(255, round(hw[i] * 8))), 2 if dirt[i] else 1 if K[i] >= 3 else 0)
+    return bytes(out)
+
+
+def relieve_lejano():
+    """Las alturas cada 39 m con las que se dibuja lo que esta a mas de 205 m. Tomar la del terreno en cada punto no vale: entre dos puntos va una recta, y donde el valle se
+    hunde, al pie de los cerros y en las quebradas, la recta pasaba por encima de las calles y las casas: un cerro delante de la avenida. Aqui la malla queda por debajo de cada
+    pista y de cada casa, bajando lo justo los vertices que hace falta; donde no hay ciudad, el cerro es el que era."""
+    ny_, nx_ = GZ * 12 + 1, GX * 12 + 1
+    gx, gz = np.meshgrid(np.arange(nx_) * 39.0, np.arange(ny_) * 39.0)
+    F = G(gx, gz).astype(float)
+    F0 = F.copy()
+    pts = [shapely.get_coordinates(shapely.line_interpolate_point(line, np.minimum(t * 8.0, length))) for t in range(int(length.max() // 8) + 2)]
+    m = np.concatenate([t * 8.0 <= length + 8 for t in range(len(pts))])
+    lado = []                                      # el eje y las dos orillas de cada calle
+    for o in (-1, 1):
+        for t in range(0, len(pts), 2):
+            s_ = np.minimum(t * 8.0, length)
+            a, b = (shapely.get_coordinates(shapely.line_interpolate_point(line, np.clip(s_ + d, 0, length))) for d in (-.5, .5))
+            d = (b - a) / np.maximum(np.hypot(*(b - a).T), 1e-6)[:, None]
+            lado.append(((a + b) / 2 + np.column_stack([-d[:, 1], d[:, 0]]) * (hw * o)[:, None])[t * 8.0 <= length + 8])
+    p = np.vstack([np.vstack(pts)[m]] + lado + [np.column_stack([cols["x"], cols["z"]])[~SOBRA]])
+    p = p[(p[:, 0] > 0) & (p[:, 1] > 0) & (p[:, 0] < W - 1) & (p[:, 1] < D - 1)]
+    y = G(p[:, 0], p[:, 1]) + .25                  # la consola la dibuja medio metro mas abajo
+    u, v = p[:, 0] / 39, p[:, 1] / 39
+    i, j = np.minimum(u.astype(int), nx_ - 2), np.minimum(v.astype(int), ny_ - 2)
+    a, c = u - i, v - j
+    alto = a + c <= 1
+    # los tres vertices del triangulo en que cae cada punto, y su peso: los mismos dos triangulos que dibuja la consola
+    idx = np.where(alto[:, None], np.column_stack([j * nx_ + i, j * nx_ + i + 1, (j + 1) * nx_ + i]), np.column_stack([(j + 1) * nx_ + i + 1, (j + 1) * nx_ + i, j * nx_ + i + 1]))
+    w = np.where(alto[:, None], np.column_stack([1 - a - c, a, c]), np.column_stack([a + c - 1, 1 - a, 1 - c]))
+    w2 = (w * w).sum(1)
+    f = F.ravel()
+    for vuelta in range(400):
+        over = (f[idx] * w).sum(1) - y
+        k = over > .02
+        if not k.any():
+            break
+        baja = np.zeros(len(f))
+        np.maximum.at(baja, idx[k].ravel(), ((over[k] / w2[k])[:, None] * w[k]).ravel())
+        f -= baja * .9
+    F = f.reshape(F.shape)
+    q = F0 - F
+    say("relieve lejano: por debajo de", len(p), "puntos de calle y casas en", vuelta, "vueltas; vertices bajados", int((q > .05).sum()), "de", q.size, "; mediana", round(float(np.median(q[q > .05])), 1), "m, el que mas", round(float(q.max()), 1))
+    return F
 
 
 def haz_pasarelas():
@@ -1067,7 +1154,7 @@ def red_principal():
 
 
 def main():
-    global FARM, PASARELA
+    global FARM, PASARELA, LEJOS
     solo = None
     if AP.solo:
         a = list(map(int, AP.solo.split(",")))
@@ -1078,31 +1165,22 @@ def main():
     small = np.full((GZ * 52, GX * 52), G_LIMIT, np.uint8)
     # ---- lo publicado, tal cual
     if COPIA:
-        b = pathlib.Path(AP.base).read_bytes()
-        assert struct.unpack_from("<I", b)[0] == 0x314C4A53, "--base tiene que ser el mundo.bin de San Juan de Lurigancho 1.1.0"
-        o0 = struct.unpack_from("<I", b, 32)[0]
-        for k, v in COPIA.items():
-            o, n, crc, fo, fs, x = struct.unpack_from("<6I", b, o0 + 24 * v)
-            by = struct.unpack("<h", struct.pack("<H", x >> 16))[0]
-            assert by == BASEY[k], (k, by, BASEY[k])
-            if n:
-                near[k] = b[o:o + n]
-                assert zlib.crc32(near[k]) == crc
-                q = np.frombuffer(near[k], np.uint8, 208 * 104, struct.unpack_from("<I", near[k])[0]).reshape(208, 104)
-                small[k // GX * 52:k // GX * 52 + 52, k % GX * 52:k % GX * 52 + 52] = np.stack([q & 15, q >> 4], axis=2).reshape(208, 208)[::4, ::4]
-            lejos[k] = (b[fo:fo + (fs & 0xFFFF)], fs >> 16)
-        vx = TERRITORIOS[VIEJO[-1]["territorio"]]["reja"][0]
-        po, pn = struct.unpack_from("<II", b, 32 + 8 * 3)
-        for p, q in zip((p for p in pois), range(pn)):   # los locales de las paginas copiadas conservan su numero de casa
-            s = struct.unpack_from("<i", b, po + 32 * q + 8)[0]
+        for k, (o, n, crc) in COPIA.items():
+            near[k] = BASE[o:o + n]
+            assert zlib.crc32(near[k]) == crc
+            q = np.frombuffer(near[k], np.uint8, 208 * 104, struct.unpack_from("<I", near[k])[0]).reshape(208, 104)
+            small[k // GX * 52:k // GX * 52 + 52, k % GX * 52:k % GX * 52 + 52] = np.stack([q & 15, q >> 4], axis=2).reshape(208, 208)[::4, ::4]
+        po, pn = struct.unpack_from("<II", BASE, 64 + 8 * 1)
+        for p, q in zip(pois, range(pn)):          # los locales de las paginas copiadas conservan su numero de casa
+            s = struct.unpack_from("<i", BASE, po + 32 * q + 8)[0]
             if s >= 0 and p["i2"] >= 0:
-                k = (s >> 12) // vx * GX + (s >> 12) % vx
+                k = (s >> 12) // BX * GX + (s >> 12) % BX + BD
                 if k in COPIA:
                     index_of[p["i2"]] = k * 4096 + (s & 4095)
     todo = [k for k in range(GX * GZ) if k not in COPIA and P.intersects(caja(k)) and (solo is None or k in solo)]
     cost = np.bincount(cs, minlength=GX * GZ)
     todo.sort(key=lambda k: -cost[k])
-    say("paginas: se copian", sum(k in near for k in COPIA), "y se hacen", len(todo))
+    say("paginas: se copian", len(COPIA), "y se hacen", len(todo))
     with mp.Pool(4) as pool:
         for n, (k, blob, idx, st, c4) in enumerate(pool.imap_unordered(page_, todo, chunksize=1)):
             near[k] = blob
@@ -1118,8 +1196,9 @@ def main():
     gxx, gzz = np.meshgrid((np.arange(GX * 12) + .5) * 39, (np.arange(GZ * 12) + .5) * 39)
     FARM[(FARM == G_BUILDING)] = G_YARD
     FARM[shapely.contains_xy(river, gxx, gzz)] = G_WATER
+    LEJOS = relieve_lejano()
     with mp.Pool(4) as pool:
-        lejos.update({k: (b, n) for k, b, n in pool.imap_unordered(far_page, [k for k in range(GX * GZ) if k not in lejos], chunksize=16)})
+        lejos.update({k: (b, n) for k, b, n in pool.imap_unordered(far_page, range(GX * GZ), chunksize=16)})
     for key in info[0][1]:
         v = np.array([s[key] for _, s in info])
         say(f"  {key:8} suma {v.sum():9} mayor {v.max():7} mediana de los llenos {int(np.median(v[v > 0])) if (v > 0).any() else 0}")
@@ -1275,9 +1354,24 @@ def main():
     if missing:
         say("SIN EDIFICIO:", missing)
         assert solo is not None
-    plb = b"".join(struct.pack("<Ifff", ofs(n), a, float(G(a, b)), b) for n, a, b in places)
+    boca = {}                                      # el sitio de una estacion es su entrada en la calle
+    for p in C.get("obra") or []:
+        if p[1] == 13:                             # estaciones.ENTRADA
+            q = stations[p[0]]
+            n_ = (-q["ux"], -q["uz"])
+            boca.setdefault("Estación " + q["name"], (q["x"] + p[3] * n_[0] - p[5] * n_[1], q["z"] + p[3] * n_[1] + p[5] * n_[0]))
+    visto = set()
+    for q, (n, a, b) in enumerate(places):
+        if n in boca:
+            places[q] = (n, float(boca[n][0]), float(boca[n][1]))
+    sitios = [q for q in places if not (q[0] in boca and (q[0] in visto or visto.add(q[0])))]
+    plb = b"".join(struct.pack("<Ifff", ofs(n), a, float(G(a, b)), b) for n, a, b in sitios)
     railb = b"".join(struct.pack("<ffff", *axis.interpolate(s).coords[0], y, s) for s, y in zip(*C["rail"]))
     stb = b"".join(struct.pack("<I11f", ofs("Estación " + q["name"]), q["x"], q["y"], q["z"], q["s"], q["largo"], q["anden"], q["landen"], q["der"][0], q["der"][1], q["izq"][0], q["izq"][1]) for q in stations)
+    # La obra de cada estacion, en 1/256 m desde su centro y desde el carril; y los dos puentes en voladizo: metro del eje de sus cuatro apoyos y canto en los pilares, en el centro y en las puntas
+    Q8 = lambda v: int(np.clip(round(v * 256), -32767, 32767))
+    pieb = b"".join(struct.pack("<6h4B", *(Q8(v) for v in p[3:9]), p[0], p[1], p[2], 0) for p in C.get("obra") or [])
+    mayb = b"".join(struct.pack("<I7f", ofs(m["nombre"]), *m["s"], *m["canto"]) for m in C.get("mayores") or [])
     viab = b"".join(struct.pack("<ffff", p[0], p[1], p[2], s) for pts, sv, _ in C["patio"] for p, s in zip(pts, sv))
     disb, polis, puntos = b"", b"", b""
     for q, d in enumerate(DISTRITOS):
@@ -1316,7 +1410,7 @@ def main():
     mfirst = np.concatenate([[0], np.cumsum([len(l) for l in madj])]).astype(np.uint16).tobytes()
     madjb = np.array([q for l in madj for q in l], np.uint16).tobytes()
     HEAD = 64
-    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 20), (bytes(mpb), 4), (mfirst, 2), (madjb, 2), (barb, 12)]
+    secs = [(b"\0" * 12 * HGX * HGZ, 12), (poib, 32), (plb, 16), (None, 1), (mapa, 1), (railb, 16), (stb, 48), (viab, 16), (disb, 12), (polis, 8), (puntos, 4), (mnb, 8), (bytes(meb), 20), (bytes(mpb), 4), (mfirst, 2), (madjb, 2), (barb, 12), (pieb, 16), (mayb, 32)]
     secs[3] = (texts.bytes(), 1)
     out, table = bytearray(HEAD + 8 * len(secs)), b""
     for p, u in secs:
@@ -1325,7 +1419,7 @@ def main():
         table += struct.pack("<II", len(out), len(p) // u)
         out += p
     raiz = len(out) + (-len(out) % 4096)
-    for n_, (p, u) in zip("HOJA POI PLACE STR MAP RAIL STATION VIA DISTRITO POLI PUNTO MNODE MEDGE MPT MFIRST MADJ BARRIO".split(), secs):
+    for n_, (p, u) in zip("HOJA POI PLACE STR MAP RAIL STATION VIA DISTRITO POLI PUNTO MNODE MEDGE MPT MFIRST MADJ BARRIO PIEZA MAYOR".split(), secs):
         say(f"  raiz {n_:9} {len(p):8} bytes")
     out += b"\0" * (raiz - len(out))
     out[HEAD:HEAD + len(table)] = table
@@ -1350,7 +1444,7 @@ def main():
         out += b + b"\0" * (-len(b) % 512)
     out[o0:o0 + len(tab)] = tab
     most = max(map(len, near.values()))
-    out[:HEAD] = struct.pack("<16I", 0x314D494C, 3, raiz, 0, len(out), most, len(secs), max(len(f) for f, _ in lejos.values()), int(tam.max()), E0, N0, GX, GZ, max(n for *_, n, _ in HOJAS.values()), len(streets), 0)
+    out[:HEAD] = struct.pack("<16I", 0x314D494C, 4, raiz, 0, len(out), most, len(secs), max(len(f) for f, _ in lejos.values()), int(tam.max()), E0, N0, GX, GZ, max(n for *_, n, _ in HOJAS.values()), len(streets), 0)
     out[12:16] = struct.pack("<I", zlib.crc32(out[:raiz]))
     open(AP.salida, "wb").write(out)
     (pathlib.Path(AP.salida).parent / "rotulos.txt").write_text("\n".join(p["rotulo"] or " " for p in V[0]["pois"]) + "\n", encoding="utf8")

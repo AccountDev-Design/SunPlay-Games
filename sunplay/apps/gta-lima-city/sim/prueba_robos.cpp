@@ -16,7 +16,7 @@ static void loot(Partida& P) {
   Session& s = P.s;
   int took = 0, cash = 0, goods = 0, again = 0, stoops = 0, woke = 0, calls = 0;
   for (int n = 0; n < 12; ++n) {
-    s.start({2996, 231, 14220}, 0, 12, 60 + n), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 60 + n), P.settle();
     s.eco.reset();
     const int i = s.crowd.agent(Role::Civil, randomLook(n * 7 + 1), s.player.p + V3{0, 0, 1.4f}, PI);
     s.crowd.ped[i].folk = (int16_t)(200 + n * 31);
@@ -55,7 +55,7 @@ static void loot(Partida& P) {
   check(again == 0, "no se le puede quitar dos veces");
   check(woke >= 10, "al despertar se da cuenta y reacciona", "%.0f de 12", woke);
   {  // si nadie toca nada, recoge sus cosas el mismo
-    s.start({2996, 231, 14220}, 0, 12, 99), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 99), P.settle();
     const int i = s.crowd.agent(Role::Civil, randomLook(5), s.player.p + V3{0, 0, 1.4f}, PI);
     s.crime.hurtPed(i, 90, {0, 0, 1}, kPlayer);
     bool own = false;
@@ -63,7 +63,7 @@ static void loot(Partida& P) {
     check(own, "si no se lo quitan, recoge lo suyo al levantarse");
   }
   {  // equipo del suelo: el mismo gesto
-    s.start({2996, 231, 14220}, 0, 12, 98), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 98), P.settle();
     s.crime.drop(G_PULSE, s.player.p + V3{.9f, 0, .3f});
     P.frame({}, DT, false);
     const Prompt q = s.prompt();
@@ -169,7 +169,7 @@ static void aftermath(Partida& P) {
   check(s.crime.cases.match(me) > .6f && s.crime.cases.match(other) < .2f, "otra ropa despista", "%.2f contra %.2f", s.crime.cases.match(me), s.crime.cases.match(other));
   auto meet = [&](int outfit) {  // un agente a seis metros: cuanto tarda en reconocerlo
     s.crime.wanted.clear(), s.crime.police.clear();
-    s.start({2996, 231, 14220}, 0, 12, 700 + outfit), s.weather.setDay(5), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 700 + outfit), s.weather.setDay(5), P.settle();
     s.eco.wearing = (uint8_t)outfit;
     s.crime.police.newOfficer(Role::Police, s.player.p + V3{0, 0, 6}, PI, -1);
     float t = 0;
@@ -216,7 +216,7 @@ static void fines(Partida& P) {
   Session& s = P.s;
   int given = 0, freed = 0;
   for (int n = 0; n < 6; ++n) {
-    s.start({2996, 231, 14220}, 0, 12, 800 + n), s.crime.cases.clear(), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 800 + n), s.crime.cases.clear(), P.settle();
     s.eco.reset(), s.eco.money = 500;
     const int i = s.crime.police.newOfficer(Role::Police, s.player.p + V3{0, 0, 7}, PI, -1);
     s.crowd.ped[i].st = PedDo::Agent;
@@ -230,7 +230,7 @@ static void fines(Partida& P) {
     freed += s.player.state == PState::Foot && !s.crime.wanted.stars() && s.eco.money < 500 && s.eco.fines > 0 && wrote;
   }
   check(given >= 5 && freed == given, "por poca cosa, multa y a otra cosa", "%.0f multas, %.0f libres", given, freed);
-  s.start({2996, 231, 14220}, 0, 12, 900), P.settle();
+  s.start(antes(2996, 231, 14220), 0, 12, 900), P.settle();
   s.eco.reset(), s.eco.money = 50;
   s.eco.fine(200);
   check(s.eco.money == 0 && s.eco.debt == 150 && s.eco.fines == 200, "si no alcanza, queda deuda");

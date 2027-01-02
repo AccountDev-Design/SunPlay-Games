@@ -67,7 +67,7 @@ static void rides(Partida& P) {
   s.people01 = 0, s.traffic01 = 0;
   for (int k = 0; k < (int)CarKind::Count; ++k)
     for (int side = 0; side < 2; ++side) {
-      s.start({2996, 231, 14220}, 0, 12, 3), P.settle();
+      s.start(antes(2996, 231, 14220), 0, 12, 3), P.settle();
       const int c = s.cars.spawn((CarKind)k, 2, s.player.p + V3{4.6f, 0, 1.0f}, .4f, CarMode::Loose);
       s.cars[c].brake = 1, s.cars[c].used = true;
       const CarDims& D = Vehicles::dims(s.cars[c].kind);
@@ -115,7 +115,7 @@ static void police(Partida& P) {
   int most = 0, boarded = 0;
   w.verbose = getenv("VER") != nullptr;
   for (uint32_t vez = 0; vez < 5; ++vez) {       // cinco persecuciones: lo que tarda cada patrulla depende del trafico que encuentre
-  static const V3 At[5] = {{2996, 231, 14220}, {4423, 271, 12390}, {3159, 246, 12913}, {5019, 304, 11384}, {3105, 215, 16650}};   // junto a la playa, en el centro y en barrios
+  static const V3 At[5] = {antes(2996, 231, 14220), antes(4423, 271, 12390), antes(3159, 246, 12913), antes(5019, 304, 11384), antes(3105, 215, 16650)};   // junto a la playa, en el centro y en barrios
   s.start(At[vez], 0, 12, 3 + vez), P.settle();
   for (int i = 0; i < 240; ++i) P.frame({}, 1 / 30.f);
   for (auto& q : w.was) q = {};
@@ -159,7 +159,7 @@ static void jacks(Partida& P) {
   float slam = 0;
   Watch w;
   for (int seed = 0; seed < 10; ++seed) {
-    s.start({2996, 231, 14220}, 0, 12, 40 + seed), P.settle();
+    s.start(antes(2996, 231, 14220), 0, 12, 40 + seed), P.settle();
     int c = -1;
     for (int i = 0; i < 1500 && c < 0; ++i) {
       P.frame({}, 1 / 30.f, false);
@@ -191,7 +191,7 @@ static void jacks(Partida& P) {
 static void street(Partida& P) {
   puts("Tres minutos en una calle del centro");
   Session& s = P.s;
-  s.start({4423, 271, 12390}, 0, 13, 11), P.settle();
+  s.start(antes(4423, 271, 12390), 0, 13, 11), P.settle();
   Watch w;
   for (int i = 0; i < 30 * 180; ++i) {
     Input in;

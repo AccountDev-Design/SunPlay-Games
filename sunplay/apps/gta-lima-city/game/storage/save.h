@@ -53,6 +53,18 @@ struct SaveData {
   uint32_t favores = 0;
   // Desde GTA Lima City
   Shop shops2[Cases::kShops - 64];       // y los de los distritos nuevos
+  // Desde la 3.0.0. Este de la esquina de la reja, UTM: una partida anterior no lo trae, y es la primera. Al leerla, sus sitios se llevan a la de ahora
+  int32_t origen = kOrigenPrimero;
+  void corre() {
+    const float d = (float)(origen - kOrigenE);
+    if (d == 0) return;
+    origen = kOrigenE;
+    for (Hero& h : hero) if (h.x >= 1 || h.z >= 1) h.x += d;   // 0, 0: aun no se ha jugado con el
+    if (lx >= 1 || lz >= 1) lx += d;
+    for (Pin& p : pin) if (p.on) p.x += d;
+    for (Fleet::Saved& c : fleet) if (c.x >= 1 || c.z >= 1) c.x += d;
+    for (Case& c : cases) if (c.state) c.x += d;
+  }
 };
 struct SaveFile {
   uint32_t magic, version, size, seq, crc;  // crc: de version, size, seq y los `size` bytes de data

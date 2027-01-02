@@ -23,6 +23,7 @@ from scipy.ndimage import gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 from shapely import LineString, STRtree
 
+import correr
 import linea1
 from territorios import CLAVE, T as TERR
 from comun import D, E0, GX, GZ, HC, N0, NHX, NHZ, SECTOR, W, Relief, smooth, xz
@@ -49,9 +50,18 @@ assert len(DIST) == len(TERR["distritos"]), set(TERR["distritos"]) - set(DIST)
 P = next(iter(DIST.values()))[0] if len(DIST) == 1 else shapely.union_all([q for q, _ in DIST.values()])
 assert P.geom_type == "Polygon", "el territorio tiene que ser de una pieza"
 limit_src = next(iter(DIST.values()))[1]
-VEC = [pickle.load(open(a, "rb")) for a in sys.argv[3:]]   # territorios ya construidos con los que linda
+VEC = [correr.carga(a) for a in sys.argv[3:]]       # territorios ya construidos con los que linda, llevados a esta esquina
 shapely.prepare(P)
-inside = P.buffer(-1)
+# Hasta donde se construyen sus calles. Muchas avenidas son la propia raya entre dos distritos: desde la etapa 2, lo nuevo se queda con todo lo que el vecino no hizo y
+# con los 10 m de fuera, asi que una calle que va por el limite sale entera y el corte con el vecino cae en el mismo punto en que el la dejo
+if CLAVE in ("sjl", "este"):
+    inside, P_CALLES = P.buffer(-1), P
+else:
+    P_CALLES = P.buffer(10)
+    inside = P_CALLES
+    for V in VEC:
+        inside = shapely.difference(inside, V["B"]["P"].buffer(-1))
+    inside = shapely.union_all([q for q in getattr(inside, "geoms", [inside]) if q.geom_type == "Polygon" and q.intersects(P)])
 shapely.prepare(inside)
 say("limite", round(P.area / 1e6, 2), "km2", [round(v) for v in P.bounds], {n: round(q.area / 1e6, 2) for n, (q, _) in DIST.items()})
 assert P.bounds[0] > 200 and P.bounds[1] > 200 and P.bounds[2] < W - 200 and P.bounds[3] < D - 200
@@ -77,7 +87,7 @@ say("relieve", H.shape, "dentro:", round(YMIN), "a", round(H[shapely.contains_xy
 g, c = table("segment", ["id", "subtype", "class", "subclass", "names", "connectors", "road_surface", "access_restrictions", "level_rules", "road_flags", "sources"])
 DRIVE = {"motorway": 0, "trunk": 0, "primary": 1, "secondary": 2, "tertiary": 3, "residential": 4, "unclassified": 4, "living_street": 4, "service": 5, "unknown": 4, "track": 6}
 FOOT = {"steps", "footway", "path", "pedestrian"}
-hit = shapely.intersects(P, g)
+hit = shapely.intersects(P_CALLES, g)
 drive, foot, rail, stats = [], [], [], collections.Counter()
 puentes, tren = [], []                            # trozos elevados (linea, clase, nivel, a pie); vias de ferrocarril a ras de suelo
 
@@ -121,9 +131,10 @@ used = collections.Counter(q for s in drive for q, _ in {(a, 0) for a, _ in s["c
 nodes, node_of = [], {}
 # Costura: los cabos de las calles que el vecino corto en la frontera
 cabos = []
+cosidos_ya = {tuple(q) for V in VEC for q in (V.get("costura") or {}).values()} | {(v, n) for v, V in enumerate(VEC) for n in (V.get("costura") or {})}   # donde se juntan tres territorios
 for v, V in enumerate(VEC):
     for n, a in enumerate(V["arms"]):
-        if len(a) == 1 and P.distance(shapely.Point(V["nodes"][n])) < 4:
+        if len(a) == 1 and (v, n) not in cosidos_ya and P.distance(shapely.Point(V["nodes"][n])) < 4:
             e = V["edges"][a[0][0]]
             cabos.append((float(V["nodes"][n][0]), float(V["nodes"][n][1]), v, n, (e["src"] or "").split("@")[0]))
 ck = cKDTree([c_[:2] for c_ in cabos]) if cabos else None
@@ -354,7 +365,7 @@ for i, e in enumerate(edges):
     e["hw"], e["free"] = round(hw * 16) / 16, f
     e["sw"] = 0.0 if e["k"] >= 5 else round(min(3.4, max(.75, f - hw - .1)) * 8) / 8   # en las laderas estrechas se camina pegado a las casas
 nodes = np.array(nodes, float)
-metro = linea1.trazado(rail, P) if TERR["linea1"] else None
+metro = linea1.sigue(rail, VEC[0]["metro"], P) if TERR["linea1"] == "sigue" else linea1.trazado(rail, P) if TERR["linea1"] else None
 if not metro:
     say("calzadas dobles que no cabian:", linea1.separa(edges, None)[0])
 else:
@@ -391,6 +402,11 @@ g, c = table("division", ["names", "subtype"])
 hoods = [(name(c["names"][i]), c["subtype"][i], g[i].x, g[i].y) for i in np.nonzero(shapely.intersects(P, g))[0] if name(c["names"][i])]
 say("lugares", len(places), "barrios", len(hoods))
 
+crudas = None
+if TERR["linea1"] == "sigue":                      # estaciones de la Linea 1, tambien las que caen en distritos ya hechos: cuerpos, andenes, y por donde se anda y se sube
+    import estaciones
+    crudas = estaciones.crudas([SRC, SRC.parent.parent / "sjl" / "geo"])
+    say("estaciones de la Linea 1:", {n: (len(q["cuerpos"]), len(q["andenes"]), len(q["escaleras"])) for n, q in crudas.items()})
 say("trozos elevados", len(puentes), "; ferrocarril a ras", round(sum(l.length for l in tren) / 1000, 1), "km")
-pickle.dump(dict(puentes=puentes, tren=tren, territorio=CLAVE, distritos={n: q for n, (q, _) in DIST.items()}, costura=costura, P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
+pickle.dump(dict(crudas=crudas, puentes=puentes, tren=tren, territorio=CLAVE, distritos={n: q for n, (q, _) in DIST.items()}, costura=costura, P=P, limit=limit_src, H=H, YMIN=YMIN, nodes=nodes, edges=edges, foot=foot, rail=rail, metro=metro, house=house, land=land, water=water, trees=trees, peaks=peaks, infra=dict(infra), places=places, hoods=hoods, stats=dict(stats), origin=json.loads((SRC / "origen.json").read_text())), open(sys.argv[2], "wb"))
 say("listo")

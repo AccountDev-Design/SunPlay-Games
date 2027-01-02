@@ -13,10 +13,14 @@
 #include <cstdint>
 namespace gp4 {
 constexpr uint32_t kWorldMagic = 0x314D494C;  // "LIM1"
-constexpr uint32_t kWorldVersion = 3;
-constexpr int32_t kOrigenE = 278520, kOrigenN = 8688600;                           // esquina noroeste de la reja, UTM 18 Sur (EPSG:32718)
+constexpr uint32_t kWorldVersion = 4;
+constexpr int32_t kOrigenE = 267288, kOrigenN = 8688600;                           // esquina noroeste de la reja, UTM 18 Sur (EPSG:32718)
+// Con San Martin de Porres la reja nace 24 sectores mas al oeste que en la 1.0 a la 2.0. Una posicion de entonces -partidas guardadas, sitios escritos a mano- es ahora
+// la misma mas `kCorrido` metros. Es un numero entero de cuadros de poblacion (kTorus): cada sector conserva sus vecinos y sus plazas
+constexpr int32_t kOrigenPrimero = 278520;
+constexpr float kCorrido = (float)(kOrigenPrimero - kOrigenE);
 #ifndef GP4_REJA                                                                  // al compilar una prueba de otra reja: -DGP4_REJA=148,224
-#define GP4_REJA 92, 56
+#define GP4_REJA 116, 60
 #endif
 constexpr int kReja[2] = {GP4_REJA}, kBigX = kReja[0], kBigZ = kReja[1], kBig = kBigX * kBigZ;                        // sectores que se leen de la unidad
 constexpr float kBigSize = 468.f;
@@ -31,7 +35,7 @@ constexpr float kHojaSize = kHoja * kBigSize;
 constexpr float kMapScale = 48.f, kPlanoScale = 96.f;                             // fondo del mapa (relieve y mancha urbana): el de las hojas y el general, en metros por punto
 
 // ---- Raiz ----
-enum WSection { WS_HOJA, WS_POI, WS_PLACE, WS_STR, WS_MAP, WS_RAIL, WS_STATION, WS_VIA, WS_DISTRITO, WS_POLI, WS_PUNTO, WS_MNODE, WS_MEDGE, WS_MPT, WS_MFIRST, WS_MADJ, WS_BARRIO, WS_COUNT };
+enum WSection { WS_HOJA, WS_POI, WS_PLACE, WS_STR, WS_MAP, WS_RAIL, WS_STATION, WS_VIA, WS_DISTRITO, WS_POLI, WS_PUNTO, WS_MNODE, WS_MEDGE, WS_MPT, WS_MFIRST, WS_MADJ, WS_BARRIO, WS_PIEZA, WS_MAYOR, WS_COUNT };
 struct WSec { uint32_t ofs, n; };
 struct WHeader {
   uint32_t magic, version, indexSize, indexCrc, fileSize, maxSector, nsec, maxFar;
@@ -78,6 +82,12 @@ struct WRail { float x, z, y, s; };                                             
 // llega la cubierta a cada lado del eje, en metros (izquierda, positiva, yendo al sur)
 struct WStation { uint32_t name; float x, y, z, s, largo, anden, landen, der0, der1, izq0, izq1; };
 static_assert(sizeof(WStation) == 48, "WStation");
+// La obra de cada estacion, pieza a pieza (herramientas/geo/estaciones.py): x hacia el norte por la via y z hacia la izquierda yendo al sur, desde el centro de su cubierta; y
+// desde el carril; todo en 1/256 m. En una escalera, y0 es la altura en x0 e y1 en x1 (o en z0 y z1, con el bit 0 de dato). Las de una estacion van seguidas y por tipo
+struct WPieza { int16_t x0, x1, z0, z1, y0, y1; uint8_t estacion, tipo, dato, pad; };
+// Puente en voladizo: metro del eje de sus cuatro apoyos; canto de la viga sobre los dos del centro, en medio del vano y en las puntas
+struct WMayor { uint32_t name; float s[4], pilar, centro, punta; };
+static_assert(sizeof(WPieza) == 16 && sizeof(WMayor) == 32);
 struct WLugar { int16_t x, z; uint16_t texto; uint8_t clase, pad; };
 struct WCurva { uint16_t tramo; int8_t ax, az, bx, bz; };   // los dos codos de un tramo, contados desde el primer y el segundo tercio de la recta, en 0,75 m
 struct WPoli { uint32_t primero; uint16_t n, clase; };      // contorno. En una hoja: 1 parque, 2 loza, 3 plaza, 4 colegio, 5 rio, 6 patio de maniobras, 7 chacra. En la raiz: numero del distrito + 1, o 255, el rio
@@ -119,6 +129,11 @@ static_assert(sizeof(PNode) == 12 && sizeof(PEdge) == 20 && sizeof(PPt) == 6 && 
 // Pagina lejana: 13 x 13 alturas (1/8 m), 12 x 12 clases de suelo y las masas
 struct PMasa { uint16_t x, z; int16_t y; uint16_t yaw; uint8_t w2, d2, h4, look; };   // x, z: 1/64 m; y: 1/8 m; w2, d2: medios metros; h4: cuartos
 static_assert(sizeof(PMasa) == 12, "PMasa");
+// Detras de las masas, las avenidas y colectoras en tramos rectos: x, z en 1/64 m desde la esquina; y en 1/8 m; hw8: media calzada en octavos; firme: 0 avenida, 1 calle, 2 trocha
+#pragma pack(push, 1)
+struct PVia { int16_t x0, z0, x1, z1, y0, y1; uint8_t hw8, firme; };
+#pragma pack(pop)
+static_assert(sizeof(PVia) == 14, "PVia");
 constexpr int kFarH = 13, kFarG = 12, kFarHead = kFarH * kFarH * 2 + kFarG * kFarG;
 
 // ---- Como lo ve la jugabilidad ----

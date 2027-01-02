@@ -3,7 +3,7 @@ namespace gp4 {
 bool Doors::begin(const WorldData* w, const Collision* c, const Assets* common) {
   w_ = w, c_ = c;
   way_ = common->find("doorway"), door_ = common->find("doorleaf");
-  return way_ && door_ && w->npoi <= 128;
+  return way_ && door_ && w->npoi <= kPuertas;
 }
 bool Doors::sill(int i, V3* at) const {
   if (i < 0 || i >= w_->npoi) return false;

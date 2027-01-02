@@ -116,7 +116,7 @@ static void calle(Consola& C) {
   Session& s = *C.g.s;
   float charlas = 0, turnos = 0, repes = 0, oidas = 0;
   for (int semilla : {3, 4, 5}) {                // en uno solo manda demasiado con quien se tropieza
-    lugar(C, {2996, 231, 14220}, 0, 12, semilla);
+    lugar(C, antes(2996, 231, 14220), 0, 12, semilla);
     Oido O(C);
     std::vector<int16_t> pcm;
     C.sink = &pcm;
@@ -149,7 +149,7 @@ static void robo(Consola& C) {
   std::set<std::string> abre, todo;
   int tries = 0, done = 0, habla = 0, sube = 0, arranca = 0, testigos = 0, cortas = 0, tarde = 0;
   for (int seed = 0; seed < 8; ++seed) {
-    lugar(C, {2996, 231, 14220}, 0, 12, 40 + seed);
+    lugar(C, antes(2996, 231, 14220), 0, 12, 40 + seed);
     int c = -1;
     for (int i = 0; i < 1500 && c < 0; ++i) {
       C.frame({}, i % 10 == 0);
@@ -191,7 +191,7 @@ static void robo(Consola& C) {
 static void policia(Consola& C) {
   puts("La policia: perseguido a pie, escondido y en calma");
   Session& s = *C.g.s;
-  lugar(C, {2996, 231, 14220}, 0, 22, 9);
+  lugar(C, antes(2996, 231, 14220), 0, 22, 9);
   if (gVer) printf("pantalla %d, frames %d, moving %d ready %d stream.failed %d wanted.on %d\n", (int)C.g.screen, C.frames, s.moving(), s.ready(), s.stream.failed(), s.crime.on);
   Oido O(C);
   s.crime.wanted.set(2, s.player.pos());
@@ -216,7 +216,7 @@ static void historia(Consola& C) {
   puts("La historia no la pisa nadie");
   Game& g = C.g;
   Session& s = *g.s;
-  lugar(C, {2996, 231, 14220}, 0, 12, 5);
+  lugar(C, antes(2996, 231, 14220), 0, 12, 5);
   Oido O(C);
   O.espera(20);
   // Una frase larga de la historia en medio de la calle
@@ -283,7 +283,7 @@ static void privado(Consola& C) {
   Session& s = *C.g.s;
   Dialogo& D = s.dialogo;
   puts("Vecinos: hablan entre ellos sin que se escriba, y contestan si se les habla");
-  lugar(C, {2996, 231, 14220}, 0, 12);
+  lugar(C, antes(2996, 231, 14220), 0, 12);
   Oido O(C);
   const auto a = D.stats;
   int fuera = 0, en = 0;
@@ -322,7 +322,7 @@ static void privado(Consola& C) {
 
   puts("Un agente de ronda");
   bool agente = false;
-  lugar(C, {4423, 271, 12390}, 0, 11, 5);
+  lugar(C, antes(4423, 271, 12390), 0, 11, 5);
   Oido A(C);
   for (int vez = 0; vez < 90 && !agente; ++vez) {
     const int cop = s.crime.police.nearest(s.player.pos(), 70);
@@ -331,7 +331,7 @@ static void privado(Consola& C) {
   check(agente, "contesta cuando se le habla");
 
   puts("La emisora de la policia");
-  lugar(C, {2996, 231, 14220}, 0, 15, 9);
+  lugar(C, antes(2996, 231, 14220), 0, 15, 9);
   Oido E(C);
   const auto p0 = D.stats;
   int texto = 0, seVen = 0, noSeVen = 0, falsos = 0, distinto = 0, turnos = 0;

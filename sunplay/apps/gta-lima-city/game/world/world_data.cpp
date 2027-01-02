@@ -39,7 +39,7 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   const uint32_t crc = crc32(mem, h.indexSize);
   w->indexCrc = h.indexCrc;
   if (crc != h.indexCrc) return "El índice de mundo.bin está dañado";
-  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPt), 2, 2, sizeof(WBarrio)};
+  static const uint8_t elem[WS_COUNT] = {sizeof(WChunk), sizeof(WPoi), sizeof(WPlace), 1, 1, sizeof(WRail), sizeof(WStation), sizeof(WRail), sizeof(WDistrito), sizeof(WPoli), sizeof(WMPt), sizeof(WMNode), sizeof(WMEdge), sizeof(WMPt), 2, 2, sizeof(WBarrio), sizeof(WPieza), sizeof(WMayor)};
   for (int i = 0; i < WS_COUNT; ++i)
     if (h.sec[i].ofs % 4 || h.sec[i].ofs > h.indexSize || (uint64_t)h.sec[i].ofs + (uint64_t)h.sec[i].n * elem[i] > h.indexSize) return "El índice de mundo.bin está dañado";
   const bool first = !base;
@@ -55,7 +55,7 @@ const char* WorldData::load(FileSystem& fs, const char* path) {
   for (int i = 0; i < count(WS_MADJ) && bien; ++i) bien = madj[i] < nmedge;
   for (int i = 0; i < kHojas && bien; ++i) bien = donde[i].size <= h.maxHoja;
   if (!bien) return "El índice de mundo.bin está dañado";
-  vi::preparaMetro(station, nstation, rail, nrail);
+  vi::preparaMetro(station, nstation, rail, nrail, at<WPieza>(WS_PIEZA), count(WS_PIEZA), at<WMayor>(WS_MAYOR), count(WS_MAYOR));
   if (!first) return nullptr;
   hoja = (Hoja*)bigAlloc(sizeof(Hoja) * kSlots), hojaOf_ = (uint8_t*)bigAlloc(kHojas), deBloque_ = (uint8_t*)bigAlloc(kNodos / kBloque);
   if (!hoja || !hojaOf_ || !deBloque_) return "Falta memoria para el mundo";

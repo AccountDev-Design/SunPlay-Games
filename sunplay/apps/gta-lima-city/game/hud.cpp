@@ -51,6 +51,7 @@ void Game::actions(float) {
       case Do::Garage: e = I_WRENCH; break;
       case Do::Bus: e = P.state == PState::Ride ? I_EXIT : I_BUS; break;
       case Do::Tren: e = I_BUS; break;
+      case Do::Ascensor: e = I_DOOR; break;
       case Do::Rescue: e = I_CRANE; break;
       case Do::Gear: e = I_BOX; break;
       case Do::Loot: e = I_HAND; break;

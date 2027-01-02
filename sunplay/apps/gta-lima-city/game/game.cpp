@@ -305,6 +305,7 @@ void Game::capture(SaveData& d) const {
   for (int i = 0; i < Cases::kMax; ++i) d.cases[i] = S.crime.cases.list[i];
   for (int i = 0; i < Cases::kShops; ++i) (i < 64 ? d.shops[i] : d.shops2[i - 64]) = S.crime.cases.shop[i];
   d.looted = S.crime.stats.looted, d.robberies = S.crime.stats.robberies, d.tickets = S.crime.stats.tickets;
+  d.origen = kOrigenE;
   d.nfleet = S.cars.fleet.save(d.fleet, 90), d.nfolk = S.crowd.folk.save(d.folk, 500);
 }
 void Game::restore(const SaveData& d) {
@@ -331,7 +332,7 @@ void Game::restore(const SaveData& d) {
   const SaveData::Hero &h = d.hero[S.hero], &o = d.hero[S.hero ^ 1];
   S.other = Session::HeroState{};
   heroIn(o, S.other.eco);
-  S.other.p = {good(o.x, 0, kWorldW, 5000), good(o.y, -10, 2200, 300), good(o.z, 0, kWorldD, 11500)}, S.other.yaw = good(o.yaw, -10, 10, 0), S.other.health = good(o.health, 1, 100, 100), S.other.placed = o.placed != 0;
+  S.other.p = {good(o.x, 0, kWorldW, 5000 + kCorrido), good(o.y, -10, 2200, 300), good(o.z, 0, kWorldD, 11500)}, S.other.yaw = good(o.yaw, -10, 10, 0), S.other.health = good(o.health, 1, 100, 100), S.other.placed = o.placed != 0;
   auto bagIn = [&](int k) {
     Bag b;
     const SaveData::Arms& a = d.arms[k];
@@ -932,7 +933,7 @@ void Game::avanza(float dt, const Input& in) {
           break;
         }
         if (instant) { toMenu(); break; }
-        S.start({3612, 5, 1900}, 0, 7, 3);
+        S.start(antes(3612, 5, 1900), 0, 7, 3);
         film.start(0, S), scenesSeen |= 1, sceneNext_ = 1;
         audio.music(Track::Intro, .1f);
         go(Screen::Intro);

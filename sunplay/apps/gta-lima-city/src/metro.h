@@ -8,17 +8,26 @@ struct Anden {
   float A, H;                  // centro del anden y su medio largo
   float R;                     // cota del piso del anden, un metro sobre el carril
   float zi, zd;                // hasta donde llega cada anden
-  float M;                     // cota del descanso: por el se cruza de un anden al otro, bajo las vias
   V3 o;                        // centro, a la cota del carril
   float ux, uz;                // hacia el norte
   V3 local(V3 p) const { const float a = p.x - o.x, b = p.z - o.z; return {a * ux + b * uz, p.y, -a * uz + b * ux}; }
   V3 world(V3 p) const { return {o.x + p.x * ux - p.z * uz, p.y, o.z + p.x * uz + p.z * ux}; }
 };
-constexpr float kBorde = 3.52f, kE0 = 4.5f, kE1 = 6.9f;       // borde del anden; la escalera, entre estas dos distancias al eje
-constexpr float kPend = .62f, kAlto1 = 5.2f, kTramo1 = kAlto1 / kPend, kDesc = 2.4f;   // del anden al descanso, y el descanso
+constexpr float kBorde = 3.52f;  // borde del anden
+// Las piezas de la obra (WPieza::tipo). El mismo orden que en herramientas/geo/estaciones.py. Las tres primeras se pisan
+enum Tipo : uint8_t { TP_PISO = 1, TP_ESCALERA, TP_MECANICA, TP_MURO, TP_ANTEPECHO, TP_VIDRIO, TP_REJA, TP_TORNO, TP_BOLETERIA, TP_ASCENSOR, TP_BORDE, TP_LOSA, TP_ENTRADA, TP_COLUMNA, TP_PORTICO, TP_MAQUINA, TP_PANEL };
+struct Pieza {                                   // abierta, en metros
+  float x0, x1, z0, z1, y0, y1;
+  uint8_t tipo; bool ejeZ;
+  explicit Pieza(const WPieza& w) : x0((float)w.x0 * (1 / 256.f)), x1((float)w.x1 * (1 / 256.f)), z0((float)w.z0 * (1 / 256.f)), z1((float)w.z1 * (1 / 256.f)), y0((float)w.y0 * (1 / 256.f)), y1((float)w.y1 * (1 / 256.f)), tipo(w.tipo), ejeZ(w.dato & 1) {}
+  float alto(float x, float z) const { return tipo == TP_PISO ? y0 : ejeZ ? mix(y0, y1, clampf((z - z0) / (z1 - z0), 0, 1)) : mix(y0, y1, clampf((x - x0) / (x1 - x0), 0, 1)); }
+};
 Anden anden(const WStation& q);
 Anden andenDe(int e);                                         // con su giro: despues de preparaMetro()
-V3 pieEscalera(int e, bool norte);                            // en la calle, delante de los torniquetes
+V3 entradaDe(int e, int cual);                                // en la calle, delante de la puerta. Las que no hay repiten la primera
+int entradas(int e);
+// Ascensor: si se esta delante de su puerta, abajo o arriba, donde se sale en el otro piso
+bool ascensor(V3 p, V3& sale);
 // Suelo pisable de la estacion en ese punto, por debajo de y + 1. false: ninguno
 bool suelaMetro(float x, float z, float y, float& h);
 // Choques: barandas y borde si se esta encima, macizos si se esta debajo
@@ -26,5 +35,5 @@ bool chocaMetro(V3& p, float r, float alto, V3* n, float* dep);
 int cajas(const Building& b, Box* o, int max);                // macizos, para los rayos
 void estacion(Mesher& m, const Building& b, bool near);
 void viaducto(Mesher& m, int sub, V3 at, bool detail);
-void preparaMetro(const WStation* q, int n, const WRail* via, int nvia);   // al leer el indice
+void preparaMetro(const WStation* q, int n, const WRail* via, int nvia, const WPieza* pieza, int npieza, const WMayor* mayor, int nmayor);   // al leer el indice
 }  // namespace vi

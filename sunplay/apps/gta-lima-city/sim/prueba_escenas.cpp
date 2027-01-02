@@ -8,7 +8,7 @@ int main(int argc, char** argv) {
   int bad = 0;
   const bool clean = getenv("LIMPIO");       // sin franjas negras, para la portada
   
-  s.start({3455, 293, 11180}, 0, 9, 3);
+  s.start(antes(3455, 293, 11180), 0, 9, 3);
   P.settle();
   static ScenePlayer E;
   for (int id = 0; id < kScenes; ++id) {

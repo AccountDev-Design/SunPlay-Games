@@ -16,6 +16,8 @@ import numpy as np
 import shapely
 from shapely import STRtree
 
+from territorios import CLAVE
+
 # Clase de letrero: es tambien el color (herramientas/recursos.cpp, LETRERO) y el icono del mapa
 CLASES = "tienda comida mercado farmacia banco salud colegio templo hotel grifo taller belleza ocio institucion servicio super calle estacion".split()
 CL = {n: i for i, n in enumerate(CLASES)}
@@ -82,7 +84,10 @@ def legible(n):
     """El nombre, como cabe en un letrero. None: no es un nombre (telefonos, direcciones web, numeros de RUC)."""
     n = re.sub(r"\s+", " ", re.sub(r"[\U0001F000-\U0010FFFF\u2600-\u27BF\uFE0F]", "", n)).strip(" .-|,'\"")
     n = re.split(r"\s[|·•]\s|\s-\s(?=San Juan|SJL|Lima|Sede)|, S\.?J\.?L", n)[0].strip(" .-|,")
+    entero = n
     n = re.sub(r"\s*[-,(]?\s*\b(SJL|San Juan de Lurigancho|S\.J\.L\.?|Lima(?:[ -]Per[uú])?)\b\)?\.?$", "", n, flags=re.I).strip(" .-|,(")
+    if CLAVE == "centro" and re.search(r"\b(de|del|la|el|en|y)$", n):   # «Catedral de Lima» no es «Catedral de»
+        n = entero
     n = "".join(c for c in n if c.isascii() and c.isprintable() or c in "áéíóúüñÁÉÍÓÚÜÑ°ªº¡¿’")
     n = n.replace("’", "'").replace("º", "°").replace("ª", "°")
     letras = sum(c.isalpha() for c in n)

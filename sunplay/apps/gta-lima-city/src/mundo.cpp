@@ -21,6 +21,12 @@ float floorHeight(Style s) {
     case Style::Estacion: return 15.f;
     case Style::Muro: return 2.6f;
     case Style::Templo: return 4.6f;
+    case Style::Casona: return 4.3f;
+    case Style::Republicano: return 3.9f;
+    case Style::Catedral: return 4.4f;
+    case Style::Palacio: return 5.2f;
+    case Style::Acho: return 3.6f;
+    case Style::Galeria: return 3.3f;
     default: return 3.8f;
   }
 }
@@ -104,6 +110,19 @@ int layout(const Building& b, Box o[kMaxBoxes]) {
     case Style::Muro: add(0, D / 2 - .13f, W, D / 2 + .13f, -2, H); break;
     case Style::Templo: add(0, 0, W, D, P, H), add(W * .5f - 1.1f, 0, W * .5f + 1.1f, .3f, 0, H + 1.6f); break;
     case Style::Mercado: add(0, 0, W, D, P, 4.6f), add(W * .06f, D * .06f, W * .94f, D * .94f, 4.6f, H); break;
+    case Style::Casona: case Style::Republicano: case Style::Galeria: add(0, 0, W, D, P, H); break;
+    case Style::Catedral: {                       // dos torres a los lados de la portada, la nave y el crucero
+      const float t = clampf(W * .2f, 3.2f, 9.f), f = minF2(D * .3f, t * 1.15f);
+      add(0, 0, t, f, P, H * 1.45f), add(W - t, 0, W, f, P, H * 1.45f), add(t, .5f, W - t, f, P, H * .92f), add(W * .06f, f, W * .94f, D, P, H * .72f), add(W * .3f, f, W * .7f, D * .96f, H * .72f, H * .95f);
+      break;
+    }
+    case Style::Palacio: add(0, 0, W, D, P, H), add(W * .38f, 0, W * .62f, minF2(D, 9.f), H, H * 1.12f); break;
+    case Style::Acho: {                           // el ruedo: ocho costados alrededor de la arena, con su puerta delante
+      const float R = W / 2, e = 13.f, k = R * .586f;
+      add(R - k, 0, R - 2.4f, e, P, H), add(R + 2.4f, 0, R + k, e, P, H), add(R - 2.4f, 0, R + 2.4f, e, 4.2f, H), add(R - k, D - e, R + k, D, P, H), add(0, R - k, e, R + k, P, H), add(W - e, R - k, W, R + k, P, H);
+      for (float s : {0.f, 1.f}) for (float t : {0.f, 1.f}) add(s > 0 ? W - R * .5f : R * .2f, t > 0 ? D - R * .5f : R * .2f, s > 0 ? W - R * .2f : R * .5f, t > 0 ? D - R * .2f : R * .5f, P, H);
+      break;
+    }
     case Style::Estacion: return cajas(b, o, kMaxBoxes);
     default: add(0, 0, W, D, P, H); break;
   }
@@ -176,7 +195,7 @@ void Mundo::put(int k, const Page& p) {
         Caja& c = fila[i];
         const float hx = (fabsf(b.c) * b.w_ + fabsf(b.s) * b.d_) / 2, hz = (fabsf(b.s) * b.w_ + fabsf(b.c) * b.d_) / 2, H = buildingHeight(b);
         c.x0 = minF2(c.x0, b.x - hx), c.x1 = maxF2(c.x1, b.x + hx), c.z0 = minF2(c.z0, b.z - hz), c.z1 = maxF2(c.z1, b.z + hz), c.y0 = minF2(c.y0, b.y), c.y1 = maxF2(c.y1, b.y + H), ++c.n;
-        if (b.style == Style::Estacion || H < 4) continue;
+        if (b.style == Style::Estacion || b.style == Style::Catedral || b.style == Style::Acho || H < 4) continue;
         float s = (b.w_ + b.d_) * H;
         uint16_t id = (uint16_t)q;
         for (int m = 0; m < 3; ++m) if (s > c.m[m]) { std::swap(s, c.m[m]); std::swap(id, c.id[m]); }
@@ -340,7 +359,12 @@ bool Mundo::collide(V3& p, float r, float h, V3* n, float* dep) const {
     if (d.kind >= DK_CARRETERA) hit |= lado(d, p, r, n, dep);
     if (!(d.flags & 1)) return;
     const V3 q = pilar(d);
-    if (fabsf(p.x - q.x) < 4 && fabsf(p.z - q.z) < 4 && p.y < q.y - 2) hit |= pushBox(p, r + (d.kind == DK_UNA ? .7f : .95f), q.x, q.z, q.x, q.z, n, dep);
+    if (fabsf(p.x - q.x) < 5 && fabsf(p.z - q.z) < 5 && p.y < q.y - 2) {
+      if (d.kind == DK_CAJON) {                  // pilar doble, a lo largo de la via
+        const float l = sqrtf((d.x1 - d.x0) * (d.x1 - d.x0) + (d.z1 - d.z0) * (d.z1 - d.z0)), ux = (d.x1 - d.x0) / l * kPilarDoble, uz = (d.z1 - d.z0) / l * kPilarDoble;
+        for (float s : {1.f, -1.f}) hit |= pushBox(p, r + 1.1f, q.x + ux * s, q.z + uz * s, q.x + ux * s, q.z + uz * s, n, dep);
+      } else hit |= pushBox(p, r + (d.kind == DK_UNA ? .7f : .95f), q.x, q.z, q.x, q.z, n, dep);
+    }
   });
   {  // la roca y el limite del distrito cierran el paso
     const int i0 = (int)floorf((p.x - r) / kCell), i1 = (int)floorf((p.x + r) / kCell), j0 = (int)floorf((p.z - r) / kCell), j1 = (int)floorf((p.z + r) / kCell);
@@ -441,6 +465,8 @@ bool Mundo::ray(V3 o, V3 d, float far, Hit* out) const {
     if (tx < tz) t = tx, tx += dx, i += si;
     else t = tz, tz += dz, j += sj;
   }
+  rayoMetro(o, d, best, h);
+  if (!out && best < far) return true;
   // Suelo y viaducto
   const float step = 5;
   for (float t = step; t < best + step; t += step) {

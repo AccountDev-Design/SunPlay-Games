@@ -97,12 +97,12 @@ static void empieza(Partida& P, V3 at, float hora, uint32_t seed) {
   s.player.health = 100;
 }
 static V3 calle() {                              // SITIO="x y z": otro sitio que el de siempre
-  V3 p{2996, 231, 14220};
+  V3 p = antes(2996, 231, 14220);
   if (const char* e = getenv("SITIO")) sscanf(e, "%f %f %f", &p.x, &p.y, &p.z);
   return p;
 }
-static const V3 kCentro{4423, 271, 12390}, kCalle = calle();   // kCentro: dentro de la estacion Santa Rosa
-static const V3 kEsquina{4457, 270, 12408};                    // la acera de enfrente
+static const V3 kCentro = antes(4423, 271, 12390), kCalle = calle();   // kCentro: dentro de la estacion Santa Rosa
+static const V3 kEsquina = antes(4457, 270, 12408);                    // la acera de enfrente
 static int agente(Partida& P, float d, Role r = Role::Police, float a = 0) {
   Session& s = P.s;
   V3 q = s.player.p + V3{sinf(a) * d, 0, cosf(a) * d};
@@ -402,7 +402,7 @@ static void descenso(Partida& P) {
   Guardia g;
   int bajan = 0, escenas = 0, intentos = 0, integrados = 0, clases = 0;
   float dura = 0, vmax = 0;
-  const V3 S[] = {kCalle, kEsquina, {3159, 246, 12913}, {5019, 304, 11384}, {3105, 215, 16650}};
+  const V3 S[] = {kCalle, kEsquina, antes(3159, 246, 12913), antes(5019, 304, 11384), antes(3105, 215, 16650)};
   std::set<int> modos;
   for (int n = 0; n < 5; ++n) {
     empieza(P, S[n], n == 1 ? 21.5f : 12, 900 + n);
@@ -475,7 +475,7 @@ static void calma(Partida& P) {
   g.vuelos = g.sogas = 0;
   int estrellas = 0, placajes = 0, avisos = 0;
   for (int v = 0; v < 5; ++v) {
-    const V3 at[] = {kCentro, kCalle, {3159, 246, 12913}, {5019, 304, 11384}, {3359, 285, 11409}};
+    const V3 at[] = {kCentro, kCalle, antes(3159, 246, 12913), antes(5019, 304, 11384), antes(3359, 285, 11409)};
     empieza(P, at[v], v & 1 ? 22.f : 11.f, 1100 + v);
     if (v & 1) if (const int c = s.deliver(CarKind::Sport, 1, 100, 1); c >= 0) s.player.p = s.cars.door(c), s.player.tryEnter();
     for (int k = 0; k < 30 * 120; ++k) {

@@ -1,5 +1,6 @@
 #include "game/session.h"
 #include "game/opt/sonda.h"
+#include "src/metro.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -508,6 +509,11 @@ void Session::findPrompt() {
     snprintf(q.text, sizeof q.text, "Recoger: %s", CrimeSystem::gearName(crime.box[k].gear));
     return;
   }
+  if (V3 sale; player.state == PState::Foot && vi::ascensor(p, sale)) {
+    q.what = Do::Ascensor;
+    snprintf(q.text, sizeof q.text, "%s", sale.y > p.y ? "Ascensor: subir al andén" : "Ascensor: bajar");
+    return;
+  }
   if (const int e = tren.estacion(p); e >= 0 && !crime.wanted.stars() && player.state == PState::Foot) {
     q.what = Do::Tren, q.id = e;
     snprintf(q.text, sizeof q.text, "%.40s (S/ 2)", world->str(world->station[e].name));
@@ -609,6 +615,7 @@ bool Session::act(const Prompt& q) {
       return false;
     }
     case Do::Surrender: crime.surrender(); return true;
+    case Do::Ascensor: if (V3 sale; vi::ascensor(player.p, sale)) go(Go::Place, -1, sale + V3{0, .1f, 0}, player.yaw); return true;
     default: return false;
   }
 }

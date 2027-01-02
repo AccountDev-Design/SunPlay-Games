@@ -142,29 +142,29 @@ static void mark(int k) { ((volatile uint32_t*)0x9FF01000)[k] = 0; }
 struct Place { const char* name; V3 p; float yaw, hour, turn; int kind; Sky sky; V3 to; int estrellas, maximo; };  // kind: 0 a pie, 1 al volante, 2 menu, 3 presentacion, 4 cinematica, 5 guardando sin parar, 6 banco
 static constexpr int kBanco = 20;
 static const Place L[] = {
-    {"1 avenida densa, a pie", {5019, 304, 11384}, 0, 18, 25, 0, Sky::Clear, {}},          {"1 avenida densa, al volante", {4423, 271, 12390}, 0, 17, 0, 1, Sky::Clear, {3105, 213, 16650}},
-    {"2 mercado Canto Grande", {3159, 246, 12913}, 0, 11, 25, 0, Sky::Clear, {}},           {"3 pasajes del barrio", {3359, 285, 11409}, 0, 17, 25, 0, Sky::Clear, {}},
-    {"4 ladera llena de casas", {3500, 290, 11290}, 0, 16, 25, 0, Sky::Clear, {}},          {"4 mirador de Huascar", {2798, 388, 10884}, 0, 15, 25, 0, Sky::Clear, {}},
-    {"5 persecucion, 5 estrellas", {4423, 271, 12390}, 0, 17, 0, 1, Sky::Clear, {3105, 213, 16650}, 5}, {"5 a pie, 5 estrellas", {2996, 231, 14220}, 0, 12, 25, 0, Sky::Clear, {}, 5},
-    {"6 cinematica", {}, 0, 0, 0, 4, Sky::Clear, {}},                                       {"7 y 8 a fondo por Proceres", {3105, 215, 16650}, 0, 13, 0, 1, Sky::Clear, {2550, 193, 18974}},
-    {"10 guardando sin parar", {4423, 271, 12390}, 0, 12, 25, 5, Sky::Clear, {}},           {"noche y lluvia, San Carlos", {2996, 231, 14220}, 0, 21, 25, 0, Sky::Rain, {}},
+    {"1 avenida densa, a pie", antes(5019, 304, 11384), 0, 18, 25, 0, Sky::Clear, {}},          {"1 avenida densa, al volante", antes(4423, 271, 12390), 0, 17, 0, 1, Sky::Clear, antes(3105, 213, 16650)},
+    {"2 mercado Canto Grande", antes(3159, 246, 12913), 0, 11, 25, 0, Sky::Clear, {}},           {"3 pasajes del barrio", antes(3359, 285, 11409), 0, 17, 25, 0, Sky::Clear, {}},
+    {"4 ladera llena de casas", antes(3500, 290, 11290), 0, 16, 25, 0, Sky::Clear, {}},          {"4 mirador de Huascar", antes(2798, 388, 10884), 0, 15, 25, 0, Sky::Clear, {}},
+    {"5 persecucion, 5 estrellas", antes(4423, 271, 12390), 0, 17, 0, 1, Sky::Clear, antes(3105, 213, 16650), 5}, {"5 a pie, 5 estrellas", antes(2996, 231, 14220), 0, 12, 25, 0, Sky::Clear, {}, 5},
+    {"6 cinematica", {}, 0, 0, 0, 4, Sky::Clear, {}},                                       {"7 y 8 a fondo por Proceres", antes(3105, 215, 16650), 0, 13, 0, 1, Sky::Clear, antes(2550, 193, 18974)},
+    {"10 guardando sin parar", antes(4423, 271, 12390), 0, 12, 25, 5, Sky::Clear, {}},           {"noche y lluvia, San Carlos", antes(2996, 231, 14220), 0, 21, 25, 0, Sky::Rain, {}},
     {"presentacion", {}, 0, 0, 0, 3, Sky::Clear, {}},                                       {"menu principal", {}, 0, 0, 0, 2, Sky::Clear, {}},
     // Lo peor que se puede pedir: gente y trafico al maximo, y cinco estrellas
-    {"maximo: avenida, 5 estrellas", {4423, 271, 12390}, 0, 17, 0, 1, Sky::Clear, {3105, 213, 16650}, 5, 1}, {"maximo: mercado", {3159, 246, 12913}, 0, 11, 25, 0, Sky::Clear, {}, 0, 1},
-    {"Campoy", {7380, 200, 18480}, 0, 10, 25, 0, Sky::Clear, {}},                          {"Mangomarca", {5230, 200, 18200}, 0, 10, 25, 0, Sky::Clear, {}},
-    {"fin de la pista", {10540, 640, 4400}, 0, 10, 25, 0, Sky::Clear, {}},                 {"-", {}, 0, 0, 0, 2, Sky::Clear, {}},
+    {"maximo: avenida, 5 estrellas", antes(4423, 271, 12390), 0, 17, 0, 1, Sky::Clear, antes(3105, 213, 16650), 5, 1}, {"maximo: mercado", antes(3159, 246, 12913), 0, 11, 25, 0, Sky::Clear, {}, 0, 1},
+    {"Campoy", antes(7380, 200, 18480), 0, 10, 25, 0, Sky::Clear, {}},                          {"Mangomarca", antes(5230, 200, 18200), 0, 10, 25, 0, Sky::Clear, {}},
+    {"fin de la pista", antes(10540, 640, 4400), 0, 10, 25, 0, Sky::Clear, {}},                 {"-", {}, 0, 0, 0, 2, Sky::Clear, {}},
     // El banco (game/opt/banco): 20 a 27
     {"banco: avenida densa", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: mercado", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: pasajes", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: a fondo", {}, 0, 0, 0, 6, Sky::Clear, {}},
     {"banco: cerro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: persecucion", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: en corro", {}, 0, 0, 0, 6, Sky::Clear, {}}, {"banco: choques", {}, 0, 0, 0, 6, Sky::Clear, {}},
     // Los distritos del este: 28 a 35
-    {"Ovalo Santa Anita, al volante", {7678, 256, 21951}, 0, 12, 0, 1, Sky::Clear, {12479, 356, 18763}},
-    {"Carretera Central en Vitarte, a pie", {12479, 357, 18763}, 0, 13, 25, 0, Sky::Clear, {}},
-    {"Huaycan, a pie", {23325, 609, 17464}, 0, 14, 25, 0, Sky::Clear, {}},
-    {"Chosica, a pie", {37033, 855, 8576}, 0, 15, 25, 0, Sky::Clear, {}},
-    {"Evitamiento, a fondo", {4923, 228, 19906}, 0, 16, 0, 1, Sky::Clear, {6335, 236, 22000}},
-    {"Salamanca, a pie", {5058, 201, 24189}, 0, 17, 25, 0, Sky::Clear, {}},
-    {"cerro El Agustino, a pie", {3954, 206, 21748}, 0, 12, 25, 0, Sky::Clear, {}},
-    {"mercado mayorista, al volante", {9522, 297, 20373}, 0, 13, 0, 1, Sky::Clear, {7041, 252, 21237}}};
+    {"Ovalo Santa Anita, al volante", antes(7678, 256, 21951), 0, 12, 0, 1, Sky::Clear, antes(12479, 356, 18763)},
+    {"Carretera Central en Vitarte, a pie", antes(12479, 357, 18763), 0, 13, 25, 0, Sky::Clear, {}},
+    {"Huaycan, a pie", antes(23325, 609, 17464), 0, 14, 25, 0, Sky::Clear, {}},
+    {"Chosica, a pie", antes(37033, 855, 8576), 0, 15, 25, 0, Sky::Clear, {}},
+    {"Evitamiento, a fondo", antes(4923, 228, 19906), 0, 16, 0, 1, Sky::Clear, antes(6335, 236, 22000)},
+    {"Salamanca, a pie", antes(5058, 201, 24189), 0, 17, 25, 0, Sky::Clear, {}},
+    {"cerro El Agustino, a pie", antes(3954, 206, 21748), 0, 12, 25, 0, Sky::Clear, {}},
+    {"mercado mayorista, al volante", antes(9522, 297, 20373), 0, 13, 0, 1, Sky::Clear, antes(7041, 252, 21237)}};
 static uint64_t abre;                            // cuando ha podido empezar el otro nucleo
 static double fondo;
 int main() {
